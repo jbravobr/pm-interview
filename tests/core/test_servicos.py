@@ -197,7 +197,14 @@ def test_aprovacao_e_publicacao(estudio, wiki, analista, area, aprovador):
     assert (pub.requisitos, pub.itens, pub.push) == ([rid], [f"https://jira/CRED/{rid}"], False)
     titulo, markdown = wiki.paginas[f"{projeto.id}/requisitos/{rid}"]
     assert titulo.startswith(rid) and markdown.startswith(f"# {rid} — ") and "front" not in markdown[:5]
-    assert ws.ler_requisito(rid).status is StatusRequisito.PUBLICADO
+    publicado = ws.ler_requisito(rid)
+    assert publicado.status is StatusRequisito.PUBLICADO
+    assert publicado.publicacoes == {
+        "rastreador": f"https://jira/CRED/{rid}",
+        "wiki": f"https://wiki/{projeto.id}/requisitos/{rid}",
+    }
+    corpo = ws.ler_texto(f"requisitos/{rid}.md")
+    assert f"## Publicações\n\n- rastreador: <https://jira/CRED/{rid}>" in corpo
     assert ws.ler_entrevista(ent.id).status is StatusEntrevista.PUBLICADA
     assert ws.historico()[0].mensagem == f"publicar(ENT-0001): 1 requisitos ({rid})"
     assert ws.historico()[0].autor == "Carla Aprovadora"

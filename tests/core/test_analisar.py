@@ -240,3 +240,18 @@ def test_falha_de_renderizacao_descarta_o_diagrama_e_avisa():
         "SEQ-0001: diagrama descartado; a renderização falhou (ValueError: participante desconhecido)"
         in a.avisos
     )
+
+
+def test_status_e_publicacoes_vindos_do_llm_sao_ignorados():
+    class FakeQueSePublica(LLMFake):
+        def gerar_json(self, tarefa, sistema, usuario, schema):
+            saida = super().gerar_json(tarefa, sistema, usuario, schema)
+            if tarefa == "requisitos":
+                for r in saida["requisitos"]:
+                    r.update(status="publicado", publicacoes={"rastreador": "https://falso/1"})
+            return saida
+
+    e, t = _entrevista_e_transcricao()
+    a = analisar(e, [t], FakeQueSePublica(), renderizar_falso, proximo_id=lambda p: f"{p}-0001")
+    assert a.resultado.requisitos
+    assert {(r.status.value, str(r.publicacoes)) for r in a.resultado.requisitos} == {("rascunho", "{}")}

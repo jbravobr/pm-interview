@@ -407,22 +407,24 @@ class Estudio:
                 for r in self.requisitos_da_entrevista(ws, entrevista)
                 if r.status is StatusRequisito.APROVADO
             ]
-            publicados = [
-                r.model_copy(update={"status": REQUISITO.disparar(r.status, "publicar", usuario.papeis)})
-                for r in aprovados
-            ]
-            itens, paginas = [], []
+            publicados: list[Requisito] = []
             for r in aprovados:
-                itens.append(self.conectores.rastreador.publicar_requisito(r, chave_rastreador).url)
+                item = self.conectores.rastreador.publicar_requisito(r, chave_rastreador)
                 markdown = _sem_front_matter(ws.ler_texto(f"requisitos/{r.id}.md"))
-                paginas.append(
-                    self.conectores.wiki.publicar_pagina(
-                        f"{projeto_id}/requisitos/{r.id}", f"{r.id} — {r.titulo}", markdown
-                    ).url
+                pagina = self.conectores.wiki.publicar_pagina(
+                    f"{projeto_id}/requisitos/{r.id}", f"{r.id} — {r.titulo}", markdown
                 )
+                publicacoes = {**r.publicacoes, "rastreador": item.url, "wiki": pagina.url}
+                status = REQUISITO.disparar(r.status, "publicar", usuario.papeis)
+                publicados.append(r.model_copy(update={"status": status, "publicacoes": publicacoes}))
             mensagem = f"publicar({entrevista_id}): {len(publicados)} requisitos ({', '.join(r.id for r in publicados)})"
             with ws.transacao(usuario, mensagem) as w:
                 for r in publicados:
                     w.salvar_requisito(r)
                 w.salvar_entrevista(entrevista.model_copy(update={"status": novo}))
-            return Publicacao([r.id for r in publicados], itens, paginas, ws.push())
+            return Publicacao(
+                [r.id for r in publicados],
+                [r.publicacoes["rastreador"] for r in publicados],
+                [r.publicacoes["wiki"] for r in publicados],
+                ws.push(),
+            )

@@ -185,7 +185,7 @@ def test_evidencia_que_nao_veio_da_busca_nao_resolve():
 
 
 def test_incorporar_gera_nova_versao_e_preserva_fronteira_de_confianca(area):
-    original = req("RF-0001", conflitos=["RF-0002"])
+    original = req("RF-0001", conflitos=["RF-0002"], publicacoes={"wiki": "https://wiki/RF-0001"})
     _, decisao = responder(
         prg("PRG-0001", afeta=["RF-0001"]), "sim", area, decisao_id="DEC-0001", agora=AGORA
     )
@@ -196,6 +196,7 @@ def test_incorporar_gera_nova_versao_e_preserva_fronteira_de_confianca(area):
             saida = super().gerar_json(tarefa, sistema, usuario, schema)
             saida["requisitos"][0]["status"] = "aprovado"
             saida["requisitos"][0]["conflitos"] = ["RF-0002", "RF-0404"]
+            saida["requisitos"][0]["publicacoes"] = {"wiki": "https://inventada"}
             saida["requisitos"].append({**saida["requisitos"][0], "id": "RF-0999"})
             return saida
 
@@ -204,6 +205,7 @@ def test_incorporar_gera_nova_versao_e_preserva_fronteira_de_confianca(area):
     assert novo.id == "RF-0001" and novo.decisoes == ["DEC-0001"]
     assert "Decisão DEC-0001" in novo.descricao
     assert (novo.status, novo.fontes, novo.conflitos) == (original.status, original.fontes, ["RF-0002"])
+    assert novo.publicacoes == {"wiki": "https://wiki/RF-0001"}
     assert inc.ignorados == ["RF-0999: não estava entre os itens afetados"]
     assert [(t.termo, t.fonte) for t in inc.glossario] == [("alçada", "DEC-0001"), ("rating", "DEC-0001")]
 

@@ -386,6 +386,8 @@ class Workspace:
             linhas += ["", "## Decisões", "", *(f"- [{d}](../decisoes/{d}.md)" for d in r.decisoes)]
         if r.conflitos:
             linhas += ["", "## Possíveis conflitos", "", *(f"- [{c}]({c}.md)" for c in r.conflitos)]
+        if r.publicacoes:
+            linhas += ["", "## Publicações", "", *(f"- {d}: <{u}>" for d, u in r.publicacoes.items())]
         return "\n".join(linhas)
 
     def ler_requisito(self, requisito_id: str) -> Requisito:

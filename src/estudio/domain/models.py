@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from datetime import datetime
 from enum import StrEnum
-from typing import Annotated, Literal, Union
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -153,6 +153,7 @@ class Requisito(Modelo):
     fontes: list[Fonte] = []
     decisoes: list[Id] = []  # DEC-0001
     conflitos: list[Id] = []
+    publicacoes: dict[str, str] = {}  # destino (rastreador, wiki) -> URL externa
 
     @model_validator(mode="after")
     def _coerente(self) -> Requisito:
@@ -234,7 +235,7 @@ class Bloco(Modelo):
     condicao_senao: str | None = None
 
 
-Passo = Annotated[Union[Mensagem, Bloco], Field(discriminator="kind")]
+Passo = Annotated[Mensagem | Bloco, Field(discriminator="kind")]
 Bloco.model_rebuild()
 
 

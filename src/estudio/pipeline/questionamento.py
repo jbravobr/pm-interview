@@ -204,7 +204,7 @@ def responder(
 def incorporar(decisao: Decisao, itens_afetados: Sequence[Requisito | Diagrama], llm: LLM) -> Incorporacao:
     """Gera as novas versões dos itens afetados e os termos de glossário que a decisão fixa.
 
-    Fronteira: só itens recebidos voltam; id, tipo, fontes e status ficam os originais; a decisão entra
+    Fronteira: só itens recebidos voltam; id, tipo, fontes, status e publicações ficam os originais; a decisão entra
     em `decisoes` de cada requisito alterado; conflitos só podem sair, nunca entrar.
     """
     originais = {i.id: i for i in itens_afetados}
@@ -237,6 +237,7 @@ def incorporar(decisao: Decisao, itens_afetados: Sequence[Requisito | Diagrama],
                     "categoria_rnf": orig.categoria_rnf,
                     "status": orig.status,
                     "fontes": orig.fontes,
+                    "publicacoes": orig.publicacoes,
                     "decisoes": list(dict.fromkeys([*orig.decisoes, decisao.id])),
                     "conflitos": [c for c in r.conflitos if c in orig.conflitos],
                 }

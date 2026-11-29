@@ -123,7 +123,9 @@ def executar_tarefas(
 
     ctx = _contexto(entrevista, transcricoes)
     saida = tarefa("requisitos", SaidaRequisitos, ctx, obrigatoria=True)
-    candidatos = [r.model_copy(update={"status": StatusRequisito.RASCUNHO}) for r in saida.requisitos]
+    candidatos = [
+        r.model_copy(update={"status": StatusRequisito.RASCUNHO, "publicacoes": {}}) for r in saida.requisitos
+    ]
     verificacao = verificar_requisitos(candidatos, transcricoes, decisoes_validas)
     ctx_itens = {
         **ctx,
