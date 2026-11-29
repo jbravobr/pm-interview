@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import re
 
 import pytest
@@ -75,7 +76,7 @@ SEQUENCIA_LINHA = re.compile(
     r"(?P<decl>actor|participant) p_\w+ as (?P<alias>.+)"
     r"|p_\w+(?:->>|-\)|-->>)p_\w+: (?P<msg>.+)"
     r"|(?:alt|else|opt|loop|par) (?P<bloco>.+)"
-    r"|and em paralelo|end|sequenceDiagram|autonumber"
+    r"|and em paralelo|end|sequenceDiagram|autonumber|%%\{init: .*\}%%"
     r")$"
 )
 
@@ -106,7 +107,7 @@ def test_sequencia_com_texto_hostil_nao_injeta_sintaxe():
     assert mermaid.validar_sequencia(d) == []
     saida = mermaid.sequencia(d)
     linhas = saida.splitlines()
-    assert linhas[:2] == ["sequenceDiagram", "    autonumber"]
+    assert linhas[1:3] == ["sequenceDiagram", "    autonumber"]
     for linha in linhas:
         casamento = SEQUENCIA_LINHA.match(linha)
         assert casamento, f"linha fora da gramática esperada: {linha!r}"
@@ -120,6 +121,47 @@ def test_sequencia_com_texto_hostil_nao_injeta_sintaxe():
     assert sum(1 for linha in linhas if linha.strip() == "end") == 3  # alt, loop e par
 
 
+def test_sequencia_aplica_halo_nos_rotulos_para_a_linha_de_vida_nao_riscar_o_texto():
+    primeira = mermaid.sequencia(exemplos.sequencia_kyc_pj()).splitlines()[0]
+    assert primeira.startswith("%%{init: ") and primeira.endswith("}%%")
+    config = json.loads(primeira[len("%%{init: ") : -len("}%%")])
+    seletores, regra = config["themeCSS"].split("{")
+    classes = (".messageText", ".labelText", ".loopText", ".noteText")
+    assert {s.strip() for s in seletores.split(",")} == {*classes, *(f"{c} tspan" for c in classes)}
+    assert "paint-order: stroke" in regra and "stroke: #fff" in regra and "stroke-width: 4px" in regra
+    assert config["themeCSS"].count("{") == config["themeCSS"].count("}") == 1
+    assert not set("<>") & set(primeira), "o Mermaid descarta diretiva com < ou >"
+
+
+def test_sequencia_ordena_participantes_pessoas_primeiro_e_por_primeira_aparicao():
+    participantes = [
+        Participante(id="Db", nome="Base", tipo="banco_dados"),
+        Participante(id="Api", nome="API", tipo="sistema"),
+        Participante(id="Mudo", nome="Sem mensagens", tipo="externo"),
+        Participante(id="App", nome="App", tipo="sistema"),
+        Participante(id="Gerente", nome="Gerente", tipo="ator"),
+        Participante(id="Cliente", nome="Cliente", tipo="ator"),
+    ]
+    passos = [
+        _m("App", "Api", "pede"),
+        Bloco(tipo="opt", condicao="c", passos=[_m("Cliente", "App", "abre"), _m("Api", "Db", "grava")]),
+        _m("Gerente", "App", "aprova"),
+    ]
+    d = DiagramaSequencia(id="SEQ-0102", titulo="x", objetivo="x", participantes=participantes, passos=passos)
+    declarados = [linha.split()[1] for linha in mermaid.sequencia(d).splitlines() if " as " in linha]
+    assert declarados == ["p_Cliente", "p_Gerente", "p_App", "p_Api", "p_Db", "p_Mudo"]
+    linhas = mermaid.explicar_sequencia(d).splitlines()
+    tabela = [linha.split("|")[1].strip() for linha in linhas if linha.startswith("| ")]
+    assert [n for n in tabela if n in {p.nome for p in participantes}] == [
+        "Cliente",
+        "Gerente",
+        "App",
+        "API",
+        "Base",
+        "Sem mensagens",
+    ]
+
+
 def test_sequencia_blocos_aninhados_e_numeracao_igual_ao_autonumber():
     d = exemplos.sequencia_kyc_pj()
     saida = mermaid.sequencia(d)
@@ -129,7 +171,8 @@ def test_sequencia_blocos_aninhados_e_numeracao_igual_ao_autonumber():
     assert "        loop A cada 24h até a decisão do Compliance\n" in saida
     assert "p_Onb-)p_PLD: " in saida and "p_PLD-->>p_Onb: " in saida and "p_Rep->>p_App: " in saida
     # autonumber conta as mensagens na ordem do texto, inclusive dentro dos blocos
-    no_diagrama = [_decodificar(linha.split(": ", 1)[1]) for linha in saida.splitlines() if ": " in linha]
+    mensagens = [linha for linha in saida.splitlines()[1:] if ": " in linha]
+    no_diagrama = [_decodificar(linha.split(": ", 1)[1]) for linha in mensagens]
     explicacao = mermaid.explicar_sequencia(d)
     linhas = [linha for linha in explicacao.splitlines() if re.match(r"^\| \d+ \|", linha)]
     assert [int(linha.split("|")[1]) for linha in linhas] == list(range(1, len(no_diagrama) + 1))

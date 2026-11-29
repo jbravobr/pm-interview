@@ -12,7 +12,16 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 
 from estudio.diagrams._texto import encurtar, limpar, md, quebrar
-from estudio.domain.models import Bloco, DiagramaSequencia, Jornada, Mensagem, Passo, Transicao, Workflow
+from estudio.domain.models import (
+    Bloco,
+    DiagramaSequencia,
+    Jornada,
+    Mensagem,
+    Participante,
+    Passo,
+    Transicao,
+    Workflow,
+)
 
 __all__ = [
     "explicar_jornada",
@@ -147,9 +156,30 @@ def validar_sequencia(d: DiagramaSequencia) -> list[str]:
     return erros
 
 
+# A linha de vida passa por cima dos rótulos que atravessam outros participantes. O halo branco em volta
+# do texto (pintado antes do preenchimento) a esconde só ali, sem mover nada no layout. O tema do Mermaid
+# zera o stroke também no `tspan` filho, por isso o seletor repete cada classe com `tspan`. O seletor `>`
+# não serve: o Mermaid descarta a diretiva que contém `<` ou `>`.
+_HALO = "paint-order: stroke; stroke: #fff; stroke-width: 4px; stroke-linejoin: round;"
+_ROTULOS = ", ".join(f".{c}, .{c} tspan" for c in ("messageText", "labelText", "loopText", "noteText"))
+_SEQUENCIA_INIT = '%%{init: {"themeCSS": "' + _ROTULOS + " { " + _HALO + ' }"}}%%'
+
+
+def _ordem_participantes(d: DiagramaSequencia) -> list[Participante]:
+    """Pessoas primeiro, depois cada participante na ordem em que aparece nas mensagens.
+
+    Quem conversa em seguida fica lado a lado, o que encurta as setas e reduz cruzamentos de linha de vida.
+    """
+    aparicao: dict[str, int] = {}
+    for m in _mensagens(d.passos):
+        for pid in (m.de, m.para):
+            aparicao.setdefault(pid, len(aparicao))
+    return sorted(d.participantes, key=lambda p: (p.tipo != "ator", aparicao.get(p.id, len(aparicao))))
+
+
 def sequencia(d: DiagramaSequencia) -> str:
-    linhas = ["sequenceDiagram", "    autonumber"]
-    for p in d.participantes:
+    linhas = [_SEQUENCIA_INIT, "sequenceDiagram", "    autonumber"]
+    for p in _ordem_participantes(d):
         linhas.append(f"    {_DECLARACAO[p.tipo]} {_participante(p.id)} as {texto(p.nome, p.id)}")
     linhas += ["    " * linha.nivel + linha.codigo for linha in _percorrer(d.passos, 1, "")]
     return _linhas(linhas)
@@ -162,10 +192,12 @@ def explicar_sequencia(d: DiagramaSequencia) -> str:
         "",
         "### Participantes",
         "",
+        "Da esquerda para a direita, na ordem do diagrama.",
+        "",
         "| Participante | Tipo |",
         "|---|---|",
     ]
-    linhas += [f"| {md(p.nome)} | {_TIPO_PARTICIPANTE[p.tipo]} |" for p in d.participantes]
+    linhas += [f"| {md(p.nome)} | {_TIPO_PARTICIPANTE[p.tipo]} |" for p in _ordem_participantes(d)]
     linhas += [
         "",
         "### Mensagens",

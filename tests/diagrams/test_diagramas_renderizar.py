@@ -27,8 +27,8 @@ def test_renderiza_cada_tipo_pelo_registro(fabrica):
         assert artefatos.extensao == ".bpmn" and artefatos.fonte.startswith("<?xml")
     else:
         assert artefatos.extensao == ".mmd"
-        assert artefatos.fonte.splitlines()[0] in ("sequenceDiagram", "stateDiagram-v2") or (
-            artefatos.fonte.splitlines()[1] == "journey"
+        assert artefatos.fonte.splitlines()[0] == "stateDiagram-v2" or (
+            artefatos.fonte.splitlines()[1] in ("sequenceDiagram", "journey")
         )
 
 
