@@ -147,7 +147,8 @@ fieldset { border: 1px solid var(--borda); border-radius: var(--raio); padding: 
 /* ---------- conteúdo ---------- */
 .markdown table { border-collapse: collapse; margin: .6rem 0; background: var(--superficie); font-size: .92rem; }
 .markdown th, .markdown td { border: 1px solid #d5dbe1; padding: .35rem .55rem; text-align: left; vertical-align: top;
-  min-width: 8ch; }
+  min-width: 12ch; }
+.markdown th:first-child, .markdown td:first-child { min-width: 0; }
 .tabela-rolavel { max-width: 100%; overflow-x: auto; margin: .6rem 0; }
 .tabela-rolavel > table { margin: 0; }
 .markdown th { background: var(--primaria-suave); }
