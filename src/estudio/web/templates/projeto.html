@@ -1,0 +1,123 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf_input, selo_status, data %}
+{% block titulo %}{{ projeto.nome }}{% endblock %}
+{% block conteudo %}
+<h1>{{ projeto.nome }}</h1>
+<p>{{ projeto.descricao }}</p>
+<p class="nota">{{ rotulo(projeto.segmento) }} · Produtos: {{ projeto.produtos|join(", ") or "—" }} · Workspace <code>{{ projeto.id }}</code></p>
+
+<section id="entrevistas" aria-labelledby="t-entrevistas">
+  <h2 id="t-entrevistas">Entrevistas</h2>
+  {% if entrevistas %}
+  <table class="tabela">
+    <caption class="sr">Entrevistas do projeto</caption>
+    <thead><tr><th scope="col">Id</th><th scope="col">Título</th><th scope="col">Área</th><th scope="col">Produto</th><th scope="col">Data</th><th scope="col">Situação</th></tr></thead>
+    <tbody>
+    {% for e in entrevistas %}
+      <tr>
+        <td><a href="/projetos/{{ projeto.id }}/entrevistas/{{ e.id }}">{{ e.id }}</a></td>
+        <td>{{ e.titulo }}</td><td>{{ e.area }}</td><td>{{ e.produto }}</td><td>{{ e.data }}</td>
+        <td>{{ selo_status(e.status) }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="vazio">Nenhuma entrevista ainda.</p>
+  {% endif %}
+
+  {% if pode_criar %}
+  <details class="cartao"{% if not entrevistas %} open{% endif %}>
+    <summary>Nova entrevista</summary>
+    <form method="post" action="/projetos/{{ projeto.id }}/entrevistas" class="grade-form">
+      {{ csrf_input(csrf) }}
+      <div class="campo largo"><label for="titulo">Título</label><input id="titulo" name="titulo" required minlength="2" maxlength="140"></div>
+      <div class="campo"><label for="area">Área de negócio</label><input id="area" name="area" required minlength="2" maxlength="140"></div>
+      <div class="campo">
+        <label for="produto">Produto</label>
+        <input id="produto" name="produto" required minlength="2" maxlength="140" list="produtos-projeto">
+        <datalist id="produtos-projeto">{% for p in projeto.produtos %}<option value="{{ p }}">{% endfor %}</datalist>
+      </div>
+      <div class="campo">
+        <label for="segmento">Segmento</label>
+        <select id="segmento" name="segmento">
+          {% for s in segmentos %}<option value="{{ s.value }}"{% if s == projeto.segmento %} selected{% endif %}>{{ rotulo(s) }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="campo"><label for="data">Data da entrevista</label><input id="data" name="data" type="date" required></div>
+      <div class="campo largo">
+        <label for="entrevistados">Entrevistados</label>
+        <input id="entrevistados" name="entrevistados" aria-describedby="entrevistados-ajuda" maxlength="1000">
+        <p class="ajuda" id="entrevistados-ajuda">Nome e papel, separados por vírgula. Não use CPF nem contato pessoal.</p>
+      </div>
+      <div><button class="botao" type="submit">Criar entrevista</button></div>
+    </form>
+  </details>
+  {% endif %}
+</section>
+
+<section aria-labelledby="t-requisitos">
+  <h2 id="t-requisitos">Requisitos</h2>
+  {% if total_requisitos %}
+  <div class="indicadores">
+    {% for s in status_requisito %}{% if por_status[s] %}
+    <a class="indicador" href="/projetos/{{ projeto.id }}/requisitos?status={{ s.value }}"><span class="indicador-valor">{{ por_status[s] }}</span> {{ rotulo(s) }}</a>
+    {% endif %}{% endfor %}
+  </div>
+  <p>
+    {% for t in tipos_requisito %}<a href="/projetos/{{ projeto.id }}/requisitos?tipo={{ t.value }}">{{ por_tipo[t] }} {{ rotulo(t)|lower }}</a>{% if not loop.last %} · {% endif %}{% endfor %}
+    · <a href="/projetos/{{ projeto.id }}/requisitos/nao-funcionais">levantamento de não funcionais</a>
+  </p>
+  {% else %}
+  <p class="vazio">Os requisitos aparecem depois da análise de uma entrevista.</p>
+  {% endif %}
+</section>
+
+<section aria-labelledby="t-diagramas">
+  <h2 id="t-diagramas">Diagramas</h2>
+  {% if diagramas %}
+  <ul class="lista-links">
+    {% for d, pasta in diagramas %}<li><a href="/projetos/{{ projeto.id }}/diagramas/{{ d.id }}"><code>{{ d.id }}</code> {{ d.titulo }}</a></li>{% endfor %}
+  </ul>
+  {% else %}
+  <p class="vazio">Nenhum diagrama ainda.</p>
+  {% endif %}
+</section>
+
+<section id="glossario" aria-labelledby="t-glossario">
+  <h2 id="t-glossario">Glossário</h2>
+  {% if glossario %}
+  <table class="tabela">
+    <caption class="sr">Termos do glossário</caption>
+    <thead><tr><th scope="col">Termo</th><th scope="col">Definição</th><th scope="col">Evitar</th><th scope="col">Fonte</th></tr></thead>
+    <tbody>
+    {% for t in glossario %}
+      <tr><th scope="row">{{ t.termo }}</th><td>{{ t.definicao }}</td><td>{{ t.evitar|join(", ") or "—" }}</td>
+        <td>{% if t.fonte and t.fonte.startswith("DEC-") %}<a href="/projetos/{{ projeto.id }}/decisoes/{{ t.fonte }}">{{ t.fonte }}</a>{% else %}{{ t.fonte or "—" }}{% endif %}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="vazio">Glossário vazio.</p>
+  {% endif %}
+</section>
+
+<section id="decisoes" aria-labelledby="t-decisoes">
+  <h2 id="t-decisoes">Decisões</h2>
+  {% if decisoes %}
+  <ul class="lista-links">
+    {% for d in decisoes %}<li><a href="/projetos/{{ projeto.id }}/decisoes/{{ d.id }}"><code>{{ d.id }}</code> {{ d.titulo }}</a> <span class="nota">— {{ d.decidido_por }}</span></li>{% endfor %}
+  </ul>
+  {% else %}
+  <p class="vazio">As decisões nascem das respostas do questionamento.</p>
+  {% endif %}
+</section>
+
+<section aria-labelledby="t-historico">
+  <h2 id="t-historico">Histórico recente</h2>
+  <ul class="lista-links">
+    {% for c in commits %}<li><a href="/projetos/{{ projeto.id }}/historico/{{ c.sha }}">{{ c.mensagem }}</a> <span class="nota">— {{ c.autor }}, {{ data(c.data) }}</span></li>{% endfor %}
+  </ul>
+  <p><a href="/projetos/{{ projeto.id }}/historico">Ver histórico completo</a></p>
+</section>
+{% endblock %}

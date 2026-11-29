@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block titulo %}Diagramas{% endblock %}
+{% block conteudo %}
+<h1>Diagramas</h1>
+<p class="nota">O LLM gera só o modelo de cada diagrama; o layout e a notação saem de código determinístico, com a mesma numeração no desenho e na explicação.</p>
+{% for grupo, itens in grupos %}
+<section aria-labelledby="g-{{ loop.index }}">
+  <h2 id="g-{{ loop.index }}">{{ grupo }}</h2>
+  <ul class="lista-links">
+    {% for d in itens %}<li><a href="/projetos/{{ projeto.id }}/diagramas/{{ d.id }}"><code>{{ d.id }}</code> {{ d.titulo }}</a>{% if d.requisitos %} <span class="nota">— {{ d.requisitos|join(", ") }}</span>{% endif %}</li>{% endfor %}
+  </ul>
+</section>
+{% else %}
+<p class="vazio">Nenhum diagrama ainda. Eles aparecem depois da análise de uma entrevista.</p>
+{% endfor %}
+{% endblock %}

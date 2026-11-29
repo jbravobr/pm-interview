@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block titulo %}{{ titulo }}{% endblock %}
+{% block conteudo %}
+<section class="cartao estreito erro" aria-labelledby="t-erro">
+  <p class="erro-codigo">Erro {{ status }}</p>
+  <h1 id="t-erro">{{ titulo }}</h1>
+  {% if detalhe %}<p>{{ detalhe }}</p>{% endif %}
+  <p>
+    <button class="botao secundario" type="button" data-voltar hidden>Voltar</button>
+    <a class="botao" href="/projetos">Ir para os projetos</a>
+  </p>
+</section>
+{% endblock %}

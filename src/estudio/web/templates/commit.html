@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% from "_macros.html" import data %}
+{% block titulo %}Commit {{ c.sha[:8] }}{% endblock %}
+{% block conteudo %}
+<p class="migalha"><a href="/projetos/{{ projeto.id }}/historico">Histórico</a> / {{ c.sha[:8] }}</p>
+<h1>{{ c.mensagem }}</h1>
+<dl class="dados">
+  <div><dt>Autor</dt><dd>{{ c.autor }} &lt;{{ c.email }}&gt;</dd></div>
+  <div><dt>Data</dt><dd>{{ data(c.data) }}</dd></div>
+  <div><dt>Commit</dt><dd><code>{{ c.sha }}</code></dd></div>
+</dl>
+
+<section aria-labelledby="t-alteracoes">
+  <h2 id="t-alteracoes">Arquivos alterados ({{ alteracoes|length }})</h2>
+  <table class="tabela">
+    <caption class="sr">Arquivos alterados neste commit</caption>
+    <thead><tr><th scope="col">Mudança</th><th scope="col">Arquivo</th><th scope="col">Ver</th></tr></thead>
+    <tbody>
+    {% for status, caminho in alteracoes %}
+      <tr>
+        <td>{{ {"A": "Criado", "M": "Alterado", "D": "Removido"}.get(status, status) }}</td>
+        <td><code>{{ caminho }}</code></td>
+        <td>
+          {% if status != "D" %}<a href="/projetos/{{ projeto.id }}/arquivo?caminho={{ caminho|urlencode }}&amp;rev={{ c.sha }}">conteúdo</a>{% endif %}
+          {% if status == "M" %} · <a href="/projetos/{{ projeto.id }}/arquivo?caminho={{ caminho|urlencode }}&amp;rev={{ c.sha }}&amp;diff=true">diferença</a>{% endif %}
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+
+<details class="cartao">
+  <summary>Todos os arquivos nesta revisão ({{ arquivos|length }})</summary>
+  <ul class="lista-arquivos">
+    {% for caminho in arquivos %}<li><a href="/projetos/{{ projeto.id }}/arquivo?caminho={{ caminho|urlencode }}&amp;rev={{ c.sha }}"><code>{{ caminho }}</code></a></li>{% endfor %}
+  </ul>
+</details>
+{% endblock %}

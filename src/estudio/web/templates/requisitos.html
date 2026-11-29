@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% from "_macros.html" import selo_status %}
+{% block titulo %}Requisitos{% endblock %}
+{% block conteudo %}
+<h1>Requisitos</h1>
+<form method="get" action="/projetos/{{ projeto.id }}/requisitos" class="filtros" aria-label="Filtrar requisitos">
+  <div class="campo">
+    <label for="f-tipo">Tipo</label>
+    <select id="f-tipo" name="tipo"><option value="">Todos</option>
+      {% for t in tipos %}<option value="{{ t.value }}"{% if filtros.tipo == t.value %} selected{% endif %}>{{ rotulo(t) }}</option>{% endfor %}
+    </select>
+  </div>
+  <div class="campo">
+    <label for="f-status">Situação</label>
+    <select id="f-status" name="status"><option value="">Todas</option>
+      {% for s in status_lista %}<option value="{{ s.value }}"{% if filtros.status == s.value %} selected{% endif %}>{{ rotulo(s) }}</option>{% endfor %}
+    </select>
+  </div>
+  <div class="campo">
+    <label for="f-segmento">Segmento</label>
+    <select id="f-segmento" name="segmento"><option value="">Todos</option>
+      {% for s in segmentos %}<option value="{{ s.value }}"{% if filtros.segmento == s.value %} selected{% endif %}>{{ rotulo(s) }}</option>{% endfor %}
+    </select>
+  </div>
+  <div class="campo">
+    <label for="f-produto">Produto</label>
+    <select id="f-produto" name="produto"><option value="">Todos</option>
+      {% for p in produtos %}<option value="{{ p }}"{% if filtros.produto == p %} selected{% endif %}>{{ p }}</option>{% endfor %}
+    </select>
+  </div>
+  <div class="filtros-botoes">
+    <button class="botao" type="submit">Filtrar</button>
+    <a class="botao secundario" href="/projetos/{{ projeto.id }}/requisitos">Limpar</a>
+  </div>
+</form>
+
+<p class="nota" role="status">{{ requisitos|length }} de {{ total }} requisitos.</p>
+{% if requisitos %}
+<table class="tabela">
+  <caption class="sr">Requisitos filtrados</caption>
+  <thead><tr><th scope="col">Id</th><th scope="col">Título</th><th scope="col">Tipo</th><th scope="col">Situação</th><th scope="col">Prioridade</th><th scope="col">Segmento</th><th scope="col">Produto</th></tr></thead>
+  <tbody>
+  {% for r in requisitos %}
+    <tr>
+      <td><a href="/projetos/{{ projeto.id }}/requisitos/{{ r.id }}"><code>{{ r.id }}</code></a></td>
+      <td>{{ r.titulo }}{% if r.conflitos %} <span class="selo selo-alerta" title="Possível conflito com {{ r.conflitos|join(', ') }}">conflito</span>{% endif %}</td>
+      <td>{{ rotulo(r.tipo) }}{% if r.categoria_rnf %} · {{ rotulo(r.categoria_rnf) }}{% endif %}</td>
+      <td>{{ selo_status(r.status) }}</td>
+      <td>{{ r.prioridade.value }}</td>
+      <td>{{ r.segmento.value }}</td>
+      <td>{{ r.produto }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p class="vazio">Nenhum requisito com estes filtros.</p>
+{% endif %}
+{% endblock %}

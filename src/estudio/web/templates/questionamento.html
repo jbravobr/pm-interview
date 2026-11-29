@@ -1,0 +1,118 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf_input, selo_status %}
+{% block titulo %}Questionamento {{ e.id }}{% endblock %}
+{% block conteudo %}
+<p class="migalha"><a href="/projetos/{{ projeto.id }}#entrevistas">Entrevistas</a> / <a href="{{ base }}">{{ e.id }}</a> / Questionamento</p>
+<h1>Questionamento — {{ e.titulo }} {{ selo_status(e.status) }}</h1>
+<p class="nota">Cada rodada traz todas as perguntas cujas dependências já foram respondidas. “Aceitar recomendação” registra a recomendação como decisão. Fatos que as fontes de conhecimento responderam não chegam à área.</p>
+
+{% if not atual %}
+<p class="vazio">O questionamento ainda não começou.</p>
+{% else %}
+<section aria-labelledby="t-rodada">
+  <h2 id="t-rodada">Rodada {{ atual }}</h2>
+  {% if tem_questionario %}
+  <p><a class="botao secundario" href="{{ base }}/questionamento/rodadas/{{ atual }}" download>Exportar questionário (Markdown)</a></p>
+  {% endif %}
+  {% if abertas and pode_responder %}
+  <form method="post" action="{{ base }}/questionamento/responder" class="perguntas">
+    {{ csrf_input(csrf) }}
+    <ol class="lista-perguntas">
+    {% for p in da_rodada %}
+      <li class="pergunta{% if p.status.value != 'aberta' %} respondida{% endif %}" id="{{ p.id }}">
+        {% if p.status.value == 'aberta' %}
+        <fieldset>
+          <legend><span class="pergunta-numero">{{ loop.index }}.</span> {{ p.titulo }} <code>{{ p.id }}</code></legend>
+          <div class="markdown">{{ markdown(p.corpo) }}</div>
+          {% if p.afeta %}<p class="nota">Afeta: {{ p.afeta|join(", ") }}</p>{% endif %}
+          <p class="recomendacao"><strong>Recomendação:</strong> {{ p.recomendacao }}</p>
+          <div class="opcao">
+            <input type="radio" id="{{ p.id }}-sim" name="escolha-{{ p.id }}" value="sim">
+            <label for="{{ p.id }}-sim">Aceitar recomendação</label>
+          </div>
+          {% for o in p.opcoes %}
+          <div class="opcao">
+            <input type="radio" id="{{ p.id }}-op{{ loop.index }}" name="escolha-{{ p.id }}" value="{{ loop.index }}">
+            <label for="{{ p.id }}-op{{ loop.index }}">Opção {{ loop.index }}: {{ o }}</label>
+          </div>
+          {% endfor %}
+          <div class="opcao">
+            <input type="radio" id="{{ p.id }}-outra" name="escolha-{{ p.id }}" value="outra" data-texto="{{ p.id }}-texto">
+            <label for="{{ p.id }}-outra">Outra resposta</label>
+          </div>
+          <div class="campo">
+            <label for="{{ p.id }}-texto">Resposta em texto livre</label>
+            <textarea id="{{ p.id }}-texto" name="texto-{{ p.id }}" rows="2" maxlength="2000" data-escolha="{{ p.id }}-outra"></textarea>
+          </div>
+        </fieldset>
+        {% else %}
+        <p><span class="pergunta-numero">{{ loop.index }}.</span> {{ p.titulo }} <code>{{ p.id }}</code> — respondida: {{ p.resposta }}
+          {% if decisoes.get(p.id) %}(<a href="/projetos/{{ projeto.id }}/decisoes/{{ decisoes[p.id] }}">{{ decisoes[p.id] }}</a>){% endif %}</p>
+        {% endif %}
+      </li>
+    {% endfor %}
+    </ol>
+    <p class="nota">Pode responder parte das perguntas agora; a próxima rodada abre quando todas desta forem respondidas.</p>
+    <button class="botao" type="submit">Registrar respostas</button>
+  </form>
+  {% elif abertas %}
+  <ol class="lista-perguntas">
+    {% for p in da_rodada %}
+    <li class="pergunta"><span class="pergunta-numero">{{ loop.index }}.</span> {{ p.titulo }} <code>{{ p.id }}</code>
+      <p class="recomendacao"><strong>Recomendação:</strong> {{ p.recomendacao }}</p></li>
+    {% endfor %}
+  </ol>
+  <p class="nota">Só analista e área de negócio respondem às perguntas.</p>
+  {% elif fronteira_vazia %}
+  <p class="aviso aviso-sucesso">Fronteira vazia: não há pergunta aberta. A área pode confirmar o entendimento compartilhado.</p>
+  {% endif %}
+</section>
+{% endif %}
+
+<section aria-labelledby="t-confirmar" class="cartao">
+  <h2 id="t-confirmar">Portão de confirmação</h2>
+  <form method="post" action="{{ base }}/confirmar">
+    {{ csrf_input(csrf) }}
+    <button class="botao" type="submit"{% if not pode_confirmar %} disabled aria-describedby="confirmar-ajuda"{% endif %}>Confirmar entendimento compartilhado</button>
+  </form>
+  <p class="nota" id="confirmar-ajuda">
+    {% if pode_confirmar %}Todas as perguntas foram respondidas ou resolvidas pelas fontes.
+    {% elif not em_questionamento %}Disponível só durante o questionamento.
+    {% else %}Libera quando nenhuma pergunta estiver aberta e para analista ou área de negócio.{% endif %}
+  </p>
+</section>
+
+<section aria-labelledby="t-fatos">
+  <h2 id="t-fatos">Fatos resolvidos pelas fontes</h2>
+  {% if fatos %}
+  <ul class="fatos">
+    {% for p, href in fatos %}
+    <li>
+      <strong>{{ p.titulo }}</strong> <code>{{ p.id }}</code>
+      <blockquote>{{ p.resposta }}</blockquote>
+      Evidência:
+      {% if href %}<a href="{{ href }}"{% if externo(href) %} rel="noopener noreferrer" target="_blank"{% endif %}>{{ p.evidencia }}</a>{% else %}<code>{{ p.evidencia }}</code>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="vazio">Nenhum fato resolvido pelas fontes até agora.</p>
+  {% endif %}
+</section>
+
+{% if anteriores %}
+<section aria-labelledby="t-anteriores">
+  <h2 id="t-anteriores">Respondidas em rodadas anteriores</h2>
+  <table class="tabela">
+    <caption class="sr">Perguntas já respondidas</caption>
+    <thead><tr><th scope="col">Rodada</th><th scope="col">Pergunta</th><th scope="col">Resposta</th><th scope="col">Por</th><th scope="col">Decisão</th></tr></thead>
+    <tbody>
+    {% for p in anteriores %}
+      <tr><td>{{ p.rodada }}</td><td>{{ p.titulo }} <code>{{ p.id }}</code></td><td>{{ p.resposta }}</td><td>{{ p.respondida_por }}</td>
+        <td>{% if decisoes.get(p.id) %}<a href="/projetos/{{ projeto.id }}/decisoes/{{ decisoes[p.id] }}">{{ decisoes[p.id] }}</a>{% else %}—{% endif %}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+{% endblock %}

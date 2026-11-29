@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf_input, selo_status %}
+{% block titulo %}{{ e.id }} · {{ e.titulo }}{% endblock %}
+{% block conteudo %}
+<p class="migalha"><a href="/projetos/{{ projeto.id }}#entrevistas">Entrevistas</a> / {{ e.id }}</p>
+<h1>{{ e.titulo }} {{ selo_status(e.status) }}</h1>
+
+<dl class="dados">
+  <div><dt>Área</dt><dd>{{ e.area }}</dd></div>
+  <div><dt>Produto</dt><dd>{{ e.produto }}</dd></div>
+  <div><dt>Segmento</dt><dd>{{ rotulo(e.segmento) }}</dd></div>
+  <div><dt>Data</dt><dd>{{ e.data }}</dd></div>
+  <div><dt>Entrevistados</dt><dd>{{ e.entrevistados|join(", ") or "—" }}</dd></div>
+  <div><dt>Transcrições</dt><dd>{{ e.transcricoes|length }}</dd></div>
+</dl>
+
+<section class="acoes" aria-labelledby="t-acoes">
+  <h2 id="t-acoes">Próximos passos</h2>
+  {% if botoes or pode_publicar or perguntas %}
+  <div class="botoes">
+    {% for b in botoes %}
+    <form method="post" action="{{ b.acao }}">
+      {{ csrf_input(csrf) }}
+      <button class="botao" type="submit"{% if not b.habilitado %} disabled aria-describedby="porque-desabilitado"{% endif %}>{{ b.rotulo }}</button>
+    </form>
+    {% endfor %}
+    {% if perguntas %}<a class="botao secundario" href="/projetos/{{ projeto.id }}/entrevistas/{{ e.id }}/questionamento">Abrir questionamento</a>{% endif %}
+    {% if pode_publicar %}<a class="botao" href="/projetos/{{ projeto.id }}/entrevistas/{{ e.id }}/publicar">Publicar…</a>{% endif %}
+  </div>
+  {% if botoes|rejectattr("habilitado")|list %}
+  <p class="nota" id="porque-desabilitado">A confirmação libera quando não houver pergunta aberta no questionamento.</p>
+  {% endif %}
+  {% else %}
+  <p class="nota">Nenhuma ação disponível para os seus papéis nesta etapa.</p>
+  {% endif %}
+</section>
+
+{% if pode_carregar %}
+<section class="cartao" aria-labelledby="t-upload">
+  <h2 id="t-upload">Carregar transcrições</h2>
+  <form method="post" action="/projetos/{{ projeto.id }}/entrevistas/{{ e.id }}/transcricoes" enctype="multipart/form-data">
+    {{ csrf_input(csrf) }}
+    <div class="campo">
+      <label for="arquivos">Arquivos de transcrição</label>
+      <input id="arquivos" name="arquivos" type="file" multiple required accept="{{ aceitos }}" aria-describedby="arquivos-ajuda">
+      <p class="ajuda" id="arquivos-ajuda">Aceita {{ aceitos }}; até {{ max_arquivos }} arquivos de {{ limite_mb }} MB cada. CPF, CNPJ, e-mail, telefone, cartão e conta são removidos antes de gravar e antes do LLM.</p>
+    </div>
+    <button class="botao" type="submit">Carregar</button>
+  </form>
+</section>
+{% endif %}
+
+{% if requisitos %}
+<section aria-labelledby="t-req">
+  <h2 id="t-req">Requisitos desta entrevista</h2>
+  <p><a href="/projetos/{{ projeto.id }}/requisitos">{{ requisitos|length }} requisitos</a> com fonte nas transcrições desta entrevista ou alterados por decisões dela.</p>
+</section>
+{% endif %}
+
+<section id="relatorio" aria-labelledby="t-relatorio">
+  <h2 id="t-relatorio">Relatório da análise</h2>
+  {% if relatorio %}
+  <div class="markdown">{{ markdown(relatorio) }}</div>
+  {% else %}
+  <p class="vazio">A análise ainda não rodou.</p>
+  {% endif %}
+</section>
+
+<section aria-labelledby="t-transcricoes">
+  <h2 id="t-transcricoes">Transcrições redigidas</h2>
+  {% for t in transcricoes %}
+  <details class="transcricao" id="{{ t.id }}" open>
+    <summary><strong>{{ t.id }}</strong> · {{ t.nome_arquivo }} · {{ t.segmentos|length }} segmentos · {{ t.pii_removidas }} dados pessoais removidos</summary>
+    <ol class="segmentos">
+      {% for s in t.segmentos %}
+      <li id="{{ t.id }}-{{ s.n }}" value="{{ s.n }}">
+        <a class="ancora" href="#{{ t.id }}-{{ s.n }}" aria-label="Link para o segmento {{ s.n }}">#{{ s.n }}</a>
+        {% if s.inicio %}<span class="tempo">{{ s.inicio }}</span>{% endif %}
+        <strong>{{ s.falante or "—" }}:</strong> {{ s.texto }}
+      </li>
+      {% endfor %}
+    </ol>
+  </details>
+  {% else %}
+  <p class="vazio">Nenhuma transcrição carregada.</p>
+  {% endfor %}
+</section>
+{% endblock %}

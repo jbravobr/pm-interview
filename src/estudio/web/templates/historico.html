@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% from "_macros.html" import data %}
+{% block titulo %}Histórico{% endblock %}
+{% block conteudo %}
+<h1>Histórico do workspace</h1>
+<p class="nota">Cada operação no Estúdio é um commit com a pessoa como autora. É o mesmo <code>git log</code> que um agente lê no repositório.</p>
+<table class="tabela">
+  <caption class="sr">Commits do workspace, do mais recente ao mais antigo</caption>
+  <thead><tr><th scope="col">Data</th><th scope="col">Autor</th><th scope="col">Operação</th><th scope="col">Commit</th></tr></thead>
+  <tbody>
+  {% for c in commits %}
+    <tr>
+      <td>{{ data(c.data) }}</td>
+      <td>{{ c.autor }} <span class="nota">&lt;{{ c.email }}&gt;</span></td>
+      <td><a href="/projetos/{{ projeto.id }}/historico/{{ c.sha }}">{{ c.mensagem }}</a></td>
+      <td><code>{{ c.sha[:8] }}</code></td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

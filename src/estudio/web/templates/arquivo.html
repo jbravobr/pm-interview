@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% from "_macros.html" import diff as mostrar_diff, data %}
+{% block titulo %}{{ caminho }}{% endblock %}
+{% block conteudo %}
+<p class="migalha"><a href="/projetos/{{ projeto.id }}/historico">Histórico</a> / <code>{{ caminho }}</code></p>
+<h1><code>{{ caminho }}</code></h1>
+<p class="nota">Revisão <code>{{ rev[:8] if rev != "HEAD" else "atual" }}</code>{% if diff %} comparada com a anterior{% endif %}.</p>
+
+{% if diff %}
+{{ mostrar_diff(diff) }}
+{% else %}
+<pre class="arquivo" tabindex="0" aria-label="Conteúdo de {{ caminho }}">{{ conteudo }}</pre>
+{% endif %}
+
+<section aria-labelledby="t-versoes">
+  <h2 id="t-versoes">Versões deste arquivo</h2>
+  <table class="tabela">
+    <caption class="sr">Commits que mudaram este arquivo</caption>
+    <thead><tr><th scope="col">Data</th><th scope="col">Autor</th><th scope="col">Operação</th><th scope="col">Abrir</th></tr></thead>
+    <tbody>
+    {% for c in versoes %}
+      <tr>
+        <td>{{ data(c.data) }}</td><td>{{ c.autor }}</td><td>{{ c.mensagem }}</td>
+        <td><a href="/projetos/{{ projeto.id }}/arquivo?caminho={{ caminho|urlencode }}&amp;rev={{ c.sha }}"><code>{{ c.sha[:8] }}</code></a></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}

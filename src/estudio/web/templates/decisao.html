@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block titulo %}{{ d.id }}{% endblock %}
+{% block conteudo %}
+<p class="migalha"><a href="/projetos/{{ projeto.id }}#decisoes">Decisões</a> / {{ d.id }}</p>
+<h1><code>{{ d.id }}</code> {{ d.titulo }}</h1>
+<dl class="dados">
+  <div><dt>Situação</dt><dd>Aceita</dd></div>
+  <div><dt>Decidido por</dt><dd>{{ d.decidido_por }}</dd></div>
+  <div><dt>Data</dt><dd>{{ d.decidido_em.strftime("%d/%m/%Y %H:%M") }} UTC</dd></div>
+  <div><dt>Pergunta</dt><dd><code>{{ pergunta.id }}</code> ({{ pergunta.entrevista_id }}, rodada {{ pergunta.rodada or "—" }})</dd></div>
+</dl>
+<section aria-labelledby="t-contexto"><h2 id="t-contexto">Contexto</h2><div class="markdown">{{ markdown(d.contexto) }}</div></section>
+<section aria-labelledby="t-decisao"><h2 id="t-decisao">Decisão</h2><p class="destaque">{{ d.decisao }}</p></section>
+<section aria-labelledby="t-alt"><h2 id="t-alt">Alternativas consideradas</h2>
+  {% if d.alternativas %}<ul>{% for a in d.alternativas %}<li>{{ a }}</li>{% endfor %}</ul>{% else %}<p class="vazio">Nenhuma registrada.</p>{% endif %}
+</section>
+<section aria-labelledby="t-cons"><h2 id="t-cons">Consequências</h2><p>{{ d.consequencias or "—" }}</p></section>
+<section aria-labelledby="t-afeta"><h2 id="t-afeta">Requisitos alterados por esta decisão</h2>
+  {% if afetados %}
+  <ul class="lista-links">{% for r in afetados %}<li><a href="/projetos/{{ projeto.id }}/requisitos/{{ r.id }}"><code>{{ r.id }}</code> {{ r.titulo }}</a></li>{% endfor %}</ul>
+  {% else %}<p class="vazio">Nenhum requisito ligado.</p>{% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block titulo %}Estúdio{% endblock %} · Estúdio de Requisitos</title>
+<link rel="stylesheet" href="/static/css/estudio.css">
+{% block cabeca %}{% endblock %}
+</head>
+<body>
+<a class="pular" href="#conteudo">Pular para o conteúdo</a>
+<header class="topo">
+  <a class="marca" href="/projetos"><span class="marca-simbolo" aria-hidden="true">ER</span> Estúdio de Requisitos</a>
+  <span class="ambiente" title="Ambiente local, sem Azure, com LLM e conectores simulados">Sandbox</span>
+  {% if usuario %}
+  <div class="conta">
+    <span class="conta-nome">{{ usuario.nome }}</span>
+    <span class="papeis">{% for p in usuario.papeis|sort %}<span class="selo selo-papel">{{ rotulo(p) }}</span>{% endfor %}</span>
+    <form method="post" action="/sair">
+      <input type="hidden" name="{{ campo_csrf }}" value="{{ csrf }}">
+      <button class="botao secundario pequeno" type="submit">Sair</button>
+    </form>
+  </div>
+  {% endif %}
+</header>
+<div class="corpo{% if projeto %} com-lateral{% endif %}">
+  {% if projeto %}
+  <nav class="lateral" aria-label="Navegação do projeto">
+    <p class="lateral-rotulo">Projeto</p>
+    <p class="lateral-projeto">{{ projeto.nome }}</p>
+    <ul>
+      {% set itens = [
+        ("visao", "/projetos/" ~ projeto.id, "Visão geral"),
+        ("entrevistas", "/projetos/" ~ projeto.id ~ "#entrevistas", "Entrevistas"),
+        ("requisitos", "/projetos/" ~ projeto.id ~ "/requisitos", "Requisitos"),
+        ("rnf", "/projetos/" ~ projeto.id ~ "/requisitos/nao-funcionais", "Não funcionais"),
+        ("diagramas", "/projetos/" ~ projeto.id ~ "/diagramas", "Diagramas"),
+        ("glossario", "/projetos/" ~ projeto.id ~ "#glossario", "Glossário e decisões"),
+        ("historico", "/projetos/" ~ projeto.id ~ "/historico", "Histórico"),
+      ] %}
+      {% for chave, href, texto in itens %}
+      <li><a href="{{ href }}"{% if secao == chave %} aria-current="page"{% endif %}>{{ texto }}</a></li>
+      {% endfor %}
+    </ul>
+    <p class="lateral-rodape"><a href="/projetos">← Todos os projetos</a></p>
+  </nav>
+  {% endif %}
+  <main id="conteudo" tabindex="-1">
+    {% for a in avisos %}
+    <div class="aviso aviso-{{ a.tipo }}" role="status">{{ a.texto }}</div>
+    {% endfor %}
+    {% block conteudo %}{% endblock %}
+  </main>
+</div>
+<script src="/static/js/estudio.js"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

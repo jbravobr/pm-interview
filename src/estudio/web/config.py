@@ -1,0 +1,67 @@
+"""Configuração `ESTUDIO_*` da camada web."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from pydantic import SecretStr, model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from estudio.domain.models import Papel, Usuario
+
+USUARIOS_DEV_PADRAO = "ana=analista,bruno=area_negocio,carla=aprovador,admin=admin"
+_NOMES = {
+    "ana": "Ana Analista",
+    "bruno": "Bruno Negócio",
+    "carla": "Carla Aprovadora",
+    "admin": "Administração",
+}
+
+
+class ConfiguracaoInvalida(ValueError):
+    pass
+
+
+class ConfiguracaoWeb(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="ESTUDIO_", env_file=".env", extra="ignore")
+
+    modo_dev: bool = True
+    secret_key: SecretStr | None = None
+    usuarios_dev: str = USUARIOS_DEV_PADRAO
+    dados: Path = Path("data")
+    host: str = "127.0.0.1"
+    porta: int = 8000
+    chave_rastreador: str = "REQ"
+    max_arquivos: int = 10
+    sessao_horas: int = 8
+
+    @model_validator(mode="after")
+    def _segredo_fora_do_dev(self) -> ConfiguracaoWeb:
+        if self.modo_dev:
+            return self
+        if self.secret_key is None:
+            raise ValueError("ESTUDIO_SECRET_KEY é obrigatório fora do modo dev")
+        if len(self.secret_key.get_secret_value()) < 32:
+            raise ValueError("ESTUDIO_SECRET_KEY precisa de pelo menos 32 caracteres")
+        return self
+
+
+def usuarios_dev(texto: str) -> dict[str, Usuario]:
+    """`login=papel[+papel],...` vira os usuários do login de desenvolvimento."""
+    usuarios: dict[str, Usuario] = {}
+    for item in filter(None, (p.strip() for p in texto.split(","))):
+        login, _, papeis = item.partition("=")
+        try:
+            usuario = Usuario(
+                login=login.strip(),
+                nome=_NOMES.get(login.strip(), login.strip().capitalize()),
+                papeis=frozenset(Papel(p.strip()) for p in papeis.split("+") if p.strip()),
+            )
+        except ValueError as e:
+            raise ConfiguracaoInvalida(f"ESTUDIO_USUARIOS_DEV inválido em {item!r}: {e}") from None
+        if not usuario.papeis:
+            raise ConfiguracaoInvalida(f"ESTUDIO_USUARIOS_DEV: {login!r} sem papel")
+        usuarios[usuario.login] = usuario
+    if not usuarios:
+        raise ConfiguracaoInvalida("ESTUDIO_USUARIOS_DEV não define nenhum usuário")
+    return usuarios

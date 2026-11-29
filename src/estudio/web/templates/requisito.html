@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf_input, selo_status, diff as mostrar_diff, historico_versoes %}
+{% block titulo %}{{ r.id }} · {{ r.titulo }}{% endblock %}
+{% block conteudo %}
+<p class="migalha"><a href="/projetos/{{ projeto.id }}/requisitos">Requisitos</a> / {{ r.id }}</p>
+<h1><code>{{ r.id }}</code> {{ r.titulo }} {{ selo_status(r.status) }}</h1>
+
+<dl class="dados">
+  <div><dt>Tipo</dt><dd>{{ rotulo(r.tipo) }}{% if r.categoria_rnf %} · {{ rotulo(r.categoria_rnf) }}{% endif %}</dd></div>
+  <div><dt>Prioridade</dt><dd>{{ r.prioridade.value }}</dd></div>
+  <div><dt>Segmento</dt><dd>{{ rotulo(r.segmento) }}</dd></div>
+  <div><dt>Produto</dt><dd>{{ r.produto }}</dd></div>
+  <div><dt>Ator</dt><dd>{{ r.ator }}</dd></div>
+  {% if r.jornada %}<div><dt>Jornada</dt><dd>{{ r.jornada }}</dd></div>{% endif %}
+  {% if r.categoria_rnf %}<div><dt>Métrica</dt><dd>{% if metrica %}{{ metrica }}{% else %}<span class="selo selo-alerta">sem métrica explícita</span>{% endif %}</dd></div>{% endif %}
+</dl>
+
+<p class="descricao">{{ r.descricao }}</p>
+
+{% if eventos %}
+<section class="acoes" aria-labelledby="t-acoes">
+  <h2 id="t-acoes">Ações</h2>
+  <div class="botoes">
+  {% for evento, texto in eventos %}
+    <form method="post" action="/projetos/{{ projeto.id }}/requisitos/{{ r.id }}/transicoes">
+      {{ csrf_input(csrf) }}
+      <input type="hidden" name="evento" value="{{ evento }}">
+      <button class="botao{% if evento in ('rejeitar', 'devolver') %} secundario{% endif %}" type="submit"{% if evento == 'rejeitar' %} data-confirmar="Rejeitar {{ r.id }}?"{% endif %}>{{ texto }}</button>
+    </form>
+  {% endfor %}
+  </div>
+</section>
+{% endif %}
+
+<section aria-labelledby="t-criterios">
+  <h2 id="t-criterios">Critérios de aceite</h2>
+  {% for c in r.criterios_aceite %}<pre class="gherkin">{{ c }}</pre>{% endfor %}
+</section>
+
+{% if r.dados or r.regulatorio %}
+<section aria-labelledby="t-dados">
+  <h2 id="t-dados">Dados e regulatório</h2>
+  {% if r.dados %}<p><strong>Dados:</strong> {{ r.dados|join("; ") }}</p>{% endif %}
+  {% if r.regulatorio %}<p><strong>Regulatório:</strong> {{ r.regulatorio|join("; ") }}</p>{% endif %}
+</section>
+{% endif %}
+
+<section aria-labelledby="t-fontes">
+  <h2 id="t-fontes">Fontes</h2>
+  {% for f in r.fontes %}
+  <figure class="fonte">
+    <blockquote class="trecho">“{{ f.trecho }}”</blockquote>
+    <figcaption>
+      {% set ent = entrevista_de.get(f.transcricao_id) %}
+      {% if ent %}<a href="/projetos/{{ projeto.id }}/entrevistas/{{ ent }}#{{ f.transcricao_id }}-{{ f.segmento }}">{{ f.transcricao_id }}, segmento {{ f.segmento }}</a>{% else %}{{ f.transcricao_id }}, segmento {{ f.segmento }}{% endif %}
+      {% if f.inicio %} · {{ f.inicio }}{% endif %}
+    </figcaption>
+  </figure>
+  {% else %}
+  <p class="vazio">Sem trecho de transcrição: sustentado só por decisão.</p>
+  {% endfor %}
+</section>
+
+<section aria-labelledby="t-decisoes">
+  <h2 id="t-decisoes">Decisões ligadas</h2>
+  {% if decisoes %}
+  <ul class="lista-links">
+    {% for d in decisoes %}<li><a href="/projetos/{{ projeto.id }}/decisoes/{{ d.id }}"><code>{{ d.id }}</code> {{ d.titulo }}</a>: {{ d.decisao }} <span class="nota">— {{ d.decidido_por }}</span></li>{% endfor %}
+  </ul>
+  {% else %}
+  <p class="vazio">Nenhuma decisão alterou este requisito.</p>
+  {% endif %}
+</section>
+
+<section aria-labelledby="t-conflitos">
+  <h2 id="t-conflitos">Possíveis conflitos</h2>
+  {% if conflitos %}
+  <ul class="lista-links">
+    {% for c, existe in conflitos %}<li>{% if existe %}<a href="/projetos/{{ projeto.id }}/requisitos/{{ c }}"><code>{{ c }}</code></a>{% else %}<code>{{ c }}</code> (substituído){% endif %}</li>{% endfor %}
+  </ul>
+  {% else %}
+  <p class="vazio">Nenhum candidato a conflito.</p>
+  {% endif %}
+</section>
+
+{% if r.publicacoes %}
+<section aria-labelledby="t-publicacoes">
+  <h2 id="t-publicacoes">Publicações</h2>
+  <ul class="lista-links">
+  {% for destino, url in r.publicacoes.items() %}
+    <li>{{ destino|capitalize }}: {% if externo(url) %}<a href="{{ url }}" rel="noopener noreferrer" target="_blank">{{ url }}</a>{% else %}<code>{{ url }}</code>{% endif %}</li>
+  {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+<section aria-labelledby="t-versoes">
+  <h2 id="t-versoes">Histórico de versões</h2>
+  {{ historico_versoes(historico, a, b, "/projetos/" ~ projeto.id ~ "/requisitos/" ~ r.id) }}
+  {% if diff %}
+  <h3>Diferença <code>{{ a[:8] }}</code> → <code>{{ b[:8] }}</code></h3>
+  {{ mostrar_diff(diff) }}
+  {% endif %}
+  <p><a href="/projetos/{{ projeto.id }}/arquivo?caminho=requisitos/{{ r.id }}.md">Ver o arquivo versionado</a></p>
+</section>
+{% endblock %}

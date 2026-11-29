@@ -1,0 +1,39 @@
+{% macro csrf_input(csrf) %}<input type="hidden" name="{{ campo_csrf }}" value="{{ csrf }}">{% endmacro %}
+
+{% macro selo_status(valor) %}<span class="selo selo-{{ valor.value }}">{{ rotulo(valor) }}</span>{% endmacro %}
+
+{% macro data(valor) %}{{ valor[:10] }} {{ valor[11:16] }}{% endmacro %}
+
+{% macro diff(linhas) %}
+<pre class="diff" aria-label="Diferenças entre as versões">{% for l in linhas %}<span class="diff-{{ l.classe }}">{{ l.texto }}</span>
+{% endfor %}</pre>
+{% endmacro %}
+
+{% macro historico_versoes(historico, a, b, acao, campos_extra="") %}
+{% if historico|length > 1 %}
+<form method="get" action="{{ acao }}" class="comparar">
+  <div class="campo">
+    <label for="versao-a">Versão anterior</label>
+    <select id="versao-a" name="a">
+      {% for c in historico %}<option value="{{ c.sha }}"{% if c.sha == a %} selected{% endif %}>{{ c.sha[:8] }} · {{ c.data[:10] }} · {{ c.autor }}</option>{% endfor %}
+    </select>
+  </div>
+  <div class="campo">
+    <label for="versao-b">Versão nova</label>
+    <select id="versao-b" name="b">
+      {% for c in historico %}<option value="{{ c.sha }}"{% if c.sha == b %} selected{% endif %}>{{ c.sha[:8] }} · {{ c.data[:10] }} · {{ c.autor }}</option>{% endfor %}
+    </select>
+  </div>
+  <button class="botao secundario" type="submit">Comparar</button>
+</form>
+{% endif %}
+<table class="tabela">
+  <caption class="sr">Versões</caption>
+  <thead><tr><th scope="col">Data</th><th scope="col">Autor</th><th scope="col">Operação</th><th scope="col">Commit</th></tr></thead>
+  <tbody>
+  {% for c in historico %}
+    <tr><td>{{ data(c.data) }}</td><td>{{ c.autor }}</td><td>{{ c.mensagem }}</td><td><code>{{ c.sha[:8] }}</code></td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endmacro %}

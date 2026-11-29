@@ -1,0 +1,85 @@
+"""Exceção vira página amigável com status 4xx/5xx, sem stack trace. O detalhe técnico fica só no log."""
+
+from __future__ import annotations
+
+import logging
+
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import Response
+from pydantic import ValidationError
+from starlette.exceptions import HTTPException
+
+from estudio.connectors import ErroConector
+from estudio.domain.states import TransicaoInvalida
+from estudio.llm import ErroLLM
+from estudio.pipeline.ingest import ArquivoInvalido
+from estudio.pipeline.questionamento import PerguntaFechada
+from estudio.servicos import AcessoNegado, ConfirmacaoBloqueada
+from estudio.store.workspace import CaminhoInvalido, ErroWorkspace, NaoEncontrado
+from estudio.web.auth import LoginInvalido
+from estudio.web.base import NaoAutenticado, ir, mensagens_validacao, pagina
+from estudio.web.seguranca import CorpoGrande, CsrfInvalido
+
+log = logging.getLogger("estudio.web")
+
+# Ordem da MRO decide: a classe mais específica ganha. `None` como mensagem: texto fixo, sem o detalhe.
+_MAPA: dict[type[BaseException], tuple[int, str, str | None]] = {
+    CsrfInvalido: (403, "Formulário expirado", "Recarregue a página e envie de novo."),
+    AcessoNegado: (403, "Acesso negado", ""),
+    TransicaoInvalida: (409, "Ação não permitida agora", ""),
+    ConfirmacaoBloqueada: (409, "Ainda há perguntas abertas", ""),
+    PerguntaFechada: (409, "Pergunta já respondida", ""),
+    NaoEncontrado: (404, "Não encontrado", "O item pedido não existe neste projeto."),
+    CaminhoInvalido: (400, "Endereço inválido", "O caminho ou a revisão pedida não é válida."),
+    ArquivoInvalido: (400, "Arquivo recusado", ""),
+    LoginInvalido: (400, "Login inválido", ""),
+    CorpoGrande: (413, "Envio grande demais", ""),
+    ErroConector: (502, "Serviço externo indisponível", ""),
+    ErroLLM: (502, "Falha no modelo de linguagem", "Tente de novo em instantes."),
+    ErroWorkspace: (409, "Conflito no repositório do projeto", "Recarregue a página e tente de novo."),
+    ValidationError: (400, "Dados inválidos", ""),
+    ValueError: (400, "Dados inválidos", ""),
+}
+
+
+def _detalhe(e: BaseException, fixo: str | None) -> str:
+    if fixo:
+        return fixo
+    if isinstance(e, ValidationError):
+        return mensagens_validacao(e)
+    if isinstance(e, ErroConector):
+        return f"{e.conector}: {e.mensagem}"
+    return str(e)[:400]
+
+
+def _erro(request: Request, status: int, titulo: str, detalhe: str) -> Response:
+    return pagina(request, "erro.html", {"status": status, "titulo": titulo, "detalhe": detalhe}, status)
+
+
+def registrar(app: FastAPI) -> None:
+    @app.exception_handler(NaoAutenticado)
+    async def _login(request: Request, e: NaoAutenticado) -> Response:
+        return ir("/entrar")
+
+    @app.exception_handler(RequestValidationError)
+    async def _parametros(request: Request, e: RequestValidationError) -> Response:
+        campos = sorted({str(erro["loc"][-1]) for erro in e.errors()})
+        return _erro(request, 400, "Endereço ou dados inválidos", f"Verifique: {', '.join(campos)}.")
+
+    @app.exception_handler(HTTPException)
+    async def _http(request: Request, e: HTTPException) -> Response:
+        titulo = {404: "Página não encontrada", 405: "Método não permitido"}.get(
+            e.status_code, "Requisição inválida"
+        )
+        detalhe = e.detail if isinstance(e.detail, str) and e.status_code < 500 else ""
+        return _erro(request, e.status_code, titulo, detalhe)
+
+    async def _dominio(request: Request, e: Exception) -> Response:
+        # O Starlette escolhe o handler pela MRO; aqui a mesma busca acha a linha do mapa.
+        status, titulo, fixo = next(_MAPA[c] for c in type(e).__mro__ if c in _MAPA)
+        log.info("%s %s -> %d %s: %s", request.method, request.url.path, status, type(e).__name__, e)
+        return _erro(request, status, titulo, _detalhe(e, fixo))
+
+    for classe in _MAPA:
+        app.add_exception_handler(classe, _dominio)

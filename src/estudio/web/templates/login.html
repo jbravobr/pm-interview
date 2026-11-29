@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf_input %}
+{% block titulo %}Entrar{% endblock %}
+{% block conteudo %}
+<section class="cartao estreito">
+  <h1>Entrar</h1>
+  <p class="nota">Login de desenvolvimento do sandbox: escolha um usuário configurado. No banco, a entrada é pelo Entra ID.</p>
+  <form method="post" action="/entrar">
+    {{ csrf_input(csrf) }}
+    <fieldset>
+      <legend>Usuário</legend>
+      {% for u in usuarios %}
+      <div class="opcao">
+        <input type="radio" id="login-{{ u.login }}" name="login" value="{{ u.login }}"{% if loop.first %} checked{% endif %}>
+        <label for="login-{{ u.login }}"><strong>{{ u.nome }}</strong> <span class="nota">({{ u.login }})</span>
+          {% for p in u.papeis|sort %}<span class="selo selo-papel">{{ rotulo(p) }}</span>{% endfor %}</label>
+      </div>
+      {% endfor %}
+    </fieldset>
+    <button class="botao" type="submit">Entrar</button>
+  </form>
+</section>
+{% endblock %}

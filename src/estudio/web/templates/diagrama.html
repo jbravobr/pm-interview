@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% from "_macros.html" import diff as mostrar_diff, historico_versoes %}
+{% block titulo %}{{ d.id }} · {{ d.titulo }}{% endblock %}
+{% block cabeca %}
+{% if notacao == "bpmn" %}
+<link rel="stylesheet" href="/static/vendor/bpmn-js/diagram-js.css">
+<link rel="stylesheet" href="/static/vendor/bpmn-js/bpmn-js.css">
+{% endif %}
+{% endblock %}
+{% block conteudo %}
+<p class="migalha"><a href="/projetos/{{ projeto.id }}/diagramas">Diagramas</a> / {{ d.id }}</p>
+<h1><code>{{ d.id }}</code> {{ d.titulo }}</h1>
+<p class="nota">{{ tipo }} · {{ d.objetivo }}</p>
+
+<div class="barra-diagrama" role="toolbar" aria-label="Controles do diagrama">
+  <button class="botao secundario pequeno" type="button" data-zoom="mais" aria-label="Aproximar">+ Zoom</button>
+  <button class="botao secundario pequeno" type="button" data-zoom="menos" aria-label="Afastar">− Zoom</button>
+  <button class="botao secundario pequeno" type="button" data-zoom="ajustar">Ajustar à tela</button>
+  <a class="botao secundario pequeno" href="{{ fonte_url }}?baixar=true" download>Baixar fonte (.{{ notacao }})</a>
+</div>
+
+<div class="lado-a-lado">
+  <figure class="visor-moldura">
+    <div id="visor" class="visor visor-{{ notacao }}" data-notacao="{{ notacao }}" data-fonte="{{ fonte_url }}" data-id="{{ d.id }}" role="img" aria-label="Diagrama {{ d.id }}: {{ d.titulo }}. A explicação numerada ao lado descreve cada passo.">
+      <p class="nota" data-carregando>Carregando o diagrama…</p>
+    </div>
+    <p class="erro-visor" id="erro-visor" role="alert" hidden></p>
+  </figure>
+  <section class="explicacao markdown" aria-labelledby="t-explicacao">
+    <h2 id="t-explicacao">Explicação numerada</h2>
+    {{ markdown(explicacao) }}
+  </section>
+</div>
+
+<section aria-labelledby="t-versoes">
+  <h2 id="t-versoes">Histórico do modelo</h2>
+  <p class="nota">O modelo canônico é <code>{{ canonico }}</code>; a notação e a explicação são regeneradas a partir dele.</p>
+  {{ historico_versoes(historico, a, b, base) }}
+  {% if diff %}
+  <h3>Diferença <code>{{ a[:8] }}</code> → <code>{{ b[:8] }}</code></h3>
+  {{ mostrar_diff(diff) }}
+  {% endif %}
+</section>
+{% endblock %}
+{% block scripts %}
+{% if notacao == "bpmn" %}
+<script src="/static/vendor/bpmn-js/bpmn-navigated-viewer.production.min.js"></script>
+{% else %}
+<script src="/static/vendor/mermaid/mermaid.min.js"></script>
+{% endif %}
+<script src="/static/js/diagrama.js"></script>
+{% endblock %}

@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf_input %}
+{% block titulo %}Projetos{% endblock %}
+{% block conteudo %}
+<h1>Projetos</h1>
+<p class="nota">Cada projeto é um repositório Git com requisitos, diagramas e decisões versionados, pronto para agentes lerem pelo <code>AGENTS.md</code>.</p>
+
+{% if projetos %}
+<table class="tabela">
+  <caption class="sr">Projetos existentes</caption>
+  <thead><tr><th scope="col">Projeto</th><th scope="col">Segmento</th><th scope="col">Produtos</th><th scope="col">Criado por</th><th scope="col">Criado em</th></tr></thead>
+  <tbody>
+  {% for p in projetos %}
+    <tr>
+      <td><a href="/projetos/{{ p.id }}">{{ p.nome }}</a><br><span class="nota">{{ p.descricao }}</span></td>
+      <td>{{ rotulo(p.segmento) }}</td>
+      <td>{{ p.produtos|join(", ") or "—" }}</td>
+      <td>{{ p.criado_por }}</td>
+      <td>{{ p.criado_em.strftime("%d/%m/%Y") }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p class="vazio">Nenhum projeto ainda.</p>
+{% endif %}
+
+{% if pode_criar %}
+<section class="cartao">
+  <h2>Novo projeto</h2>
+  <form method="post" action="/projetos" class="grade-form">
+    {{ csrf_input(csrf) }}
+    <div class="campo">
+      <label for="nome">Nome</label>
+      <input id="nome" name="nome" required minlength="3" maxlength="80" autocomplete="off">
+    </div>
+    <div class="campo">
+      <label for="segmento">Segmento</label>
+      <select id="segmento" name="segmento">
+        {% for s in segmentos %}<option value="{{ s.value }}">{{ rotulo(s) }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="campo largo">
+      <label for="descricao">Descrição</label>
+      <textarea id="descricao" name="descricao" rows="2" maxlength="2000"></textarea>
+    </div>
+    <div class="campo largo">
+      <label for="produtos">Produtos</label>
+      <input id="produtos" name="produtos" aria-describedby="produtos-ajuda" maxlength="500">
+      <p class="ajuda" id="produtos-ajuda">Separe por vírgula. Ex.: capital de giro, conta garantida.</p>
+    </div>
+    <div><button class="botao" type="submit">Criar projeto</button></div>
+  </form>
+</section>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,101 @@
+"""Peças comuns das rotas: ids validados na fronteira, dependências, renderização e avisos."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Annotated, Any
+
+import jinja2
+from fastapi import Depends, Request
+from fastapi import Path as PathParam
+from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.templating import Jinja2Templates
+from pydantic import BaseModel, ValidationError
+from starlette.datastructures import FormData
+
+from estudio.domain.models import Usuario
+from estudio.servicos import Estudio
+from estudio.web import apresentacao
+from estudio.web.auth import token_csrf, usuario_da_sessao
+from estudio.web.seguranca import CAMPO_CSRF
+
+ProjetoId = Annotated[str, PathParam(pattern=r"^[a-z0-9][a-z0-9-]{1,62}$")]
+EntrevistaId = Annotated[str, PathParam(pattern=r"^ENT-\d{4}$")]
+RequisitoId = Annotated[str, PathParam(pattern=r"^(RF|RNF|RN)-\d{4}$")]
+DiagramaId = Annotated[str, PathParam(pattern=r"^(PRC|SEQ|WFL|JOR)-\d{4}$")]
+DecisaoId = Annotated[str, PathParam(pattern=r"^DEC-\d{4}$")]
+Sha = Annotated[str, PathParam(pattern=r"^[0-9a-f]{7,40}$")]
+REV = r"^(HEAD|[0-9a-f]{7,40})$"
+PERGUNTA = r"^PRG-\d{4}$"
+
+_DIR = Path(__file__).parent
+templates = Jinja2Templates(
+    env=jinja2.Environment(
+        loader=jinja2.FileSystemLoader(_DIR / "templates"),
+        autoescape=True,
+        undefined=jinja2.StrictUndefined,
+        trim_blocks=True,
+        lstrip_blocks=True,
+    )
+)
+templates.env.globals.update(
+    rotulo=apresentacao.rotulo,
+    markdown=apresentacao.markdown,
+    externo=apresentacao.externo,
+    campo_csrf=CAMPO_CSRF,
+)
+
+
+class NaoAutenticado(Exception):
+    pass
+
+
+def estudio(request: Request) -> Estudio:
+    return request.app.state.estudio
+
+
+def usuario_atual(request: Request) -> Usuario:
+    usuario = usuario_da_sessao(request.session)
+    if usuario is None:
+        raise NaoAutenticado
+    return usuario
+
+
+EstudioDep = Annotated[Estudio, Depends(estudio)]
+UsuarioDep = Annotated[Usuario, Depends(usuario_atual)]
+
+
+def campos(request: Request, modelo: type[BaseModel]) -> Any:
+    """Formulário já lido pela proteção CSRF, validado num modelo tipado."""
+    form: FormData = request.state.form
+    dados = {k: v for k, v in form.items() if isinstance(v, str) and k != CAMPO_CSRF}
+    return modelo.model_validate(dados)
+
+
+def avisar(request: Request, texto: str, tipo: str = "sucesso") -> None:
+    request.session.setdefault("avisos", []).append({"texto": texto, "tipo": tipo})
+    request.session["avisos"] = request.session["avisos"][-5:]
+
+
+def ir(url: str) -> RedirectResponse:
+    return RedirectResponse(url, status_code=303)
+
+
+def pagina(
+    request: Request, nome: str, contexto: dict[str, Any] | None = None, status: int = 200
+) -> HTMLResponse:
+    usuario = usuario_da_sessao(request.session)
+    base = {
+        "usuario": usuario,
+        "csrf": token_csrf(request.session),
+        "avisos": request.session.pop("avisos", []),
+        "projeto": None,
+        "secao": "",
+    }
+    return templates.TemplateResponse(request, nome, {**base, **(contexto or {})}, status_code=status)
+
+
+def mensagens_validacao(e: ValidationError) -> str:
+    return "; ".join(
+        f"{'.'.join(str(p) for p in erro['loc']) or 'formulário'}: {erro['msg']}" for erro in e.errors()[:6]
+    )
