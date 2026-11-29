@@ -6,13 +6,17 @@ Roda só com `uv run pytest -m visual` (a suíte normal pula). A falha guarda a 
 
 from __future__ import annotations
 
+import math
 from collections.abc import Iterator
 
 import pytest
+from diagrams.gerador import gerar_processo, gerar_sequencia
 
 from estudio.diagrams import bpmn, exemplos, mermaid
+from estudio.diagrams._texto import largura_texto, limpar
 from estudio.domain.models import DiagramaSequencia, Jornada, ProcessoBPMN, Workflow
 
+from . import bateria
 from .bateria import BPMN_QUANTIDADE, SEMENTES, Bancada, Caso, EdgeAusente, Tipo, casos
 
 pytestmark = pytest.mark.visual
@@ -47,6 +51,52 @@ def test_detector_acusa_linha_sobre_texto_sem_os_fundos(bancada: Bancada, exempl
     tipo = Tipo.SEQUENCIA if isinstance(modelo, DiagramaSequencia) else Tipo.WORKFLOW
     medicao = bancada.medir(Caso(tipo, f"controle-{modelo.id}", modelo), sem_fundos=True)
     assert any(v.startswith("linha sobre texto") for v in medicao.violacoes), medicao.mensagem()
+
+
+def _titulo_de_lane_em_duas_linhas(nome: str) -> int:
+    """Dimensionamento de lane anterior a b6453cd: título em até 2 linhas na faixa de 30px."""
+    return max(bpmn.LANE_ALTURA_MINIMA, math.ceil(largura_texto(limpar(nome), bpmn.FONTE_TAREFA) / 2) + 40)
+
+
+@pytest.mark.parametrize(
+    ("caso", "modulo", "nome", "valor", "acusacoes"),
+    [
+        (
+            Caso(Tipo.SEQUENCIA, "controle-sem-wrap-19", gerar_sequencia(19)),
+            mermaid,
+            "_QUEBRA",
+            "",
+            ("texto cortado",),
+        ),
+        (
+            Caso(Tipo.BPMN, "controle-titulo-191", gerar_processo(191)),
+            bpmn,
+            "_altura_para_titulo",
+            _titulo_de_lane_em_duas_linhas,
+            ("texto na borda",),
+        ),
+    ],
+    ids=lambda v: v.nome if isinstance(v, Caso) else None,
+)
+def test_detector_acusa_defeito_ja_corrigido_quando_ele_volta(
+    bancada: Bancada, monkeypatch, caso, modulo, nome, valor, acusacoes
+) -> None:
+    """Controle: com a correção desfeita, a bateria acusa de novo o que achou antes dela."""
+    monkeypatch.setattr(modulo, nome, valor)
+    violacoes = bancada.medir(caso).violacoes
+    for acusacao in acusacoes:
+        assert any(acusacao in v for v in violacoes), (acusacao, violacoes)
+
+
+def test_detector_ve_aresta_sob_rotulo(bancada: Bancada, monkeypatch) -> None:
+    """Controle da métrica de rótulo alheio: contando também o próprio rótulo, ela acha as arestas sob rótulos."""
+    assert "id !== dono" in bateria.MEDICAO
+    monkeypatch.setattr(bateria, "MEDICAO", bateria.MEDICAO.replace("id !== dono", "true"))
+    modelo = exemplos.workflow_proposta_credito()
+    medicao = bancada.medir(Caso(Tipo.WORKFLOW, "controle-aresta-sob-rotulo", modelo))
+    assert sum(" passa sob " in v for v in medicao.violacoes) >= len(modelo.transicoes) // 2, (
+        medicao.violacoes
+    )
 
 
 def _mensagens(d: DiagramaSequencia) -> int:
