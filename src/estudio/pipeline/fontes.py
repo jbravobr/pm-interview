@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
+import re
 import unicodedata
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 
 from estudio.domain.models import Fonte, Requisito, SegmentoTranscricao, Transcricao
+
+TRECHO_MIN_CARACTERES = 8
+TRECHO_MIN_PALAVRAS = 3
 
 
 def normalizar(texto: str) -> str:
@@ -37,15 +41,22 @@ class IndiceTranscricoes:
         }
 
     def localizar(self, fonte: Fonte) -> Fonte | None:
-        """Confere o trecho no segmento indicado; se não está lá, procura em qualquer segmento e corrige."""
+        """Confere o trecho no segmento indicado; se não está lá, procura em qualquer segmento e corrige.
+
+        Falha fechada: trecho que normaliza para menos de 8 caracteres ou 3 palavras não verifica, e o
+        casamento exige fronteira de palavra nas duas pontas.
+        """
         alvo = normalizar(fonte.trecho)
+        if len(alvo) < TRECHO_MIN_CARACTERES or len(re.findall(r"\w+", alvo)) < TRECHO_MIN_PALAVRAS:
+            return None
+        padrao = re.compile(rf"(?<!\w){re.escape(alvo)}(?!\w)")
         indicado = self._segmentos.get(fonte.transcricao_id, {}).get(fonte.segmento)
-        if indicado and alvo in indicado[1]:
+        if indicado and padrao.search(indicado[1]):
             return fonte.model_copy(update={"inicio": indicado[0].inicio})
         ordem = sorted(self._segmentos, key=lambda trn: trn != fonte.transcricao_id)
         for trn in ordem:
             for n, (seg, texto) in self._segmentos[trn].items():
-                if alvo in texto:
+                if padrao.search(texto):
                     return Fonte(transcricao_id=trn, segmento=n, trecho=fonte.trecho, inicio=seg.inicio)
         return None
 

@@ -82,3 +82,26 @@ def test_decisao_valida_sustenta_item_sem_fonte():
     v = verificar_requisitos(reqs, TRN, decisoes_validas=frozenset({"DEC-0001"}))
     assert v.aceitos[0].decisoes == ["DEC-0001"] and v.aceitos[0].fontes == []
     assert verificar_requisitos(reqs, TRN).descartes[0].item_id == "RF-0001"
+
+
+def test_trecho_que_normaliza_para_quase_nada_nao_verifica():
+    from estudio.domain.models import Fonte
+    from estudio.pipeline.fontes import IndiceTranscricoes
+
+    indice = IndiceTranscricoes(TRN)
+    for trecho in ["........", " " * 10, "  \t\n      ", "rating anterior."]:
+        assert indice.localizar(Fonte(transcricao_id="TRN-0001", segmento=2, trecho=trecho)) is None, trecho
+
+
+def test_trecho_so_casa_em_fronteira_de_palavra():
+    from estudio.domain.models import Fonte
+    from estudio.pipeline.fontes import IndiceTranscricoes
+
+    indice = IndiceTranscricoes(TRN)
+    assert (
+        indice.localizar(Fonte(transcricao_id="TRN-0001", segmento=2, trecho="stema precisa mostr")) is None
+    )
+    assert (
+        indice.localizar(Fonte(transcricao_id="TRN-0001", segmento=2, trecho="sistema precisa mostrar"))
+        is not None
+    )
