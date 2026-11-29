@@ -416,6 +416,14 @@ class ProvedorEntra:
     def _obter(self, url: str) -> dict[str, Any]:
         try:
             resposta = self._http.get(url)
+            if resposta.is_client_error:
+                log.warning(
+                    "Entra ID: GET %s respondeu %d: %s", url, resposta.status_code, resposta.text[:300]
+                )
+                raise ProvedorIndisponivel(
+                    f"o Entra ID recusou o pedido de configuração (HTTP {resposta.status_code}); "
+                    "confira ESTUDIO_ENTRA_TENANT_ID"
+                )
             resposta.raise_for_status()
             corpo = resposta.json()
         except (httpx.HTTPError, ValueError) as e:

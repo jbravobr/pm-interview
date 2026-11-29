@@ -72,6 +72,7 @@ class IdpFalso:
         self.certificado: x509.Certificate | None = None
         self.codigos: dict[str, dict[str, str]] = {}
         self.buscas_jwks = 0
+        self.fora_do_ar = False
 
     def transporte(self) -> httpx.MockTransport:
         return httpx.MockTransport(self._responder)
@@ -86,6 +87,8 @@ class IdpFalso:
         return codigo, pedido["state"]
 
     def _responder(self, req: httpx.Request) -> httpx.Response:
+        if self.fora_do_ar:
+            raise httpx.ConnectError("sem rede", request=req)
         caminho = req.url.path
         if caminho == f"/{TENANT}/v2.0/.well-known/openid-configuration":
             return httpx.Response(
@@ -511,3 +514,13 @@ def test_duas_abas_abrindo_o_login_nao_se_anulam(cliente: TestClient, idp: IdpFa
     cliente.get("/entrar", follow_redirects=False)
     codigo, state = idp.autorizar(primeira)
     assert cliente.get("/auth/callback", params={"code": codigo, "state": state}).status_code == 200
+
+
+def test_tenant_desconhecido_e_rede_fora_viram_502_com_causa_distinta(tmp_path, idp, eventos):
+    outro_tenant = _cfg(tmp_path, entra_tenant_id="99999999-8888-4777-8666-555555555555")
+    r = TestClient(_app(outro_tenant, idp, eventos), base_url="https://testserver").get("/entrar")
+    assert r.status_code == 502 and "confira ESTUDIO_ENTRA_TENANT_ID" in r.text
+
+    idp.fora_do_ar = True
+    r = TestClient(_app(_cfg(tmp_path), idp, eventos), base_url="https://testserver").get("/entrar")
+    assert r.status_code == 502 and "não respondeu" in r.text
