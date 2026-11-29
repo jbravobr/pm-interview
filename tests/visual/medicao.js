@@ -7,7 +7,9 @@
 // - texto_na_borda: texto dentro de uma figura cheia (caixa, nota, rótulo do alt) com menos de 1 px de folga
 //   até a borda; folga negativa é texto que sai da caixa (cortado ou vazando);
 // - texto_sobre_figura: texto cuja caixa cruza uma figura cheia que não contém o centro dele;
-// - texto_cortado: texto que passa da área do SVG ou do seu foreignObject, onde o navegador o recorta.
+// - texto_cortado: texto que passa da área do SVG ou do seu foreignObject, onde o navegador o recorta;
+// - aresta_sob_rotulo_alheio: aresta (data-edge) que passa sob o rótulo de outra aresta, mesmo coberta pelo
+//   fundo: a linha some sob um rótulo que não é o dela e parece pertencer a ele.
 // Os pontos de tela só têm hit-test dentro da janela: quem chama garante que o SVG inteiro está à vista.
 (svg) => {
   const caixa = b => ({x: b.left, y: b.top, r: b.right, b: b.bottom, w: b.width, h: b.height});
@@ -69,6 +71,9 @@
   const onde = c => ' (x=' + Math.round(c.x - origem.left) + ', y=' + Math.round(c.y - origem.top) + ')';
   const dentro = (c, x, y) => x > c.x + 0.5 && x < c.r - 0.5 && y > c.y + 0.5 && y < c.b - 0.5;
   const cruzamentos = new Map();
+  const alheios = new Map();
+  const aresta = el => el.getAttribute('data-edge') === 'true' ? el.getAttribute('data-id') : null;
+  const donoDoRotulo = el => { const g = el.closest('[data-id]'); return g ? g.getAttribute('data-id') : null; };
   for (const el of tracos) {
     const total = el.getTotalLength();
     const m = el.getScreenCTM();
@@ -87,6 +92,8 @@
         const reg = cruzamentos.get(chave) || {texto: tx.t, traco: nome(el), pontos: 0, expostos: 0, x: Math.round(p.x - origem.left), y: Math.round(p.y - origem.top)};
         reg.pontos++; if (!coberto) reg.expostos++;
         cruzamentos.set(chave, reg);
+        const id = aresta(el), dono = donoDoRotulo(tx.el);
+        if (id && dono && id !== dono) alheios.set(chave, "aresta " + id + " passa sob '" + tx.t + "' (de " + dono + ')' + onde(tx.c));
       }
     }
   }
@@ -107,11 +114,13 @@
       if (ordem.indexOf(tx.el) < ordem.indexOf(f) && cruza(cf, tx.c, 0.5)) cobre.push("'" + dono + "' cobre '" + tx.t + "'" + onde(tx.c));
   }
   // Texto dentro de uma figura cheia (caixa de tarefa, ator, nota, rótulo do alt) precisa de 1 px de folga até a borda.
-  const figuras = [...svg.querySelectorAll('rect, polygon, path, circle')].filter(e => {
-    if (e.classList.contains('fundo-rotulo') || !visivel(e)) return false;
+  // Figuras pequenas (círculo de ator da jornada, início e fim do workflow) só entram na checagem de invasão.
+  const cheias = [...svg.querySelectorAll('rect, polygon, path, circle')].filter(e => {
+    if (e.classList.contains('fundo-rotulo') || e.closest('marker, defs') || !visivel(e)) return false;
     const c = getComputedStyle(e);
     return !semCor(c.fill) && parseFloat(c.fillOpacity) > 0;
-  }).map(e => ({e, c: caixa(e.getBoundingClientRect())})).filter(f => f.c.w > 20 && f.c.h > 15);
+  }).map(e => ({e, c: caixa(e.getBoundingClientRect())})).filter(f => f.c.w > 0 && f.c.h > 0);
+  const figuras = cheias.filter(f => f.c.w > 20 && f.c.h > 15);
   const naBorda = [];
   for (const tx of textos) {
     const cx = (tx.c.x + tx.c.r) / 2, cy = (tx.c.y + tx.c.b) / 2;
@@ -125,7 +134,7 @@
   const invade = [];
   for (const tx of textos) {
     const cx = (tx.c.x + tx.c.r) / 2, cy = (tx.c.y + tx.c.b) / 2;
-    for (const f of figuras)
+    for (const f of cheias)
       if (cruza(tx.c, f.c, 1) && !(cx > f.c.x && cx < f.c.r && cy > f.c.y && cy < f.c.b))
         invade.push("'" + tx.t + "' invade " + nome(f.e) + onde(tx.c));
   }
@@ -141,5 +150,6 @@
     linha_sobre_texto: todos.filter(r => r.expostos > 0),
     cruzamentos_cobertos: todos.filter(r => r.expostos === 0).length,
     texto_x_texto: pares, fundo_cobre_texto: cobre, texto_na_borda: naBorda, texto_sobre_figura: invade, texto_cortado: cortados,
+    aresta_sob_rotulo_alheio: [...alheios.values()],
   };
 }
