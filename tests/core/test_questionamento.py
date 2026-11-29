@@ -5,6 +5,7 @@ import pytest
 
 from estudio.connectors import CausaErro, ErroConector
 from estudio.domain.models import Entrevista, NaturezaPergunta, Pergunta, StatusPergunta
+from estudio.llm import RespostaLLM
 from estudio.llm.fake import LLMFake
 from estudio.pipeline.questionamento import (
     MARCA_FATO_NAO_ENCONTRADO,
@@ -177,7 +178,10 @@ def test_defeito_na_fonte_nao_e_engolido():
 def test_evidencia_que_nao_veio_da_busca_nao_resolve():
     class LLMQueInventaEvidencia(LLMFake):
         def gerar_json(self, tarefa, sistema, usuario, schema):
-            return {"resolvida": True, "resposta": "5 dias", "evidencia": "https://inventada"}
+            resposta = super().gerar_json(tarefa, sistema, usuario, schema)
+            return RespostaLLM(
+                {"resolvida": True, "resposta": "5 dias", "evidencia": "https://inventada"}, resposta.uso
+            )
 
     fonte = FonteFalsa([Resultado("jira", "T", "x", None, "PROJ-1")])
     (p,) = resolver_fatos([prg("PRG-0001", natureza="fato")], [fonte], LLMQueInventaEvidencia())
@@ -193,12 +197,13 @@ def test_incorporar_gera_nova_versao_e_preserva_fronteira_de_confianca(area):
 
     class LLMQueExtrapola(LLMFake):
         def gerar_json(self, tarefa, sistema, usuario, schema):
-            saida = super().gerar_json(tarefa, sistema, usuario, schema)
+            resposta = super().gerar_json(tarefa, sistema, usuario, schema)
+            saida = resposta.dados
             saida["requisitos"][0]["status"] = "aprovado"
             saida["requisitos"][0]["conflitos"] = ["RF-0002", "RF-0404"]
             saida["requisitos"][0]["publicacoes"] = {"wiki": "https://inventada"}
             saida["requisitos"].append({**saida["requisitos"][0], "id": "RF-0999"})
-            return saida
+            return resposta
 
     inc = incorporar(decisao, [original, wfl("WFL-0001", ["RF-0001"])], LLMQueExtrapola())
     (novo,) = inc.requisitos

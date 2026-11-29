@@ -16,8 +16,9 @@ from collections.abc import Callable
 import httpx
 from pydantic import SecretStr
 
-from estudio.llm._http import Auth, cabecalho_auth, postar
-from estudio.llm.porta import ErroProvedor, LLMInfo, RespostaMalformada
+from estudio.domain.models import UsoLLM
+from estudio.llm._http import Auth, cabecalho_auth, inteiro, postar
+from estudio.llm.porta import ErroLLM, ErroProvedor, LLMInfo, RespostaLLM, RespostaMalformada
 
 VERSAO_API = "2023-06-01"
 
@@ -44,7 +45,8 @@ class AnthropicLLM:
         self._max_tokens = max_tokens
         self._espera = espera
 
-    def gerar_json(self, tarefa: str, sistema: str, usuario: str, schema: dict) -> dict:
+    def gerar_json(self, tarefa: str, sistema: str, usuario: str, schema: dict) -> RespostaLLM:
+        inicio = time.monotonic()
         ferramenta = f"saida_{tarefa}"
         corpo = {
             "model": self.info.modelo,
@@ -69,14 +71,37 @@ class AnthropicLLM:
             tentativas=self._tentativas,
             espera=self._espera,
         )
-        parada = resposta.get("stop_reason")
-        if parada == "refusal":
-            raise ErroProvedor("anthropic: o modelo recusou a tarefa")
-        if parada == "max_tokens":
-            raise ErroProvedor("anthropic: resposta truncada em max_tokens")
-        for bloco in resposta.get("content", []):
-            if bloco.get("type") == "tool_use" and bloco.get("name") == ferramenta:
-                if not isinstance(bloco.get("input"), dict):
-                    raise RespostaMalformada("o input da ferramenta deve ser um objeto JSON")
-                return bloco["input"]
-        raise RespostaMalformada(f"a resposta não chamou a ferramenta `{ferramenta}`")
+        uso = self._uso(resposta, tarefa, inicio)
+        try:
+            return RespostaLLM(_extrair(resposta, ferramenta), uso)
+        except ErroLLM as e:
+            e.uso = uso
+            raise
+
+    def _uso(self, resposta: dict, tarefa: str, inicio: float) -> UsoLLM:
+        u = resposta.get("usage") or {}
+        return UsoLLM(
+            provedor=self.info.provedor,
+            modelo=self.info.modelo,
+            tarefa=tarefa,
+            prompt_versao="",
+            tokens_entrada=inteiro(u, "input_tokens"),
+            tokens_saida=inteiro(u, "output_tokens"),
+            tokens_cache_leitura=inteiro(u, "cache_read_input_tokens"),
+            tokens_cache_escrita=inteiro(u, "cache_creation_input_tokens"),
+            duracao_ms=int((time.monotonic() - inicio) * 1000),
+        )
+
+
+def _extrair(resposta: dict, ferramenta: str) -> dict:
+    parada = resposta.get("stop_reason")
+    if parada == "refusal":
+        raise ErroProvedor("anthropic: o modelo recusou a tarefa")
+    if parada == "max_tokens":
+        raise ErroProvedor("anthropic: resposta truncada em max_tokens")
+    for bloco in resposta.get("content", []):
+        if bloco.get("type") == "tool_use" and bloco.get("name") == ferramenta:
+            if not isinstance(bloco.get("input"), dict):
+                raise RespostaMalformada("o input da ferramenta deve ser um objeto JSON")
+            return bloco["input"]
+    raise RespostaMalformada(f"a resposta não chamou a ferramenta `{ferramenta}`")

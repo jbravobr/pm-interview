@@ -78,7 +78,12 @@ def _resumo(r: httpx.Response) -> str:
         texto = erro.get("message", "") if isinstance(erro, dict) else str(erro)
     except (json.JSONDecodeError, AttributeError):
         texto = r.text
-    return _TOKEN.sub(r"\1[redigido]", texto)[:300]
+    return sem_token(texto)[:300]
+
+
+def sem_token(texto: str) -> str:
+    """Tira chaves `sk-...` e tokens Bearer de um texto que vai para mensagem de erro ou log."""
+    return _TOKEN.sub(r"\1[redigido]", texto)
 
 
 def json_do_texto(texto: str) -> dict:
@@ -94,3 +99,9 @@ def json_do_texto(texto: str) -> dict:
     if not isinstance(dado, dict):
         raise RespostaMalformada("a resposta deve ser um objeto JSON")
     return dado
+
+
+def inteiro(dado: object, chave: str) -> int:
+    """Contagem de tokens do bloco `usage`; ausente ou inválida vale 0."""
+    valor = dado.get(chave) if isinstance(dado, dict) else None
+    return valor if isinstance(valor, int) and valor >= 0 else 0

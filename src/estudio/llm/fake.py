@@ -6,11 +6,14 @@ gatilhos ("precisa", "deve", "tem que"...) viram requisitos com o trecho literal
 
 from __future__ import annotations
 
+import json
 import re
+import time
 import unicodedata
 from collections.abc import Callable
 
-from estudio.llm.porta import LLMInfo
+from estudio.domain.models import UsoLLM
+from estudio.llm.porta import LLMInfo, RespostaLLM
 from estudio.prompts import Linha, ler_usuario
 
 _FRASE = re.compile(r"(?<=[.!?])\s+")
@@ -59,10 +62,24 @@ class LLMFake:
         self.info = LLMInfo("fake", "fake-deterministico-1")
         self.chamadas: list[str] = []
 
-    def gerar_json(self, tarefa: str, sistema: str, usuario: str, schema: dict) -> dict:
+    def gerar_json(self, tarefa: str, sistema: str, usuario: str, schema: dict) -> RespostaLLM:
+        """Custo zero informado pelo próprio provedor; tokens estimados em 4 caracteres por token."""
+        inicio = time.monotonic()
         self.chamadas.append(tarefa)
         contexto, linhas = ler_usuario(usuario)
-        return _TAREFAS[tarefa](contexto, linhas)
+        dados = _TAREFAS[tarefa](contexto, linhas)
+        uso = UsoLLM(
+            provedor=self.info.provedor,
+            modelo=self.info.modelo,
+            tarefa=tarefa,
+            prompt_versao="",
+            tokens_entrada=(len(sistema) + len(usuario)) // 4,
+            tokens_saida=len(json.dumps(dados, ensure_ascii=False)) // 4,
+            custo_usd=0.0,
+            custo_origem="provedor",
+            duracao_ms=int((time.monotonic() - inicio) * 1000),
+        )
+        return RespostaLLM(dados, uso)
 
 
 def _requisitos(ctx: dict, linhas: list[Linha]) -> dict:
@@ -389,4 +406,5 @@ _TAREFAS: dict[str, Callable[[dict, list[Linha]], dict]] = {
     "glossario": _glossario,
     "incorporar_resposta": _incorporar,
     "resolver_fato": _resolver_fato,
+    "teste_conexao": lambda ctx, linhas: {"ok": True},
 }

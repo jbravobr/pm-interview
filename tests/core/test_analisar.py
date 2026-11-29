@@ -3,7 +3,7 @@ from datetime import UTC, datetime
 import pytest
 
 from estudio.domain.models import Entrevista, Pergunta, Requisito, SegmentoTranscricao, Transcricao, Workflow
-from estudio.llm import LLMInfo, SaidaInvalida
+from estudio.llm import LLMInfo, RespostaLLM, SaidaInvalida
 from estudio.llm.fake import LLMFake
 from estudio.pipeline.analisar import (
     Numerador,
@@ -169,7 +169,8 @@ def _entrevista_e_transcricao():
 def test_analisar_com_fake_descarta_fonte_inventada_e_gera_relatorio():
     class FakeQueInventa(LLMFake):
         def gerar_json(self, tarefa, sistema, usuario, schema):
-            saida = super().gerar_json(tarefa, sistema, usuario, schema)
+            resposta = super().gerar_json(tarefa, sistema, usuario, schema)
+            saida = resposta.dados
             if tarefa == "requisitos":
                 inventado = {
                     **saida["requisitos"][0],
@@ -180,7 +181,7 @@ def test_analisar_com_fake_descarta_fonte_inventada_e_gera_relatorio():
                     {"transcricao_id": "TRN-0003", "segmento": 1, "trecho": "frase que ninguém disse"}
                 ]
                 saida["requisitos"].append(inventado)
-            return saida
+            return resposta
 
     e, t = _entrevista_e_transcricao()
     a = analisar(e, [t], FakeQueInventa(), renderizar_falso, proximo_id=lambda p: f"{p}-0001")
@@ -214,11 +215,8 @@ def test_tarefa_opcional_invalida_vira_falha_no_relatorio_e_requisitos_propagam(
             self.info = LLMInfo("fake", "quebra")
 
         def gerar_json(self, tarefa, sistema, usuario, schema):
-            return (
-                {"lixo": 1}
-                if tarefa == self.quebrar
-                else super().gerar_json(tarefa, sistema, usuario, schema)
-            )
+            resposta = super().gerar_json(tarefa, sistema, usuario, schema)
+            return RespostaLLM({"lixo": 1}, resposta.uso) if tarefa == self.quebrar else resposta
 
     e, t = _entrevista_e_transcricao()
     a = analisar(e, [t], FakeQueQuebra("jornadas"), renderizar_falso, proximo_id=lambda p: f"{p}-0001")
@@ -245,11 +243,11 @@ def test_falha_de_renderizacao_descarta_o_diagrama_e_avisa():
 def test_status_e_publicacoes_vindos_do_llm_sao_ignorados():
     class FakeQueSePublica(LLMFake):
         def gerar_json(self, tarefa, sistema, usuario, schema):
-            saida = super().gerar_json(tarefa, sistema, usuario, schema)
+            resposta = super().gerar_json(tarefa, sistema, usuario, schema)
             if tarefa == "requisitos":
-                for r in saida["requisitos"]:
+                for r in resposta.dados["requisitos"]:
                     r.update(status="publicado", publicacoes={"rastreador": "https://falso/1"})
-            return saida
+            return resposta
 
     e, t = _entrevista_e_transcricao()
     a = analisar(e, [t], FakeQueSePublica(), renderizar_falso, proximo_id=lambda p: f"{p}-0001")

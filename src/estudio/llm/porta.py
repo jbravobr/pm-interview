@@ -8,6 +8,8 @@ from typing import Protocol, TypeVar
 
 from pydantic import BaseModel, ValidationError
 
+from estudio.domain.models import UsoLLM
+
 log = logging.getLogger(__name__)
 
 M = TypeVar("M", bound=BaseModel)
@@ -20,14 +22,24 @@ class LLMInfo:
     modelo: str
 
 
+@dataclass(frozen=True)
+class RespostaLLM:
+    """O objeto JSON devolvido pelo modelo e o uso medido da chamada."""
+
+    dados: dict
+    uso: UsoLLM
+
+
 class LLM(Protocol):
     info: LLMInfo
 
-    def gerar_json(self, tarefa: str, sistema: str, usuario: str, schema: dict) -> dict: ...
+    def gerar_json(self, tarefa: str, sistema: str, usuario: str, schema: dict) -> RespostaLLM: ...
 
 
 class ErroLLM(Exception):
-    pass
+    """`uso` vem preenchido quando o provedor respondeu e cobrou antes da falha (truncamento, recusa)."""
+
+    uso: UsoLLM | None = None
 
 
 class ErroProvedor(ErroLLM):
@@ -53,7 +65,7 @@ def gerar_validado(llm: LLM, tarefa: str, sistema: str, usuario: str, modelo: ty
     """Chama o LLM e valida com o modelo da tarefa. Uma nova tentativa com os erros, depois `SaidaInvalida`."""
     schema = modelo.model_json_schema()
     try:
-        return modelo.model_validate(llm.gerar_json(tarefa, sistema, usuario, schema))
+        return modelo.model_validate(llm.gerar_json(tarefa, sistema, usuario, schema).dados)
     except (ValidationError, RespostaMalformada) as e:
         erros = _erros(e)
     log.warning("tarefa %s: saída inválida (%d erros), nova tentativa", tarefa, len(erros))
@@ -67,7 +79,7 @@ def gerar_validado(llm: LLM, tarefa: str, sistema: str, usuario: str, modelo: ty
         ]
     )
     try:
-        return modelo.model_validate(llm.gerar_json(tarefa, sistema, correcao, schema))
+        return modelo.model_validate(llm.gerar_json(tarefa, sistema, correcao, schema).dados)
     except (ValidationError, RespostaMalformada) as e:
         raise SaidaInvalida(tarefa, _erros(e)) from e
 

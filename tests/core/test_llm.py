@@ -4,11 +4,12 @@ import httpx
 import pytest
 from pydantic import SecretStr
 
-from estudio.domain.models import SegmentoTranscricao, Transcricao
+from estudio.domain.models import SegmentoTranscricao, Transcricao, UsoLLM
 from estudio.llm import (
     ConfiguracaoLLM,
     ErroProvedor,
     LLMInfo,
+    RespostaLLM,
     RespostaMalformada,
     SaidaInvalida,
     criar_llm,
@@ -84,7 +85,7 @@ def test_anthropic_formato_do_pedido_e_parsing():
         auth="api-key",
         transport=transporte,
     )
-    assert llm.gerar_json("glossario", "sistema", "usuario", SCHEMA) == {"termos": []}
+    assert llm.gerar_json("glossario", "sistema", "usuario", SCHEMA).dados == {"termos": []}
     (req,) = pedidos
     assert str(req.url) == "https://recurso.services.ai.azure.com/anthropic/v1/messages"
     assert req.headers["api-key"] == CHAVE and "x-api-key" not in req.headers
@@ -136,7 +137,7 @@ def test_retry_em_429_e_5xx_respeita_retry_after():
         ]
     )
     llm = AnthropicLLM("m", SecretStr(CHAVE), transport=transporte, espera=esperas.append, tentativas=3)
-    assert llm.gerar_json("glossario", "s", "u", SCHEMA) == {"termos": []}
+    assert llm.gerar_json("glossario", "s", "u", SCHEMA).dados == {"termos": []}
     assert len(pedidos) == 3
     assert esperas == [7.0, 2.0]
 
@@ -179,7 +180,7 @@ def test_openai_compat_formato_do_pedido_e_parsing():
         auth="api-key",
         transport=transporte,
     )
-    assert llm.gerar_json("glossario", "sis", "usu", SCHEMA) == {"termos": []}
+    assert llm.gerar_json("glossario", "sis", "usu", SCHEMA).dados == {"termos": []}
     (req,) = pedidos
     assert str(req.url) == "https://recurso.services.ai.azure.com/openai/v1/chat/completions"
     assert req.headers["api-key"] == CHAVE and "authorization" not in req.headers
@@ -219,7 +220,7 @@ class Roteiro:
         r = self.respostas.pop(0)
         if isinstance(r, Exception):
             raise r
-        return r
+        return RespostaLLM(r, UsoLLM(provedor="roteiro", modelo="r1", tarefa=tarefa, prompt_versao=""))
 
 
 def test_validacao_repete_uma_vez_enviando_os_erros():
@@ -245,7 +246,7 @@ def test_fabrica_le_ambiente(monkeypatch):
     monkeypatch.setenv("ESTUDIO_LLM_PROVEDOR", "nao-existe")
     with pytest.raises(ValueError, match="desconhecido"):
         criar_llm()
-    assert isinstance(criar_llm(ConfiguracaoLLM(provedor="fake")), LLMFake)
+    assert criar_llm(ConfiguracaoLLM(provedor="fake")).info == LLMFake().info
 
 
 def test_fake_gera_saida_valida_a_partir_do_texto():

@@ -2,18 +2,21 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 
-from pydantic import SecretStr
+from pydantic import SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from estudio.llm._http import Auth
 from estudio.llm.anthropic import AnthropicLLM
 from estudio.llm.fake import LLMFake
 from estudio.llm.openai_compat import OpenAICompatLLM
-from estudio.llm.porta import LLM
+from estudio.llm.porta import LLM, ErroLLM, LLMInfo, RespostaLLM
+from estudio.llm.precos import PRECOS_PADRAO, Preco, precificar
+from estudio.prompts import TAREFAS
 
 MODELO_ANTHROPIC_PADRAO = "claude-opus-5-5"
+TAREFA_TESTE = "teste_conexao"
 
 
 class ConfiguracaoLLM(BaseSettings):
@@ -29,6 +32,15 @@ class ConfiguracaoLLM(BaseSettings):
     timeout: float = 600.0
     tentativas: int = 3
     max_tokens: int = 16000
+    modelos_por_tarefa: dict[str, str] = {}
+
+    @field_validator("modelos_por_tarefa")
+    @classmethod
+    def _tarefas_conhecidas(cls, v: dict[str, str]) -> dict[str, str]:
+        desconhecidas = sorted(set(v) - {*TAREFAS, TAREFA_TESTE})
+        if desconhecidas:
+            raise ValueError(f"tarefas desconhecidas em modelos_por_tarefa: {desconhecidas}")
+        return {t: m for t, m in v.items() if m.strip()}
 
 
 def _anthropic(c: ConfiguracaoLLM) -> LLM:
@@ -65,9 +77,37 @@ REGISTRO: dict[str, Callable[[ConfiguracaoLLM], LLM]] = {
 }
 
 
-def criar_llm(config: ConfiguracaoLLM | None = None) -> LLM:
+class LLMConfigurado:
+    """Escolhe o modelo da tarefa e preenche pela tabela o custo que o provedor não informou."""
+
+    def __init__(self, padrao: LLM, por_tarefa: Mapping[str, LLM], precos: Mapping[str, Preco]):
+        self.info: LLMInfo = padrao.info
+        self._padrao = padrao
+        self._por_tarefa = dict(por_tarefa)
+        self._precos = dict(precos)
+
+    def gerar_json(self, tarefa: str, sistema: str, usuario: str, schema: dict) -> RespostaLLM:
+        llm = self._por_tarefa.get(tarefa, self._padrao)
+        try:
+            resposta = llm.gerar_json(tarefa, sistema, usuario, schema)
+        except ErroLLM as e:
+            if e.uso is not None:
+                e.uso = precificar(e.uso, self._precos)
+            raise
+        return RespostaLLM(resposta.dados, precificar(resposta.uso, self._precos))
+
+
+def criar_llm(
+    config: ConfiguracaoLLM | None = None, precos: Mapping[str, Preco] | None = None
+) -> LLMConfigurado:
     config = config or ConfiguracaoLLM()
     fabrica = REGISTRO.get(config.provedor)
     if fabrica is None:
         raise ValueError(f"provedor de LLM desconhecido: {config.provedor!r}; opções: {sorted(REGISTRO)}")
-    return fabrica(config)
+    padrao = fabrica(config)
+    por_tarefa = {
+        tarefa: fabrica(config.model_copy(update={"modelo": modelo}))
+        for tarefa, modelo in config.modelos_por_tarefa.items()
+        if modelo != padrao.info.modelo
+    }
+    return LLMConfigurado(padrao, por_tarefa, PRECOS_PADRAO if precos is None else precos)

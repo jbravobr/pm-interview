@@ -14,8 +14,9 @@ from collections.abc import Callable
 import httpx
 from pydantic import SecretStr
 
-from estudio.llm._http import Auth, cabecalho_auth, json_do_texto, postar
-from estudio.llm.porta import ErroProvedor, LLMInfo, RespostaMalformada
+from estudio.domain.models import UsoLLM
+from estudio.llm._http import Auth, cabecalho_auth, inteiro, json_do_texto, postar
+from estudio.llm.porta import ErroLLM, ErroProvedor, LLMInfo, RespostaLLM, RespostaMalformada
 
 
 class OpenAICompatLLM:
@@ -38,7 +39,8 @@ class OpenAICompatLLM:
         self._tentativas = tentativas
         self._espera = espera
 
-    def gerar_json(self, tarefa: str, sistema: str, usuario: str, schema: dict) -> dict:
+    def gerar_json(self, tarefa: str, sistema: str, usuario: str, schema: dict) -> RespostaLLM:
+        inicio = time.monotonic()
         corpo = {
             "model": self.info.modelo,
             "messages": [{"role": "system", "content": sistema}, {"role": "user", "content": usuario}],
@@ -56,16 +58,40 @@ class OpenAICompatLLM:
             tentativas=self._tentativas,
             espera=self._espera,
         )
+        uso = self._uso(resposta, tarefa, inicio)
         try:
-            escolha = resposta["choices"][0]
-            mensagem = escolha["message"]
-        except (KeyError, IndexError, TypeError) as e:
-            raise ErroProvedor("openai_compat: resposta sem choices[0].message") from e
-        if mensagem.get("refusal"):
-            raise ErroProvedor("openai_compat: o modelo recusou a tarefa")
-        if escolha.get("finish_reason") == "length":
-            raise ErroProvedor("openai_compat: resposta truncada por limite de tokens")
-        conteudo = mensagem.get("content")
-        if not isinstance(conteudo, str):
-            raise RespostaMalformada("a resposta veio sem conteúdo textual")
-        return json_do_texto(conteudo)
+            return RespostaLLM(_extrair(resposta), uso)
+        except ErroLLM as e:
+            e.uso = uso
+            raise
+
+    def _uso(self, resposta: dict, tarefa: str, inicio: float) -> UsoLLM:
+        """`prompt_tokens` inclui os tokens lidos do cache; aqui a entrada conta só os não cacheados."""
+        u = resposta.get("usage") or {}
+        cache = inteiro(u.get("prompt_tokens_details"), "cached_tokens")
+        return UsoLLM(
+            provedor=self.info.provedor,
+            modelo=self.info.modelo,
+            tarefa=tarefa,
+            prompt_versao="",
+            tokens_entrada=max(inteiro(u, "prompt_tokens") - cache, 0),
+            tokens_saida=inteiro(u, "completion_tokens"),
+            tokens_cache_leitura=cache,
+            duracao_ms=int((time.monotonic() - inicio) * 1000),
+        )
+
+
+def _extrair(resposta: dict) -> dict:
+    try:
+        escolha = resposta["choices"][0]
+        mensagem = escolha["message"]
+    except (KeyError, IndexError, TypeError) as e:
+        raise ErroProvedor("openai_compat: resposta sem choices[0].message") from e
+    if mensagem.get("refusal"):
+        raise ErroProvedor("openai_compat: o modelo recusou a tarefa")
+    if escolha.get("finish_reason") == "length":
+        raise ErroProvedor("openai_compat: resposta truncada por limite de tokens")
+    conteudo = mensagem.get("content")
+    if not isinstance(conteudo, str):
+        raise RespostaMalformada("a resposta veio sem conteúdo textual")
+    return json_do_texto(conteudo)
