@@ -124,7 +124,12 @@ def redigir_segmentos(
     total: Counter[str] = Counter()
     saida = []
     for s in segmentos:
-        r = redator.redigir(s.texto)
-        total.update(r.remocoes)
-        saida.append(s.model_copy(update={"texto": r.texto}))
+        texto = redator.redigir(s.texto)
+        falante = redator.redigir(s.falante) if s.falante else None
+        total.update(texto.remocoes)
+        if falante:
+            total.update(falante.remocoes)
+        saida.append(
+            s.model_copy(update={"texto": texto.texto, "falante": falante.texto if falante else None})
+        )
     return saida, total

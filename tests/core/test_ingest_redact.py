@@ -146,3 +146,11 @@ def _zip(entradas: dict[str, bytes]) -> bytes:
 def test_docx_bomba_e_pacote_quebrado_sao_rejeitados(entradas, erro):
     with pytest.raises(ArquivoInvalido, match=erro):
         ler("e.docx", _zip(entradas))
+
+
+def test_redigir_segmentos_tambem_redige_o_falante():
+    segmentos, total = redigir_segmentos(
+        [seg(1, "Ana ana.lima@exemplo.com.br CPF 529.982.247-25", None, "Sem PII aqui.")], RedatorRegexBR()
+    )
+    assert segmentos[0].falante == "Ana [EMAIL] CPF [CPF]"
+    assert total == {"EMAIL": 1, "CPF": 1}
