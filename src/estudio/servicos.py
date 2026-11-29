@@ -83,6 +83,26 @@ def _agora() -> datetime:
     return datetime.now(UTC)
 
 
+def substituidos_na_reanalise(
+    entrevista: Entrevista, requisitos: Sequence[Requisito], diagramas: Sequence[Diagrama]
+) -> tuple[set[str], set[str]]:
+    """O que a nova análise da entrevista substitui, em vez de duplicar.
+
+    Requisitos em rascunho cujas fontes são todas transcrições desta entrevista e diagramas cujos
+    requisitos vinculados estão todos entre eles. Os demais estados ficam intactos.
+    """
+    transcricoes = set(entrevista.transcricoes)
+    req = {
+        r.id
+        for r in requisitos
+        if r.status is StatusRequisito.RASCUNHO
+        and r.fontes
+        and all(f.transcricao_id in transcricoes for f in r.fontes)
+    }
+    diag = {d.id for d in diagramas if d.requisitos and set(d.requisitos) <= req}
+    return req, diag
+
+
 def _sem_front_matter(texto: str) -> str:
     return texto.split("\n---\n", 1)[1].lstrip() if texto.startswith("---\n") else texto
 
@@ -220,8 +240,13 @@ class Estudio:
             decisoes_validas=frozenset(d.id for d in ws.listar_decisoes()),
         )
         with ws.exclusivo():
+            existentes = ws.listar_requisitos()
+            velhos_req, velhos_diag = substituidos_na_reanalise(entrevista, existentes, ws.listar_diagramas())
             analise = consolidar(
-                bruto, proximo_id=ws.proximo_id, renderizar=self.renderizar, existentes=ws.listar_requisitos()
+                bruto,
+                proximo_id=ws.proximo_id,
+                renderizar=self.renderizar,
+                existentes=[q for q in existentes if q.id not in velhos_req],
             )
             r = analise.resultado
             diagramas: list[Diagrama] = [*r.processos, *r.sequencias, *r.workflows, *r.jornadas]
@@ -230,9 +255,15 @@ class Estudio:
                 f"{len(r.perguntas)} perguntas, {len(bruto.descartes)} descartes ({self.llm.info.provedor}/"
                 f"{self.llm.info.modelo})"
             )
+            if velhos_req or velhos_diag:
+                mensagem += f"; substitui {', '.join(sorted(velhos_req | velhos_diag))}"
             with ws.transacao(usuario, mensagem) as w:
                 entrevista = w.ler_entrevista(entrevista_id)
                 novo = ENTREVISTA.disparar(entrevista.status, "analisar", usuario.papeis)
+                for velho in velhos_req:
+                    w.remover_requisito(velho)
+                for velho in velhos_diag:
+                    w.remover_diagrama(velho)
                 for anterior in w.listar_perguntas(entrevista_id):
                     if (
                         anterior.status is StatusPergunta.ABERTA

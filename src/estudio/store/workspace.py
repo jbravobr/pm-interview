@@ -165,6 +165,11 @@ class Workspace:
         alvo.parent.mkdir(parents=True, exist_ok=True)
         alvo.write_text(conteudo, encoding="utf-8", newline="\n")
 
+    def _remover(self, caminho: str) -> None:
+        if self._dono != threading.get_ident():
+            raise ErroWorkspace("remoção fora de transação")
+        (self.dir / self._relativo(caminho)).unlink(missing_ok=True)
+
     def ler_texto(self, caminho: str) -> str:
         alvo = self.dir / self._relativo(caminho)
         with self._trava:
@@ -390,6 +395,9 @@ class Workspace:
             linhas += ["", "## Publicações", "", *(f"- {d}: <{u}>" for d, u in r.publicacoes.items())]
         return "\n".join(linhas)
 
+    def remover_requisito(self, requisito_id: str) -> None:
+        self._remover(f"requisitos/{self._id(requisito_id)}.md")
+
     def ler_requisito(self, requisito_id: str) -> Requisito:
         frente, _ = self._ler_md(f"requisitos/{self._id(requisito_id)}.md")
         return Requisito.model_validate(frente)
@@ -430,6 +438,11 @@ class Workspace:
         if artefatos.erros:
             partes += ["", "## Avisos do verificador", "", *(f"- {e}" for e in artefatos.erros)]
         self._escrever(f"{base}.md", "\n".join(partes) + "\n")
+
+    def remover_diagrama(self, diagrama_id: str) -> None:
+        pasta, _ = DIAGRAMAS[self._id(diagrama_id)[:3]]
+        for extensao in ("json", "bpmn", "mmd", "md"):
+            self._remover(f"{pasta}/{diagrama_id}.{extensao}")
 
     def ler_diagrama(self, diagrama_id: str) -> Diagrama:
         pasta, tipo = DIAGRAMAS.get(self._id(diagrama_id)[:3], (None, None))

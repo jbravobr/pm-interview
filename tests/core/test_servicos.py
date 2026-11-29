@@ -1,3 +1,4 @@
+from collections import Counter
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -249,3 +250,59 @@ def test_configurado_monta_llm_e_conectores_pela_configuracao(tmp_path):
     assert estudio.llm.info.provedor == "fake"
     assert isinstance(estudio.conectores.rastreador, RastreadorFake)
     assert [f.nome for f in estudio.conectores.fontes] == ["fake"]
+
+
+def test_reanalise_substitui_rascunhos_da_entrevista_e_preserva_o_resto(estudio, analista):
+    projeto = estudio.criar_projeto(
+        analista, nome="Reanálise", descricao="x", segmento="PJ", produtos=["capital de giro"]
+    )
+    ws = estudio.workspace(projeto.id)
+
+    def analisada(arquivo):
+        ent = estudio.criar_entrevista(
+            analista,
+            projeto.id,
+            titulo=arquivo,
+            area="Área",
+            entrevistados=["A"],
+            produto="capital de giro",
+            segmento="PJ",
+            data="2026-11-20",
+        )
+        conteudo = (SAMPLES / arquivo).read_bytes()
+        estudio.carregar_transcricoes(analista, projeto.id, ent.id, [Arquivo(arquivo, conteudo)])
+        estudio.analisar_entrevista(analista, projeto.id, ent.id)
+        return ent
+
+    analisada(CASOS[1][0])
+    da_outra = {r.id: r for r in ws.listar_requisitos()}
+    diagramas_da_outra = {d.id: d for d in ws.listar_diagramas()}
+    ent = analisada(CASOS[0][0])
+    primeira = [r for r in ws.listar_requisitos() if r.id not in da_outra]
+    revisado = estudio.transicionar_requisito(analista, projeto.id, primeira[-1].id, "enviar_revisao")
+    rascunhos = {r.id for r in primeira[:-1]}
+    so_de_rascunhos = {
+        d.id
+        for d in ws.listar_diagramas()
+        if d.id not in diagramas_da_outra and set(d.requisitos) <= rascunhos
+    }
+    assert so_de_rascunhos
+
+    complemento = "Fábio (Crédito PJ): O sistema precisa avisar o gerente cinco dias antes do vencimento."
+    estudio.carregar_transcricoes(
+        analista, projeto.id, ent.id, [Arquivo("complemento.txt", complemento.encode())]
+    )
+    estudio.analisar_entrevista(analista, projeto.id, ent.id)
+
+    depois = {r.id: r for r in ws.listar_requisitos()}
+    assert all(depois[i] == r for i, r in da_outra.items())
+    assert depois[revisado.id] == revisado
+    assert not rascunhos & set(depois)
+    novos = Counter(r.titulo for r in depois.values() if r.id not in da_outra and r.id != revisado.id)
+    assert all(novos[r.titulo] == 1 for r in primeira), "rascunho regenerado aparece uma vez só"
+    assert any("cinco dias antes do vencimento" in r.descricao for r in depois.values())
+    diagramas = {d.id: d for d in ws.listar_diagramas()}
+    assert all(diagramas[i] == d for i, d in diagramas_da_outra.items())
+    assert not so_de_rascunhos & set(diagramas)
+    assert not any((ws.dir / "processos" / f"{i}.bpmn").exists() for i in so_de_rascunhos)
+    assert "; substitui " in ws.historico()[0].mensagem
