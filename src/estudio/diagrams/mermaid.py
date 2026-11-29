@@ -8,6 +8,7 @@ sintaxe. Os ids viram aliases com prefixo (`p_`, `s_`), o que neutraliza palavra
 
 from __future__ import annotations
 
+import json
 from collections.abc import Iterator
 from dataclasses import dataclass
 
@@ -308,6 +309,9 @@ _JORNADA_ALTURA = 60
 _JORNADA_LINHAS = 2
 _JORNADA_FONTE = 18  # texto de 14px em Trebuchet ou Verdana, mais largas que a Arial medida
 _JORNADA_RECUO = 12  # padding interno da caixa
+# O rótulo da tarefa e da seção do journey não tem padding próprio: sem esta regra o texto quebra na largura
+# inteira da caixa e encosta na borda. A regra aplica o recuo que a largura acima já reserva.
+_JORNADA_CSS = f"foreignObject div.label {{ padding: 0 {_JORNADA_RECUO // 2}px; overflow-wrap: anywhere; }}"
 _JORNADA_MARGEM_TAREFA = 50
 _JORNADA_TITULO_FONTE = 30
 
@@ -329,7 +333,9 @@ def jornada(j: Jornada) -> str:
         return texto(encurtar(t, largura - _JORNADA_RECUO, _JORNADA_FONTE, _JORNADA_LINHAS))
 
     largura_total = len(passos) * (largura + _JORNADA_MARGEM_TAREFA)
-    configuracao = f'{{"journey": {{"width": {largura}, "height": {_JORNADA_ALTURA}}}}}'
+    configuracao = json.dumps(
+        {"journey": {"width": largura, "height": _JORNADA_ALTURA}, "themeCSS": _JORNADA_CSS}
+    )
     saida = [f"%%{{init: {configuracao}}}%%", "journey"]
     saida.append(f"    title {texto(encurtar(limpar(j.titulo), largura_total, _JORNADA_TITULO_FONTE, 1))}")
     numero = 0

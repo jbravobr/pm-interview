@@ -272,7 +272,10 @@ def test_validar_workflow():
 def test_jornada_secoes_tarefas_numeradas_e_caixas_dimensionadas():
     j = exemplos.jornada_contestacao()
     linhas = mermaid.jornada(j).splitlines()
-    assert linhas[0] == '%%{init: {"journey": {"width": 210, "height": 60}}}%%'
+    assert linhas[0] == (
+        '%%{init: {"journey": {"width": 210, "height": 60}, '
+        '"themeCSS": "foreignObject div.label { padding: 0 6px; overflow-wrap: anywhere; }"}}%%'
+    )
     assert linhas[1:3] == ["journey", "    title Contestação de compra no cartão"]
     assert [linha.strip() for linha in linhas if "section" in linha] == [
         "section Descoberta",
@@ -309,7 +312,10 @@ def test_jornada_hostil_corta_texto_longo_e_escapa_separadores():
         ],
     )
     linhas = mermaid.jornada(j).splitlines()
-    assert linhas[0] == '%%{init: {"journey": {"width": 300, "height": 60}}}%%'
+    assert linhas[0] == (
+        '%%{init: {"journey": {"width": 300, "height": 60}, '
+        '"themeCSS": "foreignObject div.label { padding: 0 6px; overflow-wrap: anywhere; }"}}%%'
+    )
     assert linhas[2].startswith("    title ") and linhas[2].endswith("…")
     assert linhas[3] == "    section section#58; x"
     tarefa, nota, ator = linhas[4].strip().split(": ")
