@@ -4,6 +4,7 @@ from estudio.llm.fabrica import (
     ConfiguracaoLLM,
     LLMConfigurado,
     criar_llm,
+    provedor_padrao,
 )
 from estudio.llm.porta import (
     LLM,
@@ -34,4 +35,5 @@ __all__ = [
     "criar_llm",
     "gerar_validado",
     "precificar",
+    "provedor_padrao",
 ]

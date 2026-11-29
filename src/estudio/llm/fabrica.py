@@ -4,11 +4,12 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 
-from pydantic import SecretStr, field_validator
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from estudio.llm._http import Auth
 from estudio.llm.anthropic import AnthropicLLM
+from estudio.llm.claude_code import ClaudeCodeLLM, localizar_executavel
 from estudio.llm.fake import LLMFake
 from estudio.llm.openai_compat import OpenAICompatLLM
 from estudio.llm.porta import LLM, ErroLLM, LLMInfo, RespostaLLM
@@ -19,16 +20,22 @@ MODELO_ANTHROPIC_PADRAO = "claude-opus-5-5"
 TAREFA_TESTE = "teste_conexao"
 
 
+def provedor_padrao() -> str:
+    """O Claude Code local quando o executável existe; senão, o fake offline."""
+    return "claude_code" if localizar_executavel() else "fake"
+
+
 class ConfiguracaoLLM(BaseSettings):
     model_config = SettingsConfigDict(
         env_prefix="ESTUDIO_LLM_", env_file=".env", extra="ignore", hide_input_in_errors=True
     )
 
-    provedor: str = "fake"
+    provedor: str = Field(default_factory=provedor_padrao)
     modelo: str = ""
     base_url: str = ""
     api_key: SecretStr | None = None
     auth: Auth | None = None
+    executavel: str = ""
     timeout: float = 600.0
     tentativas: int = 3
     max_tokens: int = 16000
@@ -70,10 +77,15 @@ def _openai_compat(c: ConfiguracaoLLM) -> LLM:
     )
 
 
+def _claude_code(c: ConfiguracaoLLM) -> LLM:
+    return ClaudeCodeLLM(c.modelo or MODELO_ANTHROPIC_PADRAO, executavel=c.executavel, timeout=c.timeout)
+
+
 REGISTRO: dict[str, Callable[[ConfiguracaoLLM], LLM]] = {
     "fake": lambda c: LLMFake(),
     "anthropic": _anthropic,
     "openai_compat": _openai_compat,
+    "claude_code": _claude_code,
 }
 
 

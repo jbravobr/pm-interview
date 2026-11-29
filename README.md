@@ -205,11 +205,11 @@ As variáveis da interface estão em `ConfiguracaoWeb`, em `src/estudio/web/conf
 
 ### LLM
 
-As variáveis do LLM usam o prefixo `ESTUDIO_LLM_` e estão em `ConfiguracaoLLM`, em `src/estudio/llm/fabrica.py`. O sandbox usa `ESTUDIO_LLM_PROVEDOR=fake`, que é o padrão.
+As variáveis do LLM usam o prefixo `ESTUDIO_LLM_` e estão em `ConfiguracaoLLM`, em `src/estudio/llm/fabrica.py`.
 
 | Variável | Padrão | Descrição |
 | --- | --- | --- |
-| `ESTUDIO_LLM_PROVEDOR` | `fake` | `fake`, `anthropic` ou `openai_compat`. O `fake` roda offline e devolve sempre a mesma saída para a mesma entrada. |
+| `ESTUDIO_LLM_PROVEDOR` | `claude_code` se o executável `claude` existe; senão, `fake` | `claude_code`, `fake`, `anthropic` ou `openai_compat`. O `claude_code` roda o CLI local do Claude Code em modo headless (`claude -p`) com a conta já logada e devolve o custo de cada chamada. O `fake` roda offline e devolve sempre a mesma saída para a mesma entrada. |
 | `ESTUDIO_LLM_MODELO` | vazio | Nome do modelo ou do deployment. No `anthropic`, vazio usa `claude-opus-5-5`. No `openai_compat`, é obrigatório. |
 | `ESTUDIO_LLM_BASE_URL` | vazio | URL base da API. No `anthropic`, vazio usa `https://api.anthropic.com`. No `openai_compat`, é obrigatória. |
 | `ESTUDIO_LLM_API_KEY` | vazio | Chave ou token da API. No `anthropic`, é obrigatória. |
