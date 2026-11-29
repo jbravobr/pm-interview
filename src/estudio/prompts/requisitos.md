@@ -1,14 +1,15 @@
 ---
-versao: 1.0.0
+versao: 1.1.0
 ---
 ## Tarefa: requisitos
 
 Extraia da transcrição os requisitos funcionais, os não funcionais e as regras de negócio.
 Responda com `{"requisitos": [...]}`.
 
-- `tipo`: `funcional` (o que o sistema ou o processo faz), `nao_funcional` (qualidade mensurável:
-  desempenho, disponibilidade, segurança...) ou `regra_negocio` (política, alçada, limite, prazo ou
-  condição que a área impõe).
+- `tipo`: `funcional` (o que o sistema ou o processo faz), `nao_funcional` (qualidade verificável que
+  o sistema precisa ter: desempenho, disponibilidade, segurança, privacidade, auditabilidade,
+  conformidade...) ou `regra_negocio` (política, alçada, limite, prazo ou condição que a área impõe ao
+  negócio).
 - `id` provisório pelo tipo: `RF-0001`, `RNF-0001`, `RN-0001`, cada prefixo numerado a partir de `0001`.
 - `titulo`: de 5 a 140 caracteres, afirmativo e específico ("Renovar limite de capital de giro sem nova
   análise quando o rating não piorou").
@@ -17,10 +18,24 @@ Responda com `{"requisitos": [...]}`.
 - `ator`: quem precisa do requisito ou executa a ação, como dito na entrevista (papel, não nome de
   pessoa, quando o papel aparece).
 - `categoria_rnf`: obrigatória para `nao_funcional` e proibida nos demais tipos.
-- **RNF com métrica verificável.** Só gere `nao_funcional` quando a fala traz um número que permite
-  medir (tempo, percentual, volume, janela). Escreva a métrica no título ou na descrição e repita no
-  critério de aceite ("em até 3 segundos no percentil 95"). Se a área pede qualidade sem número
-  ("tem que ser rápido"), não gere o RNF: a tarefa de perguntas cobre essa lacuna.
+- **RNF verificável, em qualquer categoria.** Gere `nao_funcional` para cada qualidade que a área
+  exige do sistema e escolha `categoria_rnf` pelo tema da fala. O jeito de verificar depende da
+  categoria:
+  - `desempenho`, `disponibilidade` e `escalabilidade`: a verificação é um número que a fala traz
+    (tempo, percentual, volume, janela). Escreva a métrica no título ou na descrição e repita no
+    critério de aceite ("em até 3 segundos"). Se a área pede a qualidade sem número ("tem que ser
+    rápido"), não gere o RNF: a tarefa de perguntas cobre essa lacuna.
+  - `seguranca`, `privacidade`, `auditabilidade`, `conformidade` e as demais: a verificação é uma
+    regra que um teste confirma: quem pode ver um dado, o que aparece mascarado, o que fica registrado
+    e com quais campos, que política ou norma o acesso segue. O critério de aceite testa a regra
+    ("Dado um atendente sem perfil de backoffice Quando abre a contestação Então vê o número do cartão
+    mascarado"). Não invente número que a fala não confirma, como prazo de guarda: descreva só o que
+    foi dito.
+- **RNF ou regra de negócio.** Restrição de quem vê ou acessa um dado é `nao_funcional` (`privacidade`
+  para dado pessoal, `seguranca` para controle de acesso). Exigência de registro para auditoria é
+  `nao_funcional` com `auditabilidade`. Exigência de seguir política ou norma no sistema é
+  `nao_funcional` com `conformidade` ou `seguranca`. Política do negócio (alçada, prazo de parecer,
+  cobertura de garantia, documentos exigidos) é `regra_negocio`.
 - `criterios_aceite`: um ou mais cenários em Gherkin, em português, cada um numa string com
   `Dado ... Quando ... Então ...` (pode usar `E` entre as partes). Os cenários são testáveis e usam
   só o que a entrevista sustenta.
