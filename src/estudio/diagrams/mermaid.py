@@ -385,15 +385,21 @@ def validar_jornada(j: Jornada) -> list[str]:
 
 # O journey do Mermaid usa caixas de tamanho fixo (padrão 150x50) e não quebra além delas. Medido no
 # mermaid 12.4: o eixo fica em y = 4 x altura + 33 e as carinhas de satisfação ocupam y de 299 a 437, então a
-# altura vai até 60. Com 2 linhas numa caixa de 60, o texto começa 13px abaixo do círculo do ator.
+# altura vai até 60. O rótulo HTML herda 16px do SVG (o `taskFontSize` não vale para ele): cabem 2 linhas, e 1
+# em cada 4 rótulos da bateria visual saía cortado com reticências. Com 12px e altura de linha 1,25, o tamanho
+# do nome da tarefa BPMN, 3 linhas ocupam 45px e nenhum rótulo é cortado.
 _JORNADA_LARGURAS = (150, 180, 210, 240, 270, 300)
 _JORNADA_ALTURA = 60
-_JORNADA_LINHAS = 2
-_JORNADA_FONTE = 18  # texto de 14px em Trebuchet ou Verdana, mais largas que a Arial medida
+_JORNADA_LINHAS = 3
+_JORNADA_FONTE = 14  # texto de 12px em Trebuchet ou Verdana (a mais larga), estimado como Arial de 14px
 _JORNADA_RECUO = 12  # padding interno da caixa
 # O rótulo da tarefa e da seção do journey não tem padding próprio: sem esta regra o texto quebra na largura
-# inteira da caixa e encosta na borda. A regra aplica o recuo que a largura acima já reserva.
-_JORNADA_CSS = f"foreignObject div.label {{ padding: 0 {_JORNADA_RECUO // 2}px; overflow-wrap: anywhere; }}"
+# inteira da caixa e encosta na borda. A regra aplica o recuo que a largura acima já reserva, mais 4px no topo:
+# os círculos de ator (raio 7) ficam sobre a borda de cima, e o texto centrado começa 9,5px abaixo dela.
+_JORNADA_CSS = (
+    "foreignObject div.label { "
+    f"padding: 4px {_JORNADA_RECUO // 2}px 0; font-size: 12px; line-height: 1.25; overflow-wrap: anywhere; }}"
+)
 _JORNADA_MARGEM_TAREFA = 50
 _JORNADA_TITULO_FONTE = 30
 

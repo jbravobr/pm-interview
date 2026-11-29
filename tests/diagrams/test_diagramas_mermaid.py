@@ -21,6 +21,8 @@ from estudio.domain.models import (
     Workflow,
 )
 
+from .gerador import gerar_jornada
+
 HOSTIS = [
     "end",
     "fim; alt x",
@@ -327,8 +329,8 @@ def test_jornada_secoes_tarefas_numeradas_e_caixas_dimensionadas():
     j = exemplos.jornada_contestacao()
     linhas = mermaid.jornada(j).splitlines()
     assert linhas[0] == (
-        '%%{init: {"journey": {"width": 210, "height": 60}, '
-        '"themeCSS": "foreignObject div.label { padding: 0 6px; overflow-wrap: anywhere; }"}}%%'
+        '%%{init: {"journey": {"width": 150, "height": 60}, '
+        '"themeCSS": "foreignObject div.label { padding: 4px 6px 0; font-size: 12px; line-height: 1.25; overflow-wrap: anywhere; }"}}%%'
     )
     assert linhas[1:3] == ["journey", "    title Contestação de compra no cartão"]
     assert [linha.strip() for linha in linhas if "section" in linha] == [
@@ -368,7 +370,7 @@ def test_jornada_hostil_corta_texto_longo_e_escapa_separadores():
     linhas = mermaid.jornada(j).splitlines()
     assert linhas[0] == (
         '%%{init: {"journey": {"width": 300, "height": 60}, '
-        '"themeCSS": "foreignObject div.label { padding: 0 6px; overflow-wrap: anywhere; }"}}%%'
+        '"themeCSS": "foreignObject div.label { padding: 4px 6px 0; font-size: 12px; line-height: 1.25; overflow-wrap: anywhere; }"}}%%'
     )
     assert linhas[2].startswith("    title ") and linhas[2].endswith("…")
     assert linhas[3] == "    section section#58; x"
@@ -377,3 +379,10 @@ def test_jornada_hostil_corta_texto_longo_e_escapa_separadores():
     assert (nota, ator) == ("3", "Cliente#44; PJ")
     assert linhas[5] == "      2. title falso: 5: end"
     assert "| 1 | section: x | chave: valor, outro: valorchave" in mermaid.explicar_jornada(j)  # completo
+
+
+@pytest.mark.parametrize("semente", range(15))
+def test_jornada_grande_mostra_o_texto_inteiro_de_cada_etapa_e_passo(semente):
+    """Textos de até cerca de 130 caracteres cabem em 3 linhas de 12px; antes, 1 em 4 saía com reticências."""
+    linhas = mermaid.jornada(gerar_jornada(semente)).splitlines()[3:]
+    assert linhas and not [linha for linha in linhas if "…" in linha]
