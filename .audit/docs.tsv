@@ -1,0 +1,2 @@
+ts	phase	decision	why	evidence	result
+2026-11-29T21:37:07Z	docs	Dois achados novos no ROADMAP: diagrama com modelo inválido gravado com notação vazia; trava do workspace só dentro de um processo	Achados lendo o código para a doc; fora do escopo de correção desta tarefa	src/estudio/pipeline/analisar.py consolidar; src/estudio/store/workspace.py _trava; docs/ROADMAP.md	open
