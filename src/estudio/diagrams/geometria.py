@@ -55,6 +55,7 @@ class LanePosicionada:
     id: str
     caixa: Caixa
     banda_titulo: int
+    rotulo: Caixa | None = None  # título vertical, na faixa de `banda_titulo` à esquerda
 
     @property
     def area_util(self) -> Caixa:
@@ -78,6 +79,7 @@ class Layout:
     lanes: tuple[LanePosicionada, ...]
     nos: tuple[NoPosicionado, ...]
     arestas: tuple[ArestaPosicionada, ...]
+    rotulo: Caixa | None = None  # título vertical do participante, na faixa à esquerda das lanes
 
     def no(self, no_id: str) -> NoPosicionado:
         return next(n for n in self.nos if n.id == no_id)
@@ -113,6 +115,7 @@ def _segmentos(a: ArestaPosicionada) -> list[_Segmento]:
 
 
 DISTANCIA_PARALELA_MINIMA = 6  # linhas mais próximas que isso parecem uma só
+FOLGA_TITULO = 1  # texto mais perto que isso da borda da faixa encosta na linha
 PONTA_COMPRIMENTO = 10  # a seta do bpmn-js tem 7,5px; a folga separa pontas vizinhas
 PONTA_MEIA_LARGURA = 4
 
@@ -191,7 +194,22 @@ def verificar_layout(layout: Layout) -> list[str]:
             if s.aresta != aresta_id and ponta.intersecta(s.caixa)
         ]
 
-    rotulos = [(f"rótulo da aresta {a.id}", a.rotulo) for a in layout.arestas if a.rotulo]
+    faixas = [
+        (f"título da lane {ln.id}", Caixa(ln.caixa.x, ln.caixa.y, ln.banda_titulo, ln.caixa.h), ln.rotulo)
+        for ln in layout.lanes
+    ]
+    if layout.lanes:
+        p = layout.participante
+        faixas.append(
+            ("título do participante", Caixa(p.x, p.y, layout.lanes[0].caixa.x - p.x, p.h), layout.rotulo)
+        )
+    for nome, faixa, r in faixas:
+        f = FOLGA_TITULO
+        if r is not None and not Caixa(faixa.x + f, faixa.y + f, faixa.w - 2 * f, faixa.h - 2 * f).contem(r):
+            erros.append(f"{nome} encosta na borda da faixa de {faixa.w}px: precisa caber em uma linha")
+
+    rotulos = [(nome, r) for nome, _, r in faixas if r]
+    rotulos += [(f"rótulo da aresta {a.id}", a.rotulo) for a in layout.arestas if a.rotulo]
     rotulos += [(f"rótulo do nó {n.id}", n.rotulo) for n in nos if n.rotulo]
     for nome, r in rotulos:
         erros += [f"{nome} sobrepõe o nó {n.id}" for n in nos if r.intersecta(n.caixa)]

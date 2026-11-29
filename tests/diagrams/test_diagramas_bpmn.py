@@ -299,6 +299,24 @@ def test_verificador_detecta_cada_sobreposicao(nos, arestas, esperado):
     assert any(esperado in e for e in erros), erros
 
 
+def test_verificador_detecta_titulo_de_lane_em_duas_linhas():
+    """O bpmn-js desenha o título numa faixa fixa de 30px: 2 linhas de 12px encostam nas bordas dela."""
+    duas_linhas = Caixa(30, 50, 29, 200)
+    lane = LanePosicionada("a", Caixa(30, 0, 600, 300), 30, duas_linhas)
+    erros = verificar_layout(Layout(Caixa(0, 0, 630, 300), (lane,), tuple(BASE), (LIGACAO,)))
+    assert any("título da lane a" in e for e in erros), erros
+
+
+def test_titulo_longo_de_lane_cabe_em_uma_linha():
+    nome = "Prevenção à lavagem de dinheiro e financiamento do terrorismo (PLD/FT)"
+    lay = bpmn.layout(_linear().model_copy(update={"lanes": [Lane(id="a", nome=nome)], "titulo": nome}))
+    assert verificar_layout(lay) == []
+    (lane,) = lay.lanes
+    for faixa, rotulo in ((lane.caixa, lane.rotulo), (lay.participante, lay.rotulo)):
+        assert rotulo is not None and rotulo.w <= 15  # uma linha de 12px
+        assert faixa.h >= rotulo.h + 2
+
+
 def test_capacidade_de_portas_excedida_vira_aviso_e_nao_silencio():
     """Um losango de 50px comporta 5 setas por lateral a 10px; a 6ª obriga a aproximar as portas."""
     ramos = [f"r{k}" for k in range(6)]

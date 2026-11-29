@@ -28,7 +28,7 @@ from dataclasses import dataclass
 from enum import Enum
 from xml.sax.saxutils import escape, quoteattr
 
-from estudio.diagrams._texto import encurtar, largura_texto, limpar, md, medir_rotulo
+from estudio.diagrams._texto import encurtar, largura_texto, limpar, md, medir_rotulo, quebrar
 from estudio.diagrams.geometria import (
     ArestaPosicionada,
     Caixa,
@@ -56,6 +56,7 @@ MEIA_BANDA_VAZIA = 40
 PASSO_PORTA = 12
 PASSO_MINIMO = 10  # portas mais próximas que isso juntam linhas e pontas de seta
 LANE_ALTURA_MINIMA = 80
+MARGEM_TITULO = 20  # entre o título vertical e o topo ou a base da lane
 TAREFA_TEXTO_LARGURA = 106  # 120 menos o padding interno do bpmn-js
 TAREFA_TEXTO_LINHAS = 3  # mais a linha do número: 4 x 14,4px cabem em 80px sem tocar o ícone
 FONTE_TAREFA = 12
@@ -321,8 +322,22 @@ def _altura_corredor(trilhas: int) -> int:
 
 
 def _altura_para_titulo(nome: str) -> int:
-    """Altura que mantém o título vertical em até duas linhas dentro da faixa de 30px."""
-    return max(LANE_ALTURA_MINIMA, math.ceil(largura_texto(limpar(nome), FONTE_TAREFA) / 2) + 40)
+    """Altura em que o título vertical cabe em uma linha na faixa de 30px.
+
+    O bpmn-js quebra o título na altura da lane e o centra numa faixa fixa de 30px: duas linhas de 12px
+    ocupam 28,8px e encostam nas duas bordas.
+    """
+    return max(LANE_ALTURA_MINIMA, math.ceil(largura_texto(limpar(nome), FONTE_TAREFA)) + 2 * MARGEM_TITULO)
+
+
+def _rotulo_titulo(nome: str, faixa: Caixa) -> Caixa | None:
+    """Caixa do título vertical como o bpmn-js o desenha: quebrado na altura da faixa e centrado nela."""
+    linhas = quebrar(limpar(nome), faixa.h, FONTE_TAREFA)
+    if not linhas:
+        return None
+    espessura = math.ceil(len(linhas) * FONTE_TAREFA * 1.2)
+    comprimento = math.ceil(max(largura_texto(linha, FONTE_TAREFA) for linha in linhas))
+    return Caixa(faixa.x + (faixa.w - espessura) // 2, faixa.cy - comprimento // 2, espessura, comprimento)
 
 
 class _Montador:
@@ -661,11 +676,18 @@ class _Montador:
                 )
             )
         largura = self.largura
+        nomes = {lane.id: lane.nome for lane in self.p.lanes}
         lanes = tuple(
-            LanePosicionada(lane_id, Caixa(BANDA_TITULO, topo, largura - BANDA_TITULO, altura), BANDA_TITULO)
+            LanePosicionada(
+                lane_id,
+                Caixa(BANDA_TITULO, topo, largura - BANDA_TITULO, altura),
+                BANDA_TITULO,
+                _rotulo_titulo(nomes[lane_id], Caixa(BANDA_TITULO, topo, BANDA_TITULO, altura)),
+            )
             for lane_id, topo, altura in self.lanes
         )
-        return Layout(Caixa(0, 0, largura, self.altura), lanes, tuple(nos), tuple(arestas))
+        titulo = _rotulo_titulo(self.p.titulo, Caixa(0, 0, BANDA_TITULO, self.altura))
+        return Layout(Caixa(0, 0, largura, self.altura), lanes, tuple(nos), tuple(arestas), titulo)
 
     def _rotear(self, i: int, caixas: dict[str, Caixa]) -> tuple[list[Ponto], Caixa | None]:
         u, v = self._origem(i), self._destino(i)
