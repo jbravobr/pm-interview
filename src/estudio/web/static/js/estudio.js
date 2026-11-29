@@ -14,6 +14,20 @@
     });
   });
 
+  // Transcrições ficam fechadas; o link para um segmento (#TRN-0001-12) abre a transcrição e rola até ele.
+  function abrirAlvo() {
+    var id = decodeURIComponent(window.location.hash.slice(1));
+    var alvo = id && document.getElementById(id);
+    if (!alvo) return;
+    var detalhes = alvo.closest("details");
+    if (detalhes && !detalhes.open) {
+      detalhes.open = true;
+      alvo.scrollIntoView();
+    }
+  }
+  abrirAlvo();
+  window.addEventListener("hashchange", abrirAlvo);
+
   // Questionamento: escrever no texto livre marca a opção "Outra resposta" da mesma pergunta.
   document.querySelectorAll("textarea[data-escolha]").forEach(function (campo) {
     campo.addEventListener("input", function () {

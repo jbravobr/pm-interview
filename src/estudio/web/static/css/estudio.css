@@ -1,14 +1,14 @@
 /* Estúdio de Requisitos — tema claro corporativo. Contraste AA conferido para texto sobre cada fundo. */
 :root {
-  --primaria: #0b3d63;          /* 11,2:1 sobre branco */
+  --primaria: #0b3d63;          /* 11,3:1 sobre branco */
   --primaria-hover: #082d49;
   --primaria-suave: #e7eef5;
   --texto: #1a1f24;
-  --texto-suave: #4a5560;       /* 7,4:1 sobre branco */
+  --texto-suave: #4a5560;       /* 7,6:1 sobre branco, 7,0:1 sobre --fundo */
   --borda: #c3ccd5;
   --fundo: #f4f6f8;
   --superficie: #ffffff;
-  --foco: #b3400a;              /* 5,6:1 sobre branco e 4,8:1 sobre --fundo */
+  --foco: #b3400a;              /* 5,8:1 sobre branco, 5,3:1 sobre --fundo; o anel fica fora do botão */
   --sucesso: #1d6b39;
   --sucesso-fundo: #e5f3ea;
   --alerta: #7a4d00;
@@ -110,7 +110,10 @@ h1 .selo { font-size: .8rem; }
 .tabela th, .tabela td { text-align: left; vertical-align: top; padding: .5rem .7rem; border-bottom: 1px solid #e1e6eb; }
 .tabela thead th { background: var(--primaria-suave); font-size: .85rem; color: var(--primaria); }
 .tabela tbody tr:hover { background: #f8fafb; }
-.tabela.rnf td:first-child { width: 34%; }
+.tabela.rnf { table-layout: fixed; }
+.tabela.rnf th:nth-child(1) { width: 32%; }
+.tabela.rnf th:nth-child(2) { width: 11%; }
+.tabela.rnf th:nth-child(3) { width: 31%; }
 
 /* ---------- formulários ---------- */
 .campo { display: flex; flex-direction: column; gap: .25rem; margin-bottom: .8rem; }
@@ -152,7 +155,7 @@ fieldset { border: 1px solid var(--borda); border-radius: var(--raio); padding: 
   border-radius: 4px; padding: .6rem .8rem; white-space: pre-wrap; overflow-wrap: anywhere; margin: .4rem 0; }
 .arquivo { max-height: 70vh; overflow: auto; }
 .diff { white-space: pre; overflow: auto; max-height: 60vh; padding: 0; }
-.diff span { display: block; padding: 0 .8rem; }
+.diff span { display: block; padding: 0 .8rem; min-height: 1.4em; }
 .diff-add { background: #e6f4ea; color: #145a2c; }
 .diff-del { background: #fbe9e9; color: #8a1215; }
 .diff-trecho { background: var(--primaria-suave); color: var(--primaria); }
@@ -180,7 +183,7 @@ fieldset { border: 1px solid var(--borda); border-radius: var(--raio); padding: 
 
 /* ---------- diagramas ---------- */
 .barra-diagrama { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: .6rem; }
-.lado-a-lado { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 1rem; align-items: start; }
+.lado-a-lado { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 1rem; align-items: start; }
 .visor-moldura { margin: 0; background: var(--superficie); border: 1px solid var(--borda); border-radius: var(--raio); position: relative; }
 .visor { height: 72vh; overflow: auto; }
 .visor-mmd { padding: .6rem; }
@@ -189,6 +192,8 @@ fieldset { border: 1px solid var(--borda); border-radius: var(--raio); padding: 
 .explicacao { background: var(--superficie); border: 1px solid var(--borda); border-radius: var(--raio); padding: .2rem 1rem 1rem;
   max-height: 72vh; overflow: auto; }
 .explicacao > h2:first-child { margin-top: .8rem; }
+.explicacao table { display: block; overflow-x: auto; font-size: .84rem; }
+.explicacao th, .explicacao td { padding: .25rem .4rem; }
 .erro-visor { color: var(--erro); padding: .6rem; margin: 0; }
 
 .erro .erro-codigo { color: var(--erro); font-weight: 700; margin: 0; }

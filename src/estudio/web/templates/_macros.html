@@ -5,8 +5,7 @@
 {% macro data(valor) %}{{ valor[:10] }} {{ valor[11:16] }}{% endmacro %}
 
 {% macro diff(linhas) %}
-<pre class="diff" aria-label="Diferenças entre as versões">{% for l in linhas %}<span class="diff-{{ l.classe }}">{{ l.texto }}</span>
-{% endfor %}</pre>
+<pre class="diff" aria-label="Diferenças entre as versões">{% for l in linhas %}<span class="diff-{{ l.classe }}">{{ l.texto }}</span>{% endfor %}</pre>
 {% endmacro %}
 
 {% macro historico_versoes(historico, a, b, acao, campos_extra="") %}

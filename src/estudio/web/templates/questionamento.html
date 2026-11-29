@@ -24,7 +24,7 @@
         <fieldset>
           <legend><span class="pergunta-numero">{{ loop.index }}.</span> {{ p.titulo }} <code>{{ p.id }}</code></legend>
           <div class="markdown">{{ markdown(p.corpo) }}</div>
-          {% if p.afeta %}<p class="nota">Afeta: {{ p.afeta|join(", ") }}</p>{% endif %}
+          {% if p.afeta %}<p class="nota">Afeta: {% for i in p.afeta %}<a href="/projetos/{{ projeto.id }}/{{ 'diagramas' if i[:3] in ('PRC', 'SEQ', 'WFL', 'JOR') else 'requisitos' }}/{{ i }}">{{ i }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
           <p class="recomendacao"><strong>Recomendação:</strong> {{ p.recomendacao }}</p>
           <div class="opcao">
             <input type="radio" id="{{ p.id }}-sim" name="escolha-{{ p.id }}" value="sim">
