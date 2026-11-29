@@ -27,9 +27,17 @@ _DIRETIVAS = (
     "object-src 'none'",
     "frame-ancestors 'none'",
     "base-uri 'none'",
-    "form-action 'self'",
 )
-CSP = "; ".join(_DIRETIVAS)
+
+
+def politica_csp(destino_formulario: str | None = None) -> str:
+    """Com login externo, `form-action` aceita o provedor: o POST /sair responde 303 ao end_session_endpoint,
+    e o navegador aplica `form-action` também ao redirecionamento."""
+    form_action = " ".join(filter(None, ("form-action 'self'", destino_formulario)))
+    return "; ".join((*_DIRETIVAS, form_action))
+
+
+CSP = politica_csp()
 CABECALHOS = {
     "content-security-policy": CSP,
     "x-content-type-options": "nosniff",
@@ -56,9 +64,10 @@ class CabecalhosSeguranca:
     vai só para o log.
     """
 
-    def __init__(self, app: ASGIApp, *, hsts: bool):
+    def __init__(self, app: ASGIApp, *, hsts: bool, csp: str = CSP):
         self.app = app
         self.hsts = hsts
+        self.cabecalhos = {**CABECALHOS, "content-security-policy": csp}
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
@@ -74,7 +83,7 @@ class CabecalhosSeguranca:
                 cabecalhos = [
                     (k, v) for k, v in mensagem.get("headers", []) if k.decode().lower() not in CABECALHOS
                 ]
-                cabecalhos += [(k.encode(), v.encode()) for k, v in CABECALHOS.items()]
+                cabecalhos += [(k.encode(), v.encode()) for k, v in self.cabecalhos.items()]
                 if not estatico:
                     cabecalhos.append((b"cache-control", b"no-store"))
                 if self.hsts:

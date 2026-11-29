@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from enum import StrEnum
 from pathlib import Path
 
 from pydantic import SecretStr, model_validator
@@ -22,6 +23,11 @@ class ConfiguracaoInvalida(ValueError):
     pass
 
 
+class ModoAuth(StrEnum):
+    DEV = "dev"
+    ENTRA = "entra"
+
+
 class ConfiguracaoWeb(BaseSettings):
     # hide_input_in_errors: erro de validação não ecoa o valor recebido, que pode ser a ESTUDIO_SECRET_KEY.
     model_config = SettingsConfigDict(
@@ -37,6 +43,19 @@ class ConfiguracaoWeb(BaseSettings):
     chave_rastreador: str = "REQ"
     max_arquivos: int = 10
     sessao_horas: int = 8
+    # Só por variável de ambiente, nunca pela UI: trocar o modo de autenticação pela UI seria uma escalada.
+    auth: ModoAuth | None = None
+    entra_tenant_id: str | None = None
+    entra_client_id: str | None = None
+    entra_client_secret: SecretStr | None = None
+    entra_certificado: Path | None = None
+    entra_redirect_uri: str | None = None
+    entra_papeis: str = ""
+
+    @property
+    def modo_auth(self) -> ModoAuth:
+        """Sem `ESTUDIO_AUTH`, o padrão é `dev` no modo dev e `entra` fora dele."""
+        return self.auth or (ModoAuth.DEV if self.modo_dev else ModoAuth.ENTRA)
 
     @model_validator(mode="after")
     def _segredo_fora_do_dev(self) -> ConfiguracaoWeb:

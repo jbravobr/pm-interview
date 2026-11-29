@@ -7,7 +7,11 @@
   {% if detalhe %}<p>{{ detalhe }}</p>{% endif %}
   <p>
     <button class="botao secundario" type="button" data-voltar hidden>Voltar</button>
+    {% if entrar_de_novo is defined %}
+    <a class="botao" href="/entrar">Entrar de novo</a>
+    {% else %}
     <a class="botao" href="/projetos">Ir para os projetos</a>
+    {% endif %}
   </p>
 </section>
 {% endblock %}
