@@ -63,6 +63,7 @@ class ConfiguracaoConectores(BaseSettings):
         env_nested_max_split=1,
         env_file=".env",
         extra="ignore",
+        hide_input_in_errors=True,
     )
 
     rastreador: str = "fake"

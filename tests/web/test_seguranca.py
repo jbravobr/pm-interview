@@ -197,3 +197,12 @@ def test_login_com_usuario_inexistente_e_recusado(nav: Navegador):
     r = nav.c.post("/entrar", data={"login": "mallory", "csrf": tok})
     assert r.status_code == 400 and "Login inválido" in r.text
     assert nav.get("/projetos", follow_redirects=False).status_code == 303
+
+
+def test_erro_de_configuracao_nao_ecoa_segredo():
+    with pytest.raises(ValidationError) as erro:
+        ConfiguracaoWeb(_env_file=None, modo_dev=False, secret_key="segredo-curto-xyz")
+    assert "segredo-curto-xyz" not in str(erro.value)
+    with pytest.raises(ValidationError) as erro:
+        ConfiguracaoLLM(provedor="anthropic", api_key="sk-segredo-llm", timeout="lento")
+    assert "sk-segredo-llm" not in str(erro.value)

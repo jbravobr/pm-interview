@@ -23,7 +23,10 @@ class ConfiguracaoInvalida(ValueError):
 
 
 class ConfiguracaoWeb(BaseSettings):
-    model_config = SettingsConfigDict(env_prefix="ESTUDIO_", env_file=".env", extra="ignore")
+    # hide_input_in_errors: erro de validação não ecoa o valor recebido, que pode ser a ESTUDIO_SECRET_KEY.
+    model_config = SettingsConfigDict(
+        env_prefix="ESTUDIO_", env_file=".env", extra="ignore", hide_input_in_errors=True
+    )
 
     modo_dev: bool = True
     secret_key: SecretStr | None = None

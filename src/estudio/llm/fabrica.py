@@ -17,7 +17,9 @@ MODELO_ANTHROPIC_PADRAO = "claude-opus-5-5"
 
 
 class ConfiguracaoLLM(BaseSettings):
-    model_config = SettingsConfigDict(env_prefix="ESTUDIO_LLM_", extra="ignore")
+    model_config = SettingsConfigDict(
+        env_prefix="ESTUDIO_LLM_", env_file=".env", extra="ignore", hide_input_in_errors=True
+    )
 
     provedor: str = "fake"
     modelo: str = ""
