@@ -3,6 +3,7 @@ from __future__ import annotations
 import pytest
 
 from estudio.diagrams import bpmn, exemplos
+from estudio.diagrams._texto import quebrar
 from estudio.diagrams.geometria import (
     ArestaPosicionada,
     Caixa,
@@ -297,6 +298,26 @@ def test_verificador_aceita_layout_limpo():
 def test_verificador_detecta_cada_sobreposicao(nos, arestas, esperado):
     erros = verificar_layout(_layout(nos, arestas))
     assert any(esperado in e for e in erros), erros
+
+
+def test_quebra_de_linha_repete_o_bpmn_js_que_quebra_no_hifen():
+    """Medido no Edge: o bpmn-js desenhou este nome de tarefa em 4 linhas, quebrando "pré-aprovado"."""
+    assert quebrar("Calcular rating, limite pré-aprovado e prazo máximo…", 106, 12) == [
+        "Calcular rating,",
+        "limite pré-",
+        "aprovado e prazo",
+        "máximo…",
+    ]
+    nome = bpmn._nome_exibido(
+        NoBPMN(
+            id="t",
+            tipo=T.TAREFA_SERVICO,
+            nome="Calcular rating, limite pré-aprovado e prazo máximo da operação",
+            lane="a",
+        ),
+        4,
+    )
+    assert len(quebrar(nome, bpmn.TAREFA_TEXTO_LARGURA, bpmn.FONTE_TAREFA)) == 1 + bpmn.TAREFA_TEXTO_LINHAS
 
 
 def test_verificador_detecta_titulo_de_lane_em_duas_linhas():

@@ -1,13 +1,16 @@
 """Medição de texto e escapes compartilhados pelos diagramas.
 
 A largura por caractere é uma estimativa conservadora (maior ou igual à real) da Arial, a fonte padrão do
-bpmn-js. Superestimar faz a quebra de linha produzir pelo menos tantas linhas quanto o navegador, então a
-caixa reservada para o texto sempre o contém.
+bpmn-js. A quebra de linha repete o algoritmo do diagram-js, que o bpmn-js usa em todo rótulo: com a mesma
+regra e larguras superestimadas, a previsão tem pelo menos tantas linhas quanto o navegador, então a caixa
+reservada para o texto sempre o contém. Uma quebra só por espaço e por largura previa menos linhas do que o
+bpmn-js desenha, porque ele também quebra no hífen.
 """
 
 from __future__ import annotations
 
 import math
+import re
 import unicodedata
 
 # Avanço de cada caractere na Arial, em unidades de 1/2048 em (tabela hmtx da fonte). Letra acentuada usa
@@ -54,25 +57,51 @@ def largura_texto(texto: str, fonte: float) -> float:
     return sum(_unidades(c) for c in texto) * fonte / 2048 * _MARGEM
 
 
+_HIFEN_SUAVE = "\u00ad"
+_SEPARADORES = re.compile(r"(\s|-|\u00ad)")
+
+
+def _arredondar(x: float) -> int:
+    return math.floor(x + 0.5)  # Math.round do JavaScript
+
+
+def _encurtar_linha(linha: str, largura: float, largura_max: float) -> str:
+    """`shortenLine` do diagram-js: corta pela proporção de caracteres, de preferência num espaço ou hífen."""
+    maximo = max(len(linha) * (largura_max / largura), 1)
+    partes = _SEPARADORES.split(linha)
+    curtas: list[str] = []
+    total = 0
+    if len(partes) > 1:
+        for parte in partes:
+            if not parte:  # o laço do diagram-js para na primeira parte vazia
+                break
+            if len(parte) + total >= maximo:
+                if parte in ("-", _HIFEN_SUAVE) and curtas:
+                    curtas.pop()
+                break
+            curtas.append(parte)
+            total += len(parte)
+    if curtas and curtas[-1] == _HIFEN_SUAVE:
+        curtas[-1] = "-"
+    return "".join(curtas) or linha[: max(_arredondar(maximo - 1), 1)]
+
+
 def quebrar(texto: str, largura_max: float, fonte: float) -> list[str]:
-    """Quebra gulosa por palavra, como o diagram-js; palavra maior que a linha é cortada por caractere."""
+    """Linhas do texto como o diagram-js as quebra (`Text.layoutText`), sem os espaços do fim de cada linha."""
+    if not texto.strip():
+        return []
     linhas: list[str] = []
-    atual = ""
-    for palavra in texto.split():
-        candidata = f"{atual} {palavra}" if atual else palavra
-        if largura_texto(candidata, fonte) <= largura_max:
-            atual = candidata
-            continue
-        if atual:
-            linhas.append(atual)
-        atual = ""
-        for c in palavra:
-            if atual and largura_texto(atual + c, fonte) > largura_max:
-                linhas.append(atual)
-                atual = ""
-            atual += c
-    if atual:
-        linhas.append(atual)
+    fila = re.split(r"\u00ad?\r?\n", texto)
+    while fila:
+        original = linha = fila.pop(0)
+        while True:
+            largura = largura_texto(linha.rstrip(), fonte) if linha else 0
+            if linha in ("", " ") or largura <= largura_max or len(linha) < 2:
+                break
+            linha = _encurtar_linha(linha, largura, largura_max)
+        if len(linha) < len(original):
+            fila.insert(0, original[len(linha) :].strip())
+        linhas.append(linha.rstrip())
     return linhas
 
 
