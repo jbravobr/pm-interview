@@ -1,6 +1,6 @@
 // Visor de diagramas: BPMN com bpmn-js (navigated viewer) e Mermaid, ambos vendorizados. A fonte vem por fetch
-// da própria aplicação. O único innerHTML é o SVG do Mermaid, que sai sanitizado pelo DOMPurify do próprio Mermaid
-// com securityLevel "strict"; a CSP sem script inline cobre o resto.
+// da própria aplicação. O único HTML inserido é o SVG do Mermaid, que sai sanitizado pelo DOMPurify do próprio
+// Mermaid com securityLevel "strict"; a CSP sem script inline cobre o resto.
 (function () {
   "use strict";
 
@@ -102,26 +102,55 @@
     });
   }
 
+  // Sequência grande vem em partes: cada uma é um diagrama completo, aberto por "%% Parte k de N" (mermaid.py).
+  function partes(fonte) {
+    return fonte.split(/^(?=%% Parte \d+ de \d+$)/m).filter(function (p) { return p.trim(); });
+  }
+
+  // Desenha uma parte depois da outra (o render do Mermaid não é reentrante) e devolve os SVGs na ordem.
+  function desenhar(lista) {
+    var id = "svg-" + visor.getAttribute("data-id");
+    var svgs = [];
+    return lista.reduce(function (anterior, texto, k) {
+      return anterior.then(function () {
+        return window.mermaid.render(lista.length > 1 ? id + "-" + (k + 1) : id, texto).then(function (resultado) {
+          var bloco = document.createElement("div");
+          bloco.className = "parte-diagrama";
+          if (lista.length > 1) {
+            var titulo = document.createElement("p");
+            titulo.className = "parte-titulo";
+            titulo.textContent = "Parte " + (k + 1) + " de " + lista.length;
+            bloco.appendChild(titulo);
+          }
+          bloco.insertAdjacentHTML("beforeend", resultado.svg);
+          svgs.push(bloco.querySelector("svg"));
+          limpar();
+          visor.appendChild(bloco);
+        });
+      });
+    }, Promise.resolve()).then(function () { return svgs; });
+  }
+
   function mermaid(fonte) {
     window.mermaid.initialize({ startOnLoad: false, securityLevel: "strict", theme: "default" });
-    return window.mermaid.render("svg-" + visor.getAttribute("data-id"), fonte).then(function (resultado) {
-      visor.innerHTML = resultado.svg;
-      var svg = visor.querySelector("svg");
-      var rotulos = svg.querySelectorAll(ROTULOS_MERMAID);
-      var conjunto = new Set(rotulos);
-      rotulos.forEach(function (rotulo) { fundo(rotulo, conjunto); });
-      var largura = parseFloat(svg.style.maxWidth) || svg.viewBox.baseVal.width || svg.getBoundingClientRect().width;
+    return desenhar(partes(fonte)).then(function (svgs) {
+      var larguras = svgs.map(function (svg) {
+        var rotulos = svg.querySelectorAll(ROTULOS_MERMAID);
+        var conjunto = new Set(rotulos);
+        rotulos.forEach(function (rotulo) { fundo(rotulo, conjunto); });
+        return parseFloat(svg.style.maxWidth) || svg.viewBox.baseVal.width || svg.getBoundingClientRect().width;
+      });
       var fator = 1;
       function aplicar() {
         visor.classList.add("real");
-        svg.style.width = Math.round(largura * fator) + "px";
+        svgs.forEach(function (svg, k) { svg.style.width = Math.round(larguras[k] * fator) + "px"; });
       }
       zoom.mais = function () { fator *= 1.25; aplicar(); };
       zoom.menos = function () { fator /= 1.25; aplicar(); };
       zoom.ajustar = function () {
         fator = 1;
         visor.classList.remove("real");
-        svg.style.width = "100%";
+        svgs.forEach(function (svg) { svg.style.width = "100%"; });
       };
     });
   }

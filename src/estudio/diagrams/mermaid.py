@@ -9,6 +9,7 @@ sintaxe. Os ids viram aliases com prefixo (`p_`, `s_`), o que neutraliza palavra
 from __future__ import annotations
 
 import json
+import math
 from collections.abc import Iterator
 from dataclasses import dataclass
 
@@ -187,11 +188,61 @@ def _ordem_participantes(d: DiagramaSequencia) -> list[Participante]:
     return sorted(d.participantes, key=lambda p: (p.tipo != "ator", aparicao.get(p.id, len(aparicao))))
 
 
+# Sequência grande vem em partes. Com 12 mensagens, uma parte mede de 1,3 a 1,9 mil px de altura no tamanho
+# natural (77 a 139 px por mensagem com `wrap:`, medido na bateria visual): os nomes dos participantes, no topo e
+# na base, nunca ficam a mais de uma tela. Cada parte declara só quem conversa nela, o que também a estreita.
+# Bloco não se parte: um bloco de topo maior que o limite fica sozinho numa parte maior.
+MENSAGENS_POR_PARTE = 12
+# Cada parte é um diagrama completo, aberto por esta linha de comentário; o diagrama.js desenha uma por SVG.
+_PARTE = "%% Parte {k} de {n}"
+
+
+def _contar(passos: list[Passo]) -> int:
+    return sum(1 for _ in _mensagens(passos))
+
+
+def _encher(passos: list[Passo], alvo: int) -> list[list[Passo]]:
+    partes: list[list[Passo]] = [[]]
+    for passo in passos:
+        if partes[-1] and _contar(partes[-1]) + _contar([passo]) > alvo:
+            partes.append([])
+        partes[-1].append(passo)
+    return partes
+
+
+def _partes(passos: list[Passo]) -> list[list[Passo]]:
+    """Passos de topo em partes de tamanho parecido, no menor número de partes de até 12 mensagens."""
+    total = _contar(passos)
+    quantas = max(1, math.ceil(total / MENSAGENS_POR_PARTE))
+    teto = max(MENSAGENS_POR_PARTE, *(_contar([p]) for p in passos))
+    alvo = math.ceil(total / quantas)
+    while len(partes := _encher(passos, alvo)) > quantas and alvo < teto:
+        alvo += 1
+    return partes
+
+
 def sequencia(d: DiagramaSequencia) -> str:
-    linhas = [_SEQUENCIA_INIT, "sequenceDiagram", "    autonumber"]
-    for p in _ordem_participantes(d):
-        linhas.append(f"    {_DECLARACAO[p.tipo]} {_participante(p.id)} as {texto(p.nome, p.id)}")
-    linhas += ["    " * linha.nivel + linha.codigo for linha in _percorrer(d.passos, 1, "")]
+    ordem = _ordem_participantes(d)
+    partes = _partes(d.passos)
+    nunca = {p.id for p in ordem} - {pid for m in _mensagens(d.passos) for pid in (m.de, m.para)}
+    linhas: list[str] = []
+    inicio = 1
+    for k, passos in enumerate(partes, start=1):
+        if len(partes) > 1:
+            linhas.append(_PARTE.format(k=k, n=len(partes)))
+        linhas += [
+            _SEQUENCIA_INIT,
+            "sequenceDiagram",
+            "    autonumber" + (f" {inicio}" if inicio > 1 else ""),
+        ]
+        usados = {pid for m in _mensagens(passos) for pid in (m.de, m.para)} | (nunca if k == 1 else set())
+        linhas += [
+            f"    {_DECLARACAO[p.tipo]} {_participante(p.id)} as {texto(p.nome, p.id)}"
+            for p in ordem
+            if p.id in usados
+        ]
+        linhas += ["    " * linha.nivel + linha.codigo for linha in _percorrer(passos, 1, "")]
+        inicio += _contar(passos)
     return _linhas(linhas)
 
 
@@ -213,16 +264,38 @@ def explicar_sequencia(d: DiagramaSequencia) -> str:
         "### Mensagens",
         "",
         "Os números são os mesmos do diagrama (`autonumber`).",
-        "",
-        "| Nº | De | Para | Mensagem | Tipo | Quando | Detalhe |",
-        "|---:|---|---|---|---|---|---|",
     ]
-    mensagens = [(linha.mensagem, linha.contexto) for linha in _percorrer(d.passos, 1, "") if linha.mensagem]
-    for k, (m, contexto) in enumerate(mensagens, start=1):
-        linhas.append(
-            f"| {k} | {md(nomes.get(m.de, m.de))} | {md(nomes.get(m.para, m.para))} | {md(m.texto)} | "
-            f"{_TIPO_MENSAGEM[m.tipo]} | {md(contexto) or 'sempre'} | {md(m.descricao) or '—'} |"
-        )
+    partes = _partes(d.passos)
+    if len(partes) > 1:
+        linhas += [
+            "",
+            (
+                f"O diagrama vem em {len(partes)} partes, uma abaixo da outra, cada uma com até "
+                f"{MENSAGENS_POR_PARTE} mensagens (um bloco não se divide). A numeração continua de uma parte "
+                "para a outra, e cada parte mostra só os participantes que conversam nela."
+            ),
+        ]
+    numero = 0
+    for k, passos in enumerate(partes, start=1):
+        mensagens = [
+            (linha.mensagem, linha.contexto) for linha in _percorrer(passos, 1, "") if linha.mensagem
+        ]
+        if len(partes) > 1:
+            linhas += [
+                "",
+                f"#### Parte {k} de {len(partes)}: mensagens {numero + 1} a {numero + len(mensagens)}",
+            ]
+        linhas += [
+            "",
+            "| Nº | De | Para | Mensagem | Tipo | Quando | Detalhe |",
+            "|---:|---|---|---|---|---|---|",
+        ]
+        for m, contexto in mensagens:
+            numero += 1
+            linhas.append(
+                f"| {numero} | {md(nomes.get(m.de, m.de))} | {md(nomes.get(m.para, m.para))} | {md(m.texto)} | "
+                f"{_TIPO_MENSAGEM[m.tipo]} | {md(contexto) or 'sempre'} | {md(m.descricao) or '—'} |"
+            )
     return _linhas(linhas + _requisitos(d.requisitos))
 
 

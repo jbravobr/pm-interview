@@ -26,8 +26,8 @@ from urllib.parse import urlparse
 from diagrams.gerador import gerar_jornada, gerar_processo, gerar_sequencia, gerar_workflow
 from playwright.sync_api import Browser, Error, Page, Playwright, Route, sync_playwright
 
-from estudio.diagrams import Diagrama, bpmn, exemplos, renderizar
-from estudio.domain.models import ProcessoBPMN
+from estudio.diagrams import Diagrama, bpmn, exemplos, mermaid, renderizar
+from estudio.domain.models import DiagramaSequencia, ProcessoBPMN
 from estudio.web.seguranca import CSP
 
 RAIZ = Path(__file__).resolve().parents[2]
@@ -39,6 +39,8 @@ _JS = Path(__file__).with_name("medicao.js").read_text(encoding="utf-8").splitli
 MEDICAO = "\n".join(linha for linha in _JS if not linha.startswith("//"))
 JANELA = {"width": 1440, "height": 900}
 VISOR_VH = 0.72  # .visor { height: 72vh }
+# Parte de sequência com até 12 mensagens: no máximo cerca de 3 alturas do visor de 1440x900 (648 px).
+ALTURA_MAXIMA_PARTE = 2000
 
 
 class Tipo(Enum):
@@ -101,6 +103,7 @@ class Medicao:
     avisos_console: list[str] = field(default_factory=list)
     erro_visor: str = ""
     avisos_verificador: list[str] = field(default_factory=list)
+    partes: list[str] = field(default_factory=list)
     screenshot: Path | None = None
 
     @property
@@ -110,6 +113,7 @@ class Medicao:
             v.append(f"visor: {self.erro_visor}")
         if not self.svgs and not self.erro_visor:
             v.append("nenhum SVG desenhado")
+        v += [f"partes: {p}" for p in self.partes]
         for k, s in enumerate(self.svgs, start=1):
             parte = f"svg {k}: " if len(self.svgs) > 1 else ""
             v += [
@@ -138,6 +142,21 @@ class Medicao:
         if len(self.violacoes) > 25:
             linhas.append(f"  ... e mais {len(self.violacoes) - 25}")
         return "\n".join(linhas)
+
+
+def conferir_partes(d: DiagramaSequencia, svgs: list[dict]) -> list[str]:
+    """Um SVG por parte, numeração contínua entre as partes e parte de até 12 mensagens sem altura excessiva."""
+    partes = mermaid._partes(d.passos)
+    erros = [f"{len(svgs)} SVGs para {len(partes)} partes"] if len(svgs) != len(partes) else []
+    inicio = 1
+    for k, (passos, s) in enumerate(zip(partes, svgs), start=1):
+        n = mermaid._contar(passos)
+        if sorted(s["numeracao"]) != list(range(inicio, inicio + n)):
+            erros.append(f"parte {k}: numeração {s['numeracao']} em vez de {inicio} a {inicio + n - 1}")
+        if n <= mermaid.MENSAGENS_POR_PARTE and s["altura"] > ALTURA_MAXIMA_PARTE:
+            erros.append(f"parte {k}: {s['altura']} px de altura com {n} mensagens")
+        inicio += n
+    return erros
 
 
 class EdgeAusente(RuntimeError):
@@ -299,6 +318,8 @@ class Bancada:
                 pagina.evaluate("document.querySelectorAll('.fundo-rotulo').forEach(r => r.remove())")
             svgs = pagina.locator("#visor svg:not(svg svg):not(.bjs-powered-by svg)")
             medicao.svgs = [svgs.nth(k).evaluate(MEDICAO) for k in range(svgs.count())]
+            if isinstance(caso.modelo, DiagramaSequencia):
+                medicao.partes = conferir_partes(caso.modelo, medicao.svgs)
         if not medicao.ok or self.guardar_todas:
             destino = self.saida / caso.tipo.value / f"{caso.nome}{'-sem-fundos' if sem_fundos else ''}.png"
             destino.parent.mkdir(parents=True, exist_ok=True)

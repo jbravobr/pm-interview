@@ -193,6 +193,8 @@ fieldset { border: 1px solid var(--borda); border-radius: var(--raio); padding: 
 .visor-mmd { padding: .6rem; }
 .visor-mmd svg { display: block; height: auto; margin: 0 auto; }
 .visor-mmd.real svg { max-width: none !important; }
+.parte-diagrama + .parte-diagrama { margin-top: 1rem; padding-top: .6rem; border-top: 1px solid var(--borda); }
+.parte-titulo { margin: 0 0 .4rem; font-weight: 600; }
 .explicacao { background: var(--superficie); border: 1px solid var(--borda); border-radius: var(--raio); padding: .2rem 1rem 1rem; }
 .explicacao > h2:first-child { margin-top: .8rem; }
 .explicacao table { font-size: .9rem; }

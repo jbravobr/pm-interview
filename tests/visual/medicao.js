@@ -133,9 +133,10 @@
   const fora = (c, r) => c.x < r.x - 0.5 || c.r > r.r + 0.5 || c.y < r.y - 0.5 || c.b > r.b + 0.5;
   const cortados = textos.filter(tx => fora(tx.c, area) || (tx.recorte && fora(tx.c, tx.recorte)))
     .map(tx => "'" + tx.t + "'" + onde(tx.c) + (fora(tx.c, area) ? ' passa da borda do SVG' : ' passa do foreignObject'));
+  const numeracao = [...svg.querySelectorAll('text.sequenceNumber')].map(t => parseInt(t.textContent, 10));
   const b = svg.getBoundingClientRect();
   return {
-    largura: Math.round(b.width), altura: Math.round(b.height),
+    largura: Math.round(b.width), altura: Math.round(b.height), numeracao,
     textos: textos.length, tracos: tracos.length, fundos: fundos.length,
     linha_sobre_texto: todos.filter(r => r.expostos > 0),
     cruzamentos_cobertos: todos.filter(r => r.expostos === 0).length,

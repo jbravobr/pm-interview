@@ -76,7 +76,7 @@ SEQUENCIA_LINHA = re.compile(
     r"(?P<decl>actor|participant) p_\w+ as (?P<alias>.+)"
     r"|p_\w+(?:->>|-\)|-->>)p_\w+: wrap:(?P<msg>.+)"  # toda mensagem quebra na largura da seta
     r"|(?:alt|else|opt|loop|par) (?P<bloco>.+)"
-    r"|and em paralelo|end|sequenceDiagram|autonumber|%%\{init: .*\}%%"
+    r"|and em paralelo|end|sequenceDiagram|autonumber(?: \d+)?|%%\{init: .*\}%%|%% Parte \d+ de \d+"
     r")$"
 )
 
@@ -107,7 +107,8 @@ def test_sequencia_com_texto_hostil_nao_injeta_sintaxe():
     assert mermaid.validar_sequencia(d) == []
     saida = mermaid.sequencia(d)
     linhas = saida.splitlines()
-    assert linhas[1:3] == ["sequenceDiagram", "    autonumber"]
+    assert linhas[0] == "%% Parte 1 de 2"  # 17 mensagens
+    assert linhas[2:4] == ["sequenceDiagram", "    autonumber"]
     for linha in linhas:
         casamento = SEQUENCIA_LINHA.match(linha)
         assert casamento, f"linha fora da gramática esperada: {linha!r}"
@@ -179,6 +180,59 @@ def test_sequencia_blocos_aninhados_e_numeracao_igual_ao_autonumber():
     assert [linha.split("|")[4].strip() for linha in linhas] == no_diagrama
     assert "| 11 | App Empresas | Onboarding PJ | Consulta status da proposta | Síncrona | " in explicacao
     assert "senão: Alerta de PEP ou lista restritiva › repete: A cada 24h" in explicacao
+
+
+def _conversa(pares: list[tuple[str, str]]) -> DiagramaSequencia:
+    participantes = [Participante(id=i, nome=f"Nome {i}", tipo="sistema") for i in "ABCD"]
+    passos = [_m(de, para, f"m{k}") for k, (de, para) in enumerate(pares, start=1)]
+    return DiagramaSequencia(
+        id="SEQ-0101", titulo="x", objetivo="x", participantes=participantes, passos=passos
+    )
+
+
+def _partes_da_fonte(fonte: str) -> list[str]:
+    return [p for p in re.split(r"^(?=%% Parte \d+ de \d+$)", fonte, flags=re.MULTILINE) if p.strip()]
+
+
+def test_sequencia_grande_vem_em_partes_com_numeracao_continua():
+    d = _conversa([("A", "B")] * 10 + [("C", "D")] * 10 + [("A", "D")] * 10)
+    partes = _partes_da_fonte(mermaid.sequencia(d))
+    assert len(partes) == 3
+    for k, (parte, inicio, declarados) in enumerate(
+        zip(partes, ("autonumber", "autonumber 11", "autonumber 21"), ("AB", "CD", "AD")), start=1
+    ):
+        linhas = parte.splitlines()
+        assert linhas[:4] == [
+            f"%% Parte {k} de 3",
+            mermaid._SEQUENCIA_INIT,
+            "sequenceDiagram",
+            f"    {inicio}",
+        ]
+        assert [linha.split()[1] for linha in linhas if " as " in linha] == [f"p_{i}" for i in declarados]
+        assert sum(": wrap:" in linha for linha in linhas) == 10
+    explicacao = mermaid.explicar_sequencia(d)
+    assert "O diagrama vem em 3 partes" in explicacao
+    for k, faixa in enumerate(("1 a 10", "11 a 20", "21 a 30"), start=1):
+        assert f"#### Parte {k} de 3: mensagens {faixa}\n" in explicacao
+    numeros = [
+        int(linha.split("|")[1]) for linha in explicacao.splitlines() if re.match(r"^\| \d+ \|", linha)
+    ]
+    assert numeros == list(range(1, 31))
+
+
+def test_sequencia_ate_12_mensagens_fica_inteira():
+    fonte = mermaid.sequencia(_conversa([("A", "B")] * 12))
+    assert "%% Parte" not in fonte and fonte.count("sequenceDiagram") == 1
+    assert "Parte" not in mermaid.explicar_sequencia(_conversa([("A", "B")] * 12))
+
+
+def test_sequencia_nao_divide_bloco():
+    bloco = Bloco(tipo="loop", condicao="x", passos=[_m("A", "B", f"b{k}") for k in range(15)])
+    d = _conversa([("C", "D")] * 5).model_copy(update={"passos": [bloco, *[_m("C", "D", "c")] * 5]})
+    partes = _partes_da_fonte(mermaid.sequencia(d))
+    assert len(partes) == 2
+    assert partes[0].count(": wrap:") == 15 and partes[0].count("    end") == 1
+    assert "    autonumber 16\n" in partes[1]
 
 
 def test_validar_sequencia():
