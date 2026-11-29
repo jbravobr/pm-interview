@@ -417,24 +417,16 @@ class Workspace:
             figura = f"```mermaid\n{artefatos.fonte.rstrip()}\n```"
         else:
             figura = f"Diagrama {extensao.upper()}: [{modelo.id}.{extensao}]({modelo.id}.{extensao})"
+        # Objetivo e requisitos relacionados vêm da explicação; repeti-los aqui duplicava as seções.
         partes = [
             f"# {modelo.id} — {modelo.titulo}",
-            "",
-            modelo.objetivo,
             "",
             figura,
             "",
             "## Explicação",
             "",
+            artefatos.explicacao_md.rstrip(),
         ]
-        partes.append(artefatos.explicacao_md.rstrip())
-        if modelo.requisitos:
-            partes += [
-                "",
-                "## Requisitos",
-                "",
-                *(f"- [{r}](../requisitos/{r}.md)" for r in modelo.requisitos),
-            ]
         if artefatos.erros:
             partes += ["", "## Avisos do verificador", "", *(f"- {e}" for e in artefatos.erros)]
         self._escrever(f"{base}.md", "\n".join(partes) + "\n")

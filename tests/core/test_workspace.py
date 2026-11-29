@@ -3,6 +3,7 @@ from datetime import UTC, datetime
 
 import pytest
 
+from estudio.diagrams import exemplos, renderizar
 from estudio.domain.models import (
     Decisao,
     Entrevista,
@@ -14,6 +15,7 @@ from estudio.domain.models import (
     Workflow,
 )
 from estudio.store import CaminhoInvalido, ErroWorkspace, Workspace
+from estudio.store.workspace import DIAGRAMAS
 
 from .conftest import renderizar_falso
 
@@ -230,3 +232,14 @@ def test_trava_serializa_transacoes_concorrentes(tmp_path, projeto, analista):
         t.join()
     assert erros == []
     assert len(Workspace(tmp_path, projeto.id).historico()) == 7
+
+
+@pytest.mark.parametrize("fabrica", exemplos.TODOS)
+def test_md_do_diagrama_nao_repete_objetivo_nem_requisitos(ws, analista, fabrica):
+    modelo = fabrica()
+    with ws.transacao(analista, f"diagrama({modelo.id})") as w:
+        w.salvar_diagrama(modelo, renderizar(modelo))
+    md = ws.ler_texto(f"{DIAGRAMAS[modelo.id[:3]][0]}/{modelo.id}.md")
+    assert md.count("**Objetivo:**") == 1 and md.count(modelo.objetivo[:40]) == 1
+    assert md.count("Requisitos relacionados") == 1 and "## Requisitos" not in md.splitlines()
+    assert md.startswith(f"# {modelo.id} — {modelo.titulo}\n")
