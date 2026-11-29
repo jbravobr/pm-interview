@@ -311,3 +311,11 @@ def test_reanalise_substitui_rascunhos_da_entrevista_e_preserva_o_resto(estudio,
     assert not so_de_rascunhos & set(diagramas)
     assert not any((ws.dir / "processos" / f"{i}.bpmn").exists() for i in so_de_rascunhos)
     assert "; substitui " in ws.historico()[0].mensagem
+
+
+def test_listar_projetos_le_cada_workspace(estudio, analista):
+    assert estudio.listar_projetos() == []
+    b = estudio.criar_projeto(analista, nome="Beta", descricao="x", segmento="PF", produtos=[])
+    a = estudio.criar_projeto(analista, nome="Alfa", descricao="x", segmento="PJ", produtos=["giro"])
+    (estudio.raiz / "workspaces" / "Nao_Slug").mkdir()
+    assert estudio.listar_projetos() == [a, b]

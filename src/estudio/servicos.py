@@ -42,7 +42,7 @@ from estudio.pipeline.questionamento import (
     responder,
 )
 from estudio.pipeline.redact import Redator, RedatorRegexBR, redigir_segmentos
-from estudio.store.workspace import NaoEncontrado, Workspace
+from estudio.store.workspace import SLUG, NaoEncontrado, Workspace
 
 A, N, P = Papel.ANALISTA, Papel.AREA_NEGOCIO, Papel.APROVADOR
 EVENTO_PUBLICAR = "publicar"  # no requisito, só por `publicar`: sem ele o item não chega ao rastreador
@@ -70,8 +70,16 @@ class Publicacao:
     push: bool
 
 
-def _exigir(usuario: Usuario, permitidos: set[Papel]) -> None:
-    if not usuario.papeis & (permitidos | {Papel.ADMIN}):
+CRIAR = frozenset({A})  # projeto e entrevista
+RESPONDER = frozenset({A, N})  # perguntas da rodada
+
+
+def permitido(usuario: Usuario, permitidos: frozenset[Papel]) -> bool:
+    return bool(usuario.papeis & (permitidos | {Papel.ADMIN}))
+
+
+def _exigir(usuario: Usuario, permitidos: frozenset[Papel]) -> None:
+    if not permitido(usuario, permitidos):
         raise AcessoNegado(f"{usuario.login} não tem nenhum dos papéis {sorted(permitidos)}")
 
 
@@ -130,6 +138,11 @@ class Estudio:
         """Monta LLM, fontes, rastreador e wiki a partir das variáveis `ESTUDIO_*`."""
         return cls(raiz, criar_llm(llm), renderizar, montar_conectores(conectores))
 
+    def listar_projetos(self) -> list[Projeto]:
+        raiz = self.raiz / "workspaces"
+        nomes = sorted(p.name for p in raiz.iterdir() if (p / ".git").is_dir()) if raiz.is_dir() else []
+        return [Workspace(raiz, n).ler_projeto() for n in nomes if SLUG.match(n)]
+
     def workspace(self, projeto_id: str) -> Workspace:
         ws = Workspace(self.raiz / "workspaces", projeto_id)
         if not ws.existe():
@@ -141,7 +154,7 @@ class Estudio:
     def criar_projeto(
         self, usuario: Usuario, *, nome: str, descricao: str, segmento: Segmento, produtos: list[str]
     ) -> Projeto:
-        _exigir(usuario, {A})
+        _exigir(usuario, CRIAR)
         projeto = Projeto(
             id=slug(nome),
             nome=nome,
@@ -166,7 +179,7 @@ class Estudio:
         segmento: Segmento,
         data: str,
     ) -> Entrevista:
-        _exigir(usuario, {A})
+        _exigir(usuario, CRIAR)
         ws = self.workspace(projeto_id)
         with ws.exclusivo():
             entrevista = Entrevista(
@@ -314,7 +327,7 @@ class Estudio:
         self, usuario: Usuario, projeto_id: str, entrevista_id: str, respostas: Mapping[str, str]
     ) -> Rodada | None:
         """Responde perguntas da fronteira. Fechada a rodada atual, abre a próxima (ou None, se não houver)."""
-        _exigir(usuario, {A, N})
+        _exigir(usuario, RESPONDER)
         if not respostas:
             raise ValueError("nenhuma resposta enviada")
         ws = self.workspace(projeto_id)

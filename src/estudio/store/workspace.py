@@ -47,7 +47,7 @@ DIAGRAMAS: dict[str, tuple[str, type[BaseModel]]] = {
     "JOR": ("jornadas", Jornada),
 }
 
-_SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{1,62}$")
+SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{1,62}$")
 _ID = re.compile(r"^[A-Z]{2,5}-\d{4}$")
 _PREFIXO = re.compile(r"^[A-Z]{2,5}$")
 _REV = re.compile(r"^[0-9A-Za-z_][0-9A-Za-z_./~^@{}-]{0,99}$")
@@ -110,7 +110,7 @@ def _tabela(cabecalho: Sequence[str], linhas: Sequence[Sequence[object]]) -> str
 
 class Workspace:
     def __init__(self, raiz: Path, slug: str):
-        if not _SLUG.match(slug):
+        if not SLUG.match(slug):
             raise CaminhoInvalido(f"slug inválido: {slug!r}")
         self.slug = slug
         self.dir = (Path(raiz) / slug).resolve()
