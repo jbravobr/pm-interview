@@ -1,0 +1,626 @@
+"""Workspace versionado: um repositório Git por projeto em `<raiz>/<slug>/`.
+
+Toda escrita acontece dentro de `transacao(usuario, mensagem)`: os arquivos mudam, `AGENTS.md` é
+regenerado e sai um único commit com o usuário como autor. Uma exceção desfaz a árvore até o HEAD.
+O git roda por subprocess com argumentos em lista, sem shell e sem a configuração global da máquina.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import subprocess
+import threading
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
+from dataclasses import dataclass
+from pathlib import Path, PurePosixPath
+from typing import Protocol, TypeVar
+
+import yaml
+from pydantic import BaseModel
+
+from estudio.domain.models import (
+    Decisao,
+    DiagramaSequencia,
+    Entrevista,
+    Jornada,
+    Pergunta,
+    ProcessoBPMN,
+    Projeto,
+    Requisito,
+    SegmentoTranscricao,
+    StatusPergunta,
+    TermoGlossario,
+    Transcricao,
+    Usuario,
+    Workflow,
+)
+
+M = TypeVar("M", bound=BaseModel)
+Diagrama = ProcessoBPMN | DiagramaSequencia | Workflow | Jornada
+
+DIAGRAMAS: dict[str, tuple[str, type[BaseModel]]] = {
+    "PRC": ("processos", ProcessoBPMN),
+    "SEQ": ("sequencias", DiagramaSequencia),
+    "WFL": ("workflows", Workflow),
+    "JOR": ("jornadas", Jornada),
+}
+
+_SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{1,62}$")
+_ID = re.compile(r"^[A-Z]{2,5}-\d{4}$")
+_PREFIXO = re.compile(r"^[A-Z]{2,5}$")
+_REV = re.compile(r"^[0-9A-Za-z_][0-9A-Za-z_./~^@{}-]{0,99}$")
+_FRONT = re.compile(r"\A---\n(.*?)\n---\n", re.DOTALL)
+_LINHA_TRN = re.compile(r"^(\d+)\. \[(\d{2}:\d{2}:\d{2}|--:--:--)\] \*\*(.*?):\*\* (.*)$")
+_SEM_FALANTE = "—"
+
+_TRAVAS: dict[Path, threading.RLock] = {}
+_TRAVAS_GUARDA = threading.Lock()
+
+
+class ErroWorkspace(Exception):
+    pass
+
+
+class CaminhoInvalido(ErroWorkspace):
+    pass
+
+
+class NaoEncontrado(ErroWorkspace):
+    pass
+
+
+class Artefatos(Protocol):
+    fonte: str
+    extensao: str
+    explicacao_md: str
+    erros: Sequence[str]
+
+
+@dataclass(frozen=True)
+class Commit:
+    sha: str
+    autor: str
+    email: str
+    data: str
+    mensagem: str
+
+
+def _trava(diretorio: Path) -> threading.RLock:
+    with _TRAVAS_GUARDA:
+        return _TRAVAS.setdefault(diretorio, threading.RLock())
+
+
+def _yaml(dado: object) -> str:
+    return yaml.safe_dump(dado, allow_unicode=True, sort_keys=False, width=100_000)
+
+
+def _celula(texto: object) -> str:
+    return " ".join(str(texto).split()).replace("|", "\\|")
+
+
+def _tabela(cabecalho: Sequence[str], linhas: Sequence[Sequence[object]]) -> str:
+    if not linhas:
+        return "_Nenhum._"
+    partes = ["| " + " | ".join(cabecalho) + " |", "|" + "---|" * len(cabecalho)]
+    partes += ["| " + " | ".join(_celula(c) for c in linha) + " |" for linha in linhas]
+    return "\n".join(partes)
+
+
+class Workspace:
+    def __init__(self, raiz: Path, slug: str):
+        if not _SLUG.match(slug):
+            raise CaminhoInvalido(f"slug inválido: {slug!r}")
+        self.slug = slug
+        self.dir = (Path(raiz) / slug).resolve()
+        self._trava = _trava(self.dir)
+        self._dono: int | None = None
+
+    # ---------- infraestrutura ----------
+
+    def existe(self) -> bool:
+        return (self.dir / ".git").is_dir()
+
+    def _git(self, *args: str) -> str:
+        env = {
+            **os.environ,
+            "GIT_CONFIG_GLOBAL": os.devnull,
+            "GIT_CONFIG_NOSYSTEM": "1",
+            "GIT_TERMINAL_PROMPT": "0",
+        }
+        r = subprocess.run(
+            ["git", "-C", str(self.dir), *args],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            env=env,
+            check=False,
+        )
+        if r.returncode != 0:
+            raise ErroWorkspace(f"git {args[0]} falhou: {r.stderr.strip()[:300]}")
+        return r.stdout
+
+    def _relativo(self, caminho: str) -> str:
+        """Valida um caminho relativo ao workspace e devolve a forma POSIX. Bloqueia traversal e `.git`."""
+        if "\0" in caminho or ":" in caminho or caminho.startswith(("/", "\\")):
+            raise CaminhoInvalido(f"caminho inválido: {caminho!r}")
+        p = PurePosixPath(caminho.replace("\\", "/"))
+        if ".." in p.parts or (p.parts and p.parts[0] == ".git"):
+            raise CaminhoInvalido(f"caminho inválido: {caminho!r}")
+        alvo = (self.dir / p).resolve()
+        if alvo != self.dir and not alvo.is_relative_to(self.dir):
+            raise CaminhoInvalido(f"caminho fora do workspace: {caminho!r}")
+        return p.as_posix()
+
+    def _rev(self, rev: str) -> str:
+        if not _REV.match(rev):
+            raise CaminhoInvalido(f"revisão inválida: {rev!r}")
+        return rev
+
+    def _escrever(self, caminho: str, conteudo: str) -> None:
+        if self._dono != threading.get_ident():
+            raise ErroWorkspace("escrita fora de transação")
+        alvo = self.dir / self._relativo(caminho)
+        alvo.parent.mkdir(parents=True, exist_ok=True)
+        alvo.write_text(conteudo, encoding="utf-8", newline="\n")
+
+    def ler_texto(self, caminho: str) -> str:
+        alvo = self.dir / self._relativo(caminho)
+        with self._trava:
+            if not alvo.is_file():
+                raise NaoEncontrado(caminho)
+            return alvo.read_text(encoding="utf-8")
+
+    def _commit(self, usuario: Usuario, mensagem: str) -> str | None:
+        self._git("add", "-A")
+        if not self._git("status", "--porcelain").strip():
+            return None
+        self._git(
+            "-c", f"user.name={usuario.nome}", "-c", f"user.email={usuario.login}@estudio.local",
+            "commit", "-q", "-m", mensagem,
+        )  # fmt: skip
+        return self.head()
+
+    def head(self) -> str:
+        return self._git("rev-parse", "HEAD").strip()
+
+    def criar(self, projeto: Projeto, usuario: Usuario) -> str:
+        if projeto.id != self.slug:
+            raise ErroWorkspace(f"projeto {projeto.id!r} não corresponde ao workspace {self.slug!r}")
+        with self._trava:
+            if self.existe():
+                raise ErroWorkspace(f"workspace já existe: {self.slug}")
+            self.dir.mkdir(parents=True, exist_ok=True)
+            self._git("init", "-q", "-b", "main")
+            self._git("config", "core.autocrlf", "false")
+            self._dono = threading.get_ident()
+            try:
+                self.salvar_projeto(projeto)
+                self._escrever("CLAUDE.md", "@AGENTS.md\n")
+                self.salvar_glossario([])
+                self._escrever("AGENTS.md", self._agents_md())
+                return self._commit(usuario, f"projeto: cria {projeto.nome}") or self.head()
+            finally:
+                self._dono = None
+
+    @contextmanager
+    def transacao(self, usuario: Usuario, mensagem: str) -> Iterator[Workspace]:
+        """Uma operação de alto nível = um commit. Exceção dentro do bloco desfaz tudo até o HEAD."""
+        with self._trava:
+            if self._dono is not None:
+                raise ErroWorkspace("transação aninhada")
+            if not self.existe():
+                raise NaoEncontrado(f"workspace inexistente: {self.slug}")
+            self._dono = threading.get_ident()
+            try:
+                yield self
+                self._escrever("AGENTS.md", self._agents_md())
+                self._commit(usuario, mensagem)
+            except BaseException:
+                self._git("reset", "-q", "--hard", "HEAD")
+                self._git("clean", "-q", "-fd")
+                raise
+            finally:
+                self._dono = None
+
+    def proximo_id(self, prefixo: str) -> str:
+        if not _PREFIXO.match(prefixo):
+            raise ValueError(f"prefixo inválido: {prefixo!r}")
+        padrao = re.compile(rf"^{prefixo}-(\d{{4}})")
+        with self._trava:
+            numeros = [
+                int(m.group(1))
+                for p in self.dir.rglob("*")
+                if ".git" not in p.relative_to(self.dir).parts and (m := padrao.match(p.name))
+            ]
+        return f"{prefixo}-{max(numeros, default=0) + 1:04d}"
+
+    # ---------- histórico ----------
+
+    def historico(self, caminho: str = ".") -> list[Commit]:
+        rel = self._relativo(caminho)
+        saida = self._git("log", "--follow", "--format=%H%x1f%an%x1f%ae%x1f%aI%x1f%s", "--", rel)
+        return [Commit(*linha.split("\x1f")) for linha in saida.splitlines() if linha]
+
+    def diff(self, caminho: str, rev_a: str, rev_b: str) -> str:
+        return self._git("diff", self._rev(rev_a), self._rev(rev_b), "--", self._relativo(caminho))
+
+    def ler_em(self, caminho: str, rev: str) -> str:
+        return self._git("show", f"{self._rev(rev)}:{self._relativo(caminho)}")
+
+    # ---------- serialização ----------
+
+    def _salvar_yaml(self, caminho: str, modelo: BaseModel) -> None:
+        self._escrever(caminho, _yaml(modelo.model_dump(mode="json")))
+
+    def _ler_yaml(self, caminho: str, tipo: type[M]) -> M:
+        return tipo.model_validate(yaml.safe_load(self.ler_texto(caminho)))
+
+    def _salvar_md(self, caminho: str, frente: dict, corpo: str) -> None:
+        self._escrever(caminho, f"---\n{_yaml(frente)}---\n\n{corpo.rstrip()}\n")
+
+    def _ler_md(self, caminho: str) -> tuple[dict, str]:
+        texto = self.ler_texto(caminho)
+        m = _FRONT.match(texto)
+        if m is None:
+            raise ErroWorkspace(f"{caminho}: front matter ausente")
+        return yaml.safe_load(m.group(1)), texto[m.end() :]
+
+    def _listar(self, padrao: str) -> list[Path]:
+        with self._trava:
+            return sorted(self.dir.glob(padrao))
+
+    # ---------- projeto e entrevistas ----------
+
+    def salvar_projeto(self, projeto: Projeto) -> None:
+        self._salvar_yaml("projeto.yaml", projeto)
+
+    def ler_projeto(self) -> Projeto:
+        return self._ler_yaml("projeto.yaml", Projeto)
+
+    def salvar_entrevista(self, entrevista: Entrevista) -> None:
+        self._salvar_yaml(f"entrevistas/{entrevista.id}/entrevista.yaml", entrevista)
+
+    def ler_entrevista(self, entrevista_id: str) -> Entrevista:
+        return self._ler_yaml(f"entrevistas/{self._id(entrevista_id)}/entrevista.yaml", Entrevista)
+
+    def listar_entrevistas(self) -> list[Entrevista]:
+        return [self.ler_entrevista(p.parent.name) for p in self._listar("entrevistas/*/entrevista.yaml")]
+
+    def salvar_analise(self, entrevista_id: str, markdown: str) -> None:
+        self._escrever(f"entrevistas/{self._id(entrevista_id)}/analise.md", markdown)
+
+    @staticmethod
+    def _id(id_: str) -> str:
+        if not _ID.match(id_):
+            raise CaminhoInvalido(f"id inválido: {id_!r}")
+        return id_
+
+    # ---------- transcrições ----------
+
+    def salvar_transcricao(self, t: Transcricao) -> None:
+        frente = t.model_dump(mode="json", exclude={"segmentos"})
+        linhas = [
+            f"{s.n}. [{s.inicio or '--:--:--'}] **{s.falante or _SEM_FALANTE}:** {s.texto}"
+            for s in t.segmentos
+        ]
+        corpo = f"# {t.id} — {t.nome_arquivo}\n\nEntrevista {t.entrevista_id}. Segmentos numerados; PII removida.\n\n"
+        self._salvar_md(f"entrevistas/{t.entrevista_id}/{t.id}.md", frente, corpo + "\n".join(linhas))
+
+    def _caminho_transcricao(self, transcricao_id: str) -> str:
+        achados = self._listar(f"entrevistas/*/{self._id(transcricao_id)}.md")
+        if not achados:
+            raise NaoEncontrado(transcricao_id)
+        return achados[0].relative_to(self.dir).as_posix()
+
+    def ler_transcricao(self, transcricao_id: str) -> Transcricao:
+        frente, corpo = self._ler_md(self._caminho_transcricao(transcricao_id))
+        segmentos = []
+        for linha in corpo.splitlines():
+            m = _LINHA_TRN.match(linha)
+            if m:
+                n, inicio, falante, texto = m.groups()
+                segmentos.append(
+                    SegmentoTranscricao(
+                        n=int(n),
+                        inicio=None if inicio == "--:--:--" else inicio,
+                        falante=None if falante == _SEM_FALANTE else falante,
+                        texto=texto,
+                    )
+                )
+        return Transcricao.model_validate({**frente, "segmentos": segmentos})
+
+    def listar_transcricoes(self, entrevista_id: str) -> list[Transcricao]:
+        return [self.ler_transcricao(t) for t in self.ler_entrevista(entrevista_id).transcricoes]
+
+    # ---------- requisitos ----------
+
+    def salvar_requisito(self, r: Requisito) -> None:
+        self._salvar_md(f"requisitos/{r.id}.md", r.model_dump(mode="json"), self._corpo_requisito(r))
+
+    def _corpo_requisito(self, r: Requisito) -> str:
+        linhas = [
+            f"# {r.id} — {r.titulo}",
+            "",
+            f"**Tipo:** {r.tipo.value}"
+            + (f" ({r.categoria_rnf.value})" if r.categoria_rnf else "")
+            + f" · **Status:** {r.status.value} · **Prioridade:** {r.prioridade.value}",
+            f"**Segmento:** {r.segmento.value} · **Produto:** {r.produto} · **Ator:** {r.ator}"
+            + (f" · **Jornada:** {r.jornada}" if r.jornada else ""),
+            "",
+            r.descricao,
+            "",
+            "## Critérios de aceite",
+            "",
+            "```gherkin",
+            "\n\n".join(r.criterios_aceite),
+            "```",
+        ]
+        if r.dados:
+            linhas += ["", "## Dados", "", *(f"- {d}" for d in r.dados)]
+        if r.regulatorio:
+            linhas += ["", "## Regulatório", "", *(f"- {d}" for d in r.regulatorio)]
+        if r.fontes:
+            linhas += ["", "## Fontes", ""]
+            for f in r.fontes:
+                try:
+                    alvo = f"../{self._caminho_transcricao(f.transcricao_id)}"
+                except NaoEncontrado:
+                    alvo = ""
+                tempo = f" `{f.inicio}`" if f.inicio else ""
+                linhas.append(f"- [{f.transcricao_id} #{f.segmento}]({alvo}){tempo}: “{f.trecho}”")
+        if r.decisoes:
+            linhas += ["", "## Decisões", "", *(f"- [{d}](../decisoes/{d}.md)" for d in r.decisoes)]
+        if r.conflitos:
+            linhas += ["", "## Possíveis conflitos", "", *(f"- [{c}]({c}.md)" for c in r.conflitos)]
+        return "\n".join(linhas)
+
+    def ler_requisito(self, requisito_id: str) -> Requisito:
+        frente, _ = self._ler_md(f"requisitos/{self._id(requisito_id)}.md")
+        return Requisito.model_validate(frente)
+
+    def listar_requisitos(self) -> list[Requisito]:
+        return [self.ler_requisito(p.stem) for p in self._listar("requisitos/*.md")]
+
+    # ---------- diagramas ----------
+
+    def salvar_diagrama(self, modelo: Diagrama, artefatos: Artefatos) -> None:
+        pasta, _ = DIAGRAMAS[modelo.id[:3]]
+        extensao = artefatos.extensao.lstrip(".")
+        base = f"{pasta}/{modelo.id}"
+        self._escrever(f"{base}.json", modelo.model_dump_json(indent=2) + "\n")
+        self._escrever(f"{base}.{extensao}", artefatos.fonte)
+        if extensao == "mmd":
+            figura = f"```mermaid\n{artefatos.fonte.rstrip()}\n```"
+        else:
+            figura = f"Diagrama {extensao.upper()}: [{modelo.id}.{extensao}]({modelo.id}.{extensao})"
+        partes = [
+            f"# {modelo.id} — {modelo.titulo}",
+            "",
+            modelo.objetivo,
+            "",
+            figura,
+            "",
+            "## Explicação",
+            "",
+        ]
+        partes.append(artefatos.explicacao_md.rstrip())
+        if modelo.requisitos:
+            partes += [
+                "",
+                "## Requisitos",
+                "",
+                *(f"- [{r}](../requisitos/{r}.md)" for r in modelo.requisitos),
+            ]
+        if artefatos.erros:
+            partes += ["", "## Avisos do verificador", "", *(f"- {e}" for e in artefatos.erros)]
+        self._escrever(f"{base}.md", "\n".join(partes) + "\n")
+
+    def ler_diagrama(self, diagrama_id: str) -> Diagrama:
+        pasta, tipo = DIAGRAMAS.get(self._id(diagrama_id)[:3], (None, None))
+        if tipo is None:
+            raise NaoEncontrado(diagrama_id)
+        return tipo.model_validate_json(self.ler_texto(f"{pasta}/{diagrama_id}.json"))  # type: ignore[return-value]
+
+    def listar_diagramas(self) -> list[Diagrama]:
+        return [
+            self.ler_diagrama(p.stem)
+            for pasta, _ in DIAGRAMAS.values()
+            for p in self._listar(f"{pasta}/*.json")
+        ]
+
+    # ---------- perguntas, decisões, glossário, questionários ----------
+
+    def salvar_pergunta(self, p: Pergunta) -> None:
+        self._salvar_yaml(f"perguntas/{p.id}.yaml", p)
+
+    def ler_pergunta(self, pergunta_id: str) -> Pergunta:
+        return self._ler_yaml(f"perguntas/{self._id(pergunta_id)}.yaml", Pergunta)
+
+    def listar_perguntas(self, entrevista_id: str | None = None) -> list[Pergunta]:
+        todas = [self.ler_pergunta(p.stem) for p in self._listar("perguntas/*.yaml")]
+        return [p for p in todas if entrevista_id is None or p.entrevista_id == entrevista_id]
+
+    def salvar_decisao(self, d: Decisao) -> None:
+        corpo = [
+            f"# {d.id} — {d.titulo}",
+            "",
+            "- **Status:** aceita",
+            f"- **Data:** {d.decidido_em.isoformat()}",
+            f"- **Decidido por:** {d.decidido_por}",
+            f"- **Pergunta:** [{d.pergunta_id}](../perguntas/{d.pergunta_id}.yaml)",
+            "",
+            "## Contexto",
+            "",
+            d.contexto,
+            "",
+            "## Decisão",
+            "",
+            d.decisao,
+            "",
+            "## Alternativas consideradas",
+            "",
+            *([f"- {a}" for a in d.alternativas] or ["_Nenhuma registrada._"]),
+            "",
+            "## Consequências",
+            "",
+            d.consequencias or "_Não registradas._",
+        ]
+        if d.afeta:
+            corpo += ["", "## Itens afetados", "", *(f"- {a}" for a in d.afeta)]
+        self._salvar_md(f"decisoes/{d.id}.md", d.model_dump(mode="json"), "\n".join(corpo))
+
+    def ler_decisao(self, decisao_id: str) -> Decisao:
+        frente, _ = self._ler_md(f"decisoes/{self._id(decisao_id)}.md")
+        return Decisao.model_validate(frente)
+
+    def listar_decisoes(self) -> list[Decisao]:
+        return [self.ler_decisao(p.stem) for p in self._listar("decisoes/*.md")]
+
+    def salvar_glossario(self, termos: Sequence[TermoGlossario]) -> None:
+        ordenados = sorted(termos, key=lambda t: t.termo.casefold())
+        corpo = (
+            "# Glossário\n\nTermos preferidos da área. Evite os sinônimos da coluna “Evitar”.\n\n"
+            + _tabela(
+                ["Termo", "Definição", "Evitar", "Fonte"],
+                [[t.termo, t.definicao, ", ".join(t.evitar), t.fonte or ""] for t in ordenados],
+            )
+        )
+        self._salvar_md("GLOSSARY.md", {"termos": [t.model_dump(mode="json") for t in ordenados]}, corpo)
+
+    def ler_glossario(self) -> list[TermoGlossario]:
+        frente, _ = self._ler_md("GLOSSARY.md")
+        return [TermoGlossario.model_validate(t) for t in frente.get("termos") or []]
+
+    def atualizar_glossario(self, novos: Sequence[TermoGlossario]) -> None:
+        """Mescla por termo (sem diferenciar caixa); a definição mais recente prevalece."""
+        termos = {t.termo.casefold(): t for t in self.ler_glossario()}
+        termos.update({t.termo.casefold(): t for t in novos})
+        self.salvar_glossario(list(termos.values()))
+
+    def salvar_questionario(self, entrevista_id: str, rodada: int, markdown: str) -> str:
+        caminho = f"questionarios/{self._id(entrevista_id)}-rodada-{rodada:02d}.md"
+        self._escrever(caminho, markdown)
+        return caminho
+
+    # ---------- AGENTS.md ----------
+
+    def _agents_md(self) -> str:
+        projeto = self.ler_projeto()
+        requisitos = self.listar_requisitos()
+        abertas = [p for p in self.listar_perguntas() if p.status is StatusPergunta.ABERTA]
+        return "\n".join(
+            [
+                f"# AGENTS.md — {projeto.nome}",
+                "",
+                "> Gerado pelo Estúdio de Requisitos a cada commit. Não edite à mão: a próxima operação sobrescreve.",
+                "",
+                projeto.descricao,
+                "",
+                f"Segmento: {projeto.segmento.value}. Produtos: {', '.join(projeto.produtos) or '—'}.",
+                "",
+                "## Como ler este repositório",
+                "",
+                (
+                    "- Todo artefato tem um id estável (`RF-0001`, `RNF-0001`, `RN-0001`, `PRC-0001`, `SEQ-0001`, "
+                    "`WFL-0001`, `JOR-0001`, `PRG-0001`, `DEC-0001`, `ENT-0001`, `TRN-0001`). O id é o nome do arquivo."
+                ),
+                (
+                    "- `requisitos/<id>.md`: o front matter YAML é o dado canônico (contrato "
+                    "`estudio.domain.models.Requisito`); o corpo é a versão legível gerada a partir dele."
+                ),
+                (
+                    "- Diagramas: `<id>.json` é o modelo canônico; `.bpmn` ou `.mmd` é a notação gerada; `<id>.md` traz o "
+                    "diagrama e a explicação numerada, com a mesma numeração do diagrama."
+                ),
+                (
+                    "- `entrevistas/<ENT>/<TRN>.md`: transcrição com PII já removida, um segmento numerado por linha. "
+                    "Cite trechos como `TRN-0001 #12`."
+                ),
+                (
+                    "- `entrevistas/<ENT>/analise.md`: itens gerados, descartados e motivo, provedor, modelo e versões "
+                    "de prompt."
+                ),
+                (
+                    "- `perguntas/<id>.yaml` e `decisoes/<id>.md` (ADR): o questionamento com a área. Toda decisão aponta "
+                    "para a pergunta de origem; todo requisito alterado por decisão lista o id dela em `decisoes`."
+                ),
+                "- `questionarios/`: rodadas exportadas para resposta assíncrona.",
+                "- `GLOSSARY.md`: use o termo preferido e evite os sinônimos listados.",
+                "- Histórico e autoria: `git log --follow -- <arquivo>`. Cada commit é uma operação com autor humano.",
+                "",
+                "## Convenções para agentes",
+                "",
+                "- Requisito precisa de pelo menos uma fonte (trecho literal da transcrição) ou de uma decisão.",
+                "- RNF traz métrica verificável; critérios de aceite em Gherkin (`Dado ... Quando ... Então ...`).",
+                "- Mudança de status só pelas transições de `estudio.domain.states` (papéis incluídos).",
+                "- Não reintroduza dados pessoais; marcadores como `[CPF]` ficam como estão.",
+                "- Ao propor mudança, cite o id do item e o segmento da transcrição ou a decisão que a sustenta.",
+                "",
+                "## Índice",
+                "",
+                "### Entrevistas",
+                "",
+                _tabela(
+                    ["Id", "Título", "Área", "Produto", "Status"],
+                    [
+                        [
+                            f"[{e.id}](entrevistas/{e.id}/entrevista.yaml)",
+                            e.titulo,
+                            e.area,
+                            e.produto,
+                            e.status.value,
+                        ]
+                        for e in self.listar_entrevistas()
+                    ],
+                ),
+                "",
+                "### Requisitos",
+                "",
+                _tabela(
+                    ["Id", "Tipo", "Status", "Prioridade", "Título"],
+                    [
+                        [
+                            f"[{r.id}](requisitos/{r.id}.md)",
+                            r.tipo.value,
+                            r.status.value,
+                            r.prioridade.value,
+                            r.titulo,
+                        ]
+                        for r in requisitos
+                    ],
+                ),
+                "",
+                "### Diagramas",
+                "",
+                _tabela(
+                    ["Id", "Tipo", "Título"],
+                    [
+                        [f"[{d.id}]({DIAGRAMAS[d.id[:3]][0]}/{d.id}.md)", DIAGRAMAS[d.id[:3]][0], d.titulo]
+                        for d in self.listar_diagramas()
+                    ],
+                ),
+                "",
+                "### Perguntas abertas",
+                "",
+                _tabela(
+                    ["Id", "Natureza", "Rodada", "Título"],
+                    [
+                        [f"[{p.id}](perguntas/{p.id}.yaml)", p.natureza.value, p.rodada or "—", p.titulo]
+                        for p in abertas
+                    ],
+                ),
+                "",
+                "### Decisões",
+                "",
+                _tabela(
+                    ["Id", "Título", "Pergunta"],
+                    [
+                        [f"[{d.id}](decisoes/{d.id}.md)", d.titulo, d.pergunta_id]
+                        for d in self.listar_decisoes()
+                    ],
+                ),
+                "",
+            ]
+        )

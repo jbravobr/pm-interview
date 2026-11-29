@@ -1,0 +1,232 @@
+import threading
+from datetime import UTC, datetime
+
+import pytest
+
+from estudio.domain.models import (
+    Decisao,
+    Entrevista,
+    Pergunta,
+    Requisito,
+    SegmentoTranscricao,
+    TermoGlossario,
+    Transcricao,
+    Workflow,
+)
+from estudio.store import CaminhoInvalido, ErroWorkspace, Workspace
+
+from .conftest import renderizar_falso
+
+AGORA = datetime(2026, 11, 29, 12, 0, tzinfo=UTC)
+
+
+@pytest.fixture
+def ws(tmp_path, projeto, analista):
+    w = Workspace(tmp_path, projeto.id)
+    w.criar(projeto, analista)
+    return w
+
+
+def entrevista(**kw):
+    base = {
+        "id": "ENT-0001",
+        "titulo": "Renovação",
+        "area": "Crédito PJ",
+        "entrevistados": ["Fábio"],
+        "produto": "capital de giro",
+        "segmento": "PJ",
+        "data": "2026-11-20",
+        "status": "criada",
+        "transcricoes": ["TRN-0001"],
+    }
+    return Entrevista(**{**base, **kw})
+
+
+def transcricao():
+    return Transcricao(
+        id="TRN-0001",
+        entrevista_id="ENT-0001",
+        nome_arquivo="a.txt",
+        formato="txt",
+        segmentos=[
+            SegmentoTranscricao(
+                n=1, falante="Ana (Gerente PJ)", inicio="00:00:05", texto="O sistema precisa avisar."
+            ),
+            SegmentoTranscricao(n=2, falante=None, inicio=None, texto="**Nota:** texto | com barra."),
+        ],
+        pii_removidas=2,
+        carregada_por="ana",
+        carregada_em=AGORA,
+    )
+
+
+def requisito(titulo="Avisar o gerente do vencimento", **kw):
+    return Requisito(
+        id="RF-0001",
+        tipo="funcional",
+        titulo=titulo,
+        descricao="O sistema avisa.",
+        segmento="PJ",
+        produto="capital de giro",
+        ator="Gerente PJ",
+        criterios_aceite=["Dado um limite\nQuando faltar 60 dias\nEntão o gerente é avisado"],
+        prioridade="must",
+        fontes=[{"transcricao_id": "TRN-0001", "segmento": 1, "trecho": "O sistema precisa avisar."}],
+        **kw,
+    )
+
+
+def workflow():
+    return Workflow(
+        id="WFL-0001",
+        titulo="Proposta",
+        entidade="Proposta",
+        objetivo="Ciclo da proposta.",
+        estados=[{"id": "A", "nome": "A", "inicial": True}, {"id": "B", "nome": "B", "final": True}],
+        transicoes=[{"origem": "A", "destino": "B", "evento": "aprovar"}],
+        requisitos=["RF-0001"],
+    )
+
+
+def test_criar_inicia_repo_com_agents_e_claude(ws, projeto):
+    assert ws.existe() and ws.ler_projeto() == projeto
+    assert ws.ler_texto("CLAUDE.md") == "@AGENTS.md\n"
+    assert "# AGENTS.md — Crédito PJ" in ws.ler_texto("AGENTS.md")
+    (c,) = ws.historico()
+    assert (c.autor, c.email, c.mensagem) == ("Ana Analista", "ana@estudio.local", "projeto: cria Crédito PJ")
+    with pytest.raises(ErroWorkspace, match="já existe"):
+        ws.criar(projeto, None)
+
+
+def test_cada_transacao_e_um_commit_e_ida_e_volta_dos_modelos(ws, analista, area):
+    pergunta = Pergunta(
+        id="PRG-0001",
+        entrevista_id="ENT-0001",
+        titulo="Qual o prazo?",
+        corpo="c",
+        recomendacao="Adotar 5 dias.",
+        natureza="decisao",
+        depende_de=[],
+        afeta=["RF-0001"],
+    )
+    decisao = Decisao(
+        id="DEC-0001",
+        titulo="Prazo",
+        contexto="c",
+        decisao="Adotar 5 dias.",
+        pergunta_id="PRG-0001",
+        decidido_por="bruno",
+        decidido_em=AGORA,
+        afeta=["RF-0001"],
+    )
+    with ws.transacao(analista, "analisar(ENT-0001): 1 requisito") as w:
+        w.salvar_entrevista(entrevista())
+        w.salvar_transcricao(transcricao())
+        w.salvar_requisito(requisito())
+        w.salvar_diagrama(workflow(), renderizar_falso(workflow()))
+        w.salvar_pergunta(pergunta)
+        w.atualizar_glossario([TermoGlossario(termo="Alçada", definicao="v1")])
+    with ws.transacao(area, "responder(ENT-0001): PRG-0001") as w:
+        w.salvar_decisao(decisao)
+        w.salvar_requisito(requisito(titulo="Avisar o gerente 60 dias antes", decisoes=["DEC-0001"]))
+        w.atualizar_glossario(
+            [TermoGlossario(termo="alçada", definicao="v2"), TermoGlossario(termo="Rating", definicao="r")]
+        )
+
+    assert [c.mensagem for c in ws.historico()] == [
+        "responder(ENT-0001): PRG-0001",
+        "analisar(ENT-0001): 1 requisito",
+        "projeto: cria Crédito PJ",
+    ]
+    assert ws.ler_entrevista("ENT-0001") == entrevista()
+    assert ws.ler_transcricao("TRN-0001") == transcricao()
+    assert ws.listar_transcricoes("ENT-0001") == [transcricao()]
+    assert ws.ler_diagrama("WFL-0001") == workflow() and ws.listar_diagramas() == [workflow()]
+    assert ws.ler_pergunta("PRG-0001") == pergunta and ws.listar_perguntas("ENT-0009") == []
+    assert ws.ler_decisao("DEC-0001") == decisao
+    assert [(t.termo, t.definicao) for t in ws.ler_glossario()] == [("alçada", "v2"), ("Rating", "r")]
+    assert "```mermaid" in ws.ler_texto("workflows/WFL-0001.md")
+
+    hist = ws.historico("requisitos/RF-0001.md")
+    assert [(c.autor, c.mensagem) for c in hist] == [
+        ("Bruno Negócio", "responder(ENT-0001): PRG-0001"),
+        ("Ana Analista", "analisar(ENT-0001): 1 requisito"),
+    ]
+    assert "titulo: Avisar o gerente do vencimento" in ws.ler_em("requisitos/RF-0001.md", hist[1].sha)
+    diff = ws.diff("requisitos/RF-0001.md", hist[1].sha, hist[0].sha)
+    assert (
+        "-titulo: Avisar o gerente do vencimento" in diff
+        and "+titulo: Avisar o gerente 60 dias antes" in diff
+    )
+    agents = ws.ler_texto("AGENTS.md")
+    assert "[RF-0001](requisitos/RF-0001.md)" in agents and "[DEC-0001](decisoes/DEC-0001.md)" in agents
+    corpo_req = ws.ler_texto("requisitos/RF-0001.md")
+    assert "[TRN-0001 #1](../entrevistas/ENT-0001/TRN-0001.md): “O sistema precisa avisar.”" in corpo_req
+
+
+def test_excecao_desfaz_a_transacao_e_nao_commita(ws, analista):
+    with pytest.raises(RuntimeError), ws.transacao(analista, "falha") as w:
+        w.salvar_requisito(requisito())
+        raise RuntimeError("boom")
+    assert ws.listar_requisitos() == [] and len(ws.historico()) == 1
+
+
+def test_escrita_fora_de_transacao_e_recusada(ws):
+    with pytest.raises(ErroWorkspace, match="fora de transação"):
+        ws.salvar_requisito(requisito())
+
+
+@pytest.mark.parametrize(
+    "caminho",
+    ["../fora.txt", "..\\fora.txt", "a/../../fora", "/etc/passwd", "C:/Windows/x", ".git/config", "a\0b"],
+)
+def test_path_traversal_bloqueado(ws, caminho):
+    with pytest.raises(CaminhoInvalido):
+        ws.ler_texto(caminho)
+    with pytest.raises(CaminhoInvalido):
+        ws.historico(caminho)
+    with pytest.raises(CaminhoInvalido):
+        ws.ler_em(caminho, "HEAD")
+
+
+def test_ids_slug_e_revisao_invalidos(ws, tmp_path):
+    for ruim in ["../RF-0001", "RF-1", "rf-0001"]:
+        with pytest.raises(CaminhoInvalido):
+            ws.ler_requisito(ruim)
+    for rev in ["--output=x", "-p", "HEAD:x"]:
+        with pytest.raises(CaminhoInvalido):
+            ws.ler_em("projeto.yaml", rev)
+    with pytest.raises(CaminhoInvalido):
+        Workspace(tmp_path, "../fora")
+
+
+def test_proximo_id_considera_o_que_existe(ws, analista):
+    assert ws.proximo_id("RF") == "RF-0001"
+    with ws.transacao(analista, "x") as w:
+        w.salvar_requisito(requisito())
+        w.salvar_entrevista(entrevista())
+        assert w.proximo_id("RF") == "RF-0002"
+    assert ws.proximo_id("ENT") == "ENT-0002" and ws.proximo_id("DEC") == "DEC-0001"
+    with pytest.raises(ValueError):
+        ws.proximo_id("../x")
+
+
+def test_trava_serializa_transacoes_concorrentes(tmp_path, projeto, analista):
+    Workspace(tmp_path, projeto.id).criar(projeto, analista)
+    erros = []
+
+    def gravar(i):
+        try:
+            w = Workspace(tmp_path, projeto.id)
+            with w.transacao(analista, f"t{i}") as tx:
+                tx.salvar_entrevista(entrevista(id=f"ENT-{i:04d}"))
+        except Exception as e:  # noqa: BLE001
+            erros.append(e)
+
+    threads = [threading.Thread(target=gravar, args=(i,)) for i in range(1, 7)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert erros == []
+    assert len(Workspace(tmp_path, projeto.id).historico()) == 7
