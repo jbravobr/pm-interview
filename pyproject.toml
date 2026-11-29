@@ -39,6 +39,10 @@ packages = ["src/estudio"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
+addopts = "-m 'not visual'"
+markers = [
+  "visual: desenha os diagramas no Edge e mede sobreposição (lento; rode com uv run pytest -m visual)",
+]
 
 [tool.ruff]
 line-length = 110
