@@ -83,6 +83,13 @@ def _participante(pid: str) -> str:
     return f"p_{pid}"
 
 
+# Toda mensagem leva `wrap:`. Sem ele, o Mermaid 12 só alarga o espaço entre participantes vizinhos: o texto de
+# uma mensagem entre não vizinhos passa da seta, sai cortado na borda do SVG e alarga o título do bloco que a
+# contém até ele cobrir o rótulo "alt"/"loop". Com ele, o texto quebra na largura da própria seta (no mínimo a
+# de uma caixa de participante) e o diagrama fica com cerca de metade da largura.
+_QUEBRA = "wrap:"
+
+
 @dataclass(frozen=True)
 class _Linha:
     """Uma linha do `sequenceDiagram`. Mensagens carregam o contexto de bloco para a explicação."""
@@ -98,7 +105,9 @@ def _percorrer(passos: list[Passo], nivel: int, contexto: str) -> Iterator[_Linh
     for passo in passos:
         if isinstance(passo, Mensagem):
             seta = _SETA[passo.tipo]
-            codigo = f"{_participante(passo.de)}{seta}{_participante(passo.para)}: {texto(passo.texto)}"
+            codigo = (
+                f"{_participante(passo.de)}{seta}{_participante(passo.para)}: {_QUEBRA}{texto(passo.texto)}"
+            )
             yield _Linha(nivel, codigo, passo, contexto)
         else:
             yield from _bloco(passo, nivel, contexto)

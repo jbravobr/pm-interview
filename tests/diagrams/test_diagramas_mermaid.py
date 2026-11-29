@@ -74,7 +74,7 @@ def test_escape_remove_controle_e_caracteres_invisiveis():
 SEQUENCIA_LINHA = re.compile(
     r"^ *(?:"
     r"(?P<decl>actor|participant) p_\w+ as (?P<alias>.+)"
-    r"|p_\w+(?:->>|-\)|-->>)p_\w+: (?P<msg>.+)"
+    r"|p_\w+(?:->>|-\)|-->>)p_\w+: wrap:(?P<msg>.+)"  # toda mensagem quebra na largura da seta
     r"|(?:alt|else|opt|loop|par) (?P<bloco>.+)"
     r"|and em paralelo|end|sequenceDiagram|autonumber|%%\{init: .*\}%%"
     r")$"
@@ -172,7 +172,7 @@ def test_sequencia_blocos_aninhados_e_numeracao_igual_ao_autonumber():
     assert "p_Onb-)p_PLD: " in saida and "p_PLD-->>p_Onb: " in saida and "p_Rep->>p_App: " in saida
     # autonumber conta as mensagens na ordem do texto, inclusive dentro dos blocos
     mensagens = [linha for linha in saida.splitlines()[1:] if ": " in linha]
-    no_diagrama = [_decodificar(linha.split(": ", 1)[1]) for linha in mensagens]
+    no_diagrama = [_decodificar(linha.split(": wrap:", 1)[1]) for linha in mensagens]
     explicacao = mermaid.explicar_sequencia(d)
     linhas = [linha for linha in explicacao.splitlines() if re.match(r"^\| \d+ \|", linha)]
     assert [int(linha.split("|")[1]) for linha in linhas] == list(range(1, len(no_diagrama) + 1))
