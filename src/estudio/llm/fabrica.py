@@ -22,7 +22,10 @@ TAREFA_TESTE = "teste_conexao"
 
 def provedor_padrao() -> str:
     """O Claude Code local quando o executável existe; senão, o fake offline."""
-    return "claude_code" if localizar_executavel() else "fake"
+    try:
+        return "claude_code" if localizar_executavel() else "fake"
+    except ValueError:  # ESTUDIO_CLAUDE_CODE_EXECUTAVEL inválida: o erro aparece ao montar o provedor
+        return "claude_code"
 
 
 class ConfiguracaoLLM(BaseSettings):
@@ -35,7 +38,6 @@ class ConfiguracaoLLM(BaseSettings):
     base_url: str = ""
     api_key: SecretStr | None = None
     auth: Auth | None = None
-    executavel: str = ""
     timeout: float = 600.0
     tentativas: int = 3
     max_tokens: int = 16000
@@ -78,7 +80,7 @@ def _openai_compat(c: ConfiguracaoLLM) -> LLM:
 
 
 def _claude_code(c: ConfiguracaoLLM) -> LLM:
-    return ClaudeCodeLLM(c.modelo or MODELO_ANTHROPIC_PADRAO, executavel=c.executavel, timeout=c.timeout)
+    return ClaudeCodeLLM(c.modelo or MODELO_ANTHROPIC_PADRAO, timeout=c.timeout)
 
 
 REGISTRO: dict[str, Callable[[ConfiguracaoLLM], LLM]] = {

@@ -1,6 +1,8 @@
 """Provedor claude_code com o subprocess simulado: nenhum teste chama o CLI de verdade."""
 
 import json
+import logging
+import os
 import subprocess
 from pathlib import Path
 
@@ -8,11 +10,12 @@ import pytest
 
 from estudio.llm import ConfiguracaoLLM, ErroProvedor, RespostaMalformada, criar_llm, gerar_validado
 from estudio.llm import claude_code as cc
-from estudio.llm.claude_code import ClaudeCodeLLM, comando_base
+from estudio.llm.claude_code import VARIAVEL_EXECUTAVEL, ClaudeCodeLLM, comando_base, localizar_executavel
 from estudio.pipeline.tarefas import SaidaGlossario
 
 SCHEMA = SaidaGlossario.model_json_schema()
 EXE = "C:/ferramentas/claude.exe"
+NO_PATH = cc.no_path  # a versão real, antes de a fixture trocá-la
 
 
 def _resultado(**extra) -> dict:
@@ -59,7 +62,8 @@ class Simulado:
 
 @pytest.fixture(autouse=True)
 def _executavel(monkeypatch):
-    monkeypatch.setattr(cc.shutil, "which", lambda nome: EXE if nome in ("claude", EXE) else None)
+    monkeypatch.delenv(VARIAVEL_EXECUTAVEL, raising=False)
+    monkeypatch.setattr(cc, "no_path", lambda nome: EXE if nome == "claude" else None)
 
 
 def _llm(simulado: Simulado, **kw) -> ClaudeCodeLLM:
@@ -168,7 +172,7 @@ def test_validacao_repete_com_os_erros():
 
 
 def test_executavel_ausente(monkeypatch):
-    monkeypatch.setattr(cc.shutil, "which", lambda nome: None)
+    monkeypatch.setattr(cc, "no_path", lambda nome: None)
     with pytest.raises(ValueError, match="não encontrado"):
         ClaudeCodeLLM()
 
@@ -179,7 +183,7 @@ def test_shim_cmd_do_npm_chama_o_node_direto(tmp_path, monkeypatch):
     cli = tmp_path / "node_modules" / "@anthropic-ai" / "claude-code" / "cli.js"
     cli.parent.mkdir(parents=True)
     cli.write_text("")
-    monkeypatch.setattr(cc.shutil, "which", lambda nome: "C:/node/node.exe" if nome == "node" else None)
+    monkeypatch.setattr(cc, "no_path", lambda nome: "C:/node/node.exe" if nome == "node" else None)
     assert comando_base(str(cmd)) == ["C:/node/node.exe", str(cli)]
     cli.unlink()
     with pytest.raises(ValueError, match="cmd.exe"):
@@ -190,5 +194,63 @@ def test_shim_cmd_do_npm_chama_o_node_direto(tmp_path, monkeypatch):
 def test_provedor_padrao_segue_o_executavel(monkeypatch):
     monkeypatch.delenv("ESTUDIO_LLM_PROVEDOR", raising=False)
     assert ConfiguracaoLLM(_env_file=None).provedor == "claude_code"
-    monkeypatch.setattr(cc.shutil, "which", lambda nome: None)
+    monkeypatch.setattr(cc, "no_path", lambda nome: None)
     assert ConfiguracaoLLM(_env_file=None).provedor == "fake"
+
+
+def test_no_path_ignora_o_diretorio_atual_e_entradas_relativas(tmp_path, monkeypatch):
+    nome = "claude.cmd" if os.name == "nt" else "claude"
+    atual, relativa, instalado = tmp_path / "atual", tmp_path / "atual" / "rel", tmp_path / "bin"
+    for pasta in (atual, relativa, instalado):
+        pasta.mkdir(parents=True, exist_ok=True)
+        (pasta / nome).write_text("plantado" if pasta != instalado else "real")
+        (pasta / nome).chmod(0o755)
+    monkeypatch.chdir(atual)
+    monkeypatch.setenv("PATH", os.pathsep.join([".", "rel", str(atual), str(instalado)]))
+    assert NO_PATH("claude") == str((instalado / nome).resolve())
+    monkeypatch.setenv("PATH", os.pathsep.join([".", "rel", str(atual)]))
+    assert NO_PATH("claude") is None
+
+
+def test_variavel_do_executavel_exige_caminho_absoluto_que_existe(tmp_path, monkeypatch):
+    exe = tmp_path / "claude.exe"
+    exe.write_text("x")
+    monkeypatch.setenv(VARIAVEL_EXECUTAVEL, str(exe))
+    assert localizar_executavel() == str(exe)
+    for invalido in ("claude.exe", str(tmp_path / "nao-existe.exe")):
+        monkeypatch.setenv(VARIAVEL_EXECUTAVEL, invalido)
+        with pytest.raises(ValueError, match="caminho absoluto"):
+            localizar_executavel()
+
+
+def test_registra_o_executavel_uma_vez_sem_argumentos(tmp_path, monkeypatch, caplog):
+    exe = tmp_path / "claude.exe"
+    exe.write_text("x")
+    monkeypatch.setenv(VARIAVEL_EXECUTAVEL, str(exe))
+    caplog.set_level(logging.INFO, logger="estudio.llm.claude_code")
+    ClaudeCodeLLM()
+    ClaudeCodeLLM()
+    assert [r.getMessage() for r in caplog.records] == [f"claude_code: executável {exe}"]
+
+
+def test_ambiente_do_filho_so_leva_a_allowlist(monkeypatch):
+    variaveis = {
+        "ESTUDIO_CHAVE_CONFIG": "chave-fernet",
+        "ESTUDIO_JIRA_TOKEN": "token-jira",
+        "estudio_minusculo": "x",
+        "ANTHROPIC_API_KEY": "sk-ant-conta",
+        "CLAUDE_CONFIG_DIR": "C:/conf",
+        "HTTPS_PROXY": "http://proxy:8080",
+        "OUTRA_QUALQUER": "y",
+        "CLAUDECODE": "1",
+        "CLAUDE_CODE_MESSAGING_TOKEN": "sessao-pai",
+    }
+    for nome, valor in variaveis.items():
+        monkeypatch.setenv(nome, valor)
+    sim = Simulado(stdout=json.dumps(_resultado()))
+    _llm(sim).gerar_json("glossario", "s", "u", SCHEMA)
+    env = {k.upper(): v for k, v in sim.chamadas[0][1]["env"].items()}
+    assert not [k for k in env if k.startswith("ESTUDIO_")]
+    assert env["ANTHROPIC_API_KEY"] == "sk-ant-conta" and env["CLAUDE_CONFIG_DIR"] == "C:/conf"
+    assert env["HTTPS_PROXY"] == "http://proxy:8080" and "PATH" in env
+    assert {"OUTRA_QUALQUER", "CLAUDECODE", "CLAUDE_CODE_MESSAGING_TOKEN"}.isdisjoint(env)

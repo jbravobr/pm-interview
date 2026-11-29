@@ -10,9 +10,10 @@ O custo vem do próprio CLI, em `total_cost_usd`, com origem `provedor`.
 
 from __future__ import annotations
 
+import functools
 import json
+import logging
 import os
-import shutil
 import subprocess
 import tempfile
 import time
@@ -23,8 +24,11 @@ from estudio.domain.models import UsoLLM
 from estudio.llm._http import inteiro, json_do_texto, sem_token
 from estudio.llm.porta import ErroLLM, ErroProvedor, LLMInfo, RespostaLLM, RespostaMalformada
 
+log = logging.getLogger(__name__)
+
 MODELO_PADRAO = "claude-opus-5-5"
 EXECUTAVEIS = ("claude", "claude.cmd")
+VARIAVEL_EXECUTAVEL = "ESTUDIO_CLAUDE_CODE_EXECUTAVEL"
 # O Windows corta a linha de comando em 32.767 caracteres.
 LIMITE_LINHA_COMANDO = 32_000
 # Variáveis que ligariam o processo filho à sessão do Claude Code que roda o Estúdio, se houver uma.
@@ -38,15 +42,61 @@ _SESSAO_PAI = (
     "CLAUDE_EFFORT",
     "CLAUDE_PID",
 )
+# O filho recebe só o que o CLI precisa para achar a conta, a rede e as pastas do usuário. Nada de
+# `ESTUDIO_*`: ali ficam a chave da configuração e os tokens dos conectores.
+_AMBIENTE_PERMITIDO = frozenset(
+    {
+        "PATH", "PATHEXT", "SYSTEMROOT", "SYSTEMDRIVE", "WINDIR", "COMSPEC",
+        "USERPROFILE", "HOME", "HOMEDRIVE", "HOMEPATH", "APPDATA", "LOCALAPPDATA", "PROGRAMDATA",
+        "TEMP", "TMP", "TMPDIR", "USER", "USERNAME", "LOGNAME", "LANG", "LC_ALL", "XDG_CONFIG_HOME",
+        "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "NODE_EXTRA_CA_CERTS", "SSL_CERT_FILE", "SSL_CERT_DIR",
+    }
+)  # fmt: skip
+_PREFIXOS_PERMITIDOS = ("ANTHROPIC_", "CLAUDE_")
 
 Executar = Callable[..., subprocess.CompletedProcess[str]]
 
 
-def localizar_executavel(caminho: str = "") -> str | None:
-    """Caminho do CLI: o informado, ou `claude` e depois `claude.cmd` no PATH."""
-    if caminho:
-        return shutil.which(caminho)
-    return next((achado for nome in EXECUTAVEIS if (achado := shutil.which(nome))), None)
+def localizar_executavel() -> str | None:
+    """Caminho absoluto do CLI: `ESTUDIO_CLAUDE_CODE_EXECUTAVEL`, ou `claude` e depois `claude.cmd` no PATH.
+
+    A variável precisa trazer um caminho absoluto de um arquivo que existe; senão é `ValueError`.
+    """
+    definido = os.environ.get(VARIAVEL_EXECUTAVEL, "").strip()
+    if definido:
+        caminho = Path(definido)
+        if not caminho.is_absolute() or not caminho.is_file():
+            raise ValueError(f"{VARIAVEL_EXECUTAVEL} precisa ser o caminho absoluto de um arquivo que existe")
+        return str(caminho)
+    return next((achado for nome in EXECUTAVEIS if (achado := no_path(nome))), None)
+
+
+def no_path(nome: str) -> str | None:
+    """Como `shutil.which`, mas só nas entradas absolutas do PATH e nunca no diretório atual.
+
+    No Windows, `shutil.which` procura no diretório atual antes do PATH: um `claude.cmd` plantado ali
+    rodaria no lugar do CLI.
+    """
+    atual = Path.cwd().resolve()
+    sufixos = [""]
+    if os.name == "nt" and not Path(nome).suffix:
+        sufixos = [e.lower() for e in os.environ.get("PATHEXT", ".EXE;.CMD;.BAT").split(os.pathsep) if e]
+    for entrada in os.environ.get("PATH", "").split(os.pathsep):
+        if not entrada or not os.path.isabs(entrada):
+            continue
+        pasta = Path(entrada).resolve()
+        if pasta == atual:
+            continue
+        for sufixo in sufixos:
+            alvo = pasta / f"{nome}{sufixo}"
+            if alvo.is_file() and (os.name == "nt" or os.access(alvo, os.X_OK)):
+                return str(alvo)
+    return None
+
+
+@functools.cache
+def _registrar_executavel(caminho: str) -> None:
+    log.info("claude_code: executável %s", caminho)
 
 
 def comando_base(executavel: str) -> list[str]:
@@ -56,7 +106,7 @@ def comando_base(executavel: str) -> list[str]:
     if caminho.suffix.lower() not in (".cmd", ".bat"):
         return [executavel]
     cli = caminho.parent / "node_modules" / "@anthropic-ai" / "claude-code" / "cli.js"
-    node = shutil.which("node")
+    node = no_path("node")
     if cli.is_file() and node:
         return [node, str(cli)]
     raise ValueError(
@@ -70,16 +120,16 @@ class ClaudeCodeLLM:
         self,
         modelo: str = MODELO_PADRAO,
         *,
-        executavel: str = "",
         timeout: float = 600.0,
         executar: Executar = subprocess.run,
     ):
-        achado = localizar_executavel(executavel)
+        achado = localizar_executavel()
         if achado is None:
             raise ValueError(
-                f"executável do Claude Code não encontrado: {executavel or 'claude'}; "
-                "instale o Claude Code e faça login, ou escolha outro provedor"
+                "executável do Claude Code não encontrado no PATH; instale o Claude Code e faça login, "
+                f"defina {VARIAVEL_EXECUTAVEL} ou escolha outro provedor"
             )
+        _registrar_executavel(achado)
         self.info = LLMInfo("claude_code", modelo)
         self._comando = comando_base(achado)
         self._timeout = timeout
@@ -162,7 +212,12 @@ class ClaudeCodeLLM:
 
 
 def _ambiente() -> dict[str, str]:
-    return {k: v for k, v in os.environ.items() if k not in _SESSAO_PAI}
+    return {
+        k: v
+        for k, v in os.environ.items()
+        if (k.upper() in _AMBIENTE_PERMITIDO or k.upper().startswith(_PREFIXOS_PERMITIDOS))
+        and k.upper() not in _SESSAO_PAI
+    }
 
 
 def _resultado(r: subprocess.CompletedProcess[str]) -> dict:
