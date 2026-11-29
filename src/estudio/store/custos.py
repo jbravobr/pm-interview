@@ -14,9 +14,8 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict
 
 from estudio.domain.models import EventoAuditoria, UsoLLM
-from estudio.store.auditoria import LogAuditoria
+from estudio.store.auditoria import ACAO_LLM, LogAuditoria
 
-ACAO_LLM = "llm.chamada"
 Origem = Literal["provedor", "tabela", "desconhecido"]
 _GRAVIDADE: dict[str, int] = {"provedor": 0, "tabela": 1, "desconhecido": 2}
 

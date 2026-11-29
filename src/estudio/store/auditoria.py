@@ -22,6 +22,7 @@ import threading
 from collections.abc import Callable, Iterable
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, ValidationError
 
@@ -29,6 +30,9 @@ from estudio.domain.models import EventoAuditoria, UsoLLM
 from estudio.store.workspace import Workspace, trava_de
 
 GENESE = "0" * 64
+ACAO_LLM = "llm.chamada"
+ACAO_RESPONDER = "pergunta.responder"
+ACAO_RESOLVER_FONTE = "pergunta.resolver_fonte"
 ARQUIVO_GLOBAL = Path("auditoria") / "app.jsonl"
 _BLOCO = 64 * 1024
 _FORMULA = ("=", "+", "-", "@", "\t", "\r")
@@ -230,6 +234,50 @@ def exportar_csv(eventos: Iterable[EventoAuditoria]) -> str:
 def _celula(valor: object) -> str:
     texto = "" if valor is None else str(valor)
     return f"'{texto}" if texto.startswith(_FORMULA) else texto
+
+
+class RespostaAuditada(BaseModel):
+    """Uma pergunta e a resposta dela, reconstruídas só pelo log de auditoria."""
+
+    model_config = ConfigDict(frozen=True)
+
+    pergunta_id: str
+    rodada: int | None
+    titulo: str
+    corpo: str
+    resposta: str
+    respondida_por: str
+    respondida_em: datetime
+    origem: Literal["area", "fonte"]
+    decisao_id: str | None = None
+    evidencia: str | None = None
+
+
+def perguntas_e_respostas(eventos: Iterable[EventoAuditoria], entrevista_id: str) -> list[RespostaAuditada]:
+    """Respostas da área e fatos resolvidos por fonte, na ordem em que aconteceram."""
+    origens = {ACAO_RESPONDER: "area", ACAO_RESOLVER_FONTE: "fonte"}
+    saida = []
+    for e in eventos:
+        if e.entrevista_id != entrevista_id or e.acao not in origens or e.alvo is None:
+            continue
+        d = e.detalhes
+        saida.append(
+            RespostaAuditada(
+                pergunta_id=e.alvo,
+                rodada=d.get("rodada"),  # type: ignore[arg-type]
+                titulo=str(d.get("titulo", "")),
+                corpo=str(d.get("corpo", "")),
+                resposta=str(d.get("resposta", "")),
+                respondida_por=str(d.get("respondida_por", e.usuario)),
+                respondida_em=datetime.fromisoformat(str(d["respondida_em"]))
+                if d.get("respondida_em")
+                else e.ts,
+                origem=origens[e.acao],  # type: ignore[arg-type]
+                decisao_id=d.get("decisao_id"),  # type: ignore[arg-type]
+                evidencia=d.get("evidencia"),  # type: ignore[arg-type]
+            )
+        )
+    return saida
 
 
 def log_do_projeto(ws: Workspace, relogio: Callable[[], datetime] = _agora) -> LogAuditoria:

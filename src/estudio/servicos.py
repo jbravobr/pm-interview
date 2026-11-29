@@ -8,16 +8,21 @@ rastreador e wiki) chegam por injeção.
 from __future__ import annotations
 
 import re
+import time
 import unicodedata
+from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 
+from estudio.config import ConfiguracaoStore
 from estudio.connectors import Conectores, ConfiguracaoConectores, montar_conectores
 from estudio.domain.models import (
     Entrevista,
+    Entrevistado,
     Papel,
+    Pergunta,
     Projeto,
     Requisito,
     Segmento,
@@ -25,10 +30,11 @@ from estudio.domain.models import (
     StatusPergunta,
     StatusRequisito,
     Transcricao,
+    UsoLLM,
     Usuario,
 )
 from estudio.domain.states import ENTREVISTA, REQUISITO, TransicaoInvalida
-from estudio.llm import LLM, ConfiguracaoLLM, criar_llm
+from estudio.llm import LLM, ConfiguracaoLLM, ErroLLM, ErroProvedor, RespostaLLM, criar_llm
 from estudio.pipeline.analisar import Analise, Diagrama, Numerador, Renderizador, consolidar, executar_tarefas
 from estudio.pipeline.ingest import LIMITE_BYTES, ler
 from estudio.pipeline.questionamento import (
@@ -42,6 +48,18 @@ from estudio.pipeline.questionamento import (
     responder,
 )
 from estudio.pipeline.redact import Redator, RedatorRegexBR, redigir_segmentos
+from estudio.prompts import TAREFAS, carregar
+from estudio.store.auditoria import (
+    ACAO_LLM,
+    ACAO_RESOLVER_FONTE,
+    ACAO_RESPONDER,
+    LogAuditoria,
+    RespostaAuditada,
+    log_do_projeto,
+    log_global,
+    perguntas_e_respostas,
+)
+from estudio.store.custos import Custos, ResumoCusto
 from estudio.store.workspace import SLUG, NaoEncontrado, Workspace
 
 A, N, P = Papel.ANALISTA, Papel.AREA_NEGOCIO, Papel.APROVADOR
@@ -116,6 +134,52 @@ def _sem_front_matter(texto: str) -> str:
     return texto.split("\n---\n", 1)[1].lstrip() if texto.startswith("---\n") else texto
 
 
+class LLMAuditado:
+    """Repassa ao LLM e entrega o uso de cada chamada, com sucesso ou falha, a quem registra."""
+
+    def __init__(self, llm: LLM, registrar: Callable[[UsoLLM, dict[str, object]], None]):
+        self.info = llm.info
+        self._llm = llm
+        self._registrar = registrar
+
+    def gerar_json(self, tarefa: str, sistema: str, usuario: str, schema: dict) -> RespostaLLM:
+        inicio = time.monotonic()
+        try:
+            resposta = self._llm.gerar_json(tarefa, sistema, usuario, schema)
+        except ErroLLM as e:
+            uso = e.uso or UsoLLM(
+                provedor=self.info.provedor,
+                modelo=self.info.modelo,
+                tarefa=tarefa,
+                prompt_versao="",
+                duracao_ms=int((time.monotonic() - inicio) * 1000),
+            )
+            detalhes: dict[str, object] = {"tarefa": tarefa, "sucesso": False, "erro": type(e).__name__}
+            if isinstance(e, ErroProvedor) and e.status is not None:
+                detalhes["status"] = e.status
+            self._registrar(uso.model_copy(update={"sucesso": False}), detalhes)
+            raise
+        self._registrar(resposta.uso, {"tarefa": tarefa, "sucesso": True})
+        return resposta
+
+
+def _dados_pergunta(p: Pergunta) -> dict[str, object]:
+    respondida_em = p.respondida_em.isoformat() if p.respondida_em else None
+    return {
+        "rodada": p.rodada,
+        "titulo": p.titulo,
+        "corpo": p.corpo,
+        "natureza": p.natureza.value,
+        "respondida_em": respondida_em,
+    }
+
+
+def _por_fonte(antes: Sequence[Pergunta], depois: Sequence[Pergunta]) -> list[Pergunta]:
+    """Perguntas que a busca nas fontes acabou de resolver."""
+    resolvidas = {p.id for p in antes if p.status is StatusPergunta.RESOLVIDA_POR_FONTE}
+    return [p for p in depois if p.status is StatusPergunta.RESOLVIDA_POR_FONTE and p.id not in resolvidas]
+
+
 @dataclass
 class Estudio:
     raiz: Path
@@ -125,6 +189,7 @@ class Estudio:
     redator: Redator = field(default_factory=RedatorRegexBR)
     relogio: Callable[[], datetime] = field(default_factory=lambda: _agora)
     limite_upload: int = LIMITE_BYTES
+    configuracao: ConfiguracaoStore | None = None
 
     @classmethod
     def configurado(
@@ -135,8 +200,113 @@ class Estudio:
         llm: ConfiguracaoLLM | None = None,
         conectores: ConfiguracaoConectores | None = None,
     ) -> Estudio:
-        """Monta LLM, fontes, rastreador e wiki a partir das variáveis `ESTUDIO_*`."""
-        return cls(raiz, criar_llm(llm), renderizar, montar_conectores(conectores))
+        """Monta LLM, fontes, rastreador e wiki pela configuração em `<raiz>/config/conexoes.json`.
+
+        As variáveis `ESTUDIO_*` vencem o arquivo. Uma configuração passada aqui vence as duas.
+        """
+        store = ConfiguracaoStore(raiz)
+        return cls(
+            raiz,
+            criar_llm(llm, store.tabela_precos()) if llm else store.montar_llm(),
+            renderizar,
+            montar_conectores(conectores) if conectores else store.montar_conectores(),
+            configuracao=store,
+        )
+
+    def recarregar_configuracao(self) -> None:
+        """Remonta LLM e conectores depois de uma mudança na configuração. Chamadas em curso seguem com os antigos."""
+        if self.configuracao is not None:
+            self.llm = self.configuracao.montar_llm()
+            self.conectores = self.configuracao.montar_conectores()
+
+    # ---------- auditoria e custo ----------
+
+    def auditoria(self, projeto_id: str) -> LogAuditoria:
+        return log_do_projeto(self.workspace(projeto_id), self.relogio)
+
+    def auditoria_global(self) -> LogAuditoria:
+        """Login, logout, mudança de configuração e teste de conexão."""
+        return log_global(self.raiz, self.relogio)
+
+    def _custos(self, projeto_id: str) -> Custos:
+        taxa = self.configuracao.taxa_usd_brl() if self.configuracao is not None else None
+        return Custos(self.auditoria(projeto_id), taxa)
+
+    def custo_entrevista(self, projeto_id: str, entrevista_id: str) -> ResumoCusto:
+        self.workspace(projeto_id).ler_entrevista(entrevista_id)
+        return self._custos(projeto_id).resumo_entrevista(entrevista_id)
+
+    def custo_projeto(self, projeto_id: str) -> ResumoCusto:
+        return self._custos(projeto_id).resumo_projeto()
+
+    def perguntas_e_respostas(self, projeto_id: str, entrevista_id: str) -> list[RespostaAuditada]:
+        """Perguntas e respostas da entrevista reconstruídas só pelo log de auditoria."""
+        eventos = self.auditoria(projeto_id).consultar(entrevista_id=entrevista_id)
+        return perguntas_e_respostas(eventos, entrevista_id)
+
+    def _registrar(
+        self,
+        ws: Workspace,
+        usuario: Usuario,
+        acao: str,
+        *,
+        entrevista_id: str | None = None,
+        alvo: str | None = None,
+        detalhes: dict[str, object] | None = None,
+    ) -> None:
+        log_do_projeto(ws, self.relogio).registrar(
+            usuario.login, acao, projeto=ws.slug, entrevista_id=entrevista_id, alvo=alvo, detalhes=detalhes
+        )
+
+    def _llm_auditado(self, usuario: Usuario, ws: Workspace, entrevista_id: str) -> LLM:
+        log = log_do_projeto(ws, self.relogio)
+
+        def registrar(uso: UsoLLM, detalhes: dict[str, object]) -> None:
+            versao = carregar(uso.tarefa).versao if uso.tarefa in TAREFAS else ""
+            log.registrar(
+                usuario.login,
+                ACAO_LLM,
+                projeto=ws.slug,
+                entrevista_id=entrevista_id,
+                alvo=uso.tarefa,
+                detalhes=detalhes,
+                uso_llm=uso.model_copy(update={"prompt_versao": versao}),
+            )
+
+        return LLMAuditado(self.llm, registrar)
+
+    def _registrar_resolvidas(
+        self,
+        w: Workspace,
+        usuario: Usuario,
+        entrevista_id: str,
+        antes: Sequence[Pergunta],
+        depois: Sequence[Pergunta],
+    ) -> None:
+        for p in _por_fonte(antes, depois):
+            self._registrar(
+                w,
+                usuario,
+                ACAO_RESOLVER_FONTE,
+                entrevista_id=entrevista_id,
+                alvo=p.id,
+                detalhes={
+                    **_dados_pergunta(p),
+                    "resposta": p.resposta,
+                    "evidencia": p.evidencia,
+                    "respondida_por": p.respondida_por,
+                },
+            )
+
+    def _registrar_rodada(self, w: Workspace, usuario: Usuario, entrevista_id: str, rodada: Rodada) -> None:
+        if rodada.perguntas:
+            self._registrar(
+                w,
+                usuario,
+                "questionamento.rodada",
+                entrevista_id=entrevista_id,
+                detalhes={"numero": rodada.numero, "perguntas": [p.id for p in rodada.perguntas]},
+            )
 
     def listar_projetos(self) -> list[Projeto]:
         raiz = self.raiz / "workspaces"
@@ -164,7 +334,15 @@ class Estudio:
             criado_por=usuario.login,
             criado_em=self.relogio(),
         )
-        Workspace(self.raiz / "workspaces", projeto.id).criar(projeto, usuario)
+        ws = Workspace(self.raiz / "workspaces", projeto.id)
+        ws.criar(projeto, usuario)
+        self._registrar(
+            ws,
+            usuario,
+            "projeto.criar",
+            alvo=projeto.id,
+            detalhes={"nome": nome, "segmento": projeto.segmento.value, "produtos": produtos},
+        )
         return projeto
 
     def criar_entrevista(
@@ -174,7 +352,7 @@ class Estudio:
         *,
         titulo: str,
         area: str,
-        entrevistados: list[str],
+        entrevistados: Sequence[str | Entrevistado],
         produto: str,
         segmento: Segmento,
         data: str,
@@ -186,7 +364,9 @@ class Estudio:
                 id=ws.proximo_id("ENT"),
                 titulo=titulo,
                 area=area,
-                entrevistados=entrevistados,
+                entrevistados=list(entrevistados),
+                criada_por=usuario.login,
+                criada_em=self.relogio(),
                 produto=produto,
                 segmento=segmento,
                 data=data,
@@ -195,6 +375,21 @@ class Estudio:
             )
             with ws.transacao(usuario, f"entrevista({entrevista.id}): cria '{titulo}' com {area}") as w:
                 w.salvar_entrevista(entrevista)
+                self._registrar(
+                    w,
+                    usuario,
+                    "entrevista.criar",
+                    entrevista_id=entrevista.id,
+                    alvo=entrevista.id,
+                    detalhes={
+                        "titulo": titulo,
+                        "area": area,
+                        "produto": produto,
+                        "segmento": entrevista.segmento.value,
+                        "data": data,
+                        "entrevistados": len(entrevista.entrevistados),
+                    },
+                )
         return entrevista
 
     # ---------- transcrições ----------
@@ -231,8 +426,22 @@ class Estudio:
             with ws.transacao(usuario, mensagem) as w:
                 entrevista = w.ler_entrevista(entrevista_id)
                 novo = ENTREVISTA.disparar(entrevista.status, "carregar_transcricao", usuario.papeis)
-                for t in transcricoes:
+                for t, (arquivo, _) in zip(transcricoes, lidos, strict=True):
                     w.salvar_transcricao(t)
+                    self._registrar(
+                        w,
+                        usuario,
+                        "transcricao.carregar",
+                        entrevista_id=entrevista_id,
+                        alvo=t.id,
+                        detalhes={
+                            "arquivo": t.nome_arquivo,
+                            "formato": t.formato,
+                            "bytes": len(arquivo.conteudo),
+                            "segmentos": len(t.segmentos),
+                            "pii_removidas": t.pii_removidas,
+                        },
+                    )
                 ids = [*entrevista.transcricoes, *(t.id for t in transcricoes)]
                 w.salvar_entrevista(entrevista.model_copy(update={"status": novo, "transcricoes": ids}))
         for t, (arquivo, _) in zip(transcricoes, lidos, strict=True):
@@ -250,7 +459,7 @@ class Estudio:
         bruto = executar_tarefas(
             entrevista,
             ws.listar_transcricoes(entrevista_id),
-            self.llm,
+            self._llm_auditado(usuario, ws, entrevista_id),
             decisoes_validas=frozenset(d.id for d in ws.listar_decisoes()),
         )
         with ws.exclusivo():
@@ -292,6 +501,35 @@ class Estudio:
                 w.atualizar_glossario(r.glossario)
                 w.salvar_analise(entrevista_id, analise.relatorio_md)
                 w.salvar_entrevista(entrevista.model_copy(update={"status": novo}))
+                self._registrar(
+                    w,
+                    usuario,
+                    "entrevista.analisar",
+                    entrevista_id=entrevista_id,
+                    alvo=entrevista_id,
+                    detalhes={
+                        "provedor": self.llm.info.provedor,
+                        "modelo": self.llm.info.modelo,
+                        "requisitos": dict(Counter(q.id.split("-")[0] for q in r.requisitos)),
+                        "rnf_por_categoria": dict(
+                            Counter(
+                                q.categoria_rnf.value for q in r.requisitos if q.categoria_rnf is not None
+                            )
+                        ),
+                        "diagramas": {
+                            "processos": len(r.processos),
+                            "sequencias": len(r.sequencias),
+                            "workflows": len(r.workflows),
+                            "jornadas": len(r.jornadas),
+                        },
+                        "perguntas": len(r.perguntas),
+                        "glossario": len(r.glossario),
+                        "descartes": len(bruto.descartes),
+                        "correcoes_de_fonte": len(bruto.correcoes),
+                        "falhas_de_tarefa": [f.tarefa for f in bruto.falhas],
+                        "substituidos": sorted(velhos_req | velhos_diag),
+                    },
+                )
         return analise
 
     # ---------- questionamento ----------
@@ -304,8 +542,12 @@ class Estudio:
     def iniciar_questionamento(self, usuario: Usuario, projeto_id: str, entrevista_id: str) -> Rodada:
         ws = self.workspace(projeto_id)
         ENTREVISTA.disparar(ws.ler_entrevista(entrevista_id).status, "iniciar_questionamento", usuario.papeis)
+        antes = ws.listar_perguntas(entrevista_id)
         perguntas = resolver_fatos(
-            ws.listar_perguntas(entrevista_id), self.conectores.fontes, self.llm, agora=self.relogio()
+            antes,
+            self.conectores.fontes,
+            self._llm_auditado(usuario, ws, entrevista_id),
+            agora=self.relogio(),
         )
         rodada, perguntas = nova_rodada(perguntas)
         por_fonte = sum(p.status is StatusPergunta.RESOLVIDA_POR_FONTE for p in perguntas)
@@ -321,6 +563,20 @@ class Estudio:
                 w.salvar_pergunta(p)
             self._salvar_rodada(w, entrevista, rodada, usuario)
             w.salvar_entrevista(entrevista)
+            self._registrar(
+                w,
+                usuario,
+                "questionamento.iniciar",
+                entrevista_id=entrevista_id,
+                alvo=entrevista_id,
+                detalhes={
+                    "rodada": rodada.numero,
+                    "perguntas": len(rodada.perguntas),
+                    "fatos_resolvidos": por_fonte,
+                },
+            )
+            self._registrar_resolvidas(w, usuario, entrevista_id, antes, perguntas)
+            self._registrar_rodada(w, usuario, entrevista_id, rodada)
         return rodada
 
     def responder_perguntas(
@@ -338,6 +594,7 @@ class Estudio:
                     f"{entrevista_id} não está em questionamento ({entrevista.status.value})"
                 )
             perguntas = {p.id: p for p in ws.listar_perguntas(entrevista_id)}
+            llm = self._llm_auditado(usuario, ws, entrevista_id)
             fora = sorted(set(respostas) - {p.id for p in fronteira(list(perguntas.values()))})
             if fora:
                 raise ValueError(f"perguntas fora da fronteira ou inexistentes: {fora}")
@@ -353,15 +610,15 @@ class Estudio:
                 perguntas[pid] = pergunta
                 decisoes.append(decisao)
                 afetados = [itens.get(i) or self._ler_item(ws, i) for i in pergunta.afeta]
-                inc = incorporar(decisao, [i for i in afetados if i is not None], self.llm)
+                inc = incorporar(decisao, [i for i in afetados if i is not None], llm)
                 itens.update({i.id: i for i in [*inc.requisitos, *inc.diagramas]})
                 termos += inc.glossario
 
-            lista = list(perguntas.values())
+            lista = antes = list(perguntas.values())
             rodada_atual = max((p.rodada or 0) for p in lista)
             nova: Rodada | None = None
             if not any(p.status is StatusPergunta.ABERTA and p.rodada == rodada_atual for p in lista):
-                lista = resolver_fatos(lista, self.conectores.fontes, self.llm, agora=self.relogio())
+                lista = resolver_fatos(lista, self.conectores.fontes, llm, agora=self.relogio())
                 proxima, lista = nova_rodada(lista)
                 nova = proxima if proxima.perguntas else None
 
@@ -382,6 +639,28 @@ class Estudio:
                 w.atualizar_glossario(termos)
                 if nova:
                     self._salvar_rodada(w, entrevista, nova, usuario)
+                for d in decisoes:
+                    p = perguntas[d.pergunta_id]
+                    self._registrar(
+                        w,
+                        usuario,
+                        ACAO_RESPONDER,
+                        entrevista_id=entrevista_id,
+                        alvo=p.id,
+                        detalhes={
+                            **_dados_pergunta(p),
+                            "opcoes": p.opcoes,
+                            "recomendacao": p.recomendacao,
+                            "resposta_digitada": respostas[p.id],
+                            "resposta": p.resposta,
+                            "respondida_por": usuario.login,
+                            "decisao_id": d.id,
+                            "itens_alterados": sorted(i for i in itens if i in p.afeta),
+                        },
+                    )
+                self._registrar_resolvidas(w, usuario, entrevista_id, antes, lista)
+                if nova:
+                    self._registrar_rodada(w, usuario, entrevista_id, nova)
         return nova
 
     @staticmethod
@@ -407,6 +686,14 @@ class Estudio:
             entrevista = entrevista.model_copy(update={"status": novo})
             with ws.transacao(usuario, f"confirmar({entrevista_id}): entendimento confirmado") as w:
                 w.salvar_entrevista(entrevista)
+                self._registrar(
+                    w,
+                    usuario,
+                    "entrevista.confirmar",
+                    entrevista_id=entrevista_id,
+                    alvo=entrevista_id,
+                    detalhes={"perguntas": len(perguntas)},
+                )
         return entrevista
 
     def reabrir_questionamento(self, usuario: Usuario, projeto_id: str, entrevista_id: str) -> Entrevista:
@@ -417,6 +704,9 @@ class Estudio:
             entrevista = entrevista.model_copy(update={"status": novo})
             with ws.transacao(usuario, f"reabrir({entrevista_id}): volta ao questionamento") as w:
                 w.salvar_entrevista(entrevista)
+                self._registrar(
+                    w, usuario, "entrevista.reabrir", entrevista_id=entrevista_id, alvo=entrevista_id
+                )
         return entrevista
 
     # ---------- aprovação e publicação ----------
@@ -429,10 +719,18 @@ class Estudio:
         ws = self.workspace(projeto_id)
         with ws.exclusivo():
             r = ws.ler_requisito(requisito_id)
+            anterior = r.status
             novo = REQUISITO.disparar(r.status, evento, usuario.papeis)
             r = r.model_copy(update={"status": novo})
             with ws.transacao(usuario, f"requisito({requisito_id}): {evento} -> {novo.value}") as w:
                 w.salvar_requisito(r)
+                self._registrar(
+                    w,
+                    usuario,
+                    "requisito.transicionar",
+                    alvo=requisito_id,
+                    detalhes={"evento": evento, "de": anterior.value, "para": novo.value},
+                )
         return r
 
     def requisitos_da_entrevista(self, ws: Workspace, entrevista: Entrevista) -> list[Requisito]:
@@ -479,6 +777,18 @@ class Estudio:
                 for r in publicados:
                     w.salvar_requisito(r)
                 w.salvar_entrevista(entrevista.model_copy(update={"status": novo}))
+                self._registrar(
+                    w,
+                    usuario,
+                    "entrevista.publicar",
+                    entrevista_id=entrevista_id,
+                    alvo=entrevista_id,
+                    detalhes={
+                        "chave_rastreador": chave_rastreador,
+                        "requisitos": [r.id for r in publicados],
+                        "publicacoes": {r.id: dict(r.publicacoes) for r in publicados},
+                    },
+                )
             return Publicacao(
                 [r.id for r in publicados],
                 [r.publicacoes["rastreador"] for r in publicados],
