@@ -35,12 +35,25 @@
       fora.x + fora.width >= dentro.x + dentro.width && fora.y + fora.height >= dentro.y + dentro.height;
   }
 
-  function fundo(rotulo) {
+  // Um rótulo de várias linhas pode vir como textos irmãos seguidos (condição longa do alt/loop). O fundo entra
+  // antes do primeiro deles: inserido logo antes da própria linha, cobriria a linha de cima, já pintada.
+  function inicioDoGrupo(rotulo, rotulos) {
+    var inicio = rotulo;
+    var anterior = rotulo.previousElementSibling;
+    while (anterior && (rotulos.has(anterior) || anterior.classList.contains("fundo-rotulo"))) {
+      inicio = anterior;
+      anterior = anterior.previousElementSibling;
+    }
+    return inicio;
+  }
+
+  function fundo(rotulo, rotulos) {
     if (!rotulo.textContent.trim()) return;
     var caixa = rotulo.getBBox();
     if (!caixa.width || !caixa.height) return;
     var cor = "#fff";
-    var anterior = rotulo.previousElementSibling;
+    var inicio = inicioDoGrupo(rotulo, rotulos || new Set());
+    var anterior = inicio.previousElementSibling;
     if (anterior && /^(rect|polygon|path)$/.test(anterior.tagName) && contem(anterior.getBBox(), caixa)) {
       var corCaixa = getComputedStyle(anterior).fill;
       if (solida(corCaixa)) cor = corCaixa;
@@ -57,7 +70,7 @@
     r.style.fillOpacity = "1";
     r.style.opacity = "1";
     r.style.stroke = "none";
-    rotulo.parentNode.insertBefore(r, rotulo);
+    rotulo.parentNode.insertBefore(r, inicio);
   }
 
   // Sequência: mensagens, condição e rótulo de alt/loop, senão, notas. Workflow e fluxograma: rótulo de transição.
@@ -94,7 +107,9 @@
     return window.mermaid.render("svg-" + visor.getAttribute("data-id"), fonte).then(function (resultado) {
       visor.innerHTML = resultado.svg;
       var svg = visor.querySelector("svg");
-      svg.querySelectorAll(ROTULOS_MERMAID).forEach(fundo);
+      var rotulos = svg.querySelectorAll(ROTULOS_MERMAID);
+      var conjunto = new Set(rotulos);
+      rotulos.forEach(function (rotulo) { fundo(rotulo, conjunto); });
       var largura = parseFloat(svg.style.maxWidth) || svg.viewBox.baseVal.width || svg.getBoundingClientRect().width;
       var fator = 1;
       function aplicar() {
