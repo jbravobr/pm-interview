@@ -10,7 +10,7 @@ from datetime import datetime
 from enum import StrEnum
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 Id = Annotated[str, Field(pattern=r"^[A-Z]{2,5}-\d{4}$")]
 Slug = Annotated[str, Field(pattern=r"^[a-z0-9][a-z0-9-]{1,62}$")]
@@ -59,16 +59,35 @@ class StatusEntrevista(StrEnum):
     PUBLICADA = "publicada"
 
 
+class Entrevistado(Modelo):
+    """Quem foi ouvido. `nome` casa com o `falante` dos segmentos da transcrição."""
+
+    nome: str = Field(min_length=1)
+    cargo: str = ""
+    area: str = ""
+    contato: str = ""  # e-mail ou login corporativo, opcional
+
+
 class Entrevista(Modelo):
     id: Id  # ENT-0001
     titulo: str
     area: str
-    entrevistados: list[str]
+    entrevistados: list[Entrevistado]
+    conduzida_por: str = ""  # login do analista que conduziu
+    criada_por: str = ""
+    criada_em: datetime | None = None
     produto: str
     segmento: Segmento
     data: str  # AAAA-MM-DD da entrevista real
     status: StatusEntrevista
     transcricoes: list[Id]  # TRN-0001
+
+    @field_validator("entrevistados", mode="before")
+    @classmethod
+    def _aceita_nomes_legados(cls, v: object) -> object:
+        if isinstance(v, list):
+            return [{"nome": x} if isinstance(x, str) else x for x in v]
+        return v
 
 
 class SegmentoTranscricao(Modelo):
@@ -313,6 +332,19 @@ class StatusPergunta(StrEnum):
     RESPONDIDA = "respondida"
     RESOLVIDA_POR_FONTE = "resolvida_por_fonte"
     DESCARTADA = "descartada"
+    SUSPENSA = "suspensa"  # tem resposta, mas um pré-requisito foi reaberto: reavaliar quando ele for respondido
+
+
+class RespostaRegistrada(Modelo):
+    """Uma resposta já dada. O histórico só cresce; a resposta vigente fica nos campos da Pergunta."""
+
+    resposta: str
+    respondida_por: str
+    respondida_em: datetime
+    decisao_id: Id | None = None
+    substituida_em: datetime
+    substituida_por: str
+    motivo: str  # "alterada pelo usuário" | "reaberta por PRG-0003: <justificativa do LLM>"
 
 
 class Pergunta(Modelo):
@@ -331,6 +363,12 @@ class Pergunta(Modelo):
     respondida_por: str | None = None
     respondida_em: datetime | None = None
     evidencia: str | None = None  # URL/ref da fonte quando resolvida por fonte
+    decisao_id: Id | None = None  # DEC vigente gerada pela resposta atual
+    historico: list[RespostaRegistrada] = []
+    reaberta_por: Id | None = None  # pergunta cuja alteração reabriu ou suspendeu esta
+    rascunho: str | None = None  # resposta em edição, salva sem enviar (pausa e retomada)
+    rascunho_por: str | None = None
+    rascunho_em: datetime | None = None
 
 
 class Decisao(Modelo):
@@ -346,6 +384,8 @@ class Decisao(Modelo):
     decidido_por: str
     decidido_em: datetime
     afeta: list[Id] = []
+    substitui: Id | None = None  # DEC anterior da mesma pergunta
+    vigente: bool = True  # False quando outra DEC a substituiu (o arquivo nunca é apagado)
 
 
 class TermoGlossario(Modelo):
@@ -353,6 +393,47 @@ class TermoGlossario(Modelo):
     definicao: str
     evitar: list[str] = []  # sinônimos ambíguos a não usar
     fonte: Id | None = None  # entrevista ou decisão de origem
+
+
+class VeredictoImpacto(Modelo):
+    """Saída do LLM ao avaliar uma resposta alterada contra as perguntas que dependem dela."""
+
+    pergunta_id: Id
+    acao: Literal["manter", "reabrir"]
+    justificativa: str
+
+
+# ---------- Auditoria e custo ----------
+
+
+class UsoLLM(Modelo):
+    provedor: str
+    modelo: str
+    tarefa: str
+    prompt_versao: str
+    tokens_entrada: int = 0
+    tokens_saida: int = 0
+    tokens_cache_leitura: int = 0
+    tokens_cache_escrita: int = 0
+    custo_usd: float = 0.0
+    custo_origem: Literal["provedor", "tabela", "desconhecido"] = "desconhecido"
+    duracao_ms: int = 0
+    sucesso: bool = True
+
+
+class EventoAuditoria(Modelo):
+    """Linha do log de auditoria (JSONL só de acréscimo, encadeado por hash)."""
+
+    ts: datetime
+    usuario: str  # login, ou "sistema"
+    acao: str  # ex.: entrevista.criar, transcricao.carregar, pergunta.responder, pergunta.alterar, llm.chamada
+    projeto: str | None = None
+    entrevista_id: Id | None = None
+    alvo: str | None = None  # id do artefato afetado
+    detalhes: dict[str, object] = {}
+    uso_llm: UsoLLM | None = None
+    hash_anterior: str
+    hash: str
 
 
 class ResultadoAnalise(Modelo):

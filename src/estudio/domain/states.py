@@ -49,6 +49,10 @@ ENTREVISTA = Maquina[StatusEntrevista](
         (E.EM_QUESTIONAMENTO, "confirmar_entendimento"): (E.ENTENDIMENTO_CONFIRMADO, frozenset({A, N})),
         (E.ENTENDIMENTO_CONFIRMADO, "reabrir"): (E.EM_QUESTIONAMENTO, frozenset({A, N})),
         (E.ENTENDIMENTO_CONFIRMADO, "publicar"): (E.PUBLICADA, frozenset({P})),
+        # alterar uma resposta já dada reabre o questionamento a partir do galho alterado
+        (E.ENTENDIMENTO_CONFIRMADO, "alterar_resposta"): (E.EM_QUESTIONAMENTO, frozenset({A, N})),
+        (E.PUBLICADA, "alterar_resposta"): (E.EM_QUESTIONAMENTO, frozenset({A, N})),
+        (E.EM_QUESTIONAMENTO, "alterar_resposta"): (E.EM_QUESTIONAMENTO, frozenset({A, N})),
     }
 )
 
@@ -63,5 +67,9 @@ REQUISITO = Maquina[StatusRequisito](
         (R.RASCUNHO, "rejeitar"): (R.REJEITADO, frozenset({A, N, P})),
         (R.EM_REVISAO, "rejeitar"): (R.REJEITADO, frozenset({N, P})),
         (R.PUBLICADO, "revisar"): (R.RASCUNHO, frozenset({A})),
+        # decisão alterada que muda o requisito o devolve a rascunho
+        (R.EM_REVISAO, "revisar"): (R.RASCUNHO, frozenset({A, N})),
+        (R.VALIDADO, "revisar"): (R.RASCUNHO, frozenset({A, N})),
+        (R.APROVADO, "revisar"): (R.RASCUNHO, frozenset({A, N})),
     }
 )

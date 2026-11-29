@@ -281,7 +281,7 @@ def questionario_md(rodada: Rodada, entrevista: Entrevista, *, de: str, para: st
         "## Contexto",
         "",
         (
-            f"Entrevista de {entrevista.data} com {', '.join(entrevista.entrevistados) or 'a área'}. "
+            f"Entrevista de {entrevista.data} com {', '.join(e.nome for e in entrevista.entrevistados) or 'a área'}. "
             f"Esta rodada traz {len(rodada.perguntas)} pergunta(s) cujas dependências já foram respondidas. "
             "As respostas podem abrir uma nova rodada."
         ),

@@ -10,7 +10,7 @@
   <div><dt>Produto</dt><dd>{{ e.produto }}</dd></div>
   <div><dt>Segmento</dt><dd>{{ rotulo(e.segmento) }}</dd></div>
   <div><dt>Data</dt><dd>{{ e.data }}</dd></div>
-  <div><dt>Entrevistados</dt><dd>{{ e.entrevistados|join(", ") or "—" }}</dd></div>
+  <div><dt>Entrevistados</dt><dd>{{ e.entrevistados|map(attribute="nome")|join(", ") or "—" }}</dd></div>
   <div><dt>Transcrições</dt><dd>{{ e.transcricoes|length }}</dd></div>
 </dl>
 
