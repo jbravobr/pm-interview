@@ -254,3 +254,23 @@ def test_ambiente_do_filho_so_leva_a_allowlist(monkeypatch):
     assert env["ANTHROPIC_API_KEY"] == "sk-ant-conta" and env["CLAUDE_CONFIG_DIR"] == "C:/conf"
     assert env["HTTPS_PROXY"] == "http://proxy:8080" and "PATH" in env
     assert {"OUTRA_QUALQUER", "CLAUDECODE", "CLAUDE_CODE_MESSAGING_TOKEN"}.isdisjoint(env)
+
+
+def test_schema_vai_ao_cli_sem_palavras_fora_do_json_schema():
+    from estudio.pipeline.questionamento import SaidaIncorporacao
+    from estudio.pipeline.tarefas import SaidaSequencias
+
+    for modelo in (SaidaSequencias, SaidaIncorporacao):
+        sim = Simulado(stdout=json.dumps(_resultado(structured_output={"x": 1})))
+        _llm(sim).gerar_json("sequencias", "s", "u", modelo.model_json_schema())
+        enviado = json.loads(sim.chamadas[0][0][sim.chamadas[0][0].index("--json-schema") + 1])
+        assert "discriminator" not in json.dumps(enviado)
+        assert "oneOf" in json.dumps(enviado) and "$defs" in enviado
+    campo = {
+        "type": "object",
+        "properties": {"discriminator": {"type": "string"}},
+        "required": ["discriminator"],
+    }
+    sim = Simulado(stdout=json.dumps(_resultado()))
+    _llm(sim).gerar_json("glossario", "s", "u", campo)
+    assert json.loads(sim.chamadas[0][0][sim.chamadas[0][0].index("--json-schema") + 1]) == campo

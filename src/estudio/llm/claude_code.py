@@ -53,6 +53,7 @@ _AMBIENTE_PERMITIDO = frozenset(
     }
 )  # fmt: skip
 _PREFIXOS_PERMITIDOS = ("ANTHROPIC_", "CLAUDE_")
+_FORA_DO_JSON_SCHEMA = frozenset({"discriminator"})
 
 Executar = Callable[..., subprocess.CompletedProcess[str]]
 
@@ -115,6 +116,21 @@ def comando_base(executavel: str) -> list[str]:
     )
 
 
+def schema_para_cli(schema: object, *, nomes: bool = False) -> object:
+    """Tira as palavras-chave que não são JSON Schema, como o `discriminator` que o pydantic emite em
+    uniões discriminadas. O CLI valida o schema em modo estrito e recusa a chamada inteira por causa delas.
+    Os `oneOf` ficam, e o pydantic confere a saída depois. Em `properties` e `$defs` as chaves são nomes."""
+    if isinstance(schema, list):
+        return [schema_para_cli(v) for v in schema]
+    if not isinstance(schema, dict):
+        return schema
+    return {
+        k: schema_para_cli(v, nomes=k in ("properties", "$defs") and not nomes)
+        for k, v in schema.items()
+        if nomes or k not in _FORA_DO_JSON_SCHEMA
+    }
+
+
 class ClaudeCodeLLM:
     def __init__(
         self,
@@ -141,7 +157,7 @@ class ClaudeCodeLLM:
             "-p",
             "--model", self.info.modelo,
             "--output-format", "json",
-            "--json-schema", json.dumps(schema, separators=(",", ":")),
+            "--json-schema", json.dumps(schema_para_cli(schema), separators=(",", ":")),
             "--tools", "",
             "--no-session-persistence",
             "--setting-sources", "",
