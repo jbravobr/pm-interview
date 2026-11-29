@@ -1,0 +1,392 @@
+"""LLM determinístico e offline, para demo e testes.
+
+Lê a mensagem do usuário no formato de `estudio.prompts` e deriva a saída do próprio texto: frases com
+gatilhos ("precisa", "deve", "tem que"...) viram requisitos com o trecho literal como fonte.
+"""
+
+from __future__ import annotations
+
+import re
+import unicodedata
+from collections.abc import Callable
+
+from estudio.llm.porta import LLMInfo
+from estudio.prompts import Linha, ler_usuario
+
+_FRASE = re.compile(r"(?<=[.!?])\s+")
+_PAPEL = re.compile(r"\(([^)]+)\)\s*$")
+_GATILHOS = ("precisa", "deve", "tem que", "nao pode", "obrigatorio", "prazo", "segundos", "disponivel")
+_FORTES = ("tem que", "nao pode", "obrigatorio", "deve")
+_TERMOS = {
+    "alçada": "Limite de valor ou de risco até o qual um papel pode aprovar sem escalar.",
+    "capital de giro": "Crédito de curto prazo que financia o caixa operacional da empresa.",
+    "comitê de crédito": "Colegiado que aprova operações acima da alçada individual.",
+    "rating": "Classificação interna de risco de crédito do cliente.",
+    "garantia": "Bem ou direito vinculado à operação para reduzir o risco de crédito.",
+    "contestação": "Pedido do cliente para revisar uma transação que não reconhece ou com problema.",
+    "chargeback": "Estorno de uma transação de cartão pedido pelo emissor à bandeira.",
+    "estorno": "Devolução do valor de uma transação ao cliente.",
+    "suitability": "Verificação da adequação do produto de investimento ao perfil do cliente.",
+    "perfil de investidor": "Classificação do cliente quanto a objetivos, situação financeira e tolerância a risco.",
+    "crm": "Sistema de gestão do relacionamento com o cliente.",
+    "pix": "Arranjo de pagamentos instantâneos do Banco Central do Brasil.",
+    "open finance": "Compartilhamento padronizado de dados e serviços entre instituições, com consentimento.",
+}
+
+
+def _norm(s: str) -> str:
+    return "".join(c for c in unicodedata.normalize("NFKD", s.casefold()) if not unicodedata.combining(c))
+
+
+def _ator(linha: Linha) -> str:
+    falante = linha.segmento.falante
+    if not falante:
+        return "Área de negócio"
+    m = _PAPEL.search(falante)
+    return m.group(1).strip() if m else falante
+
+
+def _frases(linhas: list[Linha]):
+    for linha in linhas:
+        for frase in _FRASE.split(linha.segmento.texto):
+            frase = frase.strip()
+            if len(frase) >= 12:
+                yield linha, frase
+
+
+class LLMFake:
+    def __init__(self) -> None:
+        self.info = LLMInfo("fake", "fake-deterministico-1")
+        self.chamadas: list[str] = []
+
+    def gerar_json(self, tarefa: str, sistema: str, usuario: str, schema: dict) -> dict:
+        self.chamadas.append(tarefa)
+        contexto, linhas = ler_usuario(usuario)
+        return _TAREFAS[tarefa](contexto, linhas)
+
+
+def _requisitos(ctx: dict, linhas: list[Linha]) -> dict:
+    contadores = {"RF": 0, "RNF": 0, "RN": 0}
+    vistos: set[str] = set()
+    saida = []
+    for linha, frase in _frases(linhas):
+        n = _norm(frase)
+        if not any(g in n for g in _GATILHOS) or n in vistos:
+            continue
+        vistos.add(n)
+        if "segundos" in n or "disponivel" in n:
+            tipo, prefixo = "nao_funcional", "RNF"
+            categoria = "desempenho" if "segundos" in n else "disponibilidade"
+        elif any(g in n for g in ("nao pode", "obrigatorio", "prazo")):
+            tipo, prefixo, categoria = "regra_negocio", "RN", None
+        else:
+            tipo, prefixo, categoria = "funcional", "RF", None
+        contadores[prefixo] += 1
+        ator = _ator(linha)
+        titulo = frase if len(frase) <= 140 else frase[:137].rstrip() + "..."
+        saida.append(
+            {
+                "id": f"{prefixo}-{contadores[prefixo]:04d}",
+                "tipo": tipo,
+                "titulo": titulo,
+                "descricao": f'{linha.segmento.falante or "A área"} afirmou: "{frase}"',
+                "segmento": ctx.get("segmento", "AMBOS"),
+                "produto": ctx.get("produto", "não informado"),
+                "ator": ator,
+                "categoria_rnf": categoria,
+                "criterios_aceite": [
+                    f"Dado o cenário descrito por {ator} Quando a regra for aplicada Então {frase.rstrip('.!?')}"
+                ],
+                "prioridade": "must" if any(g in n for g in _FORTES) else "should",
+                "fontes": [
+                    {
+                        "transcricao_id": linha.transcricao_id,
+                        "segmento": linha.segmento.n,
+                        "trecho": frase,
+                        "inicio": linha.segmento.inicio,
+                    }
+                ],
+            }
+        )
+    return {"requisitos": saida}
+
+
+def _papeis(linhas: list[Linha]) -> list[str]:
+    papeis: list[str] = []
+    for linha in linhas:
+        ator = _ator(linha)
+        if ator not in papeis:
+            papeis.append(ator)
+    return papeis or ["Área de negócio"]
+
+
+def _ids_requisitos(ctx: dict, n: int) -> list[str]:
+    return [r["id"] for r in ctx.get("requisitos", [])[:n]]
+
+
+def _processos(ctx: dict, linhas: list[Linha]) -> dict:
+    papeis = _papeis(linhas)[:3]
+    lanes = [{"id": f"lane{i + 1}", "nome": p} for i, p in enumerate(papeis)]
+    l1, l2, l3 = (lanes[min(i, len(lanes) - 1)]["id"] for i in range(3))
+    nos = [
+        ("n1", "inicio", "Solicitação recebida", l1),
+        ("n2", "tarefa_usuario", "Registrar solicitação", l1),
+        ("n3", "tarefa_usuario", "Analisar solicitação", l2),
+        ("n4", "gateway_exclusivo", "Atende às regras?", l2),
+        ("n5", "tarefa_servico", "Efetivar solicitação", l3),
+        ("n6", "tarefa_usuario", "Comunicar recusa", l1),
+        ("n7", "fim", "Solicitação efetivada", l3),
+        ("n8", "fim", "Solicitação recusada", l1),
+    ]
+    fluxos = [
+        ("f1", "n1", "n2", None),
+        ("f2", "n2", "n3", None),
+        ("f3", "n3", "n4", None),
+        ("f4", "n4", "n5", "sim"),
+        ("f5", "n4", "n6", "não"),
+        ("f6", "n5", "n7", None),
+        ("f7", "n6", "n8", None),
+    ]
+    produto = ctx.get("produto", "não informado")
+    return {
+        "processos": [
+            {
+                "id": "PRC-0001",
+                "titulo": f"Processo de {produto}",
+                "objetivo": f"Atender a solicitação de {produto} descrita na entrevista.",
+                "segmento": ctx.get("segmento", "AMBOS"),
+                "produto": produto,
+                "lanes": lanes,
+                "nos": [{"id": i, "tipo": t, "nome": nome, "lane": lane} for i, t, nome, lane in nos],
+                "fluxos": [{"id": i, "origem": o, "destino": d, "condicao": c} for i, o, d, c in fluxos],
+                "requisitos": _ids_requisitos(ctx, 3),
+            }
+        ]
+    }
+
+
+def _sequencias(ctx: dict, linhas: list[Linha]) -> dict:
+    papeis = _papeis(linhas)[:2]
+    atores = [{"id": f"Ator{i + 1}", "nome": p, "tipo": "ator"} for i, p in enumerate(papeis)]
+    a1, a2 = atores[0]["id"], atores[-1]["id"]
+
+    def msg(de: str, para: str, texto: str, tipo: str) -> dict:
+        return {"kind": "mensagem", "de": de, "para": para, "texto": texto, "tipo": tipo}
+
+    return {
+        "sequencias": [
+            {
+                "id": "SEQ-0001",
+                "titulo": f"Solicitação de {ctx.get('produto', 'produto')}",
+                "objetivo": "Registrar e decidir a solicitação descrita na entrevista.",
+                "participantes": [
+                    *atores,
+                    {"id": "Sistema", "nome": "Sistema", "tipo": "sistema"},
+                    {"id": "Base", "nome": "Base de clientes", "tipo": "banco_dados"},
+                ],
+                "passos": [
+                    msg(a1, "Sistema", "Registra solicitação", "sincrona"),
+                    msg("Sistema", "Base", "Consulta dados do cliente", "sincrona"),
+                    msg("Base", "Sistema", "Dados do cliente", "retorno"),
+                    {
+                        "kind": "bloco",
+                        "tipo": "alt",
+                        "condicao": "Regras atendidas",
+                        "passos": [msg("Sistema", a2, "Encaminha para aprovação", "assincrona")],
+                        "senao": [msg("Sistema", a1, "Informa pendência", "retorno")],
+                        "condicao_senao": "Regras não atendidas",
+                    },
+                    msg("Sistema", a1, "Confirma resultado", "retorno"),
+                ],
+                "requisitos": _ids_requisitos(ctx, 2),
+            }
+        ]
+    }
+
+
+def _workflows(ctx: dict, linhas: list[Linha]) -> dict:
+    papeis = _papeis(linhas)
+    return {
+        "workflows": [
+            {
+                "id": "WFL-0001",
+                "titulo": f"Ciclo de vida da solicitação de {ctx.get('produto', 'produto')}",
+                "entidade": f"Solicitação de {ctx.get('produto', 'produto')}",
+                "objetivo": "Controlar a situação da solicitação do registro à decisão.",
+                "estados": [
+                    {"id": "Recebida", "nome": "Recebida", "inicial": True},
+                    {"id": "EmAnalise", "nome": "Em análise"},
+                    {"id": "Aprovada", "nome": "Aprovada", "final": True},
+                    {"id": "Recusada", "nome": "Recusada", "final": True},
+                ],
+                "transicoes": [
+                    {
+                        "origem": "Recebida",
+                        "destino": "EmAnalise",
+                        "evento": "iniciar análise",
+                        "ator": papeis[0],
+                    },
+                    {
+                        "origem": "EmAnalise",
+                        "destino": "Aprovada",
+                        "evento": "aprovar",
+                        "guarda": "regras atendidas",
+                        "ator": papeis[-1],
+                    },
+                    {
+                        "origem": "EmAnalise",
+                        "destino": "Recusada",
+                        "evento": "recusar",
+                        "guarda": "regras não atendidas",
+                    },
+                ],
+                "requisitos": _ids_requisitos(ctx, 2),
+            }
+        ]
+    }
+
+
+def _jornadas(ctx: dict, linhas: list[Linha]) -> dict:
+    segmento = ctx.get("segmento", "AMBOS")
+    produto = ctx.get("produto", "produto")
+    papel = _papeis(linhas)[0]
+    dor = next((f for _, f in _frases(linhas) if "prazo" in _norm(f)), None)
+
+    def passo(acao: str, ator: str, canal: str, nota: int, **extra) -> dict:
+        return {"acao": acao, "ator": ator, "canal": canal, "satisfacao": nota, **extra}
+
+    return {
+        "jornadas": [
+            {
+                "id": "JOR-0001",
+                "titulo": f"Jornada de {produto}",
+                "persona": f"Cliente {segmento} de {produto}",
+                "segmento": segmento,
+                "objetivo": f"Obter {produto} com previsibilidade.",
+                "etapas": [
+                    {
+                        "nome": "Solicitação",
+                        "passos": [passo(f"Solicita {produto}", "Cliente", "gerente", 3)],
+                    },
+                    {"nome": "Análise", "passos": [passo("Aguarda análise", papel, "agência", 2, dor=dor)]},
+                    {"nome": "Resposta", "passos": [passo("Recebe a resposta", "Cliente", "app", 4)]},
+                ],
+                "requisitos": _ids_requisitos(ctx, 2),
+            }
+        ]
+    }
+
+
+def _perguntas(ctx: dict, linhas: list[Linha]) -> dict:
+    ent, produto, area = (
+        ctx.get("entrevista_id", "ENT-0001"),
+        ctx.get("produto", "produto"),
+        ctx.get("area", "área"),
+    )
+    reqs = ctx.get("requisitos", [])
+    r1 = reqs[0]["id"] if reqs else None
+    afeta1 = [r1] if r1 else []
+
+    def p(n: int, titulo: str, corpo: str, rec: str, natureza: str, dep=(), afeta=(), opcoes=()) -> dict:
+        return {
+            "id": f"PRG-{n:04d}",
+            "entrevista_id": ent,
+            "titulo": titulo,
+            "corpo": corpo,
+            "opcoes": list(opcoes),
+            "recomendacao": rec,
+            "natureza": natureza,
+            "depende_de": list(dep),
+            "afeta": list(afeta),
+        }
+
+    perguntas = [
+        p(
+            1,
+            f"Existe política vigente que defina as regras de {produto} citadas na entrevista?",
+            "A entrevista cita regras sem dizer onde estão documentadas.",
+            f"Usar a política vigente de {produto} como referência para os requisitos.",
+            "fato",
+            afeta=afeta1,
+        ),
+        p(
+            2,
+            "Os requisitos obrigatórios citados entram na primeira entrega?",
+            "A entrevista não separa o que é essencial do que é desejável.",
+            "Incluir na primeira entrega todos os requisitos marcados como must.",
+            "decisao",
+            afeta=afeta1,
+            opcoes=("Sim, todos os must", "Só os regulatórios"),
+        ),
+        p(
+            3,
+            f"Quem aprova as exceções às regras de {produto}?",
+            "A entrevista menciona exceções sem dono definido.",
+            f"Atribuir a aprovação das exceções à área {area}.",
+            "decisao",
+            dep=("PRG-0001",),
+            afeta=afeta1,
+        ),
+    ]
+    for i, r in enumerate(reqs[1:4], start=4):
+        perguntas.append(
+            p(
+                i,
+                f"O requisito {r['id']} entra no escopo da primeira entrega?",
+                f'Requisito citado: "{r["titulo"]}".',
+                f"Manter o requisito {r['id']} no escopo da primeira entrega.",
+                "decisao",
+                dep=("PRG-0002",),
+                afeta=(r["id"],),
+            )
+        )
+    return {"perguntas": perguntas}
+
+
+def _glossario(ctx: dict, linhas: list[Linha]) -> dict:
+    texto = _norm(" ".join(linha.segmento.texto for linha in linhas))
+    return {"termos": _termos_em(texto, ctx.get("entrevista_id"))}
+
+
+def _termos_em(texto_normalizado: str, fonte: str | None) -> list[dict]:
+    return [
+        {"termo": termo, "definicao": definicao, "fonte": fonte}
+        for termo, definicao in _TERMOS.items()
+        if re.search(rf"\b{re.escape(_norm(termo))}\b", texto_normalizado)
+    ]
+
+
+def _incorporar(ctx: dict, linhas: list[Linha]) -> dict:
+    decisao = ctx["decisao"]
+    requisitos = []
+    for r in ctx.get("requisitos", []):
+        requisitos.append(
+            {
+                **r,
+                "descricao": f"{r['descricao']}\n\nDecisão {decisao['id']}: {decisao['decisao']}",
+                "decisoes": [*r.get("decisoes", []), decisao["id"]],
+            }
+        )
+    texto = _norm(f"{decisao['titulo']} {decisao['decisao']}")
+    return {"requisitos": requisitos, "glossario": _termos_em(texto, decisao["id"])}
+
+
+def _resolver_fato(ctx: dict, linhas: list[Linha]) -> dict:
+    resultados = ctx.get("resultados", [])
+    if not resultados:
+        return {"resolvida": False, "resposta": "Nenhum resultado nas fontes.", "evidencia": ""}
+    r = resultados[0]
+    return {"resolvida": True, "resposta": r["trecho"], "evidencia": r.get("url") or r.get("ref", "")}
+
+
+_TAREFAS: dict[str, Callable[[dict, list[Linha]], dict]] = {
+    "requisitos": _requisitos,
+    "processos": _processos,
+    "sequencias": _sequencias,
+    "workflows": _workflows,
+    "jornadas": _jornadas,
+    "perguntas": _perguntas,
+    "glossario": _glossario,
+    "incorporar_resposta": _incorporar,
+    "resolver_fato": _resolver_fato,
+}

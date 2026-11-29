@@ -1,0 +1,67 @@
+"""Envelope de saída de cada tarefa do LLM. Só compõe tipos do contrato; nenhum formato novo de item."""
+
+from __future__ import annotations
+
+from pydantic import Field
+
+from estudio.domain.models import (
+    DiagramaSequencia,
+    Jornada,
+    Modelo,
+    Pergunta,
+    ProcessoBPMN,
+    Requisito,
+    TermoGlossario,
+    Workflow,
+)
+
+
+class SaidaRequisitos(Modelo):
+    requisitos: list[Requisito]
+
+
+class SaidaProcessos(Modelo):
+    processos: list[ProcessoBPMN]
+
+
+class SaidaSequencias(Modelo):
+    sequencias: list[DiagramaSequencia]
+
+
+class SaidaWorkflows(Modelo):
+    workflows: list[Workflow]
+
+
+class SaidaJornadas(Modelo):
+    jornadas: list[Jornada]
+
+
+class SaidaPerguntas(Modelo):
+    perguntas: list[Pergunta]
+
+
+class SaidaGlossario(Modelo):
+    termos: list[TermoGlossario]
+
+
+class SaidaIncorporacao(Modelo):
+    requisitos: list[Requisito] = Field(default_factory=list)
+    processos: list[ProcessoBPMN] = Field(default_factory=list)
+    sequencias: list[DiagramaSequencia] = Field(default_factory=list)
+    workflows: list[Workflow] = Field(default_factory=list)
+    jornadas: list[Jornada] = Field(default_factory=list)
+    glossario: list[TermoGlossario] = Field(default_factory=list)
+
+
+class SaidaResolverFato(Modelo):
+    resolvida: bool
+    resposta: str = ""
+    evidencia: str = ""
+
+
+DIAGRAMAS: dict[str, type[Modelo]] = {
+    "processos": SaidaProcessos,
+    "sequencias": SaidaSequencias,
+    "workflows": SaidaWorkflows,
+    "jornadas": SaidaJornadas,
+}

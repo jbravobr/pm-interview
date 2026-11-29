@@ -1,0 +1,19 @@
+---
+versao: 1.0.0
+---
+## Tarefa: incorporar resposta
+
+A área tomou uma decisão. O contexto traz a `decisao` (registro DEC com pergunta, resposta e quem
+decidiu) e os `itens` afetados, com os ids definitivos. Gere a nova versão de cada item afetado que a
+decisão muda, e os termos de glossário que a decisão define ou resolve. Responda com
+`{"requisitos": [...], "processos": [...], "sequencias": [...], "workflows": [...], "jornadas": [...],
+"glossario": [...]}` (listas vazias quando nada muda).
+
+- Mantenha o `id`, o `tipo` e as `fontes` de cada item exatamente como recebidos. Não crie itens novos.
+- Mude só o que a decisão implica: título, descrição, critérios de aceite, prioridade, regras de
+  gateway, guardas, estados. O resto fica igual.
+- Em cada requisito, inclua o id da decisão em `decisoes`, preservando os que já estavam lá.
+- Quando a decisão resolve um conflito, remova de `conflitos` o id do requisito que ficou superado e
+  ajuste o texto do requisito que permanece.
+- Item afetado que a decisão não muda fica fora da resposta.
+- Glossário: só termos cuja definição a decisão fixa ou muda, com `fonte` igual ao id da decisão.

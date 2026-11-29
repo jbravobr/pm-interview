@@ -1,0 +1,80 @@
+"""Porta LLM e fronteira de validação da saída."""
+
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass
+from typing import Protocol, TypeVar
+
+from pydantic import BaseModel, ValidationError
+
+log = logging.getLogger(__name__)
+
+M = TypeVar("M", bound=BaseModel)
+_MAX_ERROS = 30
+
+
+@dataclass(frozen=True)
+class LLMInfo:
+    provedor: str
+    modelo: str
+
+
+class LLM(Protocol):
+    info: LLMInfo
+
+    def gerar_json(self, tarefa: str, sistema: str, usuario: str, schema: dict) -> dict: ...
+
+
+class ErroLLM(Exception):
+    pass
+
+
+class ErroProvedor(ErroLLM):
+    """Falha de rede, HTTP, recusa ou resposta truncada. Não é corrigível reenviando erros ao modelo."""
+
+    def __init__(self, mensagem: str, status: int | None = None):
+        super().__init__(mensagem)
+        self.status = status
+
+
+class RespostaMalformada(ErroLLM):
+    """O modelo respondeu, mas sem o JSON pedido. Conta como erro de validação."""
+
+
+class SaidaInvalida(ErroLLM):
+    def __init__(self, tarefa: str, erros: list[str]):
+        super().__init__(f"tarefa '{tarefa}': saída inválida após nova tentativa: {erros[:3]}")
+        self.tarefa = tarefa
+        self.erros = erros
+
+
+def gerar_validado(llm: LLM, tarefa: str, sistema: str, usuario: str, modelo: type[M]) -> M:
+    """Chama o LLM e valida com o modelo da tarefa. Uma nova tentativa com os erros, depois `SaidaInvalida`."""
+    schema = modelo.model_json_schema()
+    try:
+        return modelo.model_validate(llm.gerar_json(tarefa, sistema, usuario, schema))
+    except (ValidationError, RespostaMalformada) as e:
+        erros = _erros(e)
+    log.warning("tarefa %s: saída inválida (%d erros), nova tentativa", tarefa, len(erros))
+    correcao = "\n".join(
+        [
+            usuario,
+            "",
+            "# Erros de validação da sua resposta anterior",
+            *(f"- {e}" for e in erros),
+            "Corrija todos e responda de novo com o JSON completo.",
+        ]
+    )
+    try:
+        return modelo.model_validate(llm.gerar_json(tarefa, sistema, correcao, schema))
+    except (ValidationError, RespostaMalformada) as e:
+        raise SaidaInvalida(tarefa, _erros(e)) from e
+
+
+def _erros(e: ValidationError | RespostaMalformada) -> list[str]:
+    if isinstance(e, RespostaMalformada):
+        return [str(e)]
+    return [
+        f"{'.'.join(str(p) for p in err['loc']) or '(raiz)'}: {err['msg']}" for err in e.errors()[:_MAX_ERROS]
+    ]
