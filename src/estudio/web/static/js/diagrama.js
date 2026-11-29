@@ -20,10 +20,67 @@
     if (aviso) aviso.remove();
   }
 
+  // Nenhuma linha (linha de vida, aresta, transição) aparece por cima de um rótulo: um retângulo opaco entra no
+  // mesmo grupo, logo antes do rótulo, com a caixa dele mais FOLGA. Dentro de uma caixa de cor sólida (rótulo do
+  // alt, nota) o fundo leva a cor da caixa; no resto, branco. Fica em coordenadas do SVG, então o zoom não o afeta.
+  var SVG = "http://www.w3.org/2000/svg";
+  var FOLGA = 3;
+
+  function solida(cor) {
+    return /^rgb\(/.test(cor);
+  }
+
+  function contem(fora, dentro) {
+    return fora.x <= dentro.x && fora.y <= dentro.y &&
+      fora.x + fora.width >= dentro.x + dentro.width && fora.y + fora.height >= dentro.y + dentro.height;
+  }
+
+  function fundo(rotulo) {
+    if (!rotulo.textContent.trim()) return;
+    var caixa = rotulo.getBBox();
+    if (!caixa.width || !caixa.height) return;
+    var cor = "#fff";
+    var anterior = rotulo.previousElementSibling;
+    if (anterior && /^(rect|polygon|path)$/.test(anterior.tagName) && contem(anterior.getBBox(), caixa)) {
+      var corCaixa = getComputedStyle(anterior).fill;
+      if (solida(corCaixa)) cor = corCaixa;
+    }
+    var r = document.createElementNS(SVG, "rect");
+    r.setAttribute("class", "fundo-rotulo");
+    r.setAttribute("x", caixa.x - FOLGA);
+    r.setAttribute("y", caixa.y - FOLGA);
+    r.setAttribute("width", caixa.width + 2 * FOLGA);
+    r.setAttribute("height", caixa.height + 2 * FOLGA);
+    if (rotulo.hasAttribute("transform")) r.setAttribute("transform", rotulo.getAttribute("transform"));
+    // O tema do Mermaid deixa `.edgeLabel rect` com opacidade 0,5; o fundo precisa ser opaco.
+    r.style.fill = cor;
+    r.style.fillOpacity = "1";
+    r.style.opacity = "1";
+    r.style.stroke = "none";
+    rotulo.parentNode.insertBefore(r, rotulo);
+  }
+
+  // Sequência: mensagens, condição e rótulo de alt/loop, senão, notas. Workflow e fluxograma: rótulo de transição.
+  var ROTULOS_MERMAID = ".messageText, .loopText, .labelText, .noteText, .sectionTitle, " +
+    ".edgeLabel foreignObject, .edgeLabel text";
+
+  // No bpmn-js o rótulo externo (aresta, gateway, evento) é um elemento próprio. Ele sobe para o fim do contêiner,
+  // acima das arestas irmãs, e ganha o fundo.
+  function fundosBpmn(viewer) {
+    viewer.get("elementRegistry").filter(function (e) { return e.type === "label"; }).forEach(function (rotulo) {
+      var gfx = viewer.get("elementRegistry").getGraphics(rotulo);
+      var texto = gfx && gfx.querySelector(".djs-visual text");
+      if (!texto) return;
+      fundo(texto);
+      gfx.parentNode.appendChild(gfx);
+    });
+  }
+
   function bpmn(xml) {
     var viewer = new window.BpmnJS({ container: visor });
     return viewer.importXML(xml).then(function () {
       limpar();
+      fundosBpmn(viewer);
       var canvas = viewer.get("canvas");
       canvas.zoom("fit-viewport", "auto");
       zoom.mais = function () { canvas.zoom(canvas.zoom() * 1.25); };
@@ -37,6 +94,7 @@
     return window.mermaid.render("svg-" + visor.getAttribute("data-id"), fonte).then(function (resultado) {
       visor.innerHTML = resultado.svg;
       var svg = visor.querySelector("svg");
+      svg.querySelectorAll(ROTULOS_MERMAID).forEach(fundo);
       var largura = parseFloat(svg.style.maxWidth) || svg.viewBox.baseVal.width || svg.getBoundingClientRect().width;
       var fator = 1;
       function aplicar() {
