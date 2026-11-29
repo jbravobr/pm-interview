@@ -146,7 +146,10 @@ fieldset { border: 1px solid var(--borda); border-radius: var(--raio); padding: 
 
 /* ---------- conteúdo ---------- */
 .markdown table { border-collapse: collapse; margin: .6rem 0; background: var(--superficie); font-size: .92rem; }
-.markdown th, .markdown td { border: 1px solid #d5dbe1; padding: .35rem .55rem; text-align: left; vertical-align: top; }
+.markdown th, .markdown td { border: 1px solid #d5dbe1; padding: .35rem .55rem; text-align: left; vertical-align: top;
+  min-width: 8ch; }
+.tabela-rolavel { max-width: 100%; overflow-x: auto; margin: .6rem 0; }
+.tabela-rolavel > table { margin: 0; }
 .markdown th { background: var(--primaria-suave); }
 .markdown h1 { font-size: 1.25rem; }
 .markdown h2 { font-size: 1.1rem; }
@@ -183,17 +186,15 @@ fieldset { border: 1px solid var(--borda); border-radius: var(--raio); padding: 
 
 /* ---------- diagramas ---------- */
 .barra-diagrama { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: .6rem; }
-.lado-a-lado { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 1rem; align-items: start; }
+.diagrama-empilhado { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
 .visor-moldura { margin: 0; background: var(--superficie); border: 1px solid var(--borda); border-radius: var(--raio); position: relative; }
 .visor { height: 72vh; overflow: auto; }
 .visor-mmd { padding: .6rem; }
 .visor-mmd svg { display: block; height: auto; margin: 0 auto; }
 .visor-mmd.real svg { max-width: none !important; }
-.explicacao { background: var(--superficie); border: 1px solid var(--borda); border-radius: var(--raio); padding: .2rem 1rem 1rem;
-  max-height: 72vh; overflow: auto; }
+.explicacao { background: var(--superficie); border: 1px solid var(--borda); border-radius: var(--raio); padding: .2rem 1rem 1rem; }
 .explicacao > h2:first-child { margin-top: .8rem; }
-.explicacao table { display: block; overflow-x: auto; font-size: .84rem; }
-.explicacao th, .explicacao td { padding: .25rem .4rem; }
+.explicacao table { font-size: .9rem; }
 .erro-visor { color: var(--erro); padding: .6rem; margin: 0; }
 
 .erro .erro-codigo { color: var(--erro); font-weight: 700; margin: 0; }
@@ -201,6 +202,5 @@ fieldset { border: 1px solid var(--borda); border-radius: var(--raio); padding: 
 @media (max-width: 1000px) {
   .corpo.com-lateral { grid-template-columns: 1fr; }
   .lateral { min-height: 0; border-right: 0; border-bottom: 1px solid var(--borda); }
-  .lado-a-lado { grid-template-columns: 1fr; }
   main { padding: 1rem; }
 }

@@ -3,9 +3,13 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 from markdown_it import MarkdownIt
+from markdown_it.renderer import RendererHTML
+from markdown_it.token import Token
+from markdown_it.utils import EnvType, OptionsDict
 from markupsafe import Markup
 
 from estudio.domain.models import (
@@ -24,6 +28,19 @@ from estudio.domain.models import (
 _MD = MarkdownIt("commonmark", {"html": False, "linkify": False, "typographer": False}).enable(
     ["table", "strikethrough"]
 )
+
+
+def _tabela_rolavel(
+    self: RendererHTML, tokens: Sequence[Token], idx: int, options: OptionsDict, env: EnvType
+) -> str:
+    """Cada tabela fica num contêiner próprio que rola na horizontal em vez de cortar a última coluna."""
+    html = self.renderToken(tokens, idx, options, env)
+    abre = tokens[idx].type == "table_open"
+    return f'<div class="tabela-rolavel" tabindex="0">{html}' if abre else f"{html}</div>"
+
+
+_MD.add_render_rule("table_open", _tabela_rolavel)
+_MD.add_render_rule("table_close", _tabela_rolavel)
 
 
 def markdown(texto: str) -> Markup:

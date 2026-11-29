@@ -19,9 +19,9 @@
   <a class="botao secundario pequeno" href="{{ fonte_url }}?baixar=true" download>Baixar fonte (.{{ notacao }})</a>
 </div>
 
-<div class="lado-a-lado">
+<div class="diagrama-empilhado">
   <figure class="visor-moldura">
-    <div id="visor" class="visor visor-{{ notacao }}" data-notacao="{{ notacao }}" data-fonte="{{ fonte_url }}" data-id="{{ d.id }}" role="img" aria-label="Diagrama {{ d.id }}: {{ d.titulo }}. A explicação numerada ao lado descreve cada passo.">
+    <div id="visor" class="visor visor-{{ notacao }}" data-notacao="{{ notacao }}" data-fonte="{{ fonte_url }}" data-id="{{ d.id }}" role="img" aria-label="Diagrama {{ d.id }}: {{ d.titulo }}. A explicação numerada abaixo descreve cada passo.">
       <p class="nota" data-carregando>Carregando o diagrama…</p>
     </div>
     <p class="erro-visor" id="erro-visor" role="alert" hidden></p>
