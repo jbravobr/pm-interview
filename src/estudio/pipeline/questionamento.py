@@ -59,8 +59,8 @@ class ResultadoBusca(Protocol):
     fonte: str
     titulo: str
     trecho: str
-    url: str | None
-    ref: str | None
+    url: str
+    ref: str
 
 
 class FonteConhecimento(Protocol):
