@@ -222,6 +222,28 @@ O LLM produz só o modelo: `ProcessoBPMN`, `DiagramaSequencia`, `Workflow` ou `J
 
 `renderizar` trata dois tipos de erro de jeitos diferentes. Um modelo inválido, como um fluxo para um nó inexistente, devolve a notação vazia com os erros. Um aviso do verificador devolve a notação completa com os erros. Nos dois casos o workspace grava o diagrama, e os erros vão para **Avisos do verificador**.
 
+## Verificação visual
+
+`verificar_layout` só vê a geometria que o Estúdio calcula. A quebra de linha, o tamanho do texto e a posição dos rótulos saem do Mermaid e do bpmn-js, no navegador. Por isso, a prova de que um diagrama sai limpo desenha o diagrama num navegador de verdade e mede o resultado. O [README](../README.md#verificação-visual) diz como rodar a prova.
+
+**Como desenha.** `tests/visual/bateria.py` abre o Microsoft Edge headless pelo Playwright. Não há servidor nem rede. `page.route` serve uma página mínima com o CSS da aplicação, as bibliotecas vendorizadas (mermaid 12.4.0 e bpmn-js 18.33.1) e o `diagrama.js` real, com a mesma CSP da aplicação. Cada diagrama fica em tamanho natural. A bateria amplia a janela até o SVG inteiro caber, porque o hit-test só vale dentro da janela.
+
+**O que mede.** `tests/visual/medicao.js` roda na página e mede cada texto linha a linha, por `tspan` ou por linha HTML. Ele acusa estes casos:
+
+- Traço visível que cruza um texto sem elemento opaco por cima. A medição amostra o traço a cada 0,5 px e consulta `elementsFromPoint` em cada ponto.
+- Texto sobre texto, e fundo de rótulo que cobre outro texto.
+- Texto a menos de 1 px da borda da figura que o contém.
+- Texto que invade figura alheia, inclusive figura pequena, como o ícone de tarefa e o círculo de ator.
+- Texto cortado pela borda do SVG ou do `foreignObject`.
+- Aresta que passa sob o rótulo de outra aresta.
+- Erro de console ou `pageerror`.
+
+Na sequência, `conferir_partes` também exige um SVG por parte, numeração contínua lida nos círculos do `autonumber` e no máximo 2000 px de altura por parte de até 12 mensagens. No BPMN, o teste exige antes que `verificar_layout` volte vazio. Assim, cada caso BPMN testa a afirmação de que verificador vazio implica zero sobreposição no navegador.
+
+**Por que confiar.** Um detector que nunca acusa nada não prova nada. O controle negativo remove os fundos opacos do `SEQ-0001` e do `WFL-0001` e exige que o detector acuse `linha sobre texto`. `test_cobertura_da_bateria` garante o tamanho dos casos. São 86: 31 sequências de 15 a 40 mensagens, com blocos aninhados até 3 níveis e 3 a 8 participantes, 21 workflows de 10 a 20 estados, 16 jornadas de 5 a 8 etapas e 18 BPMN. Os BPMN são as 15 sementes mais densas das 250 do teste de propriedade, todas com 20 nós ou mais, e os 3 exemplos bancários. Os textos são longos e hostis, com acentos, `;`, `#`, aspas e palavras reservadas do Mermaid. Os geradores ficam em `tests/diagrams/gerador.py`, e os 6 exemplos de `src/estudio/diagrams/exemplos.py` entram na lista.
+
+**O que a bateria achou.** Ela pegou defeitos que a geometria não via: mensagem de sequência cortada na borda, linha de rótulo coberta pelo fundo da linha de baixo, título de lane BPMN encostado na borda da faixa, quebra de linha diferente da do bpmn-js e rótulo de jornada cortado com reticências. Cada correção mudou a origem: o renderizador, o `diagrama.js` ou o `verificar_layout`. A medição só mudou para ficar mais estrita e uma vez para tirar um falso positivo conferido na screenshot: a caixa do `text` inteiro cruzava o ícone da tarefa, e as linhas não. O workflow não precisou de mudança.
+
 ## Portas e adaptadores
 
 | Porta | Onde | Implementações | Como trocar |

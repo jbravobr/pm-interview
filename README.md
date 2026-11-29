@@ -40,6 +40,26 @@ uv run ruff check .
 
 Os testes ficam em `tests/core`, `tests/connectors`, `tests/diagrams` e `tests/web`. Para rodar só os testes da interface, use `uv run pytest -q tests/web`.
 
+## Verificação visual
+
+A bateria visual desenha cada diagrama no Microsoft Edge, como a tela do Estúdio desenha, e mede se figuras, textos e setas se sobrepõem. Ela precisa do Edge instalado. O Playwright, das dependências de dev, usa o Edge da máquina e não baixa navegador. Sem o Edge, os testes são pulados com o motivo.
+
+A suíte normal pula a bateria. Na raiz do repositório, rode um destes comandos:
+
+```
+uv run pytest -m visual
+uv run python scripts/verificar_visual.py
+```
+
+Os dois rodam os mesmos 86 casos, em cerca de 3 minutos. O pytest roda também dois controles do detector e um teste de cobertura. No script, `--tipo` limita a um tipo: `sequencia`, `workflow`, `jornada` ou `bpmn`. O script imprime, por tipo, o total, os aprovados, as falhas e o maior SVG. Nos BPMN, ele também diz se `verificar_layout` concorda com o navegador. Ele sai com 0 se tudo passa, com 1 se algum caso falha e com 2 sem o Edge.
+
+As saídas ficam em `data/visual/`, fora do Git:
+
+- `data/visual/<tipo>/<caso>.png`: a screenshot do visor de cada caso que falhou. A mensagem da falha cita o caminho. Com `--todas`, o script guarda a screenshot de todos os casos.
+- `data/visual/relatorio.json`: o relatório completo do script, com as violações de cada caso.
+
+O desenho da prova está em [Verificação visual, na arquitetura](docs/ARCHITECTURE.md#verificação-visual).
+
 ## Usuários de desenvolvimento e papéis
 
 No modo dev, a tela **Entrar** lista usuários sem senha. A lista padrão é esta:
