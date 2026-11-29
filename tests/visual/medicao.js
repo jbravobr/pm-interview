@@ -6,6 +6,7 @@
 // - fundo_cobre_texto: fundo inserido pelo diagrama.js que cobre outro texto pintado antes dele;
 // - texto_na_borda: texto dentro de uma figura cheia (caixa, nota, rótulo do alt) com menos de 1 px de folga
 //   até a borda; folga negativa é texto que sai da caixa (cortado ou vazando);
+// - texto_sobre_figura: texto cuja caixa cruza uma figura cheia que não contém o centro dele;
 // - texto_cortado: texto que passa da área do SVG ou do seu foreignObject, onde o navegador o recorta.
 // Os pontos de tela só têm hit-test dentro da janela: quem chama garante que o SVG inteiro está à vista.
 (svg) => {
@@ -42,12 +43,17 @@
     return alfa(c.backgroundColor) === 1 && !semCor(c.backgroundColor) && opacidadeTotal(el) === 1;
   };
   const nome = el => el.tagName + (el.getAttribute('class') ? '.' + el.getAttribute('class').trim().split(/\s+/).join('.') : '');
-  // Caixas visíveis dos textos: SVG text pela caixa do elemento; rótulo HTML (foreignObject) linha a linha.
+  // Caixas visíveis dos textos, linha a linha: no SVG, cada tspan folha (o bpmn-js põe uma linha por tspan, e a
+  // caixa do text inteiro cobriria o canto vazio ao lado de uma linha curta); no foreignObject, cada linha HTML.
   const textos = [];
   // O número do autonumber é texto branco sobre o círculo do marker da mensagem; o marker não entra no hit-test.
   for (const t of svg.querySelectorAll('text:not(.sequenceNumber)')) {
-    const b = t.getBoundingClientRect();
-    if (t.textContent.trim() && b.width > 0 && visivel(t)) textos.push({el: t, t: t.textContent.trim().slice(0, 50), c: caixa(b), recorte: null});
+    if (!t.textContent.trim() || !visivel(t)) continue;
+    const folhas = [...t.querySelectorAll('tspan')].filter(s => !s.querySelector('tspan') && s.textContent.trim());
+    for (const parte of folhas.length ? folhas : [t]) {
+      const b = parte.getBoundingClientRect();
+      if (b.width > 0) textos.push({el: t, t: t.textContent.trim().slice(0, 50), c: caixa(b), recorte: null});
+    }
   }
   for (const f of svg.querySelectorAll('foreignObject')) {
     if (!f.textContent.trim() || !visivel(f)) continue;
@@ -115,6 +121,14 @@
     const folga = Math.min(tx.c.x - dona.c.x, dona.c.r - tx.c.r, tx.c.y - dona.c.y, dona.c.b - tx.c.b);
     if (folga < 1) naBorda.push("'" + tx.t + "' com folga de " + folga.toFixed(1) + 'px em ' + nome(dona.e) + onde(tx.c));
   }
+  // Texto que invade uma figura alheia: a caixa do texto cruza a figura, mas o centro do texto está fora dela.
+  const invade = [];
+  for (const tx of textos) {
+    const cx = (tx.c.x + tx.c.r) / 2, cy = (tx.c.y + tx.c.b) / 2;
+    for (const f of figuras)
+      if (cruza(tx.c, f.c, 1) && !(cx > f.c.x && cx < f.c.r && cy > f.c.y && cy < f.c.b))
+        invade.push("'" + tx.t + "' invade " + nome(f.e) + onde(tx.c));
+  }
   const area = caixa(origem);
   const fora = (c, r) => c.x < r.x - 0.5 || c.r > r.r + 0.5 || c.y < r.y - 0.5 || c.b > r.b + 0.5;
   const cortados = textos.filter(tx => fora(tx.c, area) || (tx.recorte && fora(tx.c, tx.recorte)))
@@ -125,6 +139,6 @@
     textos: textos.length, tracos: tracos.length, fundos: fundos.length,
     linha_sobre_texto: todos.filter(r => r.expostos > 0),
     cruzamentos_cobertos: todos.filter(r => r.expostos === 0).length,
-    texto_x_texto: pares, fundo_cobre_texto: cobre, texto_na_borda: naBorda, texto_cortado: cortados,
+    texto_x_texto: pares, fundo_cobre_texto: cobre, texto_na_borda: naBorda, texto_sobre_figura: invade, texto_cortado: cortados,
   };
 }

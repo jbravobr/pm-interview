@@ -120,6 +120,7 @@ class Medicao:
             v += [f"{parte}texto sobre texto: {p}" for p in s["texto_x_texto"]]
             v += [f"{parte}fundo cobre texto: {t}" for t in s["fundo_cobre_texto"]]
             v += [f"{parte}texto na borda ou fora da caixa: {t}" for t in s["texto_na_borda"]]
+            v += [f"{parte}texto sobre figura: {t}" for t in s["texto_sobre_figura"]]
             v += [f"{parte}texto cortado: {t}" for t in s["texto_cortado"]]
         return v
 
