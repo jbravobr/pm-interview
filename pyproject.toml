@@ -1,0 +1,35 @@
+[project]
+name = "estudio"
+version = "0.1.0"
+description = "Estúdio de Requisitos: transcrições de entrevistas viram requisitos, diagramas e decisões rastreáveis e versionados."
+requires-python = ">=3.11"
+dependencies = [
+  "fastapi>=0.115",
+  "uvicorn>=0.30",
+  "jinja2>=3.1",
+  "pydantic>=2.8",
+  "pydantic-settings>=2.4",
+  "python-multipart>=0.0.9",
+  "itsdangerous>=2.2",
+  "httpx>=0.27",
+  "pyyaml>=6.0",
+  "python-docx>=1.1",
+]
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff>=0.6"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/estudio"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py311"
