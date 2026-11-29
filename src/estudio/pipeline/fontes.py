@@ -1,0 +1,86 @@
+"""Verificação determinística de fontes: o trecho citado pelo LLM existe na transcrição redigida."""
+
+from __future__ import annotations
+
+import unicodedata
+from collections.abc import Iterable
+from dataclasses import dataclass, field
+
+from estudio.domain.models import Fonte, Requisito, SegmentoTranscricao, Transcricao
+
+
+def normalizar(texto: str) -> str:
+    sem_acento = "".join(
+        c for c in unicodedata.normalize("NFKD", texto.casefold()) if not unicodedata.combining(c)
+    )
+    return " ".join(sem_acento.split())
+
+
+@dataclass(frozen=True)
+class Descarte:
+    item_id: str
+    titulo: str
+    motivo: str
+
+
+@dataclass(frozen=True)
+class Verificacao:
+    aceitos: list[Requisito] = field(default_factory=list)
+    descartes: list[Descarte] = field(default_factory=list)
+    correcoes: list[str] = field(default_factory=list)
+
+
+class IndiceTranscricoes:
+    def __init__(self, transcricoes: Iterable[Transcricao]):
+        self._segmentos: dict[str, dict[int, tuple[SegmentoTranscricao, str]]] = {
+            t.id: {s.n: (s, normalizar(s.texto)) for s in t.segmentos} for t in transcricoes
+        }
+
+    def localizar(self, fonte: Fonte) -> Fonte | None:
+        """Confere o trecho no segmento indicado; se não está lá, procura em qualquer segmento e corrige."""
+        alvo = normalizar(fonte.trecho)
+        indicado = self._segmentos.get(fonte.transcricao_id, {}).get(fonte.segmento)
+        if indicado and alvo in indicado[1]:
+            return fonte.model_copy(update={"inicio": indicado[0].inicio})
+        ordem = sorted(self._segmentos, key=lambda trn: trn != fonte.transcricao_id)
+        for trn in ordem:
+            for n, (seg, texto) in self._segmentos[trn].items():
+                if alvo in texto:
+                    return Fonte(transcricao_id=trn, segmento=n, trecho=fonte.trecho, inicio=seg.inicio)
+        return None
+
+
+def verificar_requisitos(
+    requisitos: Iterable[Requisito],
+    transcricoes: Iterable[Transcricao],
+    decisoes_validas: frozenset[str] = frozenset(),
+) -> Verificacao:
+    indice = IndiceTranscricoes(transcricoes)
+    resultado = Verificacao()
+    for r in requisitos:
+        fontes: list[Fonte] = []
+        for f in r.fontes:
+            achada = indice.localizar(f)
+            if achada is None:
+                resultado.correcoes.append(f'{r.id}: trecho não encontrado e removido: "{f.trecho}"')
+            elif (achada.transcricao_id, achada.segmento) != (f.transcricao_id, f.segmento):
+                resultado.correcoes.append(
+                    f"{r.id}: fonte {f.transcricao_id} #{f.segmento} corrigida para "
+                    f"{achada.transcricao_id} #{achada.segmento}"
+                )
+            if achada is not None and achada not in fontes:
+                fontes.append(achada)
+        decisoes = [d for d in r.decisoes if d in decisoes_validas]
+        if not fontes and not decisoes:
+            resultado.descartes.append(
+                Descarte(
+                    r.id,
+                    r.titulo,
+                    "nenhum trecho citado existe na transcrição e não há decisão que o sustente",
+                )
+            )
+            continue
+        resultado.aceitos.append(
+            Requisito.model_validate({**r.model_dump(), "fontes": fontes, "decisoes": decisoes})
+        )
+    return resultado
