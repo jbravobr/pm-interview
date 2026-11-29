@@ -54,6 +54,7 @@ _REV = re.compile(r"^[0-9A-Za-z_][0-9A-Za-z_./~^@{}-]{0,99}$")
 _FRONT = re.compile(r"\A---\n(.*?)\n---\n", re.DOTALL)
 _LINHA_TRN = re.compile(r"^(\d+)\. \[(\d{2}:\d{2}:\d{2}|--:--:--)\] \*\*(.*?):\*\* (.*)$")
 _SEM_FALANTE = "—"
+AUDITORIA = "auditoria/eventos.jsonl"
 
 _TRAVAS: dict[Path, threading.RLock] = {}
 _TRAVAS_GUARDA = threading.Lock()
@@ -87,7 +88,8 @@ class Commit:
     mensagem: str
 
 
-def _trava(diretorio: Path) -> threading.RLock:
+def trava_de(diretorio: Path) -> threading.RLock:
+    """Uma trava reentrante por diretório, compartilhada no processo."""
     with _TRAVAS_GUARDA:
         return _TRAVAS.setdefault(diretorio, threading.RLock())
 
@@ -114,13 +116,18 @@ class Workspace:
             raise CaminhoInvalido(f"slug inválido: {slug!r}")
         self.slug = slug
         self.dir = (Path(raiz) / slug).resolve()
-        self._trava = _trava(self.dir)
+        self._trava = trava_de(self.dir)
         self._dono: int | None = None
 
     # ---------- infraestrutura ----------
 
     def existe(self) -> bool:
         return (self.dir / ".git").is_dir()
+
+    @property
+    def arquivo_auditoria(self) -> Path:
+        """Log de auditoria do projeto. `estudio.store.auditoria` acrescenta linhas sob a trava, fora de transação."""
+        return self.dir / AUDITORIA
 
     def _git(self, *args: str) -> str:
         env = {
@@ -223,20 +230,30 @@ class Workspace:
 
     @contextmanager
     def transacao(self, usuario: Usuario, mensagem: str) -> Iterator[Workspace]:
-        """Uma operação de alto nível = um commit. Exceção dentro do bloco desfaz tudo até o HEAD."""
+        """Uma operação de alto nível = um commit. Exceção dentro do bloco desfaz tudo até o HEAD.
+
+        O desfazer preserva o log de auditoria como estava no início da transação: as linhas gravadas
+        fora de transação, como as chamadas ao LLM, ficam; as da operação que falhou saem.
+        """
         with self._trava:
             if self._dono is not None:
                 raise ErroWorkspace("transação aninhada")
             if not self.existe():
                 raise NaoEncontrado(f"workspace inexistente: {self.slug}")
             self._dono = threading.get_ident()
+            log = self.arquivo_auditoria
+            tamanho = log.stat().st_size if log.is_file() else 0
             try:
                 yield self
                 self._escrever("AGENTS.md", self._agents_md())
                 self._commit(usuario, mensagem)
             except BaseException:
+                preservado = log.read_bytes()[:tamanho] if tamanho else b""
                 self._git("reset", "-q", "--hard", "HEAD")
                 self._git("clean", "-q", "-fd")
+                if preservado:
+                    log.parent.mkdir(parents=True, exist_ok=True)
+                    log.write_bytes(preservado)
                 raise
             finally:
                 self._dono = None
@@ -575,6 +592,10 @@ class Workspace:
                 ),
                 "- `questionarios/`: rodadas exportadas para resposta assíncrona.",
                 "- `GLOSSARY.md`: use o termo preferido e evite os sinônimos listados.",
+                (
+                    "- `auditoria/eventos.jsonl`: log de auditoria só de acréscimo, uma linha por evento, encadeada por "
+                    "hash (contrato `estudio.domain.models.EventoAuditoria`). Não edite."
+                ),
                 "- Histórico e autoria: `git log --follow -- <arquivo>`. Cada commit é uma operação com autor humano.",
                 "",
                 "## Convenções para agentes",
