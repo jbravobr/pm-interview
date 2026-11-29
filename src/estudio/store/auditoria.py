@@ -35,6 +35,7 @@ ACAO_RESPONDER = "pergunta.responder"
 ACAO_RESOLVER_FONTE = "pergunta.resolver_fonte"
 ARQUIVO_GLOBAL = Path("auditoria") / "app.jsonl"
 _BLOCO = 64 * 1024
+LIMITE_TEXTO = 4000  # caracteres por campo de texto nos detalhes
 _FORMULA = ("=", "+", "-", "@", "\t", "\r")
 # `json.dumps` com `ensure_ascii=False` deixa estes caracteres crus, e leitores de texto quebram linha
 # neles. No arquivo eles saem como escape JSON; o hash continua sobre o JSON canônico.
@@ -91,7 +92,7 @@ class LogAuditoria:
                 projeto=projeto,
                 entrevista_id=entrevista_id,
                 alvo=alvo,
-                detalhes=detalhes or {},
+                detalhes=_limitar(detalhes or {}),
                 uso_llm=uso_llm,
                 hash_anterior=self._ultimo_hash(),
                 hash="",
@@ -188,6 +189,17 @@ class LogAuditoria:
 
     def exportar_csv(self, eventos: Iterable[EventoAuditoria] | None = None) -> str:
         return exportar_csv(self.eventos() if eventos is None else eventos)
+
+
+def _limitar(valor: object) -> object:
+    """Corta cada texto dos detalhes em `LIMITE_TEXTO` caracteres, com a marca de truncado."""
+    if isinstance(valor, str) and len(valor) > LIMITE_TEXTO:
+        return f"{valor[:LIMITE_TEXTO]}…[truncado: {len(valor)} caracteres]"
+    if isinstance(valor, dict):
+        return {k: _limitar(v) for k, v in valor.items()}
+    if isinstance(valor, list | tuple):
+        return [_limitar(v) for v in valor]
+    return valor
 
 
 def _problema(linha: str, anterior: str) -> str | None:

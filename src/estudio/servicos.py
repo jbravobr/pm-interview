@@ -17,7 +17,13 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from estudio.config import ConfiguracaoStore
-from estudio.connectors import Conectores, ConfiguracaoConectores, montar_conectores
+from estudio.connectors import (
+    Conectores,
+    ConfiguracaoConectores,
+    FonteConhecimento,
+    ResultadoBusca,
+    montar_conectores,
+)
 from estudio.domain.models import (
     Entrevista,
     Entrevistado,
@@ -132,6 +138,27 @@ def substituidos_na_reanalise(
 
 def _sem_front_matter(texto: str) -> str:
     return texto.split("\n---\n", 1)[1].lstrip() if texto.startswith("---\n") else texto
+
+
+@dataclass(frozen=True)
+class FonteRedigida:
+    """O que vem dos conectores passa pelo redator antes de chegar ao prompt, ao workspace e ao log."""
+
+    fonte: FonteConhecimento
+    redator: Redator
+
+    @property
+    def nome(self) -> str:
+        return self.fonte.nome
+
+    def buscar(self, consulta: str, limite: int) -> list[ResultadoBusca]:
+        def redigir(texto: str) -> str:
+            return self.redator.redigir(texto).texto if texto else texto
+
+        return [
+            ResultadoBusca(r.fonte, redigir(r.titulo), redigir(r.trecho), redigir(r.url), redigir(r.ref))
+            for r in self.fonte.buscar(consulta, limite)
+        ]
 
 
 class LLMAuditado:
@@ -257,6 +284,9 @@ class Estudio:
         log_do_projeto(ws, self.relogio).registrar(
             usuario.login, acao, projeto=ws.slug, entrevista_id=entrevista_id, alvo=alvo, detalhes=detalhes
         )
+
+    def _fontes(self) -> list[FonteConhecimento]:
+        return [FonteRedigida(f, self.redator) for f in self.conectores.fontes]
 
     def _llm_auditado(self, usuario: Usuario, ws: Workspace, entrevista_id: str) -> LLM:
         log = log_do_projeto(ws, self.relogio)
@@ -545,7 +575,7 @@ class Estudio:
         antes = ws.listar_perguntas(entrevista_id)
         perguntas = resolver_fatos(
             antes,
-            self.conectores.fontes,
+            self._fontes(),
             self._llm_auditado(usuario, ws, entrevista_id),
             agora=self.relogio(),
         )
@@ -586,6 +616,8 @@ class Estudio:
         _exigir(usuario, RESPONDER)
         if not respostas:
             raise ValueError("nenhuma resposta enviada")
+        # Texto livre do usuário: redigido uma vez, aqui, antes de virar pergunta, decisão, evento ou prompt.
+        respostas = {pid: self.redator.redigir(texto).texto for pid, texto in respostas.items()}
         ws = self.workspace(projeto_id)
         with ws.exclusivo():
             entrevista = ws.ler_entrevista(entrevista_id)
@@ -618,7 +650,7 @@ class Estudio:
             rodada_atual = max((p.rodada or 0) for p in lista)
             nova: Rodada | None = None
             if not any(p.status is StatusPergunta.ABERTA and p.rodada == rodada_atual for p in lista):
-                lista = resolver_fatos(lista, self.conectores.fontes, llm, agora=self.relogio())
+                lista = resolver_fatos(lista, self._fontes(), llm, agora=self.relogio())
                 proxima, lista = nova_rodada(lista)
                 nova = proxima if proxima.perguntas else None
 

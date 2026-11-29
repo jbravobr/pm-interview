@@ -15,7 +15,7 @@ from estudio.servicos import Arquivo, Estudio
 from estudio.store.auditoria import ACAO_LLM
 
 from .conftest import renderizar_falso
-from .test_servicos import SAMPLES, FonteDocs, Rastreador, WikiFalsa
+from .test_servicos import SAMPLES, FonteDocs, Rastreador, Resultado, WikiFalsa
 
 T0 = datetime(2026, 11, 29, 16, 0, tzinfo=UTC)
 ESPECIAL = "Sim, com alçada e comitê\r\nok\x85fim ."
@@ -191,3 +191,71 @@ def test_configurado_usa_o_store_e_recarrega(tmp_path, monkeypatch):
     store.ativar_llm(ADMIN, "openai_compat")
     estudio.recarregar_configuracao()
     assert (estudio.llm.info.provedor, estudio.llm.info.modelo) == ("openai_compat", "llama3.1")
+
+
+CPF = "836.159.274-19"
+
+
+class LLMQueGuardaPrompts(LLMFake):
+    def __init__(self):
+        super().__init__()
+        self.prompts: list[str] = []
+
+    def gerar_json(self, tarefa, sistema, usuario, schema):
+        self.prompts.append(usuario)
+        return super().gerar_json(tarefa, sistema, usuario, schema)
+
+
+class FonteComPII:
+    nome = "docs"
+
+    def buscar(self, consulta, limite):
+        if "política" not in consulta.lower():
+            return []
+        return [
+            Resultado(
+                "confluence",
+                f"Política do cliente {CPF}",
+                f"A política vigente cita o sócio CPF {CPF} no manual.",
+                f"https://wiki/pol?cpf={CPF}",
+                f"CONF-{CPF}",
+            )
+        ]
+
+
+def test_cpf_digitado_na_resposta_e_na_evidencia_nao_sai_da_fronteira(tmp_path, analista, area):
+    llm = LLMQueGuardaPrompts()
+    estudio = Estudio(
+        tmp_path,
+        llm,
+        renderizar_falso,
+        Conectores([FonteComPII()], Rastreador(), WikiFalsa()),
+        relogio=_relogio(),
+    )
+    projeto, ent = _analisada(estudio, analista)
+    rodada = estudio.iniciar_questionamento(analista, projeto.id, ent.id)
+    alvo = next(p for p in rodada.perguntas if p.afeta)
+    estudio.responder_perguntas(
+        area, projeto.id, ent.id, {alvo.id: f"Usar o CPF {CPF} do sócio como avalista."}
+    )
+
+    ws = estudio.workspace(projeto.id)
+    arquivos = [p for p in ws.dir.rglob("*") if p.is_file() and ".git" not in p.parts]
+    assert ws.arquivo_auditoria in arquivos
+    vazou = [p.name for p in arquivos if CPF in p.read_text(encoding="utf-8", errors="ignore")]
+    assert vazou == []
+    assert not [p for p in llm.prompts if CPF in p]
+    respondida = ws.ler_pergunta(alvo.id)
+    assert "[CPF]" in respondida.resposta
+    resolvida = next(p for p in ws.listar_perguntas(ent.id) if p.status is StatusPergunta.RESOLVIDA_POR_FONTE)
+    assert CPF not in resolvida.evidencia and CPF not in resolvida.resposta
+
+
+def test_texto_longo_no_evento_e_truncado(estudio, analista, area):
+    projeto, ent = _analisada(estudio, analista)
+    rodada = estudio.iniciar_questionamento(analista, projeto.id, ent.id)
+    longa = "detalhe " * 1000
+    estudio.responder_perguntas(area, projeto.id, ent.id, {rodada.perguntas[0].id: longa})
+    (evento,) = estudio.auditoria(projeto.id).consultar(acao="pergunta.responder")
+    texto = evento.detalhes["resposta_digitada"]
+    assert len(texto) < 4100 and texto.startswith("detalhe detalhe") and "[truncado" in texto
