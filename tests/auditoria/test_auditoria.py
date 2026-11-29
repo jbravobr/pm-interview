@@ -212,3 +212,22 @@ def test_transacao_desfeita_preserva_as_linhas_de_antes_e_tira_as_de_dentro(ws):
     assert [e.acao for e in aud.eventos()] == ["llm.chamada"]
     aud.registrar("sistema", "llm.chamada", uso_llm=_uso(tarefa="glossario"))
     assert aud.verificar_integridade().ok and len(aud.eventos()) == 2
+
+
+@pytest.mark.parametrize("separador", [" ", " ", "\x85", "\r\n", "\x0b\x0c\x1c\x1d\x1e"])
+def test_resposta_com_separador_de_linha_unicode_nao_parte_o_jsonl(log, separador):
+    resposta = f"Sim, com alçada{separador}e comitê{separador}"
+    log.registrar("ana", "entrevista.criar", entrevista_id="ENT-0001")
+    log.registrar(
+        "bruno",
+        "pergunta.responder",
+        entrevista_id="ENT-0001",
+        alvo="PRG-0001",
+        detalhes={"resposta": resposta},
+    )
+    log.registrar("ana", "entrevista.confirmar", entrevista_id="ENT-0001")
+    assert log.arquivo.read_bytes().count(b"\n") == 3
+    assert log.verificar_integridade().ok
+    (evento,) = log.consultar(acao="pergunta.responder")
+    assert evento.detalhes["resposta"] == resposta
+    assert log.registrar("ana", "depois").hash_anterior == log.eventos()[2].hash

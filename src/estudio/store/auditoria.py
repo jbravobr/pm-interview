@@ -32,6 +32,9 @@ GENESE = "0" * 64
 ARQUIVO_GLOBAL = Path("auditoria") / "app.jsonl"
 _BLOCO = 64 * 1024
 _FORMULA = ("=", "+", "-", "@", "\t", "\r")
+# `json.dumps` com `ensure_ascii=False` deixa estes caracteres crus, e leitores de texto quebram linha
+# neles. No arquivo eles saem como escape JSON; o hash continua sobre o JSON canônico.
+_QUEBRAS_UNICODE = str.maketrans({"\x85": "\\u0085", " ": "\\u2028", " ": "\\u2029"})
 
 
 class ErroAuditoria(Exception):
@@ -91,7 +94,7 @@ class LogAuditoria:
             )
             dados = rascunho.model_dump(mode="json", exclude={"hash"})
             evento = rascunho.model_copy(update={"hash": calcular_hash(dados)})
-            linha = canonico({**dados, "hash": evento.hash}) + "\n"
+            linha = canonico({**dados, "hash": evento.hash}).translate(_QUEBRAS_UNICODE) + "\n"
             self.arquivo.parent.mkdir(parents=True, exist_ok=True)
             with self.arquivo.open("a", encoding="utf-8", newline="\n") as f:
                 f.write(linha)
@@ -131,10 +134,14 @@ class LogAuditoria:
             return conteudo or None
 
     def _linhas(self) -> list[str]:
+        """Separa só em `\\n`: `str.splitlines` também quebraria em U+2028, U+2029, `\\x85` e outros."""
         with self._trava:
             if not self.arquivo.is_file():
                 return []
-            return self.arquivo.read_text(encoding="utf-8").splitlines()
+            brutas = self.arquivo.read_bytes().split(b"\n")
+        if brutas[-1] == b"":
+            brutas.pop()
+        return [b.decode("utf-8", errors="replace") for b in brutas]
 
     def eventos(self) -> list[EventoAuditoria]:
         eventos = []
