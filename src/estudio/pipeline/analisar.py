@@ -91,7 +91,7 @@ def _contexto(entrevista: Entrevista, transcricoes: Sequence[Transcricao]) -> di
         "area": entrevista.area,
         "produto": entrevista.produto,
         "segmento": entrevista.segmento.value,
-        "entrevistados": [e.model_dump() for e in entrevista.entrevistados],
+        "entrevistados": [{"nome": e.nome, "cargo": e.cargo, "area": e.area} for e in entrevista.entrevistados],
         "data": entrevista.data,
         "transcricoes": [t.id for t in transcricoes],
     }
