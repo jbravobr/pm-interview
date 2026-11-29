@@ -160,6 +160,13 @@ def test_cada_transacao_e_um_commit_e_ida_e_volta_dos_modelos(ws, analista, area
         "-titulo: Avisar o gerente do vencimento" in diff
         and "+titulo: Avisar o gerente 60 dias antes" in diff
     )
+    assert ("M", "requisitos/RF-0001.md") in ws.alteracoes(hist[0].sha)
+    assert ("A", "decisoes/DEC-0001.md") in ws.alteracoes(hist[0].sha)
+    primeiro = ws.alteracoes(ws.historico()[-1].sha)
+    assert sorted(primeiro) == [("A", f) for f in ("AGENTS.md", "CLAUDE.md", "GLOSSARY.md", "projeto.yaml")]
+    assert "decisoes/DEC-0001.md" in ws.arquivos() and "decisoes/DEC-0001.md" not in ws.arquivos(hist[1].sha)
+    with pytest.raises(CaminhoInvalido):
+        ws.arquivos("--output=x")
     agents = ws.ler_texto("AGENTS.md")
     assert "[RF-0001](requisitos/RF-0001.md)" in agents and "[DEC-0001](decisoes/DEC-0001.md)" in agents
     corpo_req = ws.ler_texto("requisitos/RF-0001.md")

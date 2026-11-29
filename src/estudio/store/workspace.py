@@ -266,6 +266,14 @@ class Workspace:
     def ler_em(self, caminho: str, rev: str) -> str:
         return self._git("show", f"{self._rev(rev)}:{self._relativo(caminho)}")
 
+    def arquivos(self, rev: str = "HEAD") -> list[str]:
+        return self._git("ls-tree", "-r", "--name-only", self._rev(rev)).splitlines()
+
+    def alteracoes(self, rev: str) -> list[tuple[str, str]]:
+        """(status, caminho) de cada arquivo que o commit mudou: A, M ou D. O primeiro commit lista tudo como A."""
+        saida = self._git("show", "--no-renames", "--name-status", "--format=", self._rev(rev))
+        return [tuple(linha.split("\t", 1)) for linha in saida.splitlines() if linha]  # type: ignore[misc]
+
     # ---------- serialização ----------
 
     def _salvar_yaml(self, caminho: str, modelo: BaseModel) -> None:
