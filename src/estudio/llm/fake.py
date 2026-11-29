@@ -388,6 +388,39 @@ def _incorporar(ctx: dict, linhas: list[Linha]) -> dict:
     return {"requisitos": requisitos, "glossario": _termos_em(texto, decisao["id"])}
 
 
+def _avaliar_impacto(ctx: dict, linhas: list[Linha]) -> dict:
+    """Previsível: reabre os dependentes diretos da alterada e mantém os indiretos. Uma resposta nova que
+    fala em exceção abre uma pergunta nova."""
+    alterada = ctx["pergunta_alterada"]
+    veredictos = [
+        {
+            "pergunta_id": d["id"],
+            "acao": "reabrir" if alterada["id"] in d["depende_de"] else "manter",
+            "justificativa": (
+                f"depende direto de {alterada['id']}, que mudou"
+                if alterada["id"] in d["depende_de"]
+                else f"só depende de {alterada['id']} de forma indireta"
+            ),
+        }
+        for d in ctx.get("descendentes", [])
+    ]
+    novas = []
+    if "excecao" in _norm(alterada["resposta_nova"]):
+        novas.append(
+            {
+                "id": "PRG-0001",
+                "entrevista_id": alterada.get("entrevista_id", "ENT-0001"),
+                "titulo": f"Quem aprova a exceção prevista na nova resposta de {alterada['id']}?",
+                "corpo": f"A resposta nova de {alterada['id']} admite exceção sem dono.",
+                "recomendacao": "Atribuir a aprovação da exceção ao comitê de crédito.",
+                "natureza": "decisao",
+                "depende_de": [alterada["id"]],
+                "afeta": alterada.get("afeta", [])[:1],
+            }
+        )
+    return {"veredictos": veredictos, "novas_perguntas": novas}
+
+
 def _resolver_fato(ctx: dict, linhas: list[Linha]) -> dict:
     resultados = ctx.get("resultados", [])
     if not resultados:
@@ -406,5 +439,6 @@ _TAREFAS: dict[str, Callable[[dict, list[Linha]], dict]] = {
     "glossario": _glossario,
     "incorporar_resposta": _incorporar,
     "resolver_fato": _resolver_fato,
+    "avaliar_impacto": _avaliar_impacto,
     "teste_conexao": lambda ctx, linhas: {"ok": True},
 }

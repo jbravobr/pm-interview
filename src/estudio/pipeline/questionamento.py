@@ -22,6 +22,7 @@ from estudio.domain.models import (
     Pergunta,
     ProcessoBPMN,
     Requisito,
+    RespostaRegistrada,
     StatusPergunta,
     TermoGlossario,
     Usuario,
@@ -34,7 +35,12 @@ from estudio.prompts import carregar, montar_usuario
 
 Diagrama = ProcessoBPMN | DiagramaSequencia | Workflow | Jornada
 MARCA_FATO_NAO_ENCONTRADO = "fato não encontrado nas fontes"
+MOTIVO_ALTERACAO = "alterada pelo usuário"
 RESPOSTAS_SIM = frozenset({"sim", "s", "ok", "aceito", "de acordo", "concordo"})
+# Pendente bloqueia os dependentes e o portão de confirmação. A suspensa espera o pré-requisito reaberto.
+PENDENTES = frozenset({StatusPergunta.ABERTA, StatusPergunta.SUSPENSA})
+RESPONDIDAS = frozenset({StatusPergunta.RESPONDIDA, StatusPergunta.RESOLVIDA_POR_FONTE})
+COM_RESPOSTA = RESPONDIDAS | {StatusPergunta.SUSPENSA}
 _TEMAS = {
     "RF": "Requisitos funcionais",
     "RNF": "Requisitos não funcionais",
@@ -70,16 +76,34 @@ class Incorporacao:
     ignorados: list[str]
 
 
+@dataclass(frozen=True)
+class Progresso:
+    total: int  # sem as descartadas
+    respondidas: int  # pela área ou pelas fontes
+    suspensas: int
+    abertas: int
+    rascunhos: int
+
+
 def fronteira(perguntas: Sequence[Pergunta]) -> list[Pergunta]:
     status = {p.id: p.status for p in perguntas}
     return [
         p
         for p in perguntas
         if p.status is StatusPergunta.ABERTA
-        and all(
-            status.get(dep, StatusPergunta.RESPONDIDA) is not StatusPergunta.ABERTA for dep in p.depende_de
-        )
+        and all(status.get(dep, StatusPergunta.RESPONDIDA) not in PENDENTES for dep in p.depende_de)
     ]
+
+
+def progresso(perguntas: Sequence[Pergunta]) -> Progresso:
+    vivas = [p for p in perguntas if p.status is not StatusPergunta.DESCARTADA]
+    return Progresso(
+        total=len(vivas),
+        respondidas=sum(p.status in RESPONDIDAS for p in vivas),
+        suspensas=sum(p.status is StatusPergunta.SUSPENSA for p in vivas),
+        abertas=sum(p.status is StatusPergunta.ABERTA for p in vivas),
+        rascunhos=sum(bool(p.rascunho) and p.status is StatusPergunta.ABERTA for p in vivas),
+    )
 
 
 def nova_rodada(perguntas: Sequence[Pergunta]) -> tuple[Rodada, list[Pergunta]]:
@@ -93,8 +117,8 @@ def nova_rodada(perguntas: Sequence[Pergunta]) -> tuple[Rodada, list[Pergunta]]:
 
 
 def pode_confirmar(perguntas: Sequence[Pergunta]) -> bool:
-    """Portão de confirmação: fronteira vazia e nenhuma pergunta aberta."""
-    return not fronteira(perguntas) and all(p.status is not StatusPergunta.ABERTA for p in perguntas)
+    """Portão de confirmação: nenhuma pergunta aberta nem suspensa."""
+    return all(p.status not in PENDENTES for p in perguntas)
 
 
 def resolver_fatos(
@@ -159,22 +183,58 @@ def aceita_recomendacao(resposta: str) -> bool:
     return normalizar(resposta).strip(" .!") in RESPOSTAS_SIM
 
 
-def responder(
-    pergunta: Pergunta, resposta: str, usuario: Usuario, *, decisao_id: str, agora: datetime | None = None
-) -> tuple[Pergunta, Decisao]:
-    """Registra a resposta humana. "sim" aceita a recomendação; um número escolhe a opção correspondente."""
-    if pergunta.status is not StatusPergunta.ABERTA:
-        raise PerguntaFechada(f"{pergunta.id} não está aberta ({pergunta.status.value})")
+def interpretar(pergunta: Pergunta, resposta: str) -> tuple[str, bool]:
+    """Texto decidido e se ele aceita a recomendação. "sim" aceita; um número escolhe a opção."""
     texto = resposta.strip()
     if not texto:
         raise ValueError(f"{pergunta.id}: resposta vazia")
-    aceita = aceita_recomendacao(texto)
-    if aceita:
-        decidido = pergunta.recomendacao
-    elif texto.isdigit() and 1 <= int(texto) <= len(pergunta.opcoes):
-        decidido = pergunta.opcoes[int(texto) - 1]
-    else:
-        decidido = texto
+    if aceita_recomendacao(texto):
+        return pergunta.recomendacao, True
+    if texto.isdigit() and 1 <= int(texto) <= len(pergunta.opcoes):
+        return pergunta.opcoes[int(texto) - 1], False
+    return texto, False
+
+
+def validar_alteracao(pergunta: Pergunta, resposta: str) -> str:
+    """Texto decidido da alteração. Só muda a pergunta com resposta vigente, e para algo diferente."""
+    if pergunta.status not in RESPONDIDAS:
+        raise ValueError(f"{pergunta.id} não tem resposta vigente para alterar ({pergunta.status.value})")
+    decidido, _ = interpretar(pergunta, resposta)
+    if decidido == pergunta.resposta:
+        raise ValueError(f"{pergunta.id}: a nova resposta é igual à vigente")
+    return decidido
+
+
+_SEM_RESPOSTA = {
+    "resposta": None,
+    "respondida_por": None,
+    "respondida_em": None,
+    "evidencia": None,
+    "decisao_id": None,
+}
+_SEM_RASCUNHO = {"rascunho": None, "rascunho_por": None, "rascunho_em": None}
+
+
+def registro(pergunta: Pergunta, por: str, agora: datetime, motivo: str) -> RespostaRegistrada:
+    """A resposta vigente, pronta para o histórico."""
+    return RespostaRegistrada(
+        resposta=pergunta.resposta or "",
+        respondida_por=pergunta.respondida_por or "",
+        respondida_em=pergunta.respondida_em or agora,
+        decisao_id=pergunta.decisao_id,
+        substituida_em=agora,
+        substituida_por=por,
+        motivo=motivo,
+    )
+
+
+def responder(
+    pergunta: Pergunta, resposta: str, usuario: Usuario, *, decisao_id: str, agora: datetime | None = None
+) -> tuple[Pergunta, Decisao]:
+    """Registra a resposta humana. Na pergunta reaberta, a decisão nova substitui a do histórico."""
+    if pergunta.status is not StatusPergunta.ABERTA:
+        raise PerguntaFechada(f"{pergunta.id} não está aberta ({pergunta.status.value})")
+    decidido, aceita = interpretar(pergunta, resposta)
     agora = agora or datetime.now(UTC)
     respondida = pergunta.model_copy(
         update={
@@ -182,12 +242,66 @@ def responder(
             "resposta": decidido,
             "respondida_por": usuario.login,
             "respondida_em": agora,
+            "decisao_id": decisao_id,
+            "reaberta_por": None,
+            **_SEM_RASCUNHO,
         }
     )
+    anterior = pergunta.historico[-1].decisao_id if pergunta.historico else None
     origem = "Recomendação aceita pela área." if aceita else "Resposta da área."
+    return respondida, _decisao(respondida, origem, usuario, agora, anterior)
+
+
+def alterar(
+    pergunta: Pergunta,
+    resposta: str,
+    usuario: Usuario,
+    motivo: str,
+    *,
+    decisao_id: str,
+    agora: datetime | None = None,
+) -> tuple[Pergunta, Decisao]:
+    """Troca a resposta vigente. A antiga vai para o histórico; a pergunta de fato vira decisão humana."""
+    decidido = validar_alteracao(pergunta, resposta)
+    agora = agora or datetime.now(UTC)
+    antiga = registro(pergunta, usuario.login, agora, f"{MOTIVO_ALTERACAO}: {motivo}")
+    alterada = pergunta.model_copy(
+        update={
+            **_SEM_RESPOSTA,
+            **_SEM_RASCUNHO,
+            "natureza": NaturezaPergunta.DECISAO,
+            "status": StatusPergunta.RESPONDIDA,
+            "resposta": decidido,
+            "respondida_por": usuario.login,
+            "respondida_em": agora,
+            "decisao_id": decisao_id,
+            "historico": [*pergunta.historico, antiga],
+            "reaberta_por": None,
+        }
+    )
+    return alterada, _decisao(alterada, f"Alteração da área: {motivo}", usuario, agora, pergunta.decisao_id)
+
+
+def reabrir(pergunta: Pergunta, origem: str, justificativa: str, por: str, agora: datetime) -> Pergunta:
+    """Volta a pergunta a aberta. A resposta vigente vai para o histórico com o motivo."""
+    antiga = registro(pergunta, por, agora, f"reaberta por {origem}: {justificativa}")
+    return pergunta.model_copy(
+        update={
+            **_SEM_RESPOSTA,
+            "status": StatusPergunta.ABERTA,
+            "historico": [*pergunta.historico, antiga],
+            "reaberta_por": origem,
+        }
+    )
+
+
+def _decisao(
+    pergunta: Pergunta, origem: str, usuario: Usuario, agora: datetime, substitui: str | None
+) -> Decisao:
+    decidido = pergunta.resposta or ""
     afeta = f" Itens afetados: {', '.join(pergunta.afeta)}." if pergunta.afeta else ""
-    decisao = Decisao(
-        id=decisao_id,
+    return Decisao(
+        id=pergunta.decisao_id or "",
         titulo=pergunta.titulo,
         contexto=pergunta.corpo,
         decisao=decidido,
@@ -197,20 +311,28 @@ def responder(
         decidido_por=usuario.login,
         decidido_em=agora,
         afeta=pergunta.afeta,
+        substitui=substitui,
     )
-    return respondida, decisao
 
 
-def incorporar(decisao: Decisao, itens_afetados: Sequence[Requisito | Diagrama], llm: LLM) -> Incorporacao:
+def incorporar(
+    decisao: Decisao,
+    itens_afetados: Sequence[Requisito | Diagrama],
+    llm: LLM,
+    *,
+    substituida: Decisao | None = None,
+) -> Incorporacao:
     """Gera as novas versões dos itens afetados e os termos de glossário que a decisão fixa.
 
     Fronteira: só itens recebidos voltam; id, tipo, fontes, status e publicações ficam os originais; a decisão entra
-    em `decisoes` de cada requisito alterado; conflitos só podem sair, nunca entrar.
+    em `decisoes` de cada requisito alterado; conflitos só podem sair, nunca entrar. Com `substituida`, o LLM
+    recebe também a decisão anterior, para desfazer o que ela impôs.
     """
     originais = {i.id: i for i in itens_afetados}
     requisitos = [i for i in itens_afetados if isinstance(i, Requisito)]
     contexto = {
         "decisao": decisao.model_dump(mode="json"),
+        **({"decisao_substituida": substituida.model_dump(mode="json")} if substituida else {}),
         "requisitos": [r.model_dump(mode="json") for r in requisitos],
         **{
             nome: [d.model_dump(mode="json") for d in itens_afetados if isinstance(d, tipo)]

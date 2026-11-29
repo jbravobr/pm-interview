@@ -1,0 +1,510 @@
+"""Alterar resposta, cascata de impacto, rascunho e retomada, com o LLM fake determinístico.
+
+Árvore dos testes (`depende_de`):
+
+    P1 ─┬─ P2 ─┬─ P3
+        │      └─ P5 (também depende de P4)
+        └─ P4 ─┘
+    P6 (raiz e folha)
+"""
+
+from datetime import UTC, datetime, timedelta
+
+import pytest
+
+from estudio.connectors import Conectores
+from estudio.domain.models import (
+    NaturezaPergunta,
+    Pergunta,
+    StatusEntrevista,
+    StatusPergunta,
+    StatusRequisito,
+    UsoLLM,
+    VeredictoImpacto,
+)
+from estudio.domain.states import TransicaoInvalida
+from estudio.llm import RespostaLLM
+from estudio.llm.fake import LLMFake
+from estudio.pipeline.impacto import (
+    JUSTIFICATIVA_SEM_VEREDICTO,
+    Alteracao,
+    aplicar_impacto,
+    avaliar_impacto,
+    descendentes,
+)
+from estudio.pipeline.questionamento import PerguntaFechada, fronteira, pode_confirmar, progresso
+from estudio.servicos import AcessoNegado, Arquivo, AvaliacaoInvalida, Estudio
+
+from .conftest import renderizar_falso
+from .test_servicos import SAMPLES, FonteDocs, Rastreador, WikiFalsa
+
+T0 = datetime(2026, 11, 29, 16, 0, tzinfo=UTC)
+P1, P2, P3, P4, P5, P6 = (f"PRG-000{i}" for i in range(1, 7))
+ARVORE = {P1: [], P2: [P1], P3: [P2], P4: [P1], P5: [P2, P4], P6: []}
+
+
+class Relogio:
+    def __init__(self):
+        self.agora = T0
+
+    def __call__(self):
+        self.agora += timedelta(seconds=1)
+        return self.agora
+
+    def avancar(self, **kw):
+        self.agora += timedelta(**kw)
+
+
+class LLMRoteiro(LLMFake):
+    """O fake, com veredictos fixos quando o teste pede: {pergunta: "manter" | "reabrir"} ou saída crua."""
+
+    def __init__(self):
+        super().__init__()
+        self.veredictos: dict[str, str] | None = None
+        self.saida_impacto: dict | None = None
+
+    def gerar_json(self, tarefa, sistema, usuario, schema):
+        resposta = super().gerar_json(tarefa, sistema, usuario, schema)
+        if tarefa != "avaliar_impacto":
+            return resposta
+        if self.saida_impacto is not None:
+            return RespostaLLM(self.saida_impacto, resposta.uso)
+        if self.veredictos is not None:
+            dados = {
+                "veredictos": [
+                    {**v, "acao": self.veredictos[v["pergunta_id"]]}
+                    for v in resposta.dados["veredictos"]
+                    if v["pergunta_id"] in self.veredictos
+                ],
+                "novas_perguntas": [],
+            }
+            return RespostaLLM(dados, resposta.uso)
+        return resposta
+
+
+@pytest.fixture
+def relogio():
+    return Relogio()
+
+
+@pytest.fixture
+def llm():
+    return LLMRoteiro()
+
+
+@pytest.fixture
+def estudio(tmp_path, llm, relogio):
+    return Estudio(
+        tmp_path, llm, renderizar_falso, Conectores([FonteDocs()], Rastreador(), WikiFalsa()), relogio=relogio
+    )
+
+
+def _arvore(estudio, analista):
+    """Entrevista analisada com as perguntas trocadas pela árvore dos testes, já em questionamento."""
+    projeto = estudio.criar_projeto(
+        analista, nome="Crédito PJ", descricao="Testes.", segmento="PJ", produtos=["capital de giro"]
+    )
+    ent = estudio.criar_entrevista(
+        analista,
+        projeto.id,
+        titulo="Renovação",
+        area="Crédito PJ",
+        entrevistados=["Fábio"],
+        produto="capital de giro",
+        segmento="PJ",
+        data="2026-11-20",
+    )
+    conteudo = (SAMPLES / "a-capital-giro-pj.txt").read_bytes()
+    estudio.carregar_transcricoes(analista, projeto.id, ent.id, [Arquivo("a.txt", conteudo)])
+    estudio.analisar_entrevista(analista, projeto.id, ent.id)
+    ws = estudio.workspace(projeto.id)
+    requisitos = [r.id for r in ws.listar_requisitos()]
+    with ws.transacao(analista, "teste: árvore de perguntas") as w:
+        for p in w.listar_perguntas(ent.id):
+            w.salvar_pergunta(p.model_copy(update={"status": StatusPergunta.DESCARTADA}))
+        for n, (pid, deps) in enumerate(ARVORE.items()):
+            w.salvar_pergunta(
+                Pergunta(
+                    id=pid,
+                    entrevista_id=ent.id,
+                    titulo=f"Qual a regra {pid}?",
+                    corpo=f"Contexto de {pid}.",
+                    opcoes=["Opção A", "Opção B"],
+                    recomendacao=f"Adotar a regra recomendada para {pid}.",
+                    natureza="decisao",
+                    depende_de=deps,
+                    afeta=[requisitos[n]],
+                )
+            )
+    estudio.iniciar_questionamento(analista, projeto.id, ent.id)
+    return projeto.id, ent.id, ws
+
+
+def _responder_tudo(estudio, usuario, projeto, ent, ws):
+    while abertas := fronteira(ws.listar_perguntas(ent)):
+        estudio.responder_perguntas(usuario, projeto, ent, {p.id: "sim" for p in abertas})
+
+
+def _status(ws, ent):
+    return {p.id: p.status for p in ws.listar_perguntas(ent) if p.status is not StatusPergunta.DESCARTADA}
+
+
+def test_rodadas_da_arvore(estudio, analista, area):
+    projeto, ent, ws = _arvore(estudio, analista)
+    assert {p.id: p.rodada for p in fronteira(ws.listar_perguntas(ent))} == {P1: 1, P6: 1}
+    _responder_tudo(estudio, area, projeto, ent, ws)
+    rodadas = {p.id: p.rodada for p in ws.listar_perguntas(ent) if p.id in ARVORE}
+    assert rodadas == {P1: 1, P6: 1, P2: 2, P4: 2, P3: 3, P5: 3}
+    assert all(p.decisao_id for p in ws.listar_perguntas(ent) if p.id in ARVORE)
+
+
+def test_alterar_folha_nao_reabre_nada_e_substitui_a_decisao(estudio, llm, analista, area):
+    projeto, ent, ws = _arvore(estudio, analista)
+    _responder_tudo(estudio, area, projeto, ent, ws)
+    estudio.confirmar_entendimento(area, projeto, ent)
+    antes = ws.ler_pergunta(P6)
+
+    r = estudio.alterar_resposta(area, projeto, P6, "2", "A área revisou a política.")
+
+    assert r.cascata.reabertas == {} and r.cascata.suspensas == [] and r.rodada is None and not r.novas
+    p = ws.ler_pergunta(P6)
+    assert (p.status, p.resposta, p.respondida_por) == (StatusPergunta.RESPONDIDA, "Opção B", "bruno")
+    (h,) = p.historico
+    assert (h.resposta, h.respondida_por, h.decisao_id) == (antes.resposta, "bruno", antes.decisao_id)
+    assert h.motivo == "alterada pelo usuário: A área revisou a política." and h.substituida_por == "bruno"
+    velha, nova = ws.ler_decisao(antes.decisao_id), ws.ler_decisao(p.decisao_id)
+    assert (velha.vigente, nova.vigente, nova.substitui) == (False, True, velha.id)
+    assert "substituída" in ws.ler_texto(f"decisoes/{velha.id}.md")
+    assert ws.ler_entrevista(ent).status is StatusEntrevista.EM_QUESTIONAMENTO
+    assert pode_confirmar(ws.listar_perguntas(ent)), "nada a responder: só confirmar de novo"
+    assert llm.chamadas.count("avaliar_impacto") == 1
+
+
+def test_alterar_raiz_reabre_filhos_e_suspende_netos(estudio, llm, analista, area):
+    projeto, ent, ws = _arvore(estudio, analista)
+    _responder_tudo(estudio, area, projeto, ent, ws)
+
+    av = estudio.avaliar_alteracao(area, projeto, P1, "Opção B, com exceção para rating A", "Mudou a alçada.")
+    assert sorted(av.previsao.reabertas) == [P2, P4]
+    assert sorted(av.previsao.suspensas) == [P3, P5] and av.previsao.mantidas == []
+    assert _status(ws, ent)[P2] is StatusPergunta.RESPONDIDA, "a avaliação não grava nada"
+    chamadas = len(llm.chamadas)
+
+    r = estudio.confirmar_alteracao(area, projeto, av.token)
+
+    assert llm.chamadas[chamadas:].count("avaliar_impacto") == 0, "a confirmação não reavalia"
+    status = _status(ws, ent)
+    (nova,) = r.novas
+    assert status == {
+        P1: StatusPergunta.RESPONDIDA,
+        P2: StatusPergunta.ABERTA,
+        P4: StatusPergunta.ABERTA,
+        P3: StatusPergunta.SUSPENSA,
+        P5: StatusPergunta.SUSPENSA,
+        P6: StatusPergunta.RESPONDIDA,
+        nova.id: StatusPergunta.ABERTA,
+    }
+    p2 = ws.ler_pergunta(P2)
+    assert p2.reaberta_por == P1 and p2.resposta is None and p2.decisao_id is None
+    assert p2.historico[-1].motivo == f"reaberta por {P1}: depende direto de {P1}, que mudou"
+    assert not ws.ler_decisao(p2.historico[-1].decisao_id).vigente, "a decisão da reaberta é revogada"
+    p3 = ws.ler_pergunta(P3)
+    assert p3.resposta and p3.reaberta_por == P1 and not p3.historico, "suspensa guarda a resposta"
+    assert ws.ler_pergunta(nova.id).depende_de == [P1]
+    assert r.rodada is not None and {p.id for p in r.rodada.perguntas} == {P2, P4, nova.id}
+    assert ws.ler_texto(f"questionarios/{ent}-rodada-{r.rodada.numero:02d}.md")
+    perguntas = ws.listar_perguntas(ent)
+    assert {p.id for p in fronteira(perguntas)} == {P2, P4, nova.id} and not pode_confirmar(perguntas)
+
+
+@pytest.mark.parametrize(("acao", "esperado"), [("manter", "respondida"), ("reabrir", "aberta")])
+def test_responder_o_filho_reavalia_o_neto(estudio, llm, analista, area, acao, esperado):
+    projeto, ent, ws = _arvore(estudio, analista)
+    _responder_tudo(estudio, area, projeto, ent, ws)
+    estudio.alterar_resposta(area, projeto, P1, "2", "Mudou a alçada.")
+    resposta_p3 = ws.ler_pergunta(P3).resposta
+    llm.veredictos = {P3: acao, P5: "manter"}
+
+    estudio.responder_perguntas(area, projeto, ent, {P2: "1"})
+
+    p2, p3, p5 = (ws.ler_pergunta(p) for p in (P2, P3, P5))
+    assert p2.status is StatusPergunta.RESPONDIDA and p2.reaberta_por is None
+    nova_dec = ws.ler_decisao(p2.decisao_id)
+    assert nova_dec.substitui == p2.historico[-1].decisao_id, "a resposta nova substitui a revogada"
+    assert p3.status.value == esperado
+    if esperado == "respondida":
+        assert p3.resposta == resposta_p3 and p3.reaberta_por is None
+    else:
+        assert p3.historico[-1].motivo.startswith(f"reaberta por {P2}:")
+    assert p5.status is StatusPergunta.SUSPENSA, "P5 ainda espera P4, também reaberta"
+
+    llm.veredictos = {P5: "manter"}
+    estudio.responder_perguntas(area, projeto, ent, {P4: "sim"})
+    assert ws.ler_pergunta(P5).status is StatusPergunta.RESPONDIDA
+
+
+def test_alterar_depois_de_publicada_volta_requisito_a_rascunho(estudio, analista, area, aprovador):
+    projeto, ent, ws = _arvore(estudio, analista)
+    _responder_tudo(estudio, area, projeto, ent, ws)
+    estudio.confirmar_entendimento(area, projeto, ent)
+    rid = ws.ler_pergunta(P6).afeta[0]
+    for usuario, evento in [(analista, "enviar_revisao"), (area, "validar"), (aprovador, "aprovar")]:
+        estudio.transicionar_requisito(usuario, projeto, rid, evento)
+    estudio.publicar(aprovador, projeto, ent, chave_rastreador="CRED")
+    assert ws.ler_requisito(rid).status is StatusRequisito.PUBLICADO
+
+    with pytest.raises(TransicaoInvalida):
+        estudio.alterar_resposta(aprovador, projeto, P6, "2", "Aprovador não altera resposta.")
+    r = estudio.alterar_resposta(area, projeto, P6, "2", "A área mudou de ideia.")
+
+    req = ws.ler_requisito(rid)
+    assert r.revisados == [rid] and req.status is StatusRequisito.RASCUNHO
+    assert req.publicacoes, "a revisão mantém os links da publicação anterior"
+    assert r.decisao.id in req.decisoes and r.decisao.substitui in req.decisoes
+    assert ws.ler_entrevista(ent).status is StatusEntrevista.EM_QUESTIONAMENTO
+    (evento,) = estudio.auditoria(projeto).consultar(acao="requisito.revisado")
+    assert evento.alvo == rid and evento.detalhes["de"] == "publicado"
+
+
+def test_requisito_aprovado_volta_a_rascunho(estudio, analista, area, aprovador):
+    projeto, ent, ws = _arvore(estudio, analista)
+    _responder_tudo(estudio, area, projeto, ent, ws)
+    rid = ws.ler_pergunta(P1).afeta[0]
+    for usuario, evento in [(analista, "enviar_revisao"), (area, "validar"), (aprovador, "aprovar")]:
+        estudio.transicionar_requisito(usuario, projeto, rid, evento)
+
+    av = estudio.avaliar_alteracao(analista, projeto, P1, "2", "Alçada nova.")
+    assert av.revisar == [rid], "a pré-visualização mostra o requisito que perde a aprovação"
+    estudio.confirmar_alteracao(analista, projeto, av.token)
+
+    assert ws.ler_requisito(rid).status is StatusRequisito.RASCUNHO
+
+
+def test_descendente_sem_veredicto_reabre_e_veredicto_estranho_e_ignorado(estudio, llm, analista, area):
+    projeto, ent, ws = _arvore(estudio, analista)
+    _responder_tudo(estudio, area, projeto, ent, ws)
+    llm.saida_impacto = {
+        "veredictos": [
+            {"pergunta_id": P2, "acao": "manter", "justificativa": "vale com a nova"},
+            {"pergunta_id": P3, "acao": "manter", "justificativa": "vale com a nova"},
+            {"pergunta_id": P5, "acao": "manter", "justificativa": "vale com a nova"},
+            {"pergunta_id": P6, "acao": "reabrir", "justificativa": "fora do conjunto"},
+            {"pergunta_id": "PRG-0099", "acao": "reabrir", "justificativa": "não existe"},
+        ],
+        "novas_perguntas": [],
+    }
+
+    av = estudio.avaliar_alteracao(area, projeto, P1, "2", "Alçada nova.")
+
+    assert av.impacto.sem_veredicto == [P4] and av.impacto.ignorados == [P6, "PRG-0099"]
+    assert av.previsao.reabertas == {P4: JUSTIFICATIVA_SEM_VEREDICTO}
+    assert av.previsao.mantidas == [P2, P3] and av.previsao.suspensas == [P5]
+    estudio.confirmar_alteracao(area, projeto, av.token)
+    assert _status(ws, ent)[P6] is StatusPergunta.RESPONDIDA
+
+
+def test_confirmacao_recusa_token_vencido_de_outro_ou_de_arvore_que_mudou(estudio, relogio, analista, area):
+    projeto, ent, ws = _arvore(estudio, analista)
+    _responder_tudo(estudio, area, projeto, ent, ws)
+
+    av = estudio.avaliar_alteracao(area, projeto, P6, "2", "Motivo.")
+    with pytest.raises(AcessoNegado):
+        estudio.confirmar_alteracao(analista, projeto, av.token)
+    with pytest.raises(AvaliacaoInvalida):
+        estudio.confirmar_alteracao(area, projeto, "token-inventado")
+    relogio.avancar(minutes=31)
+    with pytest.raises(AvaliacaoInvalida, match="vencida"):
+        estudio.confirmar_alteracao(area, projeto, av.token)
+
+    av = estudio.avaliar_alteracao(area, projeto, P6, "2", "Motivo.")
+    estudio.alterar_resposta(analista, projeto, P1, "2", "Outra pessoa alterou antes.")
+    with pytest.raises(AvaliacaoInvalida, match="mudaram"):
+        estudio.confirmar_alteracao(area, projeto, av.token)
+    assert len(ws.ler_pergunta(P6).historico) == 0
+
+    av = estudio.avaliar_alteracao(area, projeto, P6, "2", "Motivo.")
+    estudio.confirmar_alteracao(area, projeto, av.token)
+    with pytest.raises(AvaliacaoInvalida):
+        estudio.confirmar_alteracao(area, projeto, av.token)
+
+
+def test_alteracao_recusa_pergunta_sem_resposta_resposta_igual_e_motivo_vazio(estudio, analista, area):
+    projeto, ent, _ws = _arvore(estudio, analista)
+    with pytest.raises(ValueError, match="não tem resposta vigente"):
+        estudio.alterar_resposta(area, projeto, P1, "2", "Motivo.")
+    estudio.responder_perguntas(area, projeto, ent, {P1: "1"})
+    with pytest.raises(ValueError, match="igual à vigente"):
+        estudio.alterar_resposta(area, projeto, P1, "1", "Motivo.")
+    with pytest.raises(ValueError, match="motivo"):
+        estudio.alterar_resposta(area, projeto, P1, "2", "   ")
+
+
+def test_pergunta_resolvida_por_fonte_alterada_vira_decisao_humana(estudio, analista, area):
+    projeto, _ent, ws = _arvore(estudio, analista)
+    with ws.transacao(analista, "teste: fato resolvido") as w:
+        p = w.ler_pergunta(P6)
+        w.salvar_pergunta(
+            p.model_copy(
+                update={
+                    "natureza": NaturezaPergunta.FATO,
+                    "status": StatusPergunta.RESOLVIDA_POR_FONTE,
+                    "resposta": "A política vigente está no manual.",
+                    "respondida_por": "sistema",
+                    "respondida_em": T0,
+                    "evidencia": "https://wiki/pol",
+                }
+            )
+        )
+    r = estudio.alterar_resposta(area, projeto, P6, "A política mudou em novembro.", "Manual desatualizado.")
+    p = ws.ler_pergunta(P6)
+    assert (p.natureza.value, p.status, p.evidencia) == ("decisao", StatusPergunta.RESPONDIDA, None)
+    assert p.historico[0].respondida_por == "sistema" and r.decisao.substitui is None
+
+
+def test_motivo_e_resposta_passam_pelo_redator(estudio, analista, area):
+    projeto, ent, ws = _arvore(estudio, analista)
+    _responder_tudo(estudio, area, projeto, ent, ws)
+    estudio.alterar_resposta(area, projeto, P6, "Ligar para 836.159.274-19", "Pedido do CPF 836.159.274-19")
+    texto = ws.arquivo_auditoria.read_text(encoding="utf-8") + ws.ler_texto(f"perguntas/{P6}.yaml")
+    assert "836.159.274-19" not in texto and "[CPF]" in texto
+
+
+def test_auditoria_da_alteracao_e_qa_reconstruido_com_historico(estudio, analista, area):
+    projeto, ent, ws = _arvore(estudio, analista)
+    _responder_tudo(estudio, area, projeto, ent, ws)
+    av = estudio.avaliar_alteracao(area, projeto, P1, "2", "Alçada nova.")
+    estudio.confirmar_alteracao(area, projeto, av.token)
+    estudio.responder_perguntas(area, projeto, ent, {P2: "2", P4: "sim"})
+    log = estudio.auditoria(projeto)
+
+    (alterar,) = log.consultar(acao="pergunta.alterar")
+    assert alterar.alvo == P1 and alterar.detalhes["motivo"] == "Alçada nova."
+    assert (alterar.detalhes["antes"], alterar.detalhes["depois"]) == (
+        ws.ler_pergunta(P1).historico[0].resposta,
+        "Opção B",
+    )
+    impactos = log.consultar(acao="pergunta.impacto_avaliado")
+    assert impactos[0].detalhes["avaliacao"] == alterar.detalhes["avaliacao"] == av.ref
+    assert {v["pergunta_id"] for v in impactos[0].detalhes["veredictos"]} == {P2, P3, P4, P5}
+    assert {e.alvo for e in log.consultar(acao="pergunta.reaberta")} >= {P2, P4}
+    assert {e.alvo for e in log.consultar(acao="pergunta.suspensa")} == {P3, P5}
+    substituidas = log.consultar(acao="decisao.substituida")
+    assert [e.detalhes["pergunta_id"] for e in substituidas] == [P1, P2, P4]
+    assert log.verificar_integridade().ok
+
+    qa = estudio.perguntas_e_respostas(projeto, ent)
+    for pid in (P1, P2, P3, P4, P5):
+        p = ws.ler_pergunta(pid)
+        dadas = [r.resposta for r in qa if r.pergunta_id == pid and r.origem != "reabertura"]
+        assert dadas == [h.resposta for h in p.historico] + ([p.resposta] if p.resposta else []), pid
+    assert sorted(r.pergunta_id for r in qa if r.origem == "reabertura") == [P2, P3, P4, P5]
+    (alteracao,) = [r for r in qa if r.origem == "alteracao"]
+    assert (alteracao.anterior, alteracao.motivo) == (alterar.detalhes["antes"], "Alçada nova.")
+
+
+def test_rascunho_agrupado_retomado_por_outro_login_e_progresso(estudio, relogio, analista, area, aprovador):
+    projeto, ent, ws = _arvore(estudio, analista)
+    commits = len(ws.historico())
+
+    assert estudio.salvar_rascunho(analista, projeto, P1, "Opção B, pens").gravado
+    adiado = estudio.salvar_rascunho(analista, projeto, P1, "Opção B, pensando melhor")
+    assert not adiado.gravado and 0 < adiado.espera_s <= 30
+    assert ws.ler_pergunta(P1).rascunho == "Opção B, pens" and len(ws.historico()) == commits + 1
+    assert estudio.salvar_rascunho(analista, projeto, P1, "Opção B, pensando melhor", forcar=True).gravado
+    relogio.avancar(seconds=31)
+    assert estudio.salvar_rascunho(analista, projeto, P1, "Opção B, decidido").gravado
+    assert len(ws.historico()) == commits + 3
+
+    p = ws.ler_pergunta(P1)
+    assert (p.rascunho, p.rascunho_por, p.status) == ("Opção B, decidido", "ana", StatusPergunta.ABERTA)
+    (retomada,) = estudio.retomadas(area)
+    assert retomada.rascunho is None and retomada.progresso.rascunhos == 1, "o rascunho é de outra pessoa"
+    (minha,) = estudio.retomadas(analista, projeto)
+    assert minha.rascunho.id == P1 and minha.progresso == progresso(ws.listar_perguntas(ent))
+    assert (minha.progresso.total, minha.progresso.respondidas, minha.progresso.abertas) == (6, 0, 6)
+
+    estudio.responder_perguntas(area, projeto, ent, {P1: ws.ler_pergunta(P1).rascunho})
+    p = ws.ler_pergunta(P1)
+    assert p.resposta == "Opção B, decidido" and p.rascunho is None
+    fases = [e.detalhes["fase"] for e in estudio.auditoria(projeto).consultar(acao="pergunta.rascunho")]
+    assert fases == ["primeiro", "enviado"]
+    with pytest.raises(PerguntaFechada):
+        estudio.salvar_rascunho(analista, projeto, P1, "tarde demais")
+    with pytest.raises(AcessoNegado):
+        estudio.salvar_rascunho(aprovador, projeto, P6, "aprovador não rascunha")
+
+
+def test_progresso_conta_suspensas(estudio, analista, area):
+    projeto, ent, ws = _arvore(estudio, analista)
+    _responder_tudo(estudio, area, projeto, ent, ws)
+    estudio.alterar_resposta(area, projeto, P1, "2", "Alçada nova.")
+    prog = progresso(ws.listar_perguntas(ent))
+    assert (prog.total, prog.respondidas, prog.suspensas, prog.abertas) == (6, 2, 2, 2)
+
+
+# ---------- funções puras ----------
+
+
+def _prg(pid, deps=(), status="respondida"):
+    return Pergunta(
+        id=pid,
+        entrevista_id="ENT-0001",
+        titulo=f"{pid}?",
+        corpo=".",
+        recomendacao="Sim.",
+        natureza="decisao",
+        depende_de=list(deps),
+        status=status,
+        resposta="r" if status != "aberta" else None,
+        respondida_por="bruno" if status != "aberta" else None,
+        respondida_em=T0 if status != "aberta" else None,
+    )
+
+
+def test_descendentes_em_dag_sem_repetir():
+    perguntas = [_prg(pid, deps) for pid, deps in ARVORE.items()]
+    assert [p.id for p in descendentes(perguntas, P1)] == [P2, P4, P3, P5]
+    assert [p.id for p in descendentes(perguntas, P4)] == [P5]
+
+
+def test_fronteira_e_portao_tratam_suspensa_como_pendente():
+    perguntas = [_prg(P1, status="suspensa"), _prg(P2, [P1], status="aberta")]
+    assert fronteira(perguntas) == [] and not pode_confirmar(perguntas)
+
+
+def test_reabrir_vence_manter_entre_duas_origens():
+    perguntas = [_prg(P1), _prg(P4), _prg(P5, [P1, P4])]
+    v = [
+        (P1, VeredictoImpacto(pergunta_id=P5, acao="manter", justificativa="ok")),
+        (P4, VeredictoImpacto(pergunta_id=P5, acao="reabrir", justificativa="mudou")),
+    ]
+    c = aplicar_impacto(perguntas, v, por="bruno", agora=T0)
+    assert c.reabertas == {P5: "mudou"} and c.perguntas[2].reaberta_por == P4
+
+
+def test_avaliar_impacto_limita_novas_e_fixa_dependencia():
+    class Muitas:
+        info = LLMFake().info
+
+        def gerar_json(self, tarefa, sistema, usuario, schema):
+            nova = {
+                "id": "PRG-0001",
+                "entrevista_id": "ENT-0009",
+                "titulo": "Nova?",
+                "corpo": ".",
+                "recomendacao": "Sim.",
+                "natureza": "decisao",
+                "depende_de": ["PRG-0042"],
+                "afeta": ["RF-0001", "RF-0999"],
+                "status": "respondida",
+                "resposta": "inventada",
+            }
+            uso = UsoLLM(provedor="teste", modelo="teste", tarefa=tarefa, prompt_versao="")
+            return RespostaLLM({"veredictos": [], "novas_perguntas": [nova] * 5}, uso)
+
+    alterada = _prg(P1).model_copy(update={"afeta": ["RF-0001"]})
+    imp = avaliar_impacto(Alteracao(alterada, "a", "b", "m"), [], [], [], Muitas())
+    assert len(imp.novas) == 3 and len(imp.ignorados) == 2
+    n = imp.novas[0]
+    assert (n.id, n.entrevista_id, n.depende_de, n.afeta) == ("NOVA-0001", "ENT-0001", [P1], ["RF-0001"])
+    assert (n.status, n.resposta) == (StatusPergunta.ABERTA, None)

@@ -30,6 +30,7 @@ TAREFAS = (
     "glossario",
     "incorporar_resposta",
     "resolver_fato",
+    "avaliar_impacto",
 )
 
 _DIR = Path(__file__).parent

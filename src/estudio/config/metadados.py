@@ -70,6 +70,7 @@ TAREFAS_LLM: dict[str, str] = {
     "glossario": "Glossário",
     "incorporar_resposta": "Incorporar resposta da área",
     "resolver_fato": "Resolver fato nas fontes",
+    "avaliar_impacto": "Avaliar impacto de resposta alterada",
 }
 
 _MODELO_CLAUDE = Campo(

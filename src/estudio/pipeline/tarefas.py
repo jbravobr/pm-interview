@@ -12,6 +12,7 @@ from estudio.domain.models import (
     ProcessoBPMN,
     Requisito,
     TermoGlossario,
+    VeredictoImpacto,
     Workflow,
 )
 
@@ -51,6 +52,11 @@ class SaidaIncorporacao(Modelo):
     workflows: list[Workflow] = Field(default_factory=list)
     jornadas: list[Jornada] = Field(default_factory=list)
     glossario: list[TermoGlossario] = Field(default_factory=list)
+
+
+class SaidaAvaliacaoImpacto(Modelo):
+    veredictos: list[VeredictoImpacto] = Field(default_factory=list)
+    novas_perguntas: list[Pergunta] = Field(default_factory=list)
 
 
 class SaidaResolverFato(Modelo):

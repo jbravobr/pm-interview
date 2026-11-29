@@ -66,8 +66,8 @@ REQUISITO = Maquina[StatusRequisito](
         (R.APROVADO, "publicar"): (R.PUBLICADO, frozenset({P})),
         (R.RASCUNHO, "rejeitar"): (R.REJEITADO, frozenset({A, N, P})),
         (R.EM_REVISAO, "rejeitar"): (R.REJEITADO, frozenset({N, P})),
-        (R.PUBLICADO, "revisar"): (R.RASCUNHO, frozenset({A})),
-        # decisão alterada que muda o requisito o devolve a rascunho
+        # decisão alterada que muda o requisito o devolve a rascunho; a área também altera resposta
+        (R.PUBLICADO, "revisar"): (R.RASCUNHO, frozenset({A, N})),
         (R.EM_REVISAO, "revisar"): (R.RASCUNHO, frozenset({A, N})),
         (R.VALIDADO, "revisar"): (R.RASCUNHO, frozenset({A, N})),
         (R.APROVADO, "revisar"): (R.RASCUNHO, frozenset({A, N})),

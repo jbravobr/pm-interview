@@ -7,13 +7,16 @@ rastreador e wiki) chegam por injeção.
 
 from __future__ import annotations
 
+import hashlib
 import re
+import secrets
+import threading
 import time
 import unicodedata
 from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from estudio.config import ConfiguracaoStore
@@ -25,6 +28,7 @@ from estudio.connectors import (
     montar_conectores,
 )
 from estudio.domain.models import (
+    Decisao,
     Entrevista,
     Entrevistado,
     Papel,
@@ -35,6 +39,7 @@ from estudio.domain.models import (
     StatusEntrevista,
     StatusPergunta,
     StatusRequisito,
+    TermoGlossario,
     Transcricao,
     UsoLLM,
     Usuario,
@@ -42,21 +47,41 @@ from estudio.domain.models import (
 from estudio.domain.states import ENTREVISTA, REQUISITO, TransicaoInvalida
 from estudio.llm import LLM, ConfiguracaoLLM, ErroLLM, ErroProvedor, RespostaLLM, criar_llm
 from estudio.pipeline.analisar import Analise, Diagrama, Numerador, Renderizador, consolidar, executar_tarefas
+from estudio.pipeline.impacto import (
+    Alteracao,
+    Cascata,
+    Impacto,
+    aplicar_impacto,
+    assinatura,
+    avaliar_impacto,
+    descendentes,
+)
 from estudio.pipeline.ingest import LIMITE_BYTES, ler
 from estudio.pipeline.questionamento import (
+    COM_RESPOSTA,
+    PENDENTES,
+    PerguntaFechada,
+    Progresso,
     Rodada,
+    alterar,
     fronteira,
     incorporar,
     nova_rodada,
     pode_confirmar,
+    progresso,
     questionario_md,
     resolver_fatos,
     responder,
+    validar_alteracao,
 )
 from estudio.pipeline.redact import Redator, RedatorRegexBR, redigir_segmentos
 from estudio.prompts import TAREFAS, carregar
 from estudio.store.auditoria import (
+    ACAO_ALTERAR,
+    ACAO_IMPACTO,
     ACAO_LLM,
+    ACAO_RASCUNHO,
+    ACAO_REABERTA,
     ACAO_RESOLVER_FONTE,
     ACAO_RESPONDER,
     LogAuditoria,
@@ -70,6 +95,13 @@ from estudio.store.workspace import SLUG, NaoEncontrado, Workspace
 
 A, N, P = Papel.ANALISTA, Papel.AREA_NEGOCIO, Papel.APROVADOR
 EVENTO_PUBLICAR = "publicar"  # no requisito, só por `publicar`: sem ele o item não chega ao rastreador
+EVENTO_ALTERAR = "alterar_resposta"  # na entrevista: quem pode alterar, e de qual estado
+VALIDADE_AVALIACAO = timedelta(minutes=30)
+INTERVALO_RASCUNHO = timedelta(seconds=30)  # no máximo um commit de rascunho por pergunta nesse intervalo
+# Requisito cuja decisão mudou perde a aprovação: estes voltam a rascunho pelo evento `revisar`.
+REVISAR_NA_ALTERACAO = frozenset(
+    {StatusRequisito.VALIDADO, StatusRequisito.APROVADO, StatusRequisito.PUBLICADO}
+)
 
 
 class AcessoNegado(PermissionError):
@@ -78,6 +110,10 @@ class AcessoNegado(PermissionError):
 
 class ConfirmacaoBloqueada(Exception):
     pass
+
+
+class AvaliacaoInvalida(Exception):
+    """Token de avaliação desconhecido, vencido, de outro projeto, ou de perguntas que já mudaram."""
 
 
 @dataclass(frozen=True)
@@ -92,6 +128,54 @@ class Publicacao:
     itens: list[str]
     paginas: list[str]
     push: bool
+
+
+@dataclass(frozen=True)
+class AvaliacaoAlteracao:
+    """O que a confirmação aplica, exatamente como foi pré-visualizado, sem chamar o LLM de novo."""
+
+    token: str
+    projeto_id: str
+    entrevista_id: str
+    pergunta: Pergunta  # como estava na avaliação
+    usuario: str
+    resposta_digitada: str  # já redigida
+    resposta_nova: str  # depois de interpretar "sim" e o número da opção
+    motivo: str  # já redigido
+    impacto: Impacto
+    previsao: Cascata
+    revisar: list[str]  # requisitos ligados que voltam a rascunho
+    assinatura: str
+    criada_em: datetime
+
+    @property
+    def ref(self) -> str:
+        """Id curto da avaliação no log: liga avaliação e alteração sem gravar o token."""
+        return hashlib.sha256(self.token.encode()).hexdigest()[:12]
+
+
+@dataclass(frozen=True)
+class ResultadoAlteracao:
+    pergunta: Pergunta
+    decisao: Decisao
+    cascata: Cascata
+    novas: list[Pergunta]
+    revisados: list[str]
+    rodada: Rodada | None
+
+
+@dataclass(frozen=True)
+class Rascunho:
+    gravado: bool
+    espera_s: int = 0  # quando não gravou: segundos até o próximo commit possível desta pergunta
+
+
+@dataclass(frozen=True)
+class Retomada:
+    projeto: Projeto
+    entrevista: Entrevista
+    progresso: Progresso
+    rascunho: Pergunta | None  # último rascunho do usuário nesta entrevista
 
 
 CRIAR = frozenset({A})  # projeto e entrevista
@@ -217,6 +301,10 @@ class Estudio:
     relogio: Callable[[], datetime] = field(default_factory=lambda: _agora)
     limite_upload: int = LIMITE_BYTES
     configuracao: ConfiguracaoStore | None = None
+    # Estado de processo, como a trava do workspace: some ao reiniciar, e a avaliação é refeita.
+    _avaliacoes: dict[str, AvaliacaoAlteracao] = field(default_factory=dict, init=False, repr=False)
+    _rascunhos: dict[tuple[str, str], datetime] = field(default_factory=dict, init=False, repr=False)
+    _memoria: threading.Lock = field(default_factory=threading.Lock, init=False, repr=False)
 
     @classmethod
     def configurado(
@@ -336,6 +424,131 @@ class Estudio:
                 "questionamento.rodada",
                 entrevista_id=entrevista_id,
                 detalhes={"numero": rodada.numero, "perguntas": [p.id for p in rodada.perguntas]},
+            )
+
+    def _registrar_rascunho(
+        self, w: Workspace, usuario: Usuario, p: Pergunta, fase: str, caracteres: int
+    ) -> None:
+        """Só no primeiro rascunho e no envio: o log não guarda cada versão digitada."""
+        self._registrar(
+            w,
+            usuario,
+            ACAO_RASCUNHO,
+            entrevista_id=p.entrevista_id,
+            alvo=p.id,
+            detalhes={"fase": fase, "caracteres": caracteres},
+        )
+
+    def _registrar_substituida(
+        self, w: Workspace, usuario: Usuario, entrevista_id: str, nova: Decisao
+    ) -> None:
+        self._registrar(
+            w,
+            usuario,
+            "decisao.substituida",
+            entrevista_id=entrevista_id,
+            alvo=nova.substitui,
+            detalhes={"nova": nova.id, "pergunta_id": nova.pergunta_id},
+        )
+
+    def _registrar_revisados(
+        self,
+        w: Workspace,
+        usuario: Usuario,
+        entrevista_id: str,
+        revisados: Sequence[tuple[str, str, str, str]],
+    ) -> None:
+        for requisito, de, para, decisao in revisados:
+            self._registrar(
+                w,
+                usuario,
+                "requisito.revisado",
+                entrevista_id=entrevista_id,
+                alvo=requisito,
+                detalhes={"evento": "revisar", "de": de, "para": para, "decisao_id": decisao},
+            )
+
+    def _registrar_impacto(
+        self,
+        ws: Workspace,
+        usuario: Usuario,
+        entrevista_id: str,
+        origem: str,
+        impacto: Impacto,
+        contexto: str,
+        *,
+        avaliacao: str | None = None,
+        previsao: Cascata | None = None,
+    ) -> None:
+        detalhes: dict[str, object] = {
+            "contexto": contexto,
+            "veredictos": [v.model_dump(mode="json") for v in impacto.veredictos],
+            "sem_veredicto": impacto.sem_veredicto,
+            "ignorados": impacto.ignorados,
+            "novas": [n.titulo for n in impacto.novas],
+        }
+        if avaliacao:
+            detalhes["avaliacao"] = avaliacao
+        if previsao:
+            detalhes["previsao"] = {
+                "reabrir": sorted(previsao.reabertas),
+                "suspender": previsao.suspensas,
+                "manter": previsao.mantidas,
+                "retomar": previsao.retomadas,
+            }
+        self._registrar(
+            ws, usuario, ACAO_IMPACTO, entrevista_id=entrevista_id, alvo=origem, detalhes=detalhes
+        )
+
+    def _registrar_cascata(
+        self, w: Workspace, usuario: Usuario, entrevista_id: str, cascata: Cascata, novas: Sequence[Pergunta]
+    ) -> None:
+        por_id = {p.id: p for p in cascata.perguntas}
+        for pid, justificativa in cascata.reabertas.items():
+            p = por_id[pid]
+            self._registrar(
+                w,
+                usuario,
+                ACAO_REABERTA,
+                entrevista_id=entrevista_id,
+                alvo=pid,
+                detalhes={
+                    **_dados_pergunta(p),
+                    "origem": p.reaberta_por,
+                    "justificativa": justificativa,
+                    "resposta_anterior": p.historico[-1].resposta,
+                    "decisao_revogada": p.historico[-1].decisao_id,
+                    "motivo": p.historico[-1].motivo,
+                },
+            )
+        for pid in cascata.suspensas:
+            p = por_id[pid]
+            aguarda = [d for d in p.depende_de if d in por_id and por_id[d].status in PENDENTES]
+            self._registrar(
+                w,
+                usuario,
+                "pergunta.suspensa",
+                entrevista_id=entrevista_id,
+                alvo=pid,
+                detalhes={"origem": p.reaberta_por, "aguarda": aguarda, "resposta": p.resposta},
+            )
+        for pid in cascata.retomadas:
+            self._registrar(
+                w,
+                usuario,
+                "pergunta.retomada",
+                entrevista_id=entrevista_id,
+                alvo=pid,
+                detalhes={"status": por_id[pid].status.value, "resposta": por_id[pid].resposta},
+            )
+        for n in novas:
+            self._registrar(
+                w,
+                usuario,
+                "pergunta.nova",
+                entrevista_id=entrevista_id,
+                alvo=n.id,
+                detalhes={**_dados_pergunta(n), "depende_de": n.depende_de, "afeta": n.afeta},
             )
 
     def listar_projetos(self) -> list[Projeto]:
@@ -634,19 +847,28 @@ class Estudio:
             numerar = Numerador(ws.proximo_id)
             decisoes = []
             itens: dict[str, Requisito | Diagrama] = {}
-            termos = []
+            termos: list[TermoGlossario] = []
+            revisados: list[tuple[str, str, str, str]] = []
+            com_rascunho = {pid: perguntas[pid].rascunho for pid in respostas if perguntas[pid].rascunho}
+            reabertas_antes = [pid for pid in respostas if perguntas[pid].historico]
             for pid, texto in respostas.items():
                 pergunta, decisao = responder(
                     perguntas[pid], texto, usuario, decisao_id=numerar("DEC"), agora=self.relogio()
                 )
                 perguntas[pid] = pergunta
                 decisoes.append(decisao)
-                afetados = [itens.get(i) or self._ler_item(ws, i) for i in pergunta.afeta]
-                inc = incorporar(decisao, [i for i in afetados if i is not None], llm)
-                itens.update({i.id: i for i in [*inc.requisitos, *inc.diagramas]})
-                termos += inc.glossario
+                substituida = ws.ler_decisao(decisao.substitui) if decisao.substitui else None
+                t, r = self._incorporar(
+                    ws, usuario, llm, decisao, substituida, itens, revisar=pid in reabertas_antes
+                )
+                termos += t
+                revisados += r
 
-            lista = antes = list(perguntas.values())
+            antes = list(perguntas.values())
+            cascata, novas, impactos = self._reavaliar(
+                ws, usuario, llm, antes, [perguntas[pid] for pid in reabertas_antes], numerar
+            )
+            lista = [*cascata.perguntas, *novas]
             rodada_atual = max((p.rodada or 0) for p in lista)
             nova: Rodada | None = None
             if not any(p.status is StatusPergunta.ABERTA and p.rodada == rodada_atual for p in lista):
@@ -656,23 +878,24 @@ class Estudio:
 
             mensagem = (
                 f"responder({entrevista_id}): {', '.join(respostas)} -> {', '.join(d.id for d in decisoes)}"
+                + (f"; reabre {', '.join(cascata.reabertas)}" if cascata.reabertas else "")
                 + (f"; abre rodada {nova.numero}" if nova else "")
             )
             with ws.transacao(usuario, mensagem) as w:
                 for d in decisoes:
                     w.salvar_decisao(d)
+                for d in self._revogadas(w, cascata):
+                    w.salvar_decisao(d)
                 for p in lista:
                     w.salvar_pergunta(p)
-                for item in itens.values():
-                    if isinstance(item, Requisito):
-                        w.salvar_requisito(item)
-                    else:
-                        w.salvar_diagrama(item, self.renderizar(item))
+                self._salvar_itens(w, itens)
                 w.atualizar_glossario(termos)
                 if nova:
                     self._salvar_rodada(w, entrevista, nova, usuario)
                 for d in decisoes:
                     p = perguntas[d.pergunta_id]
+                    if p.id in com_rascunho:
+                        self._registrar_rascunho(w, usuario, p, "enviado", len(com_rascunho[p.id] or ""))
                     self._registrar(
                         w,
                         usuario,
@@ -687,13 +910,334 @@ class Estudio:
                             "resposta": p.resposta,
                             "respondida_por": usuario.login,
                             "decisao_id": d.id,
+                            "decisao_substituida": d.substitui,
                             "itens_alterados": sorted(i for i in itens if i in p.afeta),
                         },
                     )
+                    if d.substitui:
+                        self._registrar_substituida(w, usuario, entrevista_id, d)
+                self._registrar_revisados(w, usuario, entrevista_id, revisados)
+                for origem, impacto in impactos:
+                    self._registrar_impacto(w, usuario, entrevista_id, origem, impacto, "resposta")
+                self._registrar_cascata(w, usuario, entrevista_id, cascata, novas)
                 self._registrar_resolvidas(w, usuario, entrevista_id, antes, lista)
                 if nova:
                     self._registrar_rodada(w, usuario, entrevista_id, nova)
         return nova
+
+    # ---------- alteração de resposta e cascata ----------
+
+    def _incorporar(
+        self,
+        ws: Workspace,
+        usuario: Usuario,
+        llm: LLM,
+        decisao: Decisao,
+        substituida: Decisao | None,
+        itens: dict[str, Requisito | Diagrama],
+        *,
+        revisar: bool,
+    ) -> tuple[list[TermoGlossario], list[tuple[str, str, str, str]]]:
+        """Novas versões dos itens da decisão, acumuladas em `itens`. Com `revisar`, a resposta trocou outra:
+        os requisitos ligados à decisão anterior também entram, e os validados, aprovados ou publicados voltam
+        a rascunho pelo evento `revisar`. Devolve os termos e (requisito, de, para, decisão) de cada revisado."""
+        ids = list(decisao.afeta)
+        if substituida is not None:
+            ids += [r.id for r in ws.listar_requisitos() if substituida.id in r.decisoes and r.id not in ids]
+        afetados = [itens.get(i) or self._ler_item(ws, i) for i in ids]
+        inc = incorporar(decisao, [a for a in afetados if a is not None], llm, substituida=substituida)
+        itens.update({i.id: i for i in [*inc.requisitos, *inc.diagramas]})
+        revisados = []
+        for i in ids if revisar else []:
+            r = itens.get(i) or self._ler_item(ws, i)
+            if isinstance(r, Requisito) and r.status in REVISAR_NA_ALTERACAO:
+                novo = REQUISITO.disparar(r.status, "revisar", usuario.papeis)
+                itens[i] = r.model_copy(update={"status": novo})
+                revisados.append((i, r.status.value, novo.value, decisao.id))
+        return inc.glossario, revisados
+
+    def _salvar_itens(self, w: Workspace, itens: Mapping[str, Requisito | Diagrama]) -> None:
+        for item in itens.values():
+            if isinstance(item, Requisito):
+                w.salvar_requisito(item)
+            else:
+                w.salvar_diagrama(item, self.renderizar(item))
+
+    @staticmethod
+    def _revogadas(ws: Workspace, cascata: Cascata) -> list[Decisao]:
+        """A decisão de cada pergunta reaberta deixa de valer. O arquivo fica, com `vigente` falso."""
+        por_id = {p.id: p for p in cascata.perguntas}
+        ids = [por_id[pid].historico[-1].decisao_id for pid in cascata.reabertas]
+        return [ws.ler_decisao(d).model_copy(update={"vigente": False}) for d in ids if d]
+
+    @staticmethod
+    def _requisitos_de(ws: Workspace, perguntas: Sequence[Pergunta]) -> list[Requisito]:
+        ids = dict.fromkeys(i for p in perguntas for i in p.afeta if i.split("-")[0] in ("RF", "RNF", "RN"))
+        requisitos = []
+        for i in ids:
+            try:
+                requisitos.append(ws.ler_requisito(i))
+            except NaoEncontrado:
+                continue
+        return requisitos
+
+    def _reavaliar(
+        self,
+        ws: Workspace,
+        usuario: Usuario,
+        llm: LLM,
+        perguntas: list[Pergunta],
+        respondidas_de_novo: Sequence[Pergunta],
+        numerar: Numerador,
+    ) -> tuple[Cascata, list[Pergunta], list[tuple[str, Impacto]]]:
+        """A pergunta reaberta respondeu de novo: as suspensas abaixo dela passam pela mesma avaliação."""
+        suspensas = {p.id for p in perguntas if p.status is StatusPergunta.SUSPENSA}
+        veredictos, novas, impactos = [], [], []
+        for c in respondidas_de_novo:
+            abaixo = descendentes(perguntas, c.id)
+            alvo = [d for d in abaixo if d.id in suspensas]
+            if not alvo:
+                continue
+            ultima = c.historico[-1]
+            impacto = avaliar_impacto(
+                Alteracao(c, ultima.resposta, c.resposta or "", ultima.motivo),
+                alvo,
+                [d for d in abaixo if d.status is StatusPergunta.ABERTA],
+                self._requisitos_de(ws, [c, *abaixo]),
+                llm,
+            )
+            veredictos += [(c.id, v) for v in impacto.veredictos]
+            novas += [n.model_copy(update={"id": numerar("PRG")}) for n in impacto.novas]
+            impactos.append((c.id, impacto))
+        cascata = aplicar_impacto(perguntas, veredictos, por=usuario.login, agora=self.relogio())
+        return cascata, novas, impactos
+
+    def avaliar_alteracao(
+        self, usuario: Usuario, projeto_id: str, pergunta_id: str, nova_resposta: str, motivo: str
+    ) -> AvaliacaoAlteracao:
+        """Pré-visualização: o LLM avalia os descendentes, e a cascata é simulada sem gravar nada."""
+        # Texto livre do usuário: redigido aqui, antes de virar prompt, evento, histórico ou decisão.
+        nova = self.redator.redigir(nova_resposta).texto.strip()
+        motivo = self.redator.redigir(motivo).texto.strip()
+        if not motivo:
+            raise ValueError(f"{pergunta_id}: informe o motivo da alteração")
+        ws = self.workspace(projeto_id)
+        p = ws.ler_pergunta(pergunta_id)
+        ENTREVISTA.disparar(ws.ler_entrevista(p.entrevista_id).status, EVENTO_ALTERAR, usuario.papeis)
+        decidido = validar_alteracao(p, nova)
+        perguntas = ws.listar_perguntas(p.entrevista_id)
+        abaixo = descendentes(perguntas, p.id)
+        impacto = avaliar_impacto(
+            Alteracao(p, p.resposta or "", decidido, motivo),
+            [d for d in abaixo if d.status in COM_RESPOSTA],
+            [d for d in abaixo if d.status is StatusPergunta.ABERTA],
+            self._requisitos_de(ws, [p, *abaixo]),
+            self._llm_auditado(usuario, ws, p.entrevista_id),
+        )
+        agora = self.relogio()
+        previsao = aplicar_impacto(
+            perguntas, [(p.id, v) for v in impacto.veredictos], por=usuario.login, agora=agora
+        )
+        revisar = [
+            r.id
+            for r in ws.listar_requisitos()
+            if (r.id in p.afeta or (p.decisao_id and p.decisao_id in r.decisoes))
+            and r.status in REVISAR_NA_ALTERACAO
+        ]
+        avaliacao = AvaliacaoAlteracao(
+            token=secrets.token_urlsafe(24),
+            projeto_id=projeto_id,
+            entrevista_id=p.entrevista_id,
+            pergunta=p,
+            usuario=usuario.login,
+            resposta_digitada=nova,
+            resposta_nova=decidido,
+            motivo=motivo,
+            impacto=impacto,
+            previsao=previsao,
+            revisar=revisar,
+            assinatura=assinatura(perguntas),
+            criada_em=agora,
+        )
+        self._registrar_impacto(
+            ws,
+            usuario,
+            p.entrevista_id,
+            p.id,
+            impacto,
+            "alteracao",
+            avaliacao=avaliacao.ref,
+            previsao=previsao,
+        )
+        with self._memoria:
+            vivas = {t: a for t, a in self._avaliacoes.items() if agora - a.criada_em <= VALIDADE_AVALIACAO}
+            self._avaliacoes = {**vivas, avaliacao.token: avaliacao}
+        return avaliacao
+
+    def avaliacao(self, usuario: Usuario, projeto_id: str, token: str) -> AvaliacaoAlteracao:
+        with self._memoria:
+            av = self._avaliacoes.get(token)
+        if av is None or av.projeto_id != projeto_id or self.relogio() - av.criada_em > VALIDADE_AVALIACAO:
+            raise AvaliacaoInvalida("avaliação inexistente ou vencida: avalie a alteração de novo")
+        if av.usuario != usuario.login:
+            raise AcessoNegado(f"a avaliação é de outro usuário, não de {usuario.login}")
+        return av
+
+    def confirmar_alteracao(self, usuario: Usuario, projeto_id: str, token: str) -> ResultadoAlteracao:
+        """Aplica exatamente a avaliação pré-visualizada. Só chama o LLM para incorporar a decisão nova."""
+        av = self.avaliacao(usuario, projeto_id, token)
+        ws = self.workspace(projeto_id)
+        with ws.exclusivo():
+            entrevista = ws.ler_entrevista(av.entrevista_id)
+            novo = ENTREVISTA.disparar(entrevista.status, EVENTO_ALTERAR, usuario.papeis)
+            perguntas = ws.listar_perguntas(av.entrevista_id)
+            if assinatura(perguntas) != av.assinatura:
+                raise AvaliacaoInvalida(
+                    "as perguntas mudaram depois da avaliação: avalie a alteração de novo"
+                )
+            agora = self.relogio()
+            numerar = Numerador(ws.proximo_id)
+            p = next(q for q in perguntas if q.id == av.pergunta.id)
+            alterada, decisao = alterar(
+                p, av.resposta_digitada, usuario, av.motivo, decisao_id=numerar("DEC"), agora=agora
+            )
+            cascata = aplicar_impacto(
+                [alterada if q.id == p.id else q for q in perguntas],
+                [(p.id, v) for v in av.impacto.veredictos],
+                por=usuario.login,
+                agora=agora,
+            )
+            novas = [n.model_copy(update={"id": numerar("PRG")}) for n in av.impacto.novas]
+            lista = [*cascata.perguntas, *novas]
+            llm = self._llm_auditado(usuario, ws, av.entrevista_id)
+            anterior = ws.ler_decisao(p.decisao_id) if p.decisao_id else None
+            itens: dict[str, Requisito | Diagrama] = {}
+            termos, revisados = self._incorporar(ws, usuario, llm, decisao, anterior, itens, revisar=True)
+            rodada: Rodada | None = None
+            if cascata.reabertas or novas:
+                lista = resolver_fatos(lista, self._fontes(), llm, agora=agora)
+                proxima, lista = nova_rodada(lista)
+                rodada = proxima if proxima.perguntas else None
+            alterada = next(q for q in lista if q.id == p.id)
+            mensagem = (
+                f"alterar({p.id}): {decisao.id}"
+                + (f" substitui {anterior.id}" if anterior else " substitui a resposta da fonte")
+                + f"; reabre {len(cascata.reabertas)}, suspende {len(cascata.suspensas)}, {len(novas)} nova(s)"
+                + (f"; abre rodada {rodada.numero}" if rodada else "")
+            )
+            with ws.transacao(usuario, mensagem) as w:
+                w.salvar_decisao(decisao)
+                for d in [anterior.model_copy(update={"vigente": False})] if anterior else []:
+                    w.salvar_decisao(d)
+                for d in self._revogadas(w, cascata):
+                    w.salvar_decisao(d)
+                for q in lista:
+                    w.salvar_pergunta(q)
+                self._salvar_itens(w, itens)
+                w.atualizar_glossario(termos)
+                if rodada:
+                    self._salvar_rodada(w, entrevista, rodada, usuario)
+                w.salvar_entrevista(entrevista.model_copy(update={"status": novo}))
+                self._registrar(
+                    w,
+                    usuario,
+                    ACAO_ALTERAR,
+                    entrevista_id=av.entrevista_id,
+                    alvo=p.id,
+                    detalhes={
+                        **_dados_pergunta(alterada),
+                        "antes": p.resposta,
+                        "depois": alterada.resposta,
+                        "resposta": alterada.resposta,
+                        "resposta_digitada": av.resposta_digitada,
+                        "motivo": av.motivo,
+                        "respondida_por": usuario.login,
+                        "natureza_anterior": p.natureza.value,
+                        "decisao_id": decisao.id,
+                        "decisao_anterior": anterior.id if anterior else None,
+                        "avaliacao": av.ref,
+                        "entrevista": {"de": entrevista.status.value, "para": novo.value},
+                        "itens_alterados": sorted(itens),
+                    },
+                )
+                if anterior:
+                    self._registrar_substituida(w, usuario, av.entrevista_id, decisao)
+                self._registrar_revisados(w, usuario, av.entrevista_id, revisados)
+                self._registrar_cascata(w, usuario, av.entrevista_id, cascata, novas)
+                self._registrar_resolvidas(w, usuario, av.entrevista_id, cascata.perguntas, lista)
+                if rodada:
+                    self._registrar_rodada(w, usuario, av.entrevista_id, rodada)
+        with self._memoria:
+            self._avaliacoes.pop(token, None)
+        return ResultadoAlteracao(alterada, decisao, cascata, novas, [r[0] for r in revisados], rodada)
+
+    def alterar_resposta(
+        self, usuario: Usuario, projeto_id: str, pergunta_id: str, nova_resposta: str, motivo: str
+    ) -> ResultadoAlteracao:
+        """Avalia e aplica numa chamada. A tela usa os dois passos, com a pré-visualização no meio."""
+        avaliacao = self.avaliar_alteracao(usuario, projeto_id, pergunta_id, nova_resposta, motivo)
+        return self.confirmar_alteracao(usuario, projeto_id, avaliacao.token)
+
+    # ---------- rascunho e retomada ----------
+
+    def salvar_rascunho(
+        self, usuario: Usuario, projeto_id: str, pergunta_id: str, texto: str, *, forcar: bool = False
+    ) -> Rascunho:
+        """Grava a resposta em edição sem responder. No máximo um commit por pergunta a cada 30 s;
+        `forcar` (saída da página) grava já. Texto vazio apaga o rascunho."""
+        _exigir(usuario, RESPONDER)
+        texto = self.redator.redigir(texto).texto.strip()[:2000]
+        ws = self.workspace(projeto_id)
+        chave = (projeto_id, pergunta_id)
+        with ws.exclusivo():
+            p = ws.ler_pergunta(pergunta_id)
+            if p.status is not StatusPergunta.ABERTA:
+                raise PerguntaFechada(f"{p.id} não está aberta ({p.status.value})")
+            if (p.rascunho or "") == texto:
+                return Rascunho(True)
+            agora = self.relogio()
+            ultimo = self._rascunhos.get(chave)
+            if not forcar and ultimo is not None and agora - ultimo < INTERVALO_RASCUNHO:
+                return Rascunho(False, int((INTERVALO_RASCUNHO - (agora - ultimo)).total_seconds()) + 1)
+            novo = p.model_copy(
+                update={
+                    "rascunho": texto or None,
+                    "rascunho_por": usuario.login if texto else None,
+                    "rascunho_em": agora if texto else None,
+                }
+            )
+            acao = "salvo" if texto else "apagado"
+            with ws.transacao(
+                usuario, f"rascunho({p.entrevista_id}/{p.id}): {acao} por {usuario.login}"
+            ) as w:
+                w.salvar_pergunta(novo)
+                if texto and p.rascunho is None:
+                    self._registrar_rascunho(w, usuario, novo, "primeiro", len(texto))
+            self._rascunhos[chave] = agora
+        return Rascunho(True)
+
+    def retomadas(self, usuario: Usuario, projeto_id: str | None = None) -> list[Retomada]:
+        """Entrevistas em questionamento, com o progresso. As com rascunho do usuário vêm antes, do mais recente."""
+        projetos = [self.workspace(projeto_id).ler_projeto()] if projeto_id else self.listar_projetos()
+        nunca = datetime.min.replace(tzinfo=UTC)
+        saida = []
+        for projeto in projetos:
+            ws = self.workspace(projeto.id)
+            for e in ws.listar_entrevistas():
+                if e.status is not StatusEntrevista.EM_QUESTIONAMENTO:
+                    continue
+                perguntas = ws.listar_perguntas(e.id)
+                meus = [
+                    p
+                    for p in perguntas
+                    if p.rascunho and p.rascunho_por == usuario.login and p.status is StatusPergunta.ABERTA
+                ]
+                ultimo = max(meus, key=lambda p: p.rascunho_em or nunca, default=None)
+                saida.append(Retomada(projeto, e, progresso(perguntas), ultimo))
+        com = sorted(
+            (r for r in saida if r.rascunho), key=lambda r: r.rascunho.rascunho_em or nunca, reverse=True
+        )
+        return [*com, *(r for r in saida if not r.rascunho)]
 
     @staticmethod
     def _ler_item(ws: Workspace, item_id: str) -> Requisito | Diagrama | None:
@@ -713,8 +1257,8 @@ class Estudio:
             novo = ENTREVISTA.disparar(entrevista.status, "confirmar_entendimento", usuario.papeis)
             perguntas = ws.listar_perguntas(entrevista_id)
             if not pode_confirmar(perguntas):
-                abertas = [p.id for p in perguntas if p.status is StatusPergunta.ABERTA]
-                raise ConfirmacaoBloqueada(f"{entrevista_id}: perguntas abertas {abertas}")
+                pendentes = [p.id for p in perguntas if p.status in PENDENTES]
+                raise ConfirmacaoBloqueada(f"{entrevista_id}: perguntas abertas ou suspensas {pendentes}")
             entrevista = entrevista.model_copy(update={"status": novo})
             with ws.transacao(usuario, f"confirmar({entrevista_id}): entendimento confirmado") as w:
                 w.salvar_entrevista(entrevista)

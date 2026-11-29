@@ -33,6 +33,10 @@ GENESE = "0" * 64
 ACAO_LLM = "llm.chamada"
 ACAO_RESPONDER = "pergunta.responder"
 ACAO_RESOLVER_FONTE = "pergunta.resolver_fonte"
+ACAO_ALTERAR = "pergunta.alterar"
+ACAO_REABERTA = "pergunta.reaberta"
+ACAO_IMPACTO = "pergunta.impacto_avaliado"
+ACAO_RASCUNHO = "pergunta.rascunho"
 ARQUIVO_GLOBAL = Path("auditoria") / "app.jsonl"
 _BLOCO = 64 * 1024
 LIMITE_TEXTO = 4000  # caracteres por campo de texto nos detalhes
@@ -249,7 +253,11 @@ def _celula(valor: object) -> str:
 
 
 class RespostaAuditada(BaseModel):
-    """Uma pergunta e a resposta dela, reconstruídas só pelo log de auditoria."""
+    """Uma pergunta e a resposta dela, reconstruídas só pelo log de auditoria.
+
+    Uma alteração traz a resposta `anterior` e o `motivo`. Uma reabertura traz em `resposta` a resposta
+    que deixou de valer, e o `motivo`; a pergunta fica sem resposta até o próximo registro dela.
+    """
 
     model_config = ConfigDict(frozen=True)
 
@@ -260,33 +268,43 @@ class RespostaAuditada(BaseModel):
     resposta: str
     respondida_por: str
     respondida_em: datetime
-    origem: Literal["area", "fonte"]
+    origem: Literal["area", "fonte", "alteracao", "reabertura"]
     decisao_id: str | None = None
     evidencia: str | None = None
+    anterior: str | None = None
+    motivo: str | None = None
 
 
 def perguntas_e_respostas(eventos: Iterable[EventoAuditoria], entrevista_id: str) -> list[RespostaAuditada]:
-    """Respostas da área e fatos resolvidos por fonte, na ordem em que aconteceram."""
-    origens = {ACAO_RESPONDER: "area", ACAO_RESOLVER_FONTE: "fonte"}
+    """Respostas da área, fatos resolvidos por fonte, alterações e reaberturas, na ordem em que aconteceram."""
+    origens = {
+        ACAO_RESPONDER: "area",
+        ACAO_RESOLVER_FONTE: "fonte",
+        ACAO_ALTERAR: "alteracao",
+        ACAO_REABERTA: "reabertura",
+    }
     saida = []
     for e in eventos:
         if e.entrevista_id != entrevista_id or e.acao not in origens or e.alvo is None:
             continue
         d = e.detalhes
+        reabertura = e.acao == ACAO_REABERTA
         saida.append(
             RespostaAuditada(
                 pergunta_id=e.alvo,
                 rodada=d.get("rodada"),  # type: ignore[arg-type]
                 titulo=str(d.get("titulo", "")),
                 corpo=str(d.get("corpo", "")),
-                resposta=str(d.get("resposta", "")),
-                respondida_por=str(d.get("respondida_por", e.usuario)),
+                resposta=str(d.get("resposta_anterior" if reabertura else "resposta", "")),
+                respondida_por=e.usuario if reabertura else str(d.get("respondida_por", e.usuario)),
                 respondida_em=datetime.fromisoformat(str(d["respondida_em"]))
-                if d.get("respondida_em")
+                if d.get("respondida_em") and not reabertura
                 else e.ts,
                 origem=origens[e.acao],  # type: ignore[arg-type]
-                decisao_id=d.get("decisao_id"),  # type: ignore[arg-type]
+                decisao_id=d.get("decisao_revogada" if reabertura else "decisao_id"),  # type: ignore[arg-type]
                 evidencia=d.get("evidencia"),  # type: ignore[arg-type]
+                anterior=d.get("antes"),  # type: ignore[arg-type]
+                motivo=d.get("motivo"),  # type: ignore[arg-type]
             )
         )
     return saida

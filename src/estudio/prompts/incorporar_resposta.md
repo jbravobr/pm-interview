@@ -1,5 +1,5 @@
 ---
-versao: 1.0.0
+versao: 1.1.0
 ---
 ## Tarefa: incorporar resposta
 
@@ -15,5 +15,9 @@ decisão muda, e os termos de glossário que a decisão define ou resolve. Respo
 - Em cada requisito, inclua o id da decisão em `decisoes`, preservando os que já estavam lá.
 - Quando a decisão resolve um conflito, remova de `conflitos` o id do requisito que ficou superado e
   ajuste o texto do requisito que permanece.
+- Quando o contexto traz `decisao_substituida`, a nova decisão troca essa decisão anterior da mesma
+  pergunta. Desfaça nos itens o que a decisão anterior impôs e aplique a nova. Não deixe no texto valor,
+  prazo ou regra que só a decisão anterior sustentava. Mantenha o id da anterior em `decisoes`, para o
+  histórico.
 - Item afetado que a decisão não muda fica fora da resposta.
 - Glossário: só termos cuja definição a decisão fixa ou muda, com `fonte` igual ao id da decisão.

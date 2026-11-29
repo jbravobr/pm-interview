@@ -490,10 +490,11 @@ class Workspace:
         corpo = [
             f"# {d.id} — {d.titulo}",
             "",
-            "- **Status:** aceita",
+            f"- **Status:** {'aceita' if d.vigente else 'substituída ou revogada: não vale mais'}",
             f"- **Data:** {d.decidido_em.isoformat()}",
             f"- **Decidido por:** {d.decidido_por}",
             f"- **Pergunta:** [{d.pergunta_id}](../perguntas/{d.pergunta_id}.yaml)",
+            *([f"- **Substitui:** [{d.substitui}]({d.substitui}.md)"] if d.substitui else []),
             "",
             "## Contexto",
             "",
