@@ -45,6 +45,7 @@ from estudio.pipeline.redact import Redator, RedatorRegexBR, redigir_segmentos
 from estudio.store.workspace import NaoEncontrado, Workspace
 
 A, N, P = Papel.ANALISTA, Papel.AREA_NEGOCIO, Papel.APROVADOR
+EVENTO_PUBLICAR = "publicar"  # no requisito, só por `publicar`: sem ele o item não chega ao rastreador
 
 
 class AcessoNegado(PermissionError):
@@ -395,11 +396,23 @@ class Estudio:
                 w.salvar_entrevista(entrevista)
         return entrevista
 
+    def reabrir_questionamento(self, usuario: Usuario, projeto_id: str, entrevista_id: str) -> Entrevista:
+        ws = self.workspace(projeto_id)
+        with ws.exclusivo():
+            entrevista = ws.ler_entrevista(entrevista_id)
+            novo = ENTREVISTA.disparar(entrevista.status, "reabrir", usuario.papeis)
+            entrevista = entrevista.model_copy(update={"status": novo})
+            with ws.transacao(usuario, f"reabrir({entrevista_id}): volta ao questionamento") as w:
+                w.salvar_entrevista(entrevista)
+        return entrevista
+
     # ---------- aprovação e publicação ----------
 
     def transicionar_requisito(
         self, usuario: Usuario, projeto_id: str, requisito_id: str, evento: str
     ) -> Requisito:
+        if evento == EVENTO_PUBLICAR:
+            raise TransicaoInvalida("um requisito só é publicado pela publicação da entrevista")
         ws = self.workspace(projeto_id)
         with ws.exclusivo():
             r = ws.ler_requisito(requisito_id)

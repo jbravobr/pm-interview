@@ -185,6 +185,9 @@ def test_ponta_a_ponta_com_llm_fake(
 
 def test_aprovacao_e_publicacao(estudio, wiki, analista, area, aprovador):
     projeto, ent, ws = _ate_confirmar(estudio, analista, area, *CASOS[0])
+    reaberta = estudio.reabrir_questionamento(area, projeto.id, ent.id)
+    assert reaberta.status is StatusEntrevista.EM_QUESTIONAMENTO
+    estudio.confirmar_entendimento(area, projeto.id, ent.id)
     rid = ws.listar_requisitos()[0].id
     estudio.transicionar_requisito(analista, projeto.id, rid, "enviar_revisao")
     with pytest.raises(TransicaoInvalida):
@@ -193,6 +196,8 @@ def test_aprovacao_e_publicacao(estudio, wiki, analista, area, aprovador):
     with pytest.raises(TransicaoInvalida):
         estudio.publicar(area, projeto.id, ent.id, chave_rastreador="CRED")
     estudio.transicionar_requisito(aprovador, projeto.id, rid, "aprovar")
+    with pytest.raises(TransicaoInvalida, match="publicação da entrevista"):
+        estudio.transicionar_requisito(aprovador, projeto.id, rid, "publicar")
 
     pub = estudio.publicar(aprovador, projeto.id, ent.id, chave_rastreador="CRED")
     assert (pub.requisitos, pub.itens, pub.push) == ([rid], [f"https://jira/CRED/{rid}"], False)
