@@ -8,12 +8,11 @@ marcada. Cada resposta humana gera uma `Decisao` e novas versões dos itens afet
 
 from __future__ import annotations
 
-import logging
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Protocol
 
+from estudio.connectors import FalhaFonte, FonteConhecimento, buscar_em_todas
 from estudio.domain.models import (
     Decisao,
     DiagramaSequencia,
@@ -33,8 +32,6 @@ from estudio.pipeline.fontes import normalizar
 from estudio.pipeline.tarefas import SaidaIncorporacao, SaidaResolverFato
 from estudio.prompts import carregar, montar_usuario
 
-log = logging.getLogger(__name__)
-
 Diagrama = ProcessoBPMN | DiagramaSequencia | Workflow | Jornada
 MARCA_FATO_NAO_ENCONTRADO = "fato não encontrado nas fontes"
 RESPOSTAS_SIM = frozenset({"sim", "s", "ok", "aceito", "de acordo", "concordo"})
@@ -53,18 +50,6 @@ _DIAGRAMAS = {
     "workflows": Workflow,
     "jornadas": Jornada,
 }
-
-
-class ResultadoBusca(Protocol):
-    fonte: str
-    titulo: str
-    trecho: str
-    url: str
-    ref: str
-
-
-class FonteConhecimento(Protocol):
-    def buscar(self, consulta: str, limite: int) -> Sequence[ResultadoBusca]: ...
 
 
 class PerguntaFechada(ValueError):
@@ -132,12 +117,8 @@ def resolver_fatos(
 def _resolver_fato(
     p: Pergunta, fontes: Sequence[FonteConhecimento], llm: LLM, agora: datetime, limite: int
 ) -> Pergunta:
-    resultados: list[ResultadoBusca] = []
-    for fonte in fontes:
-        try:
-            resultados += fonte.buscar(p.titulo, limite)
-        except Exception as e:  # noqa: BLE001 — uma fonte fora do ar não bloqueia o questionamento
-            log.warning("busca de %s falhou em %s: %s", p.id, type(fonte).__name__, type(e).__name__)
+    busca = buscar_em_todas(fontes, p.titulo, limite)
+    resultados = busca.resultados
     if resultados:
         prompt = carregar("resolver_fato")
         contexto = {
@@ -162,8 +143,16 @@ def _resolver_fato(
                 }
             )
     return p.model_copy(
-        update={"natureza": NaturezaPergunta.DECISAO, "corpo": f"**[{MARCA_FATO_NAO_ENCONTRADO}]** {p.corpo}"}
+        update={"natureza": NaturezaPergunta.DECISAO, "corpo": f"**[{_marca(busca.falhas)}]** {p.corpo}"}
     )
+
+
+def _marca(falhas: Sequence[FalhaFonte]) -> str:
+    """A área precisa saber que a resposta pode estar numa fonte que não respondeu."""
+    if not falhas:
+        return MARCA_FATO_NAO_ENCONTRADO
+    fora = ", ".join(f"{f.fonte} ({f.causa.value})" for f in falhas)
+    return f"{MARCA_FATO_NAO_ENCONTRADO}; sem resposta de: {fora}"
 
 
 def aceita_recomendacao(resposta: str) -> bool:

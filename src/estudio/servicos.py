@@ -13,8 +13,8 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Protocol
 
+from estudio.connectors import Conectores, ConfiguracaoConectores, montar_conectores
 from estudio.domain.models import (
     Entrevista,
     Papel,
@@ -28,11 +28,10 @@ from estudio.domain.models import (
     Usuario,
 )
 from estudio.domain.states import ENTREVISTA, REQUISITO, TransicaoInvalida
-from estudio.llm import LLM
+from estudio.llm import LLM, ConfiguracaoLLM, criar_llm
 from estudio.pipeline.analisar import Analise, Diagrama, Numerador, Renderizador, consolidar, executar_tarefas
 from estudio.pipeline.ingest import LIMITE_BYTES, ler
 from estudio.pipeline.questionamento import (
-    FonteConhecimento,
     Rodada,
     fronteira,
     incorporar,
@@ -54,18 +53,6 @@ class AcessoNegado(PermissionError):
 
 class ConfirmacaoBloqueada(Exception):
     pass
-
-
-class _Publicado(Protocol):
-    url: str
-
-
-class RastreadorTrabalho(Protocol):
-    def publicar_requisito(self, req: Requisito, projeto: str) -> _Publicado: ...
-
-
-class Wiki(Protocol):
-    def publicar_pagina(self, caminho: str, titulo: str, markdown: str) -> _Publicado: ...
 
 
 @dataclass(frozen=True)
@@ -105,10 +92,22 @@ class Estudio:
     raiz: Path
     llm: LLM
     renderizar: Renderizador
+    conectores: Conectores
     redator: Redator = field(default_factory=RedatorRegexBR)
-    fontes: Sequence[FonteConhecimento] = ()
     relogio: Callable[[], datetime] = field(default_factory=lambda: _agora)
     limite_upload: int = LIMITE_BYTES
+
+    @classmethod
+    def configurado(
+        cls,
+        raiz: Path,
+        renderizar: Renderizador,
+        *,
+        llm: ConfiguracaoLLM | None = None,
+        conectores: ConfiguracaoConectores | None = None,
+    ) -> Estudio:
+        """Monta LLM, fontes, rastreador e wiki a partir das variáveis `ESTUDIO_*`."""
+        return cls(raiz, criar_llm(llm), renderizar, montar_conectores(conectores))
 
     def workspace(self, projeto_id: str) -> Workspace:
         ws = Workspace(self.raiz / "workspaces", projeto_id)
@@ -261,7 +260,7 @@ class Estudio:
         ws = self.workspace(projeto_id)
         ENTREVISTA.disparar(ws.ler_entrevista(entrevista_id).status, "iniciar_questionamento", usuario.papeis)
         perguntas = resolver_fatos(
-            ws.listar_perguntas(entrevista_id), self.fontes, self.llm, agora=self.relogio()
+            ws.listar_perguntas(entrevista_id), self.conectores.fontes, self.llm, agora=self.relogio()
         )
         rodada, perguntas = nova_rodada(perguntas)
         por_fonte = sum(p.status is StatusPergunta.RESOLVIDA_POR_FONTE for p in perguntas)
@@ -317,7 +316,7 @@ class Estudio:
             rodada_atual = max((p.rodada or 0) for p in lista)
             nova: Rodada | None = None
             if not any(p.status is StatusPergunta.ABERTA and p.rodada == rodada_atual for p in lista):
-                lista = resolver_fatos(lista, self.fontes, self.llm, agora=self.relogio())
+                lista = resolver_fatos(lista, self.conectores.fontes, self.llm, agora=self.relogio())
                 proxima, lista = nova_rodada(lista)
                 nova = proxima if proxima.perguntas else None
 
@@ -396,8 +395,6 @@ class Estudio:
         projeto_id: str,
         entrevista_id: str,
         *,
-        rastreador: RastreadorTrabalho,
-        wiki: Wiki,
         chave_rastreador: str,
     ) -> Publicacao:
         """Envia os requisitos aprovados ao rastreador e à wiki (portas idempotentes) e faz push, se houver remote."""
@@ -416,10 +413,10 @@ class Estudio:
             ]
             itens, paginas = [], []
             for r in aprovados:
-                itens.append(rastreador.publicar_requisito(r, chave_rastreador).url)
+                itens.append(self.conectores.rastreador.publicar_requisito(r, chave_rastreador).url)
                 markdown = _sem_front_matter(ws.ler_texto(f"requisitos/{r.id}.md"))
                 paginas.append(
-                    wiki.publicar_pagina(
+                    self.conectores.wiki.publicar_pagina(
                         f"{projeto_id}/requisitos/{r.id}", f"{r.id} — {r.titulo}", markdown
                     ).url
                 )

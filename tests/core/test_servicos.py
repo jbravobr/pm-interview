@@ -5,8 +5,11 @@ from types import SimpleNamespace
 
 import pytest
 
+from estudio.connectors import Conectores, ConfiguracaoConectores
+from estudio.connectors.fake import RastreadorFake
 from estudio.domain.models import StatusEntrevista, StatusPergunta, StatusRequisito
 from estudio.domain.states import TransicaoInvalida
+from estudio.llm import ConfiguracaoLLM
 from estudio.llm.fake import LLMFake
 from estudio.pipeline.redact import RedatorRegexBR
 from estudio.servicos import AcessoNegado, Arquivo, ConfirmacaoBloqueada, Estudio
@@ -40,6 +43,8 @@ class Resultado:
 class FonteDocs:
     """Fonte de conhecimento falsa: só conhece a política vigente."""
 
+    nome = "docs"
+
     def buscar(self, consulta, limite):
         if "política" not in consulta.lower():
             return []
@@ -65,12 +70,17 @@ class WikiFalsa:
 
 
 @pytest.fixture
-def estudio(tmp_path):
+def wiki():
+    return WikiFalsa()
+
+
+@pytest.fixture
+def estudio(tmp_path, wiki):
     return Estudio(
         tmp_path,
         LLMFake(),
         renderizar_falso,
-        fontes=[FonteDocs()],
+        Conectores([FonteDocs()], Rastreador(), wiki),
         relogio=lambda: datetime(2026, 11, 29, 16, 0, tzinfo=UTC),
     )
 
@@ -172,7 +182,7 @@ def test_ponta_a_ponta_com_llm_fake(
     assert ws.ler_texto("CLAUDE.md") == "@AGENTS.md\n"
 
 
-def test_aprovacao_e_publicacao(estudio, analista, area, aprovador):
+def test_aprovacao_e_publicacao(estudio, wiki, analista, area, aprovador):
     projeto, ent, ws = _ate_confirmar(estudio, analista, area, *CASOS[0])
     rid = ws.listar_requisitos()[0].id
     estudio.transicionar_requisito(analista, projeto.id, rid, "enviar_revisao")
@@ -180,15 +190,10 @@ def test_aprovacao_e_publicacao(estudio, analista, area, aprovador):
         estudio.transicionar_requisito(area, projeto.id, rid, "aprovar")
     estudio.transicionar_requisito(area, projeto.id, rid, "validar")
     with pytest.raises(TransicaoInvalida):
-        estudio.publicar(
-            area, projeto.id, ent.id, rastreador=Rastreador(), wiki=WikiFalsa(), chave_rastreador="CRED"
-        )
+        estudio.publicar(area, projeto.id, ent.id, chave_rastreador="CRED")
     estudio.transicionar_requisito(aprovador, projeto.id, rid, "aprovar")
 
-    wiki = WikiFalsa()
-    pub = estudio.publicar(
-        aprovador, projeto.id, ent.id, rastreador=Rastreador(), wiki=wiki, chave_rastreador="CRED"
-    )
+    pub = estudio.publicar(aprovador, projeto.id, ent.id, chave_rastreador="CRED")
     assert (pub.requisitos, pub.itens, pub.push) == ([rid], [f"https://jira/CRED/{rid}"], False)
     titulo, markdown = wiki.paginas[f"{projeto.id}/requisitos/{rid}"]
     assert titulo.startswith(rid) and markdown.startswith(f"# {rid} — ") and "front" not in markdown[:5]
@@ -225,3 +230,15 @@ def test_papeis_sem_permissao_sao_recusados(estudio, analista, area):
     )
     with pytest.raises(TransicaoInvalida, match="não está em questionamento"):
         estudio.responder_perguntas(area, projeto.id, ent.id, {"PRG-0001": "sim"})
+
+
+def test_configurado_monta_llm_e_conectores_pela_configuracao(tmp_path):
+    estudio = Estudio.configurado(
+        tmp_path,
+        renderizar_falso,
+        llm=ConfiguracaoLLM(provedor="fake"),
+        conectores=ConfiguracaoConectores(_env_file=None, fontes=["fake"]),
+    )
+    assert estudio.llm.info.provedor == "fake"
+    assert isinstance(estudio.conectores.rastreador, RastreadorFake)
+    assert [f.nome for f in estudio.conectores.fontes] == ["fake"]

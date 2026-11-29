@@ -3,6 +3,7 @@ from datetime import UTC, datetime
 
 import pytest
 
+from estudio.connectors import CausaErro, ErroConector
 from estudio.domain.models import Entrevista, NaturezaPergunta, Pergunta, StatusPergunta
 from estudio.llm.fake import LLMFake
 from estudio.pipeline.questionamento import (
@@ -51,6 +52,8 @@ class Resultado:
 
 
 class FonteFalsa:
+    nome = "falsa"
+
     def __init__(self, resultados):
         self.resultados = resultados
         self.consultas = []
@@ -61,8 +64,12 @@ class FonteFalsa:
 
 
 class FonteQuebrada:
+    def __init__(self, erro):
+        self.nome = "jira"
+        self.erro = erro
+
     def buscar(self, consulta, limite):
-        raise ConnectionError("fora do ar")
+        raise self.erro
 
 
 def test_fronteira_respeita_dependencias():
@@ -150,10 +157,21 @@ def test_fato_com_resultado_e_resolvido_pela_fonte_e_libera_dependentes():
 
 
 def test_fato_sem_resultado_vira_decisao_marcada():
-    finais = resolver_fatos([prg("PRG-0001", natureza="fato")], [FonteFalsa([]), FonteQuebrada()], LLMFake())
-    (p,) = finais
+    (p,) = resolver_fatos([prg("PRG-0001", natureza="fato")], [FonteFalsa([])], LLMFake())
     assert p.natureza is NaturezaPergunta.DECISAO and p.status is StatusPergunta.ABERTA
-    assert p.corpo.startswith(f"**[{MARCA_FATO_NAO_ENCONTRADO}]**")
+    assert p.corpo == f"**[{MARCA_FATO_NAO_ENCONTRADO}]** Contexto da dúvida."
+
+
+def test_fonte_com_falha_vira_nota_visivel_na_pergunta():
+    quebrada = FonteQuebrada(ErroConector("jira", CausaErro.INDISPONIVEL, "HTTP 503", 503))
+    (p,) = resolver_fatos([prg("PRG-0001", natureza="fato")], [FonteFalsa([]), quebrada], LLMFake())
+    assert p.natureza is NaturezaPergunta.DECISAO
+    assert p.corpo.startswith(f"**[{MARCA_FATO_NAO_ENCONTRADO}; sem resposta de: jira (indisponivel)]**")
+
+
+def test_defeito_na_fonte_nao_e_engolido():
+    with pytest.raises(KeyError):
+        resolver_fatos([prg("PRG-0001", natureza="fato")], [FonteQuebrada(KeyError("bug"))], LLMFake())
 
 
 def test_evidencia_que_nao_veio_da_busca_nao_resolve():
