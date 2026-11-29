@@ -1,0 +1,2 @@
+mermaid 12.4.0 (npm)
+bpmn-js 18.33.1 (npm)
