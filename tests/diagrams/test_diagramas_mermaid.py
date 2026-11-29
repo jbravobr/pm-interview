@@ -1,0 +1,276 @@
+from __future__ import annotations
+
+import re
+
+import pytest
+
+from estudio.diagrams import exemplos, mermaid
+from estudio.diagrams._texto import limpar
+from estudio.domain.models import (
+    Bloco,
+    DiagramaSequencia,
+    Estado,
+    EtapaJornada,
+    Jornada,
+    Mensagem,
+    Participante,
+    PassoJornada,
+    Segmento,
+    Transicao,
+    Workflow,
+)
+
+HOSTIS = [
+    "end",
+    "fim; alt x",
+    "#1 #59; já escapado",
+    "aspas \"duplas\" e 'simples'",
+    "a < b > c && d | e",
+    "%% comentário",
+    "{chave} [colchete] `crase`",
+    "chave: valor, outro: valor",
+    "quebra\nde linha\r\ne\ttab",
+    "seta -->> falsa ->> x",
+    "barra \\ invertida",
+    "\x00controle\x1b[31m\N{RIGHT-TO-LEFT OVERRIDE}invertido",
+    "",
+]
+PERIGOSOS = set(";#:<>\"'%{}[]|`&\\,\n\r\t")
+ENTIDADE = re.compile(r"#(\d+);")
+
+
+def _decodificar(texto: str) -> str:
+    return ENTIDADE.sub(lambda m: chr(int(m.group(1))), texto)
+
+
+def _livre(texto: str) -> str:
+    """Texto livre do diagrama sem as entidades: não pode sobrar nenhum caractere de sintaxe."""
+    return ENTIDADE.sub("", texto)
+
+
+def _m(de: str, para: str, texto: str, tipo: str = "sincrona") -> Mensagem:
+    return Mensagem(de=de, para=para, texto=texto, tipo=tipo)  # type: ignore[arg-type]
+
+
+# ---------------------------------------------------------------- escape
+
+
+@pytest.mark.parametrize("hostil", HOSTIS)
+def test_escape_neutraliza_sintaxe_e_preserva_o_texto(hostil):
+    saida = mermaid.texto(hostil)
+    assert not PERIGOSOS & set(_livre(saida))
+    assert "\n" not in saida
+    assert _decodificar(saida) == (limpar(hostil) or "—")
+
+
+def test_escape_remove_controle_e_caracteres_invisiveis():
+    assert mermaid.texto("a\x00b\x1bc\N{RIGHT-TO-LEFT OVERRIDE}d") == "abcd"
+
+
+# ---------------------------------------------------------------- sequência
+
+
+SEQUENCIA_LINHA = re.compile(
+    r"^ *(?:"
+    r"(?P<decl>actor|participant) p_\w+ as (?P<alias>.+)"
+    r"|p_\w+(?:->>|-\)|-->>)p_\w+: (?P<msg>.+)"
+    r"|(?:alt|else|opt|loop|par) (?P<bloco>.+)"
+    r"|and em paralelo|end|sequenceDiagram|autonumber"
+    r")$"
+)
+
+
+def _sequencia_hostil() -> DiagramaSequencia:
+    participantes = [
+        Participante(id="end", nome=HOSTIS[1], tipo="ator"),
+        Participante(id="alt", nome=HOSTIS[4], tipo="sistema"),
+        Participante(id="Db", nome=HOSTIS[8], tipo="banco_dados"),
+    ]
+    passos = [_m("end", "alt", h, "assincrona") for h in HOSTIS]
+    passos.append(
+        Bloco(
+            tipo="alt",
+            condicao=HOSTIS[5],
+            passos=[Bloco(tipo="loop", condicao=HOSTIS[0], passos=[_m("alt", "Db", "end", "retorno")])],
+            senao=[Bloco(tipo="par", condicao=HOSTIS[2], passos=[_m("Db", "end", h) for h in HOSTIS[:3]])],
+            condicao_senao=HOSTIS[9],
+        )
+    )
+    return DiagramaSequencia(
+        id="SEQ-0100", titulo="x", objetivo="x", participantes=participantes, passos=passos
+    )
+
+
+def test_sequencia_com_texto_hostil_nao_injeta_sintaxe():
+    d = _sequencia_hostil()
+    assert mermaid.validar_sequencia(d) == []
+    saida = mermaid.sequencia(d)
+    linhas = saida.splitlines()
+    assert linhas[:2] == ["sequenceDiagram", "    autonumber"]
+    for linha in linhas:
+        casamento = SEQUENCIA_LINHA.match(linha)
+        assert casamento, f"linha fora da gramática esperada: {linha!r}"
+        livre = next(
+            (v for v in casamento.groupdict().values() if v and v not in ("actor", "participant")), ""
+        )
+        assert not PERIGOSOS & set(_livre(livre)), linha
+    assert "actor p_end as " in saida and "participant p_alt as " in saida
+    mensagens = len(HOSTIS) + 1 + 3
+    assert sum(1 for linha in linhas if "->>" in linha or "-)" in linha) == mensagens
+    assert sum(1 for linha in linhas if linha.strip() == "end") == 3  # alt, loop e par
+
+
+def test_sequencia_blocos_aninhados_e_numeracao_igual_ao_autonumber():
+    d = exemplos.sequencia_kyc_pj()
+    saida = mermaid.sequencia(d)
+    assert "    par Triagem e pré-cadastro\n" in saida
+    assert "    and em paralelo\n" in saida
+    assert "    else Alerta de PEP ou lista restritiva\n" in saida
+    assert "        loop A cada 24h até a decisão do Compliance\n" in saida
+    assert "p_Onb-)p_PLD: " in saida and "p_PLD-->>p_Onb: " in saida and "p_Rep->>p_App: " in saida
+    # autonumber conta as mensagens na ordem do texto, inclusive dentro dos blocos
+    no_diagrama = [_decodificar(linha.split(": ", 1)[1]) for linha in saida.splitlines() if ": " in linha]
+    explicacao = mermaid.explicar_sequencia(d)
+    linhas = [linha for linha in explicacao.splitlines() if re.match(r"^\| \d+ \|", linha)]
+    assert [int(linha.split("|")[1]) for linha in linhas] == list(range(1, len(no_diagrama) + 1))
+    assert [linha.split("|")[4].strip() for linha in linhas] == no_diagrama
+    assert "| 11 | App Empresas | Onboarding PJ | Consulta status da proposta | Síncrona | " in explicacao
+    assert "senão: Alerta de PEP ou lista restritiva › repete: A cada 24h" in explicacao
+
+
+def test_validar_sequencia():
+    d = DiagramaSequencia(
+        id="SEQ-0101",
+        titulo="x",
+        objetivo="x",
+        participantes=[
+            Participante(id="A", nome="A", tipo="ator"),
+            Participante(id="A", nome="B", tipo="sistema"),
+        ],
+        passos=[
+            _m("A", "Z", "oi"),
+            Bloco(tipo="opt", condicao="c", passos=[], senao=[], condicao_senao="d"),
+            Bloco(tipo="alt", condicao="c", passos=[], condicao_senao="d"),
+        ],
+    )
+    erros = mermaid.validar_sequencia(d)
+    assert "participante duplicado: A" in erros
+    assert any("participante Z não existe" in e for e in erros)
+    assert any("bloco opt" in e and "só vale para alt" in e for e in erros)
+    assert any("condicao_senao sem passos de senão" in e for e in erros)
+
+
+# ---------------------------------------------------------------- workflow
+
+
+def test_workflow_estados_inicial_final_rotulos_e_notas():
+    w = exemplos.workflow_proposta_credito()
+    assert mermaid.validar_workflow(w) == []
+    saida = mermaid.workflow(w)
+    linhas = saida.splitlines()
+    assert linhas[0] == "stateDiagram-v2"
+    assert "    [*] --> s_rascunho" in linhas
+    assert {"    s_formalizada --> [*]", "    s_recusada --> [*]", "    s_cancelada --> [*]"} <= set(linhas)
+    assert (
+        "    s_em_analise --> s_aprovada : 4. aprovar na alçada #91;valor #60;= R$ 500 mil#93; / Gerente geral"
+        in linhas
+    )
+    assert "    s_rascunho --> s_cancelada : 2. cancelar / Gerente PJ" in linhas
+    assert "    note right of s_em_comite : Aguarda a reunião semanal do comitê." in linhas
+    assert not any(linha.startswith("    note right of s_aprovada") for linha in linhas)
+    explicacao = mermaid.explicar_workflow(w)
+    assert (
+        "| 4 | Em análise | Aprovada | aprovar na alçada | valor &lt;= R$ 500 mil | Gerente geral |"
+        in explicacao
+    )
+    assert "| Formalizada | final | CCB assinada e crédito liberado. |" in explicacao
+
+
+def test_workflow_hostil_e_palavras_reservadas():
+    w = Workflow(
+        id="WFL-0100",
+        titulo="x",
+        entidade="x",
+        objetivo="x",
+        estados=[
+            Estado(id="end", nome=HOSTIS[3], descricao=HOSTIS[4], inicial=True),
+            Estado(id="state", nome="end", final=True),
+        ],
+        transicoes=[
+            Transicao(origem="end", destino="state", evento=HOSTIS[1], guarda=HOSTIS[6], ator=HOSTIS[7])
+        ],
+    )
+    linhas = mermaid.workflow(w).splitlines()
+    assert linhas[1] == '    state "aspas #34;duplas#34; e #39;simples#39;" as s_end'
+    transicao = next(linha for linha in linhas if "s_end --> s_state" in linha)
+    rotulo = transicao.split(" : ", 1)[1]
+    assert not PERIGOSOS & set(_livre(rotulo))
+    assert _decodificar(rotulo) == "1. fim; alt x [{chave} [colchete] `crase`] / chave: valor, outro: valor"
+
+
+def test_validar_workflow():
+    w = Workflow(
+        id="WFL-0101",
+        titulo="x",
+        entidade="x",
+        objetivo="x",
+        estados=[Estado(id="a", nome="A"), Estado(id="a", nome="B")],
+        transicoes=[Transicao(origem="a", destino="z", evento="e")],
+    )
+    erros = mermaid.validar_workflow(w)
+    assert "estado duplicado: a" in erros
+    assert "workflow sem estado inicial" in erros
+    assert "transição 1: estado z não existe" in erros
+
+
+# ---------------------------------------------------------------- jornada
+
+
+def test_jornada_secoes_tarefas_numeradas_e_caixas_dimensionadas():
+    j = exemplos.jornada_contestacao()
+    linhas = mermaid.jornada(j).splitlines()
+    assert linhas[0] == '%%{init: {"journey": {"width": 210, "height": 60}}}%%'
+    assert linhas[1:3] == ["journey", "    title Contestação de compra no cartão"]
+    assert [linha.strip() for linha in linhas if "section" in linha] == [
+        "section Descoberta",
+        "section Registro",
+        "section Acompanhamento",
+        "section Conclusão",
+    ]
+    tarefas = [linha.strip() for linha in linhas if linha.startswith("      ")]
+    assert tarefas[0] == "1. Recebe push de compra desconhecida: 1: Cliente"
+    assert tarefas[-1] == "7. Recebe o resultado da disputa: 4: Cliente"
+    explicacao = mermaid.explicar_jornada(j)
+    assert (
+        "| 6 | Acompanhamento | Liga para saber o prazo | Cliente | central | 2 | Sem previsão de prazo |"
+        in explicacao
+    )
+    assert "- Passo 4 (Envia boletim de ocorrência): Precisa registrar BO na delegacia online" in explicacao
+
+
+def test_jornada_hostil_corta_texto_longo_e_escapa_separadores():
+    j = Jornada(
+        id="JOR-0100",
+        titulo=HOSTIS[7] * 10,
+        persona="x",
+        segmento=Segmento.PF,
+        objetivo="x",
+        etapas=[
+            EtapaJornada(
+                nome="section: x",
+                passos=[
+                    PassoJornada(acao=HOSTIS[7] * 6, ator="Cliente, PJ", canal="app", satisfacao=3),
+                    PassoJornada(acao="title falso", ator="end", canal="app", satisfacao=5),
+                ],
+            )
+        ],
+    )
+    linhas = mermaid.jornada(j).splitlines()
+    assert linhas[0] == '%%{init: {"journey": {"width": 300, "height": 60}}}%%'
+    assert linhas[2].startswith("    title ") and linhas[2].endswith("…")
+    assert linhas[3] == "    section section#58; x"
+    tarefa, nota, ator = linhas[4].strip().split(": ")
+    assert tarefa.startswith("1. chave#58; valor#44;") and tarefa.endswith("…")
+    assert (nota, ator) == ("3", "Cliente#44; PJ")
+    assert linhas[5] == "      2. title falso: 5: end"
+    assert "| 1 | section: x | chave: valor, outro: valorchave" in mermaid.explicar_jornada(j)  # completo
