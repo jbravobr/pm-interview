@@ -1,0 +1,257 @@
+WEBVTT
+
+1
+00:00:01.000 --> 00:00:13.600
+<v Juliana Prado (Analista de Requisitos)>Boa tarde, pessoal. O objetivo hoje é mapear a contestação de compra no cartão de crédito pessoa física, da ligação do cliente até a resposta da bandeira. Tudo bem se eu gravar?</v>
+
+2
+00:00:14.200 --> 00:00:15.400
+<v Rodrigo Siqueira (Atendimento PF)>Tudo bem.</v>
+
+3
+00:00:16.000 --> 00:00:17.200
+<v Camila Antunes (Cartões)>Pode gravar.</v>
+
+4
+00:00:17.800 --> 00:00:19.200
+<v Eduardo Barreto (Prevenção a Fraudes)>Sem problema nenhum.</v>
+
+5
+00:00:19.800 --> 00:00:23.700
+<v Juliana Prado (Analista de Requisitos)>Rodrigo, como a contestação começa hoje no atendimento?</v>
+
+6
+00:00:24.300 --> 00:00:43.400
+<v Rodrigo Siqueira (Atendimento PF)>Na maioria dos casos o cliente liga na central dizendo que não reconhece uma compra. O atendente abre a fatura, acha a transação e pergunta se o cartão está com ele. Se não está, a gente bloqueia o cartão e trata como fraude, e se está, a gente abre como contestação.</v>
+
+7
+00:00:44.000 --> 00:00:47.100
+<v Juliana Prado (Analista de Requisitos)>E o que o atendente registra nesse momento?</v>
+
+8
+00:00:47.700 --> 00:00:58.800
+<v Rodrigo Siqueira (Atendimento PF)>Data da compra, valor, nome do estabelecimento e o motivo. O motivo hoje é um campo livre, e isso é um problema, porque cada atendente escreve de um jeito.</v>
+
+9
+00:00:59.400 --> 00:01:15.500
+<v Camila Antunes (Cartões)>É, e isso atrapalha muito a gente lá na frente. Para mandar para a bandeira eu preciso do motivo padronizado, o reason code. O sistema deve oferecer uma lista fechada de motivos, mapeada para os reason codes de cada bandeira.</v>
+
+10
+00:01:16.100 --> 00:01:18.800
+<v Juliana Prado (Analista de Requisitos)>Quais seriam esses motivos principais?</v>
+
+11
+00:01:19.400 --> 00:01:32.300
+<v Camila Antunes (Cartões)>Compra não reconhecida, produto não entregue, cobrança em duplicidade, valor diferente do combinado e cancelamento não processado. Tem outros, mas esses cobrem a maioria dos casos.</v>
+
+12
+00:01:32.900 --> 00:01:37.100
+<v Juliana Prado (Analista de Requisitos)>Entendi. Rodrigo, existe um prazo para o cliente contestar?</v>
+
+13
+00:01:37.700 --> 00:01:43.600
+<v Rodrigo Siqueira (Atendimento PF)>Existe. O cliente tem 90 dias a partir da data da compra para abrir a contestação.</v>
+
+14
+00:01:44.200 --> 00:01:53.800
+<v Camila Antunes (Cartões)>Olha, Rodrigo, pela regra que a gente usa com as bandeiras, o cliente tem 120 dias a partir da data da compra para abrir a contestação.</v>
+
+15
+00:01:54.400 --> 00:01:57.700
+<v Rodrigo Siqueira (Atendimento PF)>Sério? No roteiro do atendimento está noventa.</v>
+
+16
+00:01:58.300 --> 00:02:07.300
+<v Juliana Prado (Analista de Requisitos)>Vou anotar as duas versões e confirmar com o regulamento do cartão. Camila, depois que a contestação é aberta, o que acontece?</v>
+
+17
+00:02:07.900 --> 00:02:20.500
+<v Camila Antunes (Cartões)>A gente analisa e, se faz sentido, lança o crédito provisório na fatura do cliente. O crédito provisório deve ser lançado em até 5 dias úteis depois da abertura da contestação.</v>
+
+18
+00:02:21.100 --> 00:02:23.200
+<v Juliana Prado (Analista de Requisitos)>Esse lançamento é automático?</v>
+
+19
+00:02:23.800 --> 00:02:27.700
+<v Camila Antunes (Cartões)>Hoje é manual, uma pessoa do meu time lança um por um.</v>
+
+20
+00:02:28.300 --> 00:02:42.400
+<v Eduardo Barreto (Prevenção a Fraudes)>E aqui entra a parte de fraude. Antes do crédito provisório a gente olha o MCC do estabelecimento e o histórico do cliente. Se o MCC é de alto risco, tipo apostas ou criptoativos, a análise é outra.</v>
+
+21
+00:02:43.000 --> 00:02:46.600
+<v Juliana Prado (Analista de Requisitos)>Eduardo, quem define quais MCCs são de alto risco?</v>
+
+22
+00:02:47.200 --> 00:02:52.400
+<v Eduardo Barreto (Prevenção a Fraudes)>Tem uma lista que o pessoal de risco mantém, e ela muda de vez em quando.</v>
+
+23
+00:02:53.000 --> 00:02:58.600
+<v Juliana Prado (Analista de Requisitos)>Que time de risco, exatamente? Risco operacional ou o time de regras de fraude?</v>
+
+24
+00:02:59.200 --> 00:03:03.800
+<v Eduardo Barreto (Prevenção a Fraudes)>Hum, sinceramente não sei te dizer. Eu recebo a lista por e-mail.</v>
+
+25
+00:03:04.400 --> 00:03:10.500
+<v Juliana Prado (Analista de Requisitos)>Vou marcar como ponto aberto. Rodrigo, você tem um caso recente para ilustrar o fluxo?</v>
+
+26
+00:03:11.100 --> 00:03:27.700
+<v Rodrigo Siqueira (Atendimento PF)>Tenho. Semana passada uma cliente, a Marina Soares, CPF 705.219.463-52, ligou contestando duas compras de 389 reais numa loja online. O cartão adicional estava no nome do marido, CPF 36290715895, e foi esse cartão que fez as compras.</v>
+
+27
+00:03:28.300 --> 00:03:37.700
+<v Camila Antunes (Cartões)>Esse é o caso clássico de cartão adicional. A contestação tem que ser aberta pelo titular, mesmo quando a transação é do adicional.</v>
+
+28
+00:03:38.300 --> 00:03:58.200
+<v Rodrigo Siqueira (Atendimento PF)>Isso. Ela mandou os comprovantes pelo e-mail marina.soares@exemplo.com.br, que ficou registrado no protocolo, e o telefone de contato dela é (21) 99123-4567. E, olha, no protocolo também ficou gravado o número completo do cartão, 4111 1111 1111 1111, o que nem deveria acontecer.</v>
+
+29
+00:03:58.800 --> 00:04:08.500
+<v Eduardo Barreto (Prevenção a Fraudes)>Isso não pode acontecer de jeito nenhum. O sistema não pode exibir nem gravar o número completo do cartão, só os quatro últimos dígitos.</v>
+
+30
+00:04:09.100 --> 00:04:12.700
+<v Juliana Prado (Analista de Requisitos)>Anotado. Camila, e o prazo de resposta à bandeira?</v>
+
+31
+00:04:13.300 --> 00:04:28.200
+<v Camila Antunes (Cartões)>Depende da bandeira e do reason code, mas em geral a gente tem 30 dias para enviar a documentação depois que o estabelecimento reapresenta. Se perder o prazo de resposta à bandeira, o banco assume o prejuízo.</v>
+
+32
+00:04:28.800 --> 00:04:32.000
+<v Juliana Prado (Analista de Requisitos)>Então o sistema precisa controlar esse prazo?</v>
+
+33
+00:04:32.600 --> 00:04:40.700
+<v Camila Antunes (Cartões)>Precisa, e tem que avisar com antecedência. Hoje a gente controla numa planilha e já perdeu prazo por causa disso.</v>
+
+34
+00:04:41.300 --> 00:04:44.400
+<v Juliana Prado (Analista de Requisitos)>Com quanta antecedência ele deveria avisar?</v>
+
+35
+00:04:45.000 --> 00:04:48.100
+<v Camila Antunes (Cartões)>Uns dias antes, o suficiente para dar tempo.</v>
+
+36
+00:04:48.700 --> 00:04:51.500
+<v Juliana Prado (Analista de Requisitos)>Você consegue me dar um número de dias?</v>
+
+37
+00:04:52.100 --> 00:04:55.500
+<v Camila Antunes (Cartões)>Eu diria cinco dias, mas tem que ver com o time.</v>
+
+38
+00:04:56.100 --> 00:05:10.000
+<v Rodrigo Siqueira (Atendimento PF)>Uma coisa que o atendimento sofre muito é o cliente ligar de novo perguntando o status, e o atendente não achar a contestação. A consulta da contestação precisa abrir rápido na tela do atendente.</v>
+
+39
+00:05:10.600 --> 00:05:14.100
+<v Juliana Prado (Analista de Requisitos)>Quando você diz rápido, quanto tempo é aceitável?</v>
+
+40
+00:05:14.700 --> 00:05:22.400
+<v Rodrigo Siqueira (Atendimento PF)>A tela de consulta de contestação deve carregar em até 3 segundos, porque o cliente está na linha esperando.</v>
+
+41
+00:05:23.000 --> 00:05:32.000
+<v Eduardo Barreto (Prevenção a Fraudes)>E tem a questão do canal digital. Hoje só dá para contestar pela central, e o cliente deveria conseguir abrir pelo aplicativo.</v>
+
+42
+00:05:32.600 --> 00:05:44.600
+<v Rodrigo Siqueira (Atendimento PF)>Concordo. A abertura de contestação pelo aplicativo tem que estar disponível 24 horas por dia, sete dias por semana, porque fraude não acontece só no horário comercial.</v>
+
+43
+00:05:45.200 --> 00:05:49.100
+<v Juliana Prado (Analista de Requisitos)>E quem dá a resposta para o cliente sobre o resultado?</v>
+
+44
+00:05:49.700 --> 00:06:06.200
+<v Rodrigo Siqueira (Atendimento PF)>Hoje o cliente fica sem saber. Pela Resolução CMN 4.949 a gente tem que tratar o cliente com transparência e dar informação clara sobre o andamento. O cliente precisa receber uma notificação a cada mudança de status da contestação.</v>
+
+45
+00:06:06.800 --> 00:06:18.700
+<v Camila Antunes (Cartões)>Só um detalhe. Quando a contestação é negada, o crédito provisório é estornado, e isso tem que estar explicado na notificação, senão vira reclamação no Banco Central.</v>
+
+46
+00:06:19.300 --> 00:06:24.900
+<v Juliana Prado (Analista de Requisitos)>Faz sentido. E quando a bandeira dá ganho de causa para o cliente, o que muda?</v>
+
+47
+00:06:25.500 --> 00:06:39.800
+<v Camila Antunes (Cartões)>Aí o crédito provisório vira definitivo e a contestação é encerrada. Ah, e lembrando uma regra importante. O crédito provisório deve ser lançado em até 10 dias úteis depois da abertura da contestação.</v>
+
+48
+00:06:40.400 --> 00:06:49.000
+<v Eduardo Barreto (Prevenção a Fraudes)>Para valores altos, acima de 5 mil reais, a Prevenção a Fraudes precisa aprovar o crédito provisório antes do lançamento.</v>
+
+49
+00:06:49.600 --> 00:06:52.900
+<v Juliana Prado (Analista de Requisitos)>Isso vale para qualquer motivo de contestação?</v>
+
+50
+00:06:53.500 --> 00:06:59.200
+<v Eduardo Barreto (Prevenção a Fraudes)>Acho que só para compra não reconhecida, mas na prática a gente olha quase tudo.</v>
+
+51
+00:06:59.800 --> 00:07:03.700
+<v Juliana Prado (Analista de Requisitos)>E sobre a retenção dos documentos que o cliente envia?</v>
+
+52
+00:07:04.300 --> 00:07:16.700
+<v Eduardo Barreto (Prevenção a Fraudes)>Pela LGPD a gente só pode guardar o necessário para a contestação e para a defesa do banco. Não pode usar esses documentos para outra finalidade, tipo campanha de marketing.</v>
+
+53
+00:07:17.300 --> 00:07:24.700
+<v Camila Antunes (Cartões)>E é obrigatório guardar o dossiê da contestação pelo menos até o fim do prazo de arbitragem da bandeira.</v>
+
+54
+00:07:25.300 --> 00:07:28.200
+<v Juliana Prado (Analista de Requisitos)>Quanto tempo é esse prazo de arbitragem?</v>
+
+55
+00:07:28.800 --> 00:07:32.200
+<v Camila Antunes (Cartões)>Varia por bandeira, a gente teria que levantar.</v>
+
+56
+00:07:32.800 --> 00:07:37.500
+<v Juliana Prado (Analista de Requisitos)>Certo. E a integração com a bandeira, é por sistema ou por portal?</v>
+
+57
+00:07:38.100 --> 00:07:47.300
+<v Camila Antunes (Cartões)>Por portal, cada bandeira tem o seu, e o analista digita tudo de novo lá. O ideal é o sistema enviar direto pela API da bandeira.</v>
+
+58
+00:07:47.900 --> 00:07:50.800
+<v Juliana Prado (Analista de Requisitos)>E se a API da bandeira ficar fora do ar?</v>
+
+59
+00:07:51.400 --> 00:07:57.000
+<v Camila Antunes (Cartões)>Aí tem que ter uma fila e reenviar depois, sem o analista precisar fazer nada.</v>
+
+60
+00:07:57.600 --> 00:08:24.200
+<v Juliana Prado (Analista de Requisitos)>Deixa eu resumir. O atendimento abre a contestação com motivo padronizado, Cartões lança o crédito provisório e controla o prazo da bandeira, Fraudes analisa MCC e valores altos, e o cliente é notificado a cada mudança de status. Ficaram em aberto o prazo para o cliente contestar, a antecedência do alerta de prazo e quem mantém a lista de MCCs de alto risco. Está certo?</v>
+
+61
+00:08:24.800 --> 00:08:26.000
+<v Rodrigo Siqueira (Atendimento PF)>Está certo.</v>
+
+62
+00:08:26.600 --> 00:08:27.800
+<v Camila Antunes (Cartões)>Certo, é isso.</v>
+
+63
+00:08:28.400 --> 00:08:29.600
+<v Eduardo Barreto (Prevenção a Fraudes)>Perfeito.</v>
+
+64
+00:08:30.200 --> 00:08:34.900
+<v Juliana Prado (Analista de Requisitos)>Obrigada, pessoal. Vou circular as perguntas em aberto ainda hoje.</v>

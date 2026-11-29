@@ -1,0 +1,64 @@
+Thiago Ramalho (Analista de Requisitos): Olá, pessoal, obrigado pelo tempo. Hoje eu quero entender como o perfil de investidor, o suitability, deve aparecer e ser usado dentro do CRM. Posso gravar?
+Beatriz Cunha (Produtos de Investimento PF): Pode.
+Leandro Matos (CRM): Claro.
+Fernanda Okada (Compliance): Pode sim.
+Thiago Ramalho (Analista de Requisitos): Beatriz, como funciona hoje o suitability para o cliente pessoa física?
+Beatriz Cunha (Produtos de Investimento PF): O cliente responde um questionário, no aplicativo ou com o gerente, e o sistema de investimentos calcula o perfil, que pode ser conservador, moderado ou arrojado. O problema é que o CRM não enxerga esse perfil. O gerente abre o CRM para preparar a conversa e não sabe se o cliente pode receber oferta de um fundo multimercado, por exemplo.
+Thiago Ramalho (Analista de Requisitos): Leandro, o CRM recebe alguma informação do sistema de investimentos hoje?
+Leandro Matos (CRM): Recebe uma carga noturna com saldo e produtos, mas não o perfil. A ideia é consumir a API de perfil que o time de investimentos publicou no ano passado.
+Thiago Ramalho (Analista de Requisitos): E essa API está pronta para isso?
+Leandro Matos (CRM): Está publicada, mas não sei se aguenta o volume do CRM. A consulta do perfil precisa responder em até 3 segundos, senão a tela do gerente fica travada.
+Beatriz Cunha (Produtos de Investimento PF): E a API de perfil tem que estar disponível 99,5% do tempo, porque o gerente usa no atendimento o dia inteiro.
+Thiago Ramalho (Analista de Requisitos): Fernanda, do ponto de vista regulatório, o que é obrigatório?
+Fernanda Okada (Compliance): A base é a Resolução CVM 30. Ela diz que a instituição não pode recomendar produto ou serviço sem verificar se ele é adequado ao perfil do cliente. Na nossa política, o perfil do cliente vale por 24 meses, que é o máximo que a Resolução permite.
+Beatriz Cunha (Produtos de Investimento PF): Fernanda, acho que não é bem assim. Na nossa política, o perfil do cliente vale por 12 meses, foi o que o comitê de produtos aprovou.
+Fernanda Okada (Compliance): Eu tenho quase certeza que é 24, mas vou checar a versão mais recente da política.
+Thiago Ramalho (Analista de Requisitos): Vou registrar as duas versões como conflito a resolver. Leandro, o que o CRM deve fazer quando o perfil vencer?
+Leandro Matos (CRM): Deve mostrar um alerta no cartão do cliente e bloquear a recomendação de produtos de investimento até o cliente refazer o questionário.
+Fernanda Okada (Compliance): Bloquear a recomendação, sim. Mas o cliente pode continuar investindo por iniciativa própria, desde que a gente alerte sobre o perfil desatualizado e ele assine uma declaração expressa de ciência.
+Thiago Ramalho (Analista de Requisitos): Essa declaração hoje é registrada onde?
+Beatriz Cunha (Produtos de Investimento PF): No sistema de investimentos. O CRM precisaria pelo menos mostrar que existe uma declaração assinada e a data.
+Thiago Ramalho (Analista de Requisitos): Beatriz, que outras regras de adequação vocês aplicam?
+Beatriz Cunha (Produtos de Investimento PF): Tem a matriz de produtos por perfil. Conservador só vê renda fixa de baixo risco e fundos conservadores, moderado pode ter multimercado e um pouco de renda variável, e arrojado pode tudo, inclusive COE e produtos complexos. E tem o alerta de desenquadramento. O alerta de desenquadramento tem que aparecer para o gerente quando a carteira tiver mais de 20% em produtos acima do perfil.
+Leandro Matos (CRM): Esse percentual quem calcula, o CRM ou o sistema de investimentos?
+Beatriz Cunha (Produtos de Investimento PF): Hum, acho que o sistema de investimentos já calcula, e o pessoal de risco vê isso todo mês.
+Thiago Ramalho (Analista de Requisitos): Quando você fala o pessoal de risco, é Risco de Mercado ou a área de controles de suitability?
+Beatriz Cunha (Produtos de Investimento PF): Sinceramente, não tenho certeza. Preciso perguntar.
+Fernanda Okada (Compliance): Na minha visão é Compliance que monitora, mas quem gera o relatório é outra área.
+Thiago Ramalho (Analista de Requisitos): Ok, ponto aberto. Leandro, quem no banco pode ver o perfil do cliente no CRM?
+Leandro Matos (CRM): Hoje todo mundo que acessa o cartão do cliente vê tudo, gerente, assistente e atendimento.
+Fernanda Okada (Compliance): E aí entra a LGPD. O perfil de investidor e as respostas do questionário revelam patrimônio e renda, então o acesso tem que ser restrito a quem precisa. O sistema não pode mostrar as respostas do questionário para o atendimento geral, só o perfil final.
+Leandro Matos (CRM): Dá para fazer por papel de acesso, o CRM já tem esse controle.
+Thiago Ramalho (Analista de Requisitos): Ótimo. Vocês têm um exemplo de cliente com perfil vencido para eu usar como caso de teste?
+Leandro Matos (CRM): Tenho. No ambiente de homologação tem a cliente Helena Vasconcelos, CPF 591.046.832-24, não, espera, errei a ordem dos dígitos. O CPF certo é 591.046.832-42.
+Thiago Ramalho (Analista de Requisitos): E qual é a situação dela?
+Leandro Matos (CRM): Perfil moderado, vencido desde março. O e-mail de cadastro é investidor.teste@exemplo.com.br, e o cônjuge, que é cotitular da conta, tem CPF 24681357928.
+Fernanda Okada (Compliance): Só um cuidado, Thiago. Mesmo sendo homologação, esses dados não devem ir para o documento de requisitos.
+Thiago Ramalho (Analista de Requisitos): Pode deixar, vou anonimizar. Leandro, quando o CRM chamar a API de perfil, ele deve guardar o perfil ou consultar toda vez?
+Leandro Matos (CRM): Na minha opinião, consultar toda vez, para não ter divergência. Mas se a API cair, o gerente fica sem nada.
+Beatriz Cunha (Produtos de Investimento PF): Então guarda uma cópia com a data da última consulta e mostra essa data na tela.
+Leandro Matos (CRM): Pode ser. Mas aí precisa de uma regra de quanto tempo essa cópia vale.
+Thiago Ramalho (Analista de Requisitos): Quanto tempo vocês acham razoável?
+Beatriz Cunha (Produtos de Investimento PF): Um tempo curto, umas poucas horas.
+Leandro Matos (CRM): Para mim, o mesmo dia já está bom.
+Thiago Ramalho (Analista de Requisitos): Vou deixar como decisão a tomar. Fernanda, existe algum prazo para o banco agir quando o perfil vence?
+Fernanda Okada (Compliance): O prazo regulatório é o de atualização que eu falei. Depois disso, a recomendação fica proibida até a atualização, e tem que ficar registrado no CRM quando o alerta foi exibido e se o gerente ofereceu a atualização.
+Beatriz Cunha (Produtos de Investimento PF): E tem a parte de produtos complexos. Para COE e fundos com risco de perda maior que o capital investido, é obrigatório o cliente ter perfil arrojado e o gerente registrar a justificativa da recomendação.
+Thiago Ramalho (Analista de Requisitos): Isso vale para a oferta pelo aplicativo também?
+Beatriz Cunha (Produtos de Investimento PF): Vale. No aplicativo o cliente não pode nem ver a oferta de produto acima do perfil na vitrine principal.
+Leandro Matos (CRM): Mas ele pode procurar e investir por conta própria, e aí cai na declaração de ciência que a Fernanda falou.
+Fernanda Okada (Compliance): Isso. E a declaração deve ser guardada junto com o registro da operação.
+Thiago Ramalho (Analista de Requisitos): Leandro, quantos gerentes usam o CRM ao mesmo tempo no pico?
+Leandro Matos (CRM): No começo do mês, uns oito mil, mais ou menos. A maioria acessa de manhã.
+Thiago Ramalho (Analista de Requisitos): E esse volume já foi testado contra a API de perfil?
+Leandro Matos (CRM): Ainda não. A API foi feita para o aplicativo, que tem um padrão de acesso diferente.
+Beatriz Cunha (Produtos de Investimento PF): Voltando à matriz de perfil, só para deixar registrado. O alerta de desenquadramento tem que aparecer para o gerente quando a carteira tiver mais de 30% em produtos acima do perfil.
+Thiago Ramalho (Analista de Requisitos): Anotado. Mais alguma regra sobre a comunicação com o cliente?
+Fernanda Okada (Compliance): O gerente precisa explicar o motivo do bloqueio de forma clara, sem jargão. E a comunicação não pode pressionar o cliente a mudar de perfil só para conseguir comprar um produto.
+Beatriz Cunha (Produtos de Investimento PF): Isso acontece, viu? Tem gerente que sugere o cliente responder o questionário de novo só para virar arrojado.
+Fernanda Okada (Compliance): E é exatamente isso que a gente precisa coibir. O sistema deve registrar quando o cliente refaz o questionário mais de uma vez no mesmo mês e mandar o caso para análise de Compliance.
+Thiago Ramalho (Analista de Requisitos): Deixa eu resumir. O CRM vai consumir a API de perfil, mostrar o perfil e a validade, bloquear recomendação com perfil vencido ou inadequado, exibir o alerta de desenquadramento e restringir o acesso por papel. Ficaram em aberto a validade do perfil, o tempo de cópia da consulta e quem monitora o desenquadramento. Está correto?
+Beatriz Cunha (Produtos de Investimento PF): Correto.
+Leandro Matos (CRM): Correto, e eu preciso de uma estimativa de volume para conversar com o time da API.
+Fernanda Okada (Compliance): Correto para mim.
+Thiago Ramalho (Analista de Requisitos): Obrigado, pessoal. Mando o resumo e as perguntas em aberto ainda hoje.

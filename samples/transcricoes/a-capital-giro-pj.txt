@@ -1,0 +1,65 @@
+[00:00:04] Renata Moura (Analista de Requisitos): Bom dia a todos, obrigada por virem. A ideia hoje é entender como funciona a renovação do limite de capital de giro para pessoa jurídica, desde o pedido do gerente até a decisão de alçada. Posso gravar e transcrever a conversa?
+[00:00:20] Marcelo Tavares (Gerente PJ): Pode sim, sem problema.
+[00:00:23] Patrícia Lemos (Crédito PJ): Por mim tudo bem.
+[00:00:24] Fábio Nogueira (Coordenador de Crédito PJ): Tudo certo, pode gravar.
+[00:00:27] Renata Moura (Analista de Requisitos): Marcelo, você pode começar contando como a renovação chega hoje para você?
+[00:00:33] Marcelo Tavares (Gerente PJ): Então, hoje o sistema me avisa uns sessenta dias antes do vencimento do limite. Eu ligo para o cliente, peço o balanço atualizado e o faturamento dos últimos doze meses, e monto a proposta na plataforma de crédito. O problema é que é tudo muito manual, eu fico copiando informação de uma tela para outra.
+[00:00:55] Renata Moura (Analista de Requisitos): E esse aviso de sessenta dias é igual para todo cliente?
+[00:00:59] Marcelo Tavares (Gerente PJ): Na maioria dos casos é, sim. Para alguns clientes do segmento corporate acho que é noventa, mas, hum, não tenho certeza.
+[00:01:09] Renata Moura (Analista de Requisitos): Tá, vou anotar como ponto a confirmar. Patrícia, quando a proposta chega no Crédito, o que acontece?
+[00:01:16] Patrícia Lemos (Crédito PJ): A gente recebe a proposta, confere a documentação e roda o rating interno. Se o rating não mudou desde a última concessão e as garantias continuam suficientes, a análise é mais simples. O sistema precisa mostrar para o analista o rating anterior e o rating atual lado a lado, e isso hoje não existe.
+[00:01:38] Renata Moura (Analista de Requisitos): Entendi. E quem define a alçada de aprovação?
+[00:01:42] Fábio Nogueira (Coordenador de Crédito PJ): A alçada depende do valor do limite e do rating. Até um certo valor o gerente geral da agência aprova, acima disso vai para a alçada regional, e o resto vai para o comitê. A renovação precisa passar pelo comitê de crédito quando o limite for acima de 500 mil reais.
+[00:02:02] Marcelo Tavares (Gerente PJ): E isso trava muito a gente, viu? Tem cliente pequeno que renova o mesmo limite há cinco anos e mesmo assim fica esperando.
+[00:02:11] Renata Moura (Analista de Requisitos): Marcelo, quanto tempo leva hoje, do envio da proposta até a resposta?
+[00:02:16] Marcelo Tavares (Gerente PJ): Olha, varia muito. Tem semana que sai em dois dias, tem semana que demora quinze. A regra combinada é que o Crédito tem que devolver o parecer da renovação em até 2 dias úteis.
+[00:02:30] Patrícia Lemos (Crédito PJ): Desculpa, Marcelo, só corrigindo. O prazo de parecer da renovação que está no nosso acordo de nível de serviço é de 5 dias úteis, não dois.
+[00:02:40] Marcelo Tavares (Gerente PJ): Então o acordo está errado, porque o cliente não espera cinco dias.
+[00:02:46] Renata Moura (Analista de Requisitos): Vou registrar as duas versões e a gente valida depois com o documento do acordo. Patrícia, o que faz uma análise demorar?
+[00:02:55] Patrícia Lemos (Crédito PJ): Principalmente documentação incompleta. O gerente manda sem a certidão negativa, sem o balanço assinado, e aí volta. O sistema não pode deixar a proposta seguir para o Crédito sem os documentos anexados.
+[00:03:10] Renata Moura (Analista de Requisitos): Quais documentos entram nessa lista?
+[00:03:13] Patrícia Lemos (Crédito PJ): Balanço e DRE do último exercício, faturamento dos últimos doze meses e contrato social atualizado. É obrigatório anexar o faturamento assinado pelo contador antes de enviar a proposta. Para empresa do Simples a lista é um pouco diferente, mas o pessoal do cadastro sabe qual é.
+[00:03:34] Renata Moura (Analista de Requisitos): Você sabe quem no cadastro é responsável por essa lista?
+[00:03:38] Patrícia Lemos (Crédito PJ): Não sei dizer o nome agora, tem que ver com a coordenação deles.
+[00:03:43] Renata Moura (Analista de Requisitos): Tá certo. Fábio, falando de garantias, como elas entram na análise?
+[00:03:49] Fábio Nogueira (Coordenador de Crédito PJ): Na renovação a gente reavalia as garantias. Pode ser aval dos sócios, cessão fiduciária de recebíveis, aplicação financeira em garantia ou imóvel. A cobertura de garantia deve ser de no mínimo 120% do limite quando o rating for abaixo de B. Para rating A ou B, na maioria dos casos, a gente aceita só o aval.
+[00:04:11] Marcelo Tavares (Gerente PJ): Só para dar um exemplo concreto, eu tenho a Metalúrgica Vale Azul Ltda, CNPJ 34.817.256/0001-08, que renova 800 mil todo ano. O sócio administrador é o senhor Joaquim Brandão, CPF 836.159.274-19, e o avalista é o filho dele, CPF 41852630744.
+[00:04:29] Renata Moura (Analista de Requisitos): Obrigada, mas esses dados não vão para a especificação, vou tratar só como exemplo. Marcelo, como você fala com o cliente durante o processo?
+[00:04:40] Marcelo Tavares (Gerente PJ): Por telefone e por e-mail. O telefone do Joaquim é (11) 98765-4321 e o financeiro manda tudo pelo e-mail tesouraria.valeazul@exemplo.com.br, que é da tesouraria deles. O crédito cai na agência 1234 conta 56789-0, que é a conta movimento da empresa.
+[00:04:58] Renata Moura (Analista de Requisitos): Entendi. E o cliente acompanha o andamento da renovação de algum jeito?
+[00:05:04] Marcelo Tavares (Gerente PJ): Hoje não. Ele me liga perguntando. O ideal é que o status da proposta fique disponível no internet banking PJ, para o próprio cliente ver em que etapa está.
+[00:05:16] Patrícia Lemos (Crédito PJ): Mas sem mostrar o rating, né? O rating é informação interna e o cliente não pode ver.
+[00:05:22] Marcelo Tavares (Gerente PJ): Claro, só a etapa.
+[00:05:24] Renata Moura (Analista de Requisitos): Anotado. Fábio, como funcionam os covenants nesse produto?
+[00:05:29] Fábio Nogueira (Coordenador de Crédito PJ): Para limites maiores a gente coloca covenants financeiros, por exemplo dívida líquida sobre EBITDA abaixo de três vezes. Na renovação o sistema deve verificar se algum covenant foi quebrado no período e mostrar isso no parecer. Hoje o acompanhamento é numa planilha, e o pessoal de risco vê isso uma vez por trimestre.
+[00:05:52] Renata Moura (Analista de Requisitos): Quando você diz o pessoal de risco, é o Risco de Crédito da diretoria ou o time de monitoramento da carteira?
+[00:06:01] Fábio Nogueira (Coordenador de Crédito PJ): Boa pergunta. Acho que é o monitoramento, mas preciso confirmar.
+[00:06:06] Renata Moura (Analista de Requisitos): Combinado. Patrícia, e o tempo de resposta da plataforma, tem reclamação?
+[00:06:12] Patrícia Lemos (Crédito PJ): Tem, a consulta de endividamento no SCR demora demais, o analista clica e fica esperando. A consulta ao SCR e ao bureau tem que retornar em até 3 segundos, senão o analista desiste e abre outra tela.
+[00:06:26] Marcelo Tavares (Gerente PJ): E a tela de proposta precisa ser rápida também, porque eu monto proposta com o cliente na minha frente.
+[00:06:34] Renata Moura (Analista de Requisitos): Rápida quanto, Marcelo? Você consegue me dar um número?
+[00:06:39] Marcelo Tavares (Gerente PJ): Ah, rápida, sabe? Que não trave.
+[00:06:42] Renata Moura (Analista de Requisitos): Tá, vou deixar como pergunta em aberto. E sobre horário, a plataforma precisa funcionar fora do expediente?
+[00:06:50] Marcelo Tavares (Gerente PJ): Precisa. Eu atendo cliente no sábado de manhã muitas vezes. A plataforma de proposta deve estar disponível 24 horas por dia, sete dias por semana.
+[00:07:01] Fábio Nogueira (Coordenador de Crédito PJ): Vinte e quatro por sete para montar proposta tudo bem, mas o motor de rating roda em lote de madrugada, então tem uma janela de manutenção.
+[00:07:11] Renata Moura (Analista de Requisitos): Fábio, voltando às alçadas, quais são os níveis exatos hoje?
+[00:07:16] Fábio Nogueira (Coordenador de Crédito PJ): Até 200 mil quem aprova é o gerente geral da agência. Acima de 200 mil e até o limite do comitê, aprova a alçada regional de crédito. A renovação precisa passar pelo comitê de crédito quando o limite for acima de 1 milhão de reais.
+[00:07:33] Marcelo Tavares (Gerente PJ): E quando é renovação sem aumento? Tem que passar pelo mesmo caminho?
+[00:07:39] Fábio Nogueira (Coordenador de Crédito PJ): Hoje passa. A gente discutiu um fluxo simplificado, em que a renovação sem aumento de valor e sem piora de rating é aprovada uma alçada abaixo, mas isso ainda não foi aprovado pela diretoria.
+[00:07:53] Renata Moura (Analista de Requisitos): Então isso é uma regra em discussão, não uma regra vigente, certo?
+[00:07:58] Fábio Nogueira (Coordenador de Crédito PJ): Exatamente, isso não pode entrar como regra ainda.
+[00:08:03] Patrícia Lemos (Crédito PJ): Uma coisa importante, Renata. O parecer do Crédito tem que ficar registrado com o nome do analista, a data e a justificativa, porque a auditoria interna pede isso toda vez.
+[00:08:16] Renata Moura (Analista de Requisitos): Por quanto tempo esse registro precisa ser guardado?
+[00:08:20] Patrícia Lemos (Crédito PJ): Acho que cinco anos, mas o jurídico sabe melhor.
+[00:08:24] Renata Moura (Analista de Requisitos): E sobre os dados pessoais de sócios e avalistas, vocês têm alguma orientação?
+[00:08:30] Patrícia Lemos (Crédito PJ): Tem a LGPD, né. O sistema só deve mostrar o CPF completo dos sócios para quem tem perfil de analista de crédito. Para o resto, tem que aparecer mascarado.
+[00:08:42] Fábio Nogueira (Coordenador de Crédito PJ): E o acesso à plataforma precisa seguir a política de segurança cibernética do banco, aquela que atende a Resolução CMN 4.893. Isso a TI já conhece bem.
+[00:08:53] Renata Moura (Analista de Requisitos): Perfeito. Marcelo, quando o comitê reprova ou aprova com condição, como você fica sabendo?
+[00:09:00] Marcelo Tavares (Gerente PJ): Recebo um e-mail genérico, sem detalhe. O sistema deve me notificar na hora, com a condição escrita, por exemplo aumento de garantia ou redução de prazo. E eu tenho que conseguir reenviar a proposta ajustada sem digitar tudo de novo.
+[00:09:17] Renata Moura (Analista de Requisitos): Fábio, a aprovação do comitê tem prazo de validade?
+[00:09:21] Fábio Nogueira (Coordenador de Crédito PJ): Tem. A aprovação vale por noventa dias, e se o contrato não for formalizado nesse prazo a proposta precisa voltar para análise.
+[00:09:31] Renata Moura (Analista de Requisitos): Deixa eu resumir para ver se entendi. A renovação começa com o aviso de vencimento, o gerente monta a proposta com os documentos, o Crédito analisa rating e garantias, e a decisão segue a alçada. Ficaram em aberto o prazo de parecer, o tempo de resposta da tela de proposta e quem do risco acompanha os covenants. Está correto?
+[00:09:55] Marcelo Tavares (Gerente PJ): Está, só acrescentaria que o cliente precisa receber uma confirmação quando o limite for renovado.
+[00:10:03] Patrícia Lemos (Crédito PJ): Correto para mim.
+[00:10:04] Fábio Nogueira (Coordenador de Crédito PJ): Para mim também.
+[00:10:06] Renata Moura (Analista de Requisitos): Ótimo, muito obrigada. Mando as perguntas em aberto por e-mail ainda hoje.
