@@ -18,6 +18,7 @@ from __future__ import annotations
 import os
 import threading
 import time
+from collections import deque
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -74,6 +75,11 @@ _PROVEDOR: dict[str, str] = {
     "openai_compat": "openai_compat",
     "fake": "fake",
 }
+# Cada teste chama o provedor com as credenciais salvas e pode custar. O limite vale por arquivo de
+# configuração e por usuário, no processo.
+LIMITE_TESTES_POR_MINUTO = 10
+_TESTES: dict[tuple[Path, str], deque[float]] = {}
+_TESTES_TRAVA = threading.Lock()
 _REGISTRO_POR_PAPEL: dict[Papel, dict[str, Callable[..., Any]]] = {
     "fonte": FONTES,
     "rastreador": RASTREADORES,
@@ -334,6 +340,7 @@ class ConfiguracaoStore:
         env_file: str | None = ".env",
         fabrica_http: FabricaHttp | None = None,
         fabrica_llm: Callable[[ConfiguracaoLLM, Mapping[str, Preco]], LLM] = criar_llm,
+        relogio_testes: Callable[[], float] = time.monotonic,
     ):
         self.arquivo = (Path(raiz_dados) / ARQUIVO).resolve()
         self.auditoria: LogAuditoria = log_global(raiz_dados)
@@ -342,6 +349,7 @@ class ConfiguracaoStore:
         self._fabrica_llm = fabrica_llm
         self._trava: threading.RLock = trava_de(self.arquivo.parent)
         self._cofre: Cofre | None = None
+        self._relogio_testes = relogio_testes
 
     def __repr__(self) -> str:
         return f"ConfiguracaoStore({self.arquivo})"
@@ -616,12 +624,37 @@ class ConfiguracaoStore:
     def _segredos_em_claro(self, r: _Resolvido) -> list[str]:
         return [v.get_secret_value() for v in r.valores.values() if isinstance(v, SecretStr)]
 
+    def _sem_cota(self, usuario: Usuario) -> ResultadoTeste | None:
+        agora = self._relogio_testes()
+        with _TESTES_TRAVA:
+            feitos = _TESTES.setdefault((self.arquivo, usuario.login), deque())
+            while feitos and agora - feitos[0] >= 60:
+                feitos.popleft()
+            if len(feitos) >= LIMITE_TESTES_POR_MINUTO:
+                return ResultadoTeste(
+                    ok=False,
+                    latencia_ms=0,
+                    mensagem=f"Limite de {LIMITE_TESTES_POR_MINUTO} testes por minuto atingido. Aguarde um pouco.",
+                    causa="limite_taxa",
+                )
+            feitos.append(agora)
+        return None
+
     def testar_llm(self, usuario: Usuario, tipo: str | None = None) -> ResultadoTeste:
-        """Uma chamada mínima ao perfil (o ativo, sem `tipo`). Custa poucos tokens no provedor real."""
+        """Uma chamada mínima ao perfil (o ativo, sem `tipo`). Custa poucos tokens no provedor real.
+
+        Só admin, com limite de testes por minuto; cada teste vira um evento `config.testar_llm`.
+        """
+        _exigir_admin(usuario)
         doc, amb = self._ler(), _ler_ambiente(self._env_file)
         tipo = tipo or self._ativo(doc, amb)[0]
         if tipo not in DESCRITORES_LLM:
             raise ErroConfiguracao(f"perfil de LLM desconhecido: {tipo!r}")
+        resultado = self._sem_cota(usuario) or self._testar_llm(doc, amb, tipo)
+        self._registrar_teste(usuario, "config.testar_llm", f"llm:{tipo}", resultado)
+        return resultado
+
+    def _testar_llm(self, doc: Documento, amb: _Ambiente, tipo: str) -> ResultadoTeste:
         inicio = time.monotonic()
         segredos: list[str] = []
         try:
@@ -661,14 +694,22 @@ class ConfiguracaoStore:
                 causa=None if ok else "resposta_invalida",
                 uso=uso,
             )
-        self._registrar_teste(usuario, f"llm:{tipo}", resultado)
         return resultado
 
     def testar_conexao(self, usuario: Usuario, tipo: str) -> ResultadoTeste:
-        """Uma busca de uma palavra, que só lê. Serve para os cinco conectores."""
+        """Uma busca de uma palavra, que só lê. Serve para os cinco conectores.
+
+        Só admin, com limite de testes por minuto; cada teste vira um evento `config.testar_conexao`.
+        """
+        _exigir_admin(usuario)
         if tipo not in DESCRITORES_CONEXAO:
             raise ErroConfiguracao(f"conexão desconhecida: {tipo!r}")
         doc, amb = self._ler(), _ler_ambiente(self._env_file)
+        resultado = self._sem_cota(usuario) or self._testar_conexao(doc, amb, tipo)
+        self._registrar_teste(usuario, "config.testar_conexao", f"conexao:{tipo}", resultado)
+        return resultado
+
+    def _testar_conexao(self, doc: Documento, amb: _Ambiente, tipo: str) -> ResultadoTeste:
         inicio = time.monotonic()
         segredos: list[str] = []
         try:
@@ -695,13 +736,12 @@ class ConfiguracaoStore:
                 mensagem=f"{DESCRITORES_CONEXAO[tipo].rotulo} respondeu em {_ms(inicio)} ms "
                 f"({len(achados)} resultado(s) na busca de teste).",
             )
-        self._registrar_teste(usuario, f"conexao:{tipo}", resultado)
         return resultado
 
-    def _registrar_teste(self, usuario: Usuario, alvo: str, r: ResultadoTeste) -> None:
+    def _registrar_teste(self, usuario: Usuario, acao: str, alvo: str, r: ResultadoTeste) -> None:
         self.auditoria.registrar(
             usuario.login,
-            "config.testar",
+            acao,
             alvo=alvo,
             detalhes={"ok": r.ok, "causa": r.causa, "latencia_ms": r.latencia_ms},
             uso_llm=r.uso,

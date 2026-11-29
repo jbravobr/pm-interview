@@ -146,3 +146,33 @@ def test_so_admin_altera(store):
         store.ativar_llm(ANALISTA, "fake")
     with pytest.raises(ConfiguracaoNegada):
         store.salvar_conexao(ANALISTA, "jira", habilitada=True)
+
+
+def test_testes_de_conexao_exigem_admin(store):
+    with pytest.raises(ConfiguracaoNegada):
+        store.testar_llm(ANALISTA, "fake")
+    with pytest.raises(ConfiguracaoNegada):
+        store.testar_conexao(ANALISTA, "fake")
+    assert not store.auditoria.arquivo.exists()
+
+
+def test_limite_de_testes_por_usuario_por_minuto(tmp_path):
+    agora = [1000.0]
+    chamadas: list[str] = []
+
+    def fabrica(cfg, precos):
+        chamadas.append(cfg.provedor)
+        return criar_llm(cfg, precos)
+
+    store = ConfiguracaoStore(tmp_path, env_file=None, fabrica_llm=fabrica, relogio_testes=lambda: agora[0])
+    resultados = [store.testar_llm(ADMIN, "fake") for _ in range(6)]
+    resultados += [store.testar_conexao(ADMIN, "fake") for _ in range(5)]
+    assert [r.ok for r in resultados] == [True] * 10 + [False]
+    assert resultados[-1].causa == "limite_taxa" and "10 testes por minuto" in resultados[-1].mensagem
+    assert len(chamadas) == 6
+    agora[0] += 60
+    assert store.testar_conexao(ADMIN, "fake").ok
+    eventos = store.auditoria.consultar(acao="config")
+    assert [e.acao for e in eventos].count("config.testar_llm") == 6
+    assert [e.acao for e in eventos].count("config.testar_conexao") == 6
+    assert eventos[10].detalhes == {"ok": False, "causa": "limite_taxa", "latencia_ms": 0}

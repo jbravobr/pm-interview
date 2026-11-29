@@ -176,7 +176,7 @@ def test_testar_conexao_ok_com_mock_transport(tmp_path):
     r = store.testar_conexao(ADMIN, "jira")
     assert r.ok and r.causa is None and "Jira respondeu" in r.mensagem
     assert pedidos[0].method == "GET" and pedidos[0].url.path == "/rest/api/3/search/jql"
-    (evento,) = store.auditoria.consultar(acao="config.testar")
+    (evento,) = store.auditoria.consultar(acao="config.testar_conexao")
     assert (evento.alvo, evento.detalhes["ok"]) == ("conexao:jira", True)
 
 
@@ -201,7 +201,7 @@ def test_testar_conexao_incompleta_diz_o_que_falta(store):
 def test_testar_llm_fake_registra_uso(store):
     r = store.testar_llm(ADMIN, "fake")
     assert r.ok and r.uso is not None and r.uso.tarefa == "teste_conexao"
-    (evento,) = store.auditoria.consultar(acao="config.testar")
+    (evento,) = store.auditoria.consultar(acao="config.testar_llm")
     assert evento.alvo == "llm:fake" and evento.uso_llm == r.uso
 
 
