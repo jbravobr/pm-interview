@@ -1,0 +1,225 @@
+from dataclasses import dataclass
+from datetime import UTC, datetime
+
+import pytest
+
+from estudio.domain.models import Entrevista, NaturezaPergunta, Pergunta, StatusPergunta
+from estudio.llm.fake import LLMFake
+from estudio.pipeline.questionamento import (
+    MARCA_FATO_NAO_ENCONTRADO,
+    PerguntaFechada,
+    fronteira,
+    incorporar,
+    nova_rodada,
+    pode_confirmar,
+    questionario_md,
+    resolver_fatos,
+    responder,
+)
+
+from .test_analisar import req, wfl
+
+AGORA = datetime(2026, 11, 29, 15, 0, tzinfo=UTC)
+
+
+def prg(id_, depende_de=(), natureza="decisao", status="aberta", afeta=(), opcoes=()):
+    return Pergunta(
+        id=id_,
+        entrevista_id="ENT-0001",
+        titulo=f"Qual a regra {id_}?",
+        corpo="Contexto da dúvida.",
+        opcoes=list(opcoes),
+        recomendacao=f"Adotar a regra recomendada para {id_}.",
+        natureza=natureza,
+        depende_de=list(depende_de),
+        afeta=list(afeta),
+        status=status,
+    )
+
+
+def ids(perguntas):
+    return [p.id for p in perguntas]
+
+
+@dataclass
+class Resultado:
+    fonte: str
+    titulo: str
+    trecho: str
+    url: str | None
+    ref: str | None
+
+
+class FonteFalsa:
+    def __init__(self, resultados):
+        self.resultados = resultados
+        self.consultas = []
+
+    def buscar(self, consulta, limite):
+        self.consultas.append((consulta, limite))
+        return self.resultados
+
+
+class FonteQuebrada:
+    def buscar(self, consulta, limite):
+        raise ConnectionError("fora do ar")
+
+
+def test_fronteira_respeita_dependencias():
+    perguntas = [
+        prg("PRG-0001"),
+        prg("PRG-0002", ["PRG-0001"]),
+        prg("PRG-0003", ["PRG-0004"]),
+        prg("PRG-0004", status="respondida"),
+        prg("PRG-0005", ["PRG-0004", "PRG-0002"]),
+    ]
+    assert ids(fronteira(perguntas)) == ["PRG-0001", "PRG-0003"]
+
+
+def test_rodadas_numeradas_seguem_a_arvore(analista, area):
+    perguntas = [prg("PRG-0001"), prg("PRG-0002", ["PRG-0001"]), prg("PRG-0003", ["PRG-0002"])]
+    r1, perguntas = nova_rodada(perguntas)
+    assert (r1.numero, ids(r1.perguntas)) == (1, ["PRG-0001"])
+    p, _ = responder(perguntas[0], "sim", area, decisao_id="DEC-0001", agora=AGORA)
+    perguntas = [p, *perguntas[1:]]
+    r2, perguntas = nova_rodada(perguntas)
+    assert (r2.numero, ids(r2.perguntas)) == (2, ["PRG-0002"])
+    assert [q.rodada for q in perguntas] == [1, 2, None]
+    assert not pode_confirmar(perguntas)
+
+
+def test_sim_aceita_a_recomendacao_e_gera_decisao(area):
+    pergunta = prg("PRG-0001", afeta=["RF-0001"], opcoes=["Regra A", "Regra B"])
+    respondida, decisao = responder(pergunta, "  Sim. ", area, decisao_id="DEC-0003", agora=AGORA)
+    assert respondida.status is StatusPergunta.RESPONDIDA
+    assert respondida.resposta == decisao.decisao == "Adotar a regra recomendada para PRG-0001."
+    assert (respondida.respondida_por, respondida.respondida_em) == ("bruno", AGORA)
+    assert (decisao.id, decisao.pergunta_id, decisao.decidido_por, decisao.afeta) == (
+        "DEC-0003",
+        "PRG-0001",
+        "bruno",
+        ["RF-0001"],
+    )
+    assert decisao.alternativas == ["Regra A", "Regra B"]
+    assert decisao.consequencias.startswith("Recomendação aceita")
+
+
+def test_resposta_livre_numero_de_opcao_e_pergunta_fechada(area):
+    pergunta = prg("PRG-0001", opcoes=["Regra A", "Regra B"])
+    assert responder(pergunta, "2", area, decisao_id="DEC-0001")[1].decisao == "Regra B"
+    assert (
+        responder(pergunta, "Depende do rating", area, decisao_id="DEC-0001")[1].decisao
+        == "Depende do rating"
+    )
+    with pytest.raises(ValueError, match="vazia"):
+        responder(pergunta, "  ", area, decisao_id="DEC-0001")
+    with pytest.raises(PerguntaFechada):
+        responder(prg("PRG-0002", status="respondida"), "sim", area, decisao_id="DEC-0001")
+
+
+def test_portao_de_confirmacao():
+    assert pode_confirmar([])
+    assert pode_confirmar(
+        [prg("PRG-0001", status="respondida"), prg("PRG-0002", status="resolvida_por_fonte")]
+    )
+    assert not pode_confirmar([prg("PRG-0001", status="respondida"), prg("PRG-0002")])
+    assert not pode_confirmar([prg("PRG-0001", ["PRG-0002"]), prg("PRG-0002", ["PRG-0001"])])
+
+
+def test_fato_com_resultado_e_resolvido_pela_fonte_e_libera_dependentes():
+    fonte = FonteFalsa(
+        [Resultado("confluence", "Política", "Prazo de 5 dias úteis.", "https://wiki/p/1", "CONF-1")]
+    )
+    perguntas = [
+        prg("PRG-0001", natureza="fato"),
+        prg("PRG-0002", ["PRG-0001"], natureza="fato"),
+        prg("PRG-0003"),
+    ]
+    finais = resolver_fatos(perguntas, [fonte], LLMFake(), agora=AGORA)
+    assert [(p.id, p.status.value) for p in finais] == [
+        ("PRG-0001", "resolvida_por_fonte"),
+        ("PRG-0002", "resolvida_por_fonte"),
+        ("PRG-0003", "aberta"),
+    ]
+    assert (finais[0].resposta, finais[0].evidencia, finais[0].respondida_por) == (
+        "Prazo de 5 dias úteis.",
+        "https://wiki/p/1",
+        "sistema",
+    )
+    assert fonte.consultas == [("Qual a regra PRG-0001?", 5), ("Qual a regra PRG-0002?", 5)]
+
+
+def test_fato_sem_resultado_vira_decisao_marcada():
+    finais = resolver_fatos([prg("PRG-0001", natureza="fato")], [FonteFalsa([]), FonteQuebrada()], LLMFake())
+    (p,) = finais
+    assert p.natureza is NaturezaPergunta.DECISAO and p.status is StatusPergunta.ABERTA
+    assert p.corpo.startswith(f"**[{MARCA_FATO_NAO_ENCONTRADO}]**")
+
+
+def test_evidencia_que_nao_veio_da_busca_nao_resolve():
+    class LLMQueInventaEvidencia(LLMFake):
+        def gerar_json(self, tarefa, sistema, usuario, schema):
+            return {"resolvida": True, "resposta": "5 dias", "evidencia": "https://inventada"}
+
+    fonte = FonteFalsa([Resultado("jira", "T", "x", None, "PROJ-1")])
+    (p,) = resolver_fatos([prg("PRG-0001", natureza="fato")], [fonte], LLMQueInventaEvidencia())
+    assert p.natureza is NaturezaPergunta.DECISAO
+
+
+def test_incorporar_gera_nova_versao_e_preserva_fronteira_de_confianca(area):
+    original = req("RF-0001", conflitos=["RF-0002"])
+    _, decisao = responder(
+        prg("PRG-0001", afeta=["RF-0001"]), "sim", area, decisao_id="DEC-0001", agora=AGORA
+    )
+    decisao = decisao.model_copy(update={"decisao": "Usar a alçada do comitê para todo rating."})
+
+    class LLMQueExtrapola(LLMFake):
+        def gerar_json(self, tarefa, sistema, usuario, schema):
+            saida = super().gerar_json(tarefa, sistema, usuario, schema)
+            saida["requisitos"][0]["status"] = "aprovado"
+            saida["requisitos"][0]["conflitos"] = ["RF-0002", "RF-0404"]
+            saida["requisitos"].append({**saida["requisitos"][0], "id": "RF-0999"})
+            return saida
+
+    inc = incorporar(decisao, [original, wfl("WFL-0001", ["RF-0001"])], LLMQueExtrapola())
+    (novo,) = inc.requisitos
+    assert novo.id == "RF-0001" and novo.decisoes == ["DEC-0001"]
+    assert "Decisão DEC-0001" in novo.descricao
+    assert (novo.status, novo.fontes, novo.conflitos) == (original.status, original.fontes, ["RF-0002"])
+    assert inc.ignorados == ["RF-0999: não estava entre os itens afetados"]
+    assert [(t.termo, t.fonte) for t in inc.glossario] == [("alçada", "DEC-0001"), ("rating", "DEC-0001")]
+
+
+def test_questionario_no_formato_to_questionnaire():
+    entrevista = Entrevista(
+        id="ENT-0001",
+        titulo="Renovação de giro",
+        area="Crédito PJ",
+        entrevistados=["Fábio", "Patrícia"],
+        produto="capital de giro",
+        segmento="PJ",
+        data="2026-11-20",
+        status="em_questionamento",
+        transcricoes=[],
+    )
+    perguntas = [
+        prg("PRG-0001", afeta=["RN-0001"], opcoes=["2 dias", "5 dias"]),
+        prg("PRG-0002", afeta=["RF-0003"]),
+        prg("PRG-0003"),
+    ]
+    rodada, _ = nova_rodada(perguntas)
+    md = questionario_md(rodada, entrevista, de="Ana Analista", para="Crédito PJ")
+    secoes = [linha for linha in md.splitlines() if linha.startswith("## ")]
+    assert secoes == [
+        "## Propósito",
+        "## De / Para",
+        "## Contexto",
+        "## Como responder",
+        "## Regras de negócio",
+        "## Requisitos funcionais",
+        "## Geral",
+        "## Algo mais?",
+    ]
+    assert "### 1. Qual a regra PRG-0001? (`PRG-0001`)" in md and "### 3. Qual a regra PRG-0003?" in md
+    assert md.count("\n> ") == 4 and "1. 2 dias\n2. 5 dias" in md
+    assert "- **De:** Ana Analista" in md and "rodada 01" in md

@@ -1,0 +1,425 @@
+"""Análise de uma entrevista em duas fases.
+
+1. `executar_tarefas`: chama o LLM por tarefa, valida na fronteira e verifica as fontes. Ids provisórios.
+2. `consolidar`: determinística. Atribui ids definitivos e remapeia as referências cruzadas, remove
+   ciclos entre perguntas, marca candidatos a conflito, renderiza os diagramas e escreve `analise.md`.
+   Roda sob a trava do workspace, para que a alocação de ids não corra com outra operação.
+"""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+from difflib import SequenceMatcher
+from typing import Protocol
+
+from estudio.domain.models import (
+    DiagramaSequencia,
+    Entrevista,
+    Jornada,
+    Modelo,
+    Pergunta,
+    ProcessoBPMN,
+    Requisito,
+    ResultadoAnalise,
+    StatusPergunta,
+    StatusRequisito,
+    TermoGlossario,
+    TipoRequisito,
+    Transcricao,
+    Workflow,
+)
+from estudio.llm import LLM, LLMInfo, SaidaInvalida, gerar_validado
+from estudio.pipeline.fontes import Descarte, normalizar, verificar_requisitos
+from estudio.pipeline.tarefas import DIAGRAMAS, SaidaGlossario, SaidaPerguntas, SaidaRequisitos
+from estudio.prompts import carregar, montar_usuario
+from estudio.store.workspace import Artefatos
+
+log = logging.getLogger(__name__)
+
+Diagrama = ProcessoBPMN | DiagramaSequencia | Workflow | Jornada
+LIMIAR_CONFLITO = 0.8
+PREFIXO_REQUISITO = {
+    TipoRequisito.FUNCIONAL: "RF",
+    TipoRequisito.NAO_FUNCIONAL: "RNF",
+    TipoRequisito.REGRA_NEGOCIO: "RN",
+}
+PREFIXO_DIAGRAMA = {ProcessoBPMN: "PRC", DiagramaSequencia: "SEQ", Workflow: "WFL", Jornada: "JOR"}
+
+
+class Renderizador(Protocol):
+    def __call__(self, modelo: Diagrama, /) -> Artefatos: ...
+
+
+@dataclass(frozen=True)
+class Falha:
+    tarefa: str
+    erros: list[str]
+
+
+@dataclass(frozen=True)
+class Bruto:
+    """Saída da fase 1: itens validados e com fontes verificadas, ainda com ids provisórios."""
+
+    entrevista: Entrevista
+    transcricoes: list[Transcricao]
+    requisitos: list[Requisito]
+    diagramas: list[Diagrama]
+    perguntas: list[Pergunta]
+    glossario: list[TermoGlossario]
+    descartes: list[Descarte]
+    correcoes: list[str]
+    falhas: list[Falha]
+    versoes_prompt: dict[str, str]
+    llm: LLMInfo
+
+
+@dataclass(frozen=True)
+class Analise:
+    resultado: ResultadoAnalise
+    artefatos: dict[str, Artefatos]
+    conflitos: list[tuple[str, str, float]]
+    avisos: list[str]
+    relatorio_md: str
+
+
+def _contexto(entrevista: Entrevista, transcricoes: Sequence[Transcricao]) -> dict:
+    return {
+        "entrevista_id": entrevista.id,
+        "titulo": entrevista.titulo,
+        "area": entrevista.area,
+        "produto": entrevista.produto,
+        "segmento": entrevista.segmento.value,
+        "entrevistados": entrevista.entrevistados,
+        "data": entrevista.data,
+        "transcricoes": [t.id for t in transcricoes],
+    }
+
+
+def executar_tarefas(
+    entrevista: Entrevista,
+    transcricoes: Sequence[Transcricao],
+    llm: LLM,
+    *,
+    decisoes_validas: frozenset[str] = frozenset(),
+) -> Bruto:
+    versoes: dict[str, str] = {}
+    falhas: list[Falha] = []
+
+    def tarefa(
+        nome: str, modelo: type[Modelo], contexto: dict, *, obrigatoria: bool = False
+    ) -> Modelo | None:
+        """Sem requisitos não há análise: só essa tarefa propaga `SaidaInvalida`; as demais viram falha no relatório."""
+        prompt = carregar(nome)
+        versoes[nome] = prompt.versao
+        try:
+            return gerar_validado(llm, nome, prompt.texto, montar_usuario(contexto, transcricoes), modelo)
+        except SaidaInvalida as e:
+            if obrigatoria:
+                raise
+            falhas.append(Falha(nome, e.erros))
+            return None
+
+    ctx = _contexto(entrevista, transcricoes)
+    saida = tarefa("requisitos", SaidaRequisitos, ctx, obrigatoria=True)
+    candidatos = [r.model_copy(update={"status": StatusRequisito.RASCUNHO}) for r in saida.requisitos]
+    verificacao = verificar_requisitos(candidatos, transcricoes, decisoes_validas)
+    ctx_itens = {
+        **ctx,
+        "requisitos": [{"id": r.id, "tipo": r.tipo.value, "titulo": r.titulo} for r in verificacao.aceitos],
+    }
+
+    diagramas: list[Diagrama] = []
+    for nome, modelo in DIAGRAMAS.items():
+        saida_d = tarefa(nome, modelo, ctx_itens)
+        if saida_d is not None:
+            diagramas += getattr(saida_d, nome)
+
+    ctx_perguntas = {**ctx_itens, "diagramas": [{"id": d.id, "titulo": d.titulo} for d in diagramas]}
+    saida_p = tarefa("perguntas", SaidaPerguntas, ctx_perguntas)
+    perguntas = [
+        p.model_copy(
+            update={
+                "entrevista_id": entrevista.id,
+                "status": StatusPergunta.ABERTA,
+                "rodada": None,
+                "resposta": None,
+                "respondida_por": None,
+                "respondida_em": None,
+                "evidencia": None,
+            }
+        )
+        for p in (saida_p.perguntas if saida_p else [])
+    ]
+    saida_g = tarefa("glossario", SaidaGlossario, ctx)
+    glossario = [t.model_copy(update={"fonte": entrevista.id}) for t in (saida_g.termos if saida_g else [])]
+
+    return Bruto(
+        entrevista=entrevista,
+        transcricoes=list(transcricoes),
+        requisitos=verificacao.aceitos,
+        diagramas=diagramas,
+        perguntas=perguntas,
+        glossario=glossario,
+        descartes=verificacao.descartes,
+        correcoes=verificacao.correcoes,
+        falhas=falhas,
+        versoes_prompt=versoes,
+        llm=llm.info,
+    )
+
+
+class Numerador:
+    """Aloca ids sequenciais a partir do próximo livre no workspace, sem gravar nada."""
+
+    def __init__(self, proximo_livre: Callable[[str], str]):
+        self._proximo_livre = proximo_livre
+        self._proximo: dict[str, int] = {}
+
+    def __call__(self, prefixo: str) -> str:
+        if prefixo not in self._proximo:
+            self._proximo[prefixo] = int(self._proximo_livre(prefixo).rsplit("-", 1)[1])
+        n = self._proximo[prefixo]
+        self._proximo[prefixo] = n + 1
+        return f"{prefixo}-{n:04d}"
+
+
+def remapear_ids(
+    requisitos: Sequence[Requisito],
+    diagramas: Sequence[Diagrama],
+    perguntas: Sequence[Pergunta],
+    novo_id: Callable[[str], str],
+) -> tuple[list[Requisito], list[Diagrama], list[Pergunta], list[str]]:
+    """Troca ids provisórios por definitivos e remapeia todas as referências cruzadas.
+
+    Cada família tem seu próprio mapa. Referência a item inexistente (ou descartado) sai e vira aviso.
+    """
+    mapa_req: dict[str, str] = {}
+    novos_req = []
+    for r in requisitos:
+        definitivo = novo_id(PREFIXO_REQUISITO[r.tipo])
+        mapa_req.setdefault(r.id, definitivo)
+        novos_req.append((definitivo, r))
+    mapa_diag: dict[str, str] = {}
+    novos_diag = []
+    for d in diagramas:
+        definitivo = novo_id(PREFIXO_DIAGRAMA[type(d)])
+        mapa_diag.setdefault(d.id, definitivo)
+        novos_diag.append((definitivo, d))
+    mapa_prg: dict[str, str] = {}
+    novas_prg = []
+    for p in perguntas:
+        definitivo = novo_id("PRG")
+        mapa_prg.setdefault(p.id, definitivo)
+        novas_prg.append((definitivo, p))
+
+    avisos: list[str] = []
+
+    def traduzir(dono: str, refs: Sequence[str], *mapas: dict[str, str]) -> list[str]:
+        saida: list[str] = []
+        for ref in refs:
+            alvo = next((m[ref] for m in mapas if ref in m), None)
+            if alvo is None:
+                avisos.append(f"{dono}: referência a {ref} removida (item inexistente ou descartado)")
+            elif alvo not in saida and alvo != dono:
+                saida.append(alvo)
+        return saida
+
+    requisitos_finais = [
+        r.model_copy(update={"id": novo, "conflitos": traduzir(novo, r.conflitos, mapa_req)})
+        for novo, r in novos_req
+    ]
+    diagramas_finais = [
+        d.model_copy(update={"id": novo, "requisitos": traduzir(novo, d.requisitos, mapa_req)})
+        for novo, d in novos_diag
+    ]
+    perguntas_finais = [
+        p.model_copy(
+            update={
+                "id": novo,
+                "depende_de": traduzir(novo, p.depende_de, mapa_prg),
+                "afeta": traduzir(novo, p.afeta, mapa_req, mapa_diag),
+            }
+        )
+        for novo, p in novas_prg
+    ]
+    return requisitos_finais, diagramas_finais, perguntas_finais, avisos
+
+
+def quebrar_ciclos(perguntas: Sequence[Pergunta]) -> tuple[list[Pergunta], list[str]]:
+    """Remove a aresta `depende_de` que fecha um ciclo; sem isso a fronteira nunca esvazia."""
+    por_id = {p.id: p for p in perguntas}
+    removidas: dict[str, set[str]] = {}
+    estado: dict[str, int] = {}  # 1 = visitando, 2 = concluída
+
+    def visitar(pid: str) -> None:
+        estado[pid] = 1
+        for dep in por_id[pid].depende_de:
+            if dep not in por_id:
+                continue
+            if estado.get(dep) == 1:
+                removidas.setdefault(pid, set()).add(dep)
+            elif dep not in estado:
+                visitar(dep)
+        estado[pid] = 2
+
+    for pid in por_id:
+        if pid not in estado:
+            visitar(pid)
+    avisos = [
+        f"{pid}: dependência de {dep} removida por fechar ciclo"
+        for pid, deps in removidas.items()
+        for dep in sorted(deps)
+    ]
+    finais = [
+        p.model_copy(update={"depende_de": [d for d in p.depende_de if d not in removidas.get(p.id, set())]})
+        if p.id in removidas
+        else p
+        for p in perguntas
+    ]
+    return finais, avisos
+
+
+def detectar_conflitos(
+    novos: Sequence[Requisito], existentes: Sequence[Requisito] = ()
+) -> tuple[list[Requisito], list[tuple[str, str, float]]]:
+    """Mesmo produto e mesmo ator com títulos muito parecidos viram candidatos a conflito.
+
+    Entre requisitos novos, os dois lados são marcados. Contra existentes, só o novo é marcado:
+    a análise de uma entrevista não reescreve artefatos de outra.
+    """
+    titulos = {r.id: normalizar(r.titulo) for r in [*novos, *existentes]}
+    marcas: dict[str, list[str]] = {r.id: list(r.conflitos) for r in novos}
+    pares: list[tuple[str, str, float]] = []
+    for i, a in enumerate(novos):
+        for b in [*novos[i + 1 :], *existentes]:
+            if normalizar(a.produto) != normalizar(b.produto) or normalizar(a.ator) != normalizar(b.ator):
+                continue
+            razao = SequenceMatcher(None, titulos[a.id], titulos[b.id]).ratio()
+            if razao < LIMIAR_CONFLITO:
+                continue
+            pares.append((a.id, b.id, round(razao, 2)))
+            for x, y in ((a.id, b.id), (b.id, a.id)):
+                if x in marcas and y not in marcas[x]:
+                    marcas[x].append(y)
+    return [r.model_copy(update={"conflitos": marcas[r.id]}) for r in novos], pares
+
+
+def consolidar(
+    bruto: Bruto,
+    *,
+    proximo_id: Callable[[str], str],
+    renderizar: Renderizador,
+    existentes: Sequence[Requisito] = (),
+) -> Analise:
+    requisitos, diagramas, perguntas, avisos = remapear_ids(
+        bruto.requisitos, bruto.diagramas, bruto.perguntas, Numerador(proximo_id)
+    )
+    perguntas, avisos_ciclo = quebrar_ciclos(perguntas)
+    requisitos, conflitos = detectar_conflitos(requisitos, existentes)
+    artefatos: dict[str, Artefatos] = {}
+    renderizados: list[Diagrama] = []
+    for d in diagramas:
+        try:
+            artefatos[d.id] = renderizar(d)
+        except Exception as e:
+            log.exception("falha ao renderizar %s", d.id)
+            avisos.append(f"{d.id}: diagrama descartado; a renderização falhou ({type(e).__name__}: {e})")
+            continue
+        renderizados.append(d)
+    resultado = ResultadoAnalise(
+        requisitos=requisitos,
+        processos=[d for d in renderizados if isinstance(d, ProcessoBPMN)],
+        sequencias=[d for d in renderizados if isinstance(d, DiagramaSequencia)],
+        workflows=[d for d in renderizados if isinstance(d, Workflow)],
+        jornadas=[d for d in renderizados if isinstance(d, Jornada)],
+        perguntas=perguntas,
+        glossario=bruto.glossario,
+    )
+    avisos += avisos_ciclo
+    return Analise(
+        resultado, artefatos, conflitos, avisos, relatorio(bruto, resultado, artefatos, conflitos, avisos)
+    )
+
+
+def analisar(
+    entrevista: Entrevista,
+    transcricoes: Sequence[Transcricao],
+    llm: LLM,
+    renderizar: Renderizador,
+    *,
+    proximo_id: Callable[[str], str],
+    existentes: Sequence[Requisito] = (),
+    decisoes_validas: frozenset[str] = frozenset(),
+) -> Analise:
+    bruto = executar_tarefas(entrevista, transcricoes, llm, decisoes_validas=decisoes_validas)
+    return consolidar(bruto, proximo_id=proximo_id, renderizar=renderizar, existentes=existentes)
+
+
+def relatorio(
+    bruto: Bruto,
+    r: ResultadoAnalise,
+    artefatos: dict[str, Artefatos],
+    conflitos: Sequence[tuple[str, str, float]],
+    avisos: Sequence[str],
+) -> str:
+    e = bruto.entrevista
+    diagramas = [*r.processos, *r.sequencias, *r.workflows, *r.jornadas]
+    linhas = [
+        f"# Análise {e.id} — {e.titulo}",
+        "",
+        f"- **Área:** {e.area} · **Produto:** {e.produto} · **Segmento:** {e.segmento.value}",
+        f"- **Provedor:** {bruto.llm.provedor} · **Modelo:** {bruto.llm.modelo}",
+        "- **Transcrições:** "
+        + ", ".join(
+            f"{t.id} ({len(t.segmentos)} segmentos, {t.pii_removidas} PII removidas)"
+            for t in bruto.transcricoes
+        ),
+        "- **Versões de prompt:** " + ", ".join(f"`{v}`" for v in bruto.versoes_prompt.values()),
+        "",
+        "## Itens gerados",
+        "",
+        f"- Requisitos: {len(r.requisitos)}",
+        f"- Diagramas: {len(diagramas)}",
+        f"- Perguntas: {len(r.perguntas)}",
+        f"- Termos de glossário: {len(r.glossario)}",
+        "",
+        "### Requisitos",
+        "",
+        *(f"- `{q.id}` ({q.tipo.value}, {q.prioridade.value}) {q.titulo}" for q in r.requisitos),
+        "",
+        "### Diagramas",
+        "",
+        *(f"- `{d.id}` {d.titulo}" for d in diagramas),
+        "",
+        "### Perguntas",
+        "",
+        *(
+            f"- `{p.id}` ({p.natureza.value}"
+            + (f", depende de {', '.join(p.depende_de)}" if p.depende_de else "")
+            + f") {p.titulo}"
+            for p in r.perguntas
+        ),
+        "",
+        "## Descartados",
+        "",
+        *(
+            [f"- `{d.item_id}` (id provisório) {d.titulo}: {d.motivo}" for d in bruto.descartes]
+            or ["_Nenhum item descartado._"]
+        ),
+    ]
+    secoes = [
+        ("Correções de fonte", bruto.correcoes),
+        (
+            "Candidatos a conflito",
+            [f"`{a}` × `{b}`: títulos parecidos ({s:.2f}), mesmo produto e ator" for a, b, s in conflitos],
+        ),
+        ("Avisos", list(avisos)),
+        ("Avisos de renderização", [f"`{i}`: {erro}" for i, a in artefatos.items() for erro in a.erros]),
+        ("Falhas de tarefa", [f"`{f.tarefa}`: {'; '.join(f.erros[:5])}" for f in bruto.falhas]),
+    ]
+    for titulo, itens in secoes:
+        if itens:
+            linhas += ["", f"## {titulo}", "", *(f"- {i}" for i in itens)]
+    return "\n".join(linhas) + "\n"

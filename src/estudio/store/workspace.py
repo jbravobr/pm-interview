@@ -185,6 +185,18 @@ class Workspace:
     def head(self) -> str:
         return self._git("rev-parse", "HEAD").strip()
 
+    def exclusivo(self) -> threading.RLock:
+        """Trava do workspace, para alocar ids e gravar sem corrida: `with ws.exclusivo(): ...`."""
+        return self._trava
+
+    def push(self) -> bool:
+        """Envia ao remote `origin`, se houver. Sem remote (sandbox), não faz nada e devolve False."""
+        with self._trava:
+            if "origin" not in self._git("remote").split():
+                return False
+            self._git("push", "-q", "origin", "HEAD")
+            return True
+
     def criar(self, projeto: Projeto, usuario: Usuario) -> str:
         if projeto.id != self.slug:
             raise ErroWorkspace(f"projeto {projeto.id!r} não corresponde ao workspace {self.slug!r}")
