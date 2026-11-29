@@ -75,8 +75,10 @@ class _Regra:
 _NUM = r"(?:n[ºo°.]?\s*)?:?\s*"
 REGRAS: tuple[_Regra, ...] = (
     _Regra("EMAIL", re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")),
-    _Regra("CNPJ", re.compile(r"(?<![\d./-])\d{2}\.?\d{3}\.?\d{3}/?\d{4}-?\d{2}(?![\d/-])"), cnpj_valido),
-    _Regra("CPF", re.compile(r"(?<![\d./-])\d{3}\.?\d{3}\.?\d{3}-?\d{2}(?![\d/-])"), cpf_valido),
+    _Regra(
+        "CNPJ", re.compile(r"(?<!\d)\d{2}[.\s]?\d{3}[.\s]?\d{3}[/\s]?\d{4}[-\s]?\d{2}(?!\d)"), cnpj_valido
+    ),
+    _Regra("CPF", re.compile(r"(?<!\d)\d{3}[.\s]?\d{3}[.\s]?\d{3}[-\s]?\d{2}(?!\d)"), cpf_valido),
     _Regra("CARTAO", re.compile(r"(?<![\d-])(?:\d[ -]?){12,18}\d(?![\d-])"), luhn_valido),
     _Regra(
         "TELEFONE",

@@ -154,3 +154,21 @@ def test_redigir_segmentos_tambem_redige_o_falante():
     )
     assert segmentos[0].falante == "Ana [EMAIL] CPF [CPF]"
     assert total == {"EMAIL": 1, "CPF": 1}
+
+
+@pytest.mark.parametrize(
+    ("texto", "esperado"),
+    [
+        ("CPF:529.982.247-25.", "CPF:[CPF]."),
+        ("CPF/529.982.247-25", "CPF/[CPF]"),
+        ("x-529.982.247-25-y", "x-[CPF]-y"),
+        ("CPF 529 982 247 25, ok", "CPF [CPF], ok"),
+        ("(52998224725)", "([CPF])"),
+        ("CNPJ/11.222.333/0001-81/", "CNPJ/[CNPJ]/"),
+        ("CNPJ 11 222 333 0001 81.", "CNPJ [CNPJ]."),
+        ("529 982 247 24 tem DV inválido", "529 982 247 24 tem DV inválido"),
+        ("R$ 1.500.000,00 em 2026-11-29", "R$ 1.500.000,00 em 2026-11-29"),
+    ],
+)
+def test_cpf_e_cnpj_com_pontuacao_adjacente_e_espaco(texto, esperado):
+    assert RedatorRegexBR().redigir(texto).texto == esperado
