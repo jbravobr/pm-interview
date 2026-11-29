@@ -1,4 +1,5 @@
 import io
+import zipfile
 from pathlib import Path
 
 import docx
@@ -123,3 +124,25 @@ def test_redacao_troca_validos_e_conta_por_tipo():
 def test_redigir_segmentos_preserva_numeracao():
     segmentos, total = redigir_segmentos([seg(4, "Ana", None, "Meu e-mail é a@b.com.br.")], RedatorRegexBR())
     assert segmentos == [seg(4, "Ana", None, "Meu e-mail é [EMAIL].")] and total["EMAIL"] == 1
+
+
+def _zip(entradas: dict[str, bytes]) -> bytes:
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as z:
+        for nome, dado in entradas.items():
+            z.writestr(nome, dado)
+    return buffer.getvalue()
+
+
+@pytest.mark.parametrize(
+    ("entradas", "erro"),
+    [
+        ({"word/document.xml": b"\0" * (21 * 1024 * 1024)}, "descomprimido"),
+        ({"word/document.xml": b"\0" * (2 * 1024 * 1024)}, "compressão"),
+        ({f"x/{i}.xml": b"a" for i in range(501)}, "entradas"),
+        ({"[Content_Types].xml": b"<quebrado"}, "docx inválido"),
+    ],
+)
+def test_docx_bomba_e_pacote_quebrado_sao_rejeitados(entradas, erro):
+    with pytest.raises(ArquivoInvalido, match=erro):
+        ler("e.docx", _zip(entradas))

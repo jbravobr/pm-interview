@@ -14,6 +14,9 @@ from estudio.domain.models import SegmentoTranscricao
 Formato = Literal["txt", "md", "vtt", "docx"]
 EXTENSOES: frozenset[str] = frozenset({"txt", "md", "vtt", "docx"})
 LIMITE_BYTES = 5 * 1024 * 1024
+DOCX_MAX_DESCOMPRIMIDO = 20 * 1024 * 1024
+DOCX_MAX_ENTRADAS = 500
+DOCX_RAZAO_MAXIMA = 100
 
 _TEMPO = r"(?:\d{1,2}:)?\d{1,2}:\d{2}(?:[.,]\d+)?"
 _FALA = re.compile(
@@ -60,12 +63,33 @@ def _decodificar(conteudo: bytes) -> str:
         return conteudo.decode("cp1252", errors="replace")
 
 
+def _checar_zip(conteudo: bytes) -> None:
+    """Rejeita bomba de descompressão pelos tamanhos declarados; o zipfile não lê além do declarado."""
+    try:
+        with zipfile.ZipFile(io.BytesIO(conteudo)) as z:
+            entradas = z.infolist()
+    except zipfile.BadZipFile as e:
+        raise ArquivoInvalido("arquivo .docx inválido") from e
+    if len(entradas) > DOCX_MAX_ENTRADAS:
+        raise ArquivoInvalido(f".docx com {len(entradas)} entradas excede o limite de {DOCX_MAX_ENTRADAS}")
+    descomprimido = sum(e.file_size for e in entradas)
+    if descomprimido > DOCX_MAX_DESCOMPRIMIDO:
+        raise ArquivoInvalido(
+            f".docx descomprimido com {descomprimido} bytes excede {DOCX_MAX_DESCOMPRIMIDO}"
+        )
+    if descomprimido > DOCX_RAZAO_MAXIMA * max(1, sum(e.compress_size for e in entradas)):
+        raise ArquivoInvalido(f".docx com razão de compressão acima de {DOCX_RAZAO_MAXIMA}")
+
+
 def _paragrafos_docx(conteudo: bytes) -> list[str]:
     import docx
+    from docx.opc.exceptions import PackageNotFoundError
+    from lxml.etree import LxmlError
 
+    _checar_zip(conteudo)
     try:
         documento = docx.Document(io.BytesIO(conteudo))
-    except (zipfile.BadZipFile, KeyError, ValueError) as e:
+    except (zipfile.BadZipFile, PackageNotFoundError, LxmlError, KeyError, ValueError) as e:
         raise ArquivoInvalido("arquivo .docx inválido") from e
     return [p.text for p in documento.paragraphs]
 
