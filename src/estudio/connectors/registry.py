@@ -172,16 +172,31 @@ def _escolher(registro: dict[str, T], nome: str, variavel: str) -> T:
         raise ConfiguracaoInvalida(f"{variavel}={nome!r} desconhecido; opções: {opcoes}") from None
 
 
-def montar_conectores(
-    cfg: ConfiguracaoConectores | None = None, *, fabrica_http: FabricaHttp | None = None
-) -> Conectores:
-    cfg = cfg or ConfiguracaoConectores()
+def _contexto(cfg: ConfiguracaoConectores, fabrica_http: FabricaHttp | None) -> _Contexto:
     retry = PoliticaRetry(tentativas=cfg.tentativas)
 
     def http_padrao(nome: str, auth: Autenticacao) -> ClienteHttp:
         return ClienteHttp(nome, auth, timeout_s=cfg.timeout_s, retry=retry)
 
-    ctx = _Contexto(cfg, fabrica_http or http_padrao)
+    return _Contexto(cfg, fabrica_http or http_padrao)
+
+
+def montar_conector(
+    registro: dict[str, Callable[[_Contexto], T]],
+    nome: str,
+    cfg: ConfiguracaoConectores,
+    *,
+    fabrica_http: FabricaHttp | None = None,
+) -> T:
+    """Um conector só, de `FONTES`, `RASTREADORES` ou `WIKIS`, com a configuração dada."""
+    return _escolher(registro, nome, "conector")(_contexto(cfg, fabrica_http))
+
+
+def montar_conectores(
+    cfg: ConfiguracaoConectores | None = None, *, fabrica_http: FabricaHttp | None = None
+) -> Conectores:
+    cfg = cfg or ConfiguracaoConectores()
+    ctx = _contexto(cfg, fabrica_http)
     return Conectores(
         fontes=[_escolher(FONTES, nome, "ESTUDIO_FONTES")(ctx) for nome in dict.fromkeys(cfg.fontes)],
         rastreador=_escolher(RASTREADORES, cfg.rastreador, "ESTUDIO_RASTREADOR")(ctx),
