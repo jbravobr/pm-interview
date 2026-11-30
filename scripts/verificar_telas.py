@@ -23,6 +23,7 @@ import re
 import sys
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
+from urllib.parse import quote
 
 RAIZ = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(RAIZ / "tests"))
@@ -191,6 +192,7 @@ def fluxo(s, nav, p: Percurso) -> dict[str, str]:
     ana.wait_for_timeout(1200)
     p.marcar(ana, "analise-em-andamento", "ana", agora=True)
     s.estudio.llm.atraso_s = atraso
+    tarefa_analise = ana.url.removeprefix(base)
     esperar_tarefa(ana)
     p.marcar(ana, "entrevista-analisada", "ana")
 
@@ -299,6 +301,23 @@ def fluxo(s, nav, p: Percurso) -> dict[str, str]:
     p.marcar(ana, "custo-entrevista", "ana")
     ana.goto(f"{base}/projetos/{projeto}/custo")
     p.marcar(ana, "custo-projeto", "ana")
+    ana.goto(f"{base}{tarefa_analise}")
+    p.marcar(ana, "tarefa-concluida", "ana")
+    ana.goto(f"{base}/projetos/{projeto}/historico")
+    p.marcar(ana, "historico", "ana")
+    ana.locator("main a[href*='/historico/']").first.click()
+    ana.wait_for_load_state()
+    p.marcar(ana, "commit", "ana")
+    ana.locator("main a[href*='/arquivo?']").first.click()
+    ana.wait_for_load_state()
+    p.marcar(ana, "arquivo", "ana")
+    ws = s.estudio.workspace(projeto)
+    ana.goto(f"{base}/projetos/{projeto}/decisoes/{ws.listar_decisoes()[0].id}")
+    p.marcar(ana, "decisao", "ana")
+    evidencias = [q.evidencia for q in ws.listar_perguntas() if (q.evidencia or "").startswith("memoria://")]
+    if evidencias:
+        ana.goto(f"{base}/projetos/{projeto}/evidencias?url={quote(evidencias[0], safe='')}")
+        p.marcar(ana, "evidencia", "ana")
     ana.goto(f"{base}/projetos/{projeto}")
     p.marcar(ana, "projeto-completo", "ana")
     ana.goto(f"{base}/projetos")
