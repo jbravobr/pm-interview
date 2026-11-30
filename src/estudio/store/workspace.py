@@ -109,7 +109,7 @@ def partes_mermaid(fonte: str) -> list[str]:
     return [p.rstrip() + "\n" for p in _PARTE_MERMAID.split(fonte) if p.strip()]
 
 
-def _tabela(cabecalho: Sequence[str], linhas: Sequence[Sequence[object]]) -> str:
+def tabela(cabecalho: Sequence[str], linhas: Sequence[Sequence[object]]) -> str:
     if not linhas:
         return "_Nenhum._"
     partes = ["| " + " | ".join(cabecalho) + " |", "|" + "---|" * len(cabecalho)]
@@ -545,7 +545,7 @@ class Workspace:
         ordenados = sorted(termos, key=lambda t: t.termo.casefold())
         corpo = (
             "# Glossário\n\nTermos preferidos da área. Evite os sinônimos da coluna “Evitar”.\n\n"
-            + _tabela(
+            + tabela(
                 ["Termo", "Definição", "Evitar", "Fonte"],
                 [[t.termo, t.definicao, ", ".join(t.evitar), t.fonte or ""] for t in ordenados],
             )
@@ -631,7 +631,7 @@ class Workspace:
                 "",
                 "### Entrevistas",
                 "",
-                _tabela(
+                tabela(
                     ["Id", "Título", "Área", "Produto", "Status"],
                     [
                         [
@@ -647,7 +647,7 @@ class Workspace:
                 "",
                 "### Requisitos",
                 "",
-                _tabela(
+                tabela(
                     ["Id", "Tipo", "Status", "Prioridade", "Título"],
                     [
                         [
@@ -663,7 +663,7 @@ class Workspace:
                 "",
                 "### Diagramas",
                 "",
-                _tabela(
+                tabela(
                     ["Id", "Tipo", "Título"],
                     [
                         [f"[{d.id}]({DIAGRAMAS[d.id[:3]][0]}/{d.id}.md)", DIAGRAMAS[d.id[:3]][0], d.titulo]
@@ -673,7 +673,7 @@ class Workspace:
                 "",
                 "### Perguntas abertas",
                 "",
-                _tabela(
+                tabela(
                     ["Id", "Natureza", "Rodada", "Título"],
                     [
                         [f"[{p.id}](perguntas/{p.id}.yaml)", p.natureza.value, p.rodada or "—", p.titulo]
@@ -688,7 +688,7 @@ class Workspace:
                     "quando o pré-requisito for respondido de novo."
                 ),
                 "",
-                _tabela(
+                tabela(
                     ["Id", "Natureza", "Rodada", "Suspensa por", "Título"],
                     [
                         [
@@ -704,7 +704,7 @@ class Workspace:
                 "",
                 "### Decisões",
                 "",
-                _tabela(
+                tabela(
                     ["Id", "Título", "Pergunta"],
                     [
                         [f"[{d.id}](decisoes/{d.id}.md)", d.titulo, d.pergunta_id]

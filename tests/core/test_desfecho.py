@@ -1,0 +1,127 @@
+from datetime import UTC, datetime
+
+from estudio.domain.models import Decisao, Entrevista, TermoGlossario
+from estudio.pipeline.desfecho import desfecho_md
+
+from .test_analisar import req
+from .test_questionamento import prg
+
+AGORA = datetime(2026, 11, 29, 15, 0, tzinfo=UTC)
+ENTREVISTA = Entrevista(
+    id="ENT-0001",
+    titulo="Renovação de capital de giro",
+    area="Crédito PJ",
+    entrevistados=["Fábio Moura", "Camila Reis"],
+    produto="capital de giro",
+    segmento="PJ",
+    data="2026-11-20",
+    status="em_questionamento",
+    transcricoes=["TRN-0001"],
+)
+
+
+def dec(id_, pergunta_id, decisao, vigente=True):
+    return Decisao(
+        id=id_,
+        titulo=f"Qual a regra {pergunta_id}?",
+        contexto="c",
+        decisao=decisao,
+        pergunta_id=pergunta_id,
+        decidido_por="bruno",
+        decidido_em=AGORA,
+        vigente=vigente,
+    )
+
+
+def test_desfecho_lista_requisitos_por_tipo_decisoes_vigentes_fatos_e_glossario_da_entrevista():
+    requisitos = [
+        req("RN-0001", tipo="regra_negocio", titulo="Renovação exige rating mínimo B"),
+        req("RF-0002", titulo="Avisar o cliente | por e-mail", status="rejeitado"),
+        req("RF-0001"),
+        req("RNF-0001", tipo="nao_funcional", titulo="Responder a simulação em 3 segundos").model_copy(
+            update={"criterios_aceite": ["Dado a Quando b Então c", "Dado d Quando e Então f", " "]}
+        ),
+    ]
+    fato = prg("PRG-0001", natureza="fato", status="resolvida_por_fonte").model_copy(
+        update={"resposta": "A política vigente está no manual.", "evidencia": "https://wiki/pol"}
+    )
+    perguntas = [fato, prg("PRG-0002", status="respondida"), prg("PRG-0003", status="respondida")]
+    decisoes = [
+        dec("DEC-0003", "PRG-0003", "Comitê aprova as exceções."),
+        dec("DEC-0001", "PRG-0002", "Só os regulatórios.", vigente=False),
+        dec("DEC-0002", "PRG-0002", "Todos os must na primeira entrega."),
+        dec("DEC-0009", "PRG-0099", "De outra entrevista."),
+    ]
+    glossario = [
+        TermoGlossario(termo="rating", definicao="Nota de risco do cliente.", fonte="DEC-0001"),
+        TermoGlossario(termo="Alçada", definicao="Limite de aprovação.", fonte="ENT-0001"),
+        TermoGlossario(termo="Cartão", definicao="De outra entrevista.", fonte="ENT-0002"),
+        TermoGlossario(termo="Giro", definicao="Sem fonte."),
+    ]
+
+    md = desfecho_md(ENTREVISTA, requisitos, perguntas, decisoes, glossario)
+
+    assert md == (
+        "# Desfecho da entrevista ENT-0001 — Renovação de capital de giro\n"
+        "\n"
+        "- **Área:** Crédito PJ · **Produto:** capital de giro · **Segmento:** PJ\n"
+        "- **Entrevista de** 2026-11-20 com Fábio Moura, Camila Reis\n"
+        "\n"
+        "Confirmar o entendimento compartilhado é concordar com este desfecho. O aceite de engenharia ou "
+        "arquitetura aprova de uma vez os requisitos em rascunho listados aqui; os rejeitados ficam de fora.\n"
+        "\n"
+        "## Requisitos\n"
+        "\n"
+        "### Funcionais\n"
+        "\n"
+        "| Id | Título | Prioridade | Critérios de aceite |\n"
+        "|---|---|---|---|\n"
+        "| RF-0001 | Avisar o gerente do vencimento | must | 1 |\n"
+        "\n"
+        "### Não funcionais\n"
+        "\n"
+        "| Id | Título | Prioridade | Critérios de aceite |\n"
+        "|---|---|---|---|\n"
+        "| RNF-0001 | Responder a simulação em 3 segundos | must | 2 |\n"
+        "\n"
+        "### Regras de negócio\n"
+        "\n"
+        "| Id | Título | Prioridade | Critérios de aceite |\n"
+        "|---|---|---|---|\n"
+        "| RN-0001 | Renovação exige rating mínimo B | must | 1 |\n"
+        "\n"
+        "### Rejeitados\n"
+        "\n"
+        "| Id | Tipo | Título |\n"
+        "|---|---|---|\n"
+        "| RF-0002 | Funcional | Avisar o cliente \\| por e-mail |\n"
+        "\n"
+        "## Decisões vigentes\n"
+        "\n"
+        "| Id | Pergunta | Decisão |\n"
+        "|---|---|---|\n"
+        "| DEC-0002 | PRG-0002: Qual a regra PRG-0002? | Todos os must na primeira entrega. |\n"
+        "| DEC-0003 | PRG-0003: Qual a regra PRG-0003? | Comitê aprova as exceções. |\n"
+        "\n"
+        "## Fatos resolvidos pelas fontes\n"
+        "\n"
+        "| Pergunta | Resposta | Evidência |\n"
+        "|---|---|---|\n"
+        "| PRG-0001: Qual a regra PRG-0001? | A política vigente está no manual. | https://wiki/pol |\n"
+        "\n"
+        "## Glossário\n"
+        "\n"
+        "| Termo | Definição | Fonte |\n"
+        "|---|---|---|\n"
+        "| Alçada | Limite de aprovação. | ENT-0001 |\n"
+        "| rating | Nota de risco do cliente. | DEC-0001 |\n"
+    )
+
+
+def test_desfecho_sem_itens_diz_nenhum_em_cada_secao():
+    sem_ninguem = ENTREVISTA.model_copy(update={"entrevistados": []})
+
+    md = desfecho_md(sem_ninguem, [], [], [], [])
+
+    assert "- **Entrevista de** 2026-11-20 com a área\n" in md
+    assert md.count("_Nenhum._") == 7
