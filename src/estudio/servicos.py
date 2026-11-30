@@ -100,6 +100,7 @@ EVENTO_PUBLICAR = "publicar"  # no requisito, só por `publicar`: sem ele o item
 EVENTO_ALTERAR = "alterar_resposta"  # na entrevista: quem pode alterar, e de qual estado
 VALIDADE_AVALIACAO = timedelta(minutes=30)
 INTERVALO_RASCUNHO = timedelta(seconds=30)  # no máximo um commit de rascunho por pergunta nesse intervalo
+INTERVALO_FORCADO = timedelta(seconds=5)  # no máximo um commit forçado por usuário e pergunta nesse intervalo
 # Requisito cuja decisão mudou perde a aprovação: estes voltam a rascunho pelo evento `revisar`.
 REVISAR_NA_ALTERACAO = frozenset(
     {StatusRequisito.VALIDADO, StatusRequisito.APROVADO, StatusRequisito.PUBLICADO}
@@ -331,6 +332,7 @@ class Estudio:
     # Estado de processo, como a trava do workspace: some ao reiniciar, e a avaliação é refeita.
     _avaliacoes: dict[str, AvaliacaoAlteracao] = field(default_factory=dict, init=False, repr=False)
     _rascunhos: dict[tuple[str, str], datetime] = field(default_factory=dict, init=False, repr=False)
+    _forcados: dict[tuple[str, str, str], datetime] = field(default_factory=dict, init=False, repr=False)
     _memoria: threading.Lock = field(default_factory=threading.Lock, init=False, repr=False)
 
     @classmethod
@@ -1218,11 +1220,13 @@ class Estudio:
         self, usuario: Usuario, projeto_id: str, pergunta_id: str, texto: str, *, forcar: bool = False
     ) -> Rascunho:
         """Grava a resposta em edição sem responder. No máximo um commit por pergunta a cada 30 s;
-        `forcar` (saída da página) grava já. Texto vazio apaga o rascunho."""
+        `forcar` (saída da página) grava já, com no máximo um commit por usuário e pergunta a cada 5 s.
+        O excesso de `forcar` grava só o arquivo, que entra no próximo commit. Texto vazio apaga o rascunho."""
         _exigir(usuario, RESPONDER)
         texto = self.redator.redigir(texto).texto.strip()[:2000]
         ws = self.workspace(projeto_id)
         chave = (projeto_id, pergunta_id)
+        chave_forcada = (usuario.login, projeto_id, pergunta_id)
         with ws.exclusivo():
             p = ws.ler_pergunta(pergunta_id)
             if p.status is not StatusPergunta.ABERTA:
@@ -1233,6 +1237,8 @@ class Estudio:
             ultimo = self._rascunhos.get(chave)
             if not forcar and ultimo is not None and agora - ultimo < INTERVALO_RASCUNHO:
                 return Rascunho(False, int((INTERVALO_RASCUNHO - (agora - ultimo)).total_seconds()) + 1)
+            forcado = self._forcados.get(chave_forcada)
+            commit = not forcar or forcado is None or agora - forcado >= INTERVALO_FORCADO
             novo = p.model_copy(
                 update={
                     "rascunho": texto or None,
@@ -1241,13 +1247,15 @@ class Estudio:
                 }
             )
             acao = "salvo" if texto else "apagado"
-            with ws.transacao(
-                usuario, f"rascunho({p.entrevista_id}/{p.id}): {acao} por {usuario.login}"
-            ) as w:
+            mensagem = f"rascunho({p.entrevista_id}/{p.id}): {acao} por {usuario.login}"
+            with ws.transacao(usuario, mensagem) if commit else ws.sem_commit() as w:
                 w.salvar_pergunta(novo)
                 if texto and p.rascunho is None:
                     self._registrar_rascunho(w, usuario, novo, "primeiro", len(texto))
-            self._rascunhos[chave] = agora
+            if commit:
+                self._rascunhos[chave] = agora
+                if forcar:
+                    self._forcados[chave_forcada] = agora
         return Rascunho(True)
 
     def retomadas(self, usuario: Usuario, projeto_id: str | None = None) -> list[Retomada]:

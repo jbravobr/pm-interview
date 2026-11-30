@@ -434,6 +434,27 @@ def test_rascunho_agrupado_retomado_por_outro_login_e_progresso(estudio, relogio
         estudio.salvar_rascunho(aprovador, projeto, P6, "aprovador não rascunha")
 
 
+def test_rascunho_forcado_faz_no_maximo_um_commit_a_cada_5_s_por_usuario_e_pergunta(
+    estudio, relogio, analista, area
+):
+    projeto, _, ws = _arvore(estudio, analista)
+    commits = len(ws.historico())
+
+    assert estudio.salvar_rascunho(analista, projeto, P1, "beacon 1", forcar=True).gravado
+    assert estudio.salvar_rascunho(analista, projeto, P1, "beacon 2", forcar=True).gravado
+    assert ws.ler_pergunta(P1).rascunho == "beacon 2", "o excesso grava o arquivo"
+    assert len(ws.historico()) == commits + 1, "o excesso não faz commit"
+
+    assert estudio.salvar_rascunho(area, projeto, P1, "outra pessoa", forcar=True).gravado
+    assert estudio.salvar_rascunho(analista, projeto, P2, "outra pergunta", forcar=True).gravado
+    assert len(ws.historico()) == commits + 3
+
+    relogio.avancar(seconds=5)
+    assert estudio.salvar_rascunho(analista, projeto, P1, "beacon 3", forcar=True).gravado
+    assert len(ws.historico()) == commits + 4
+    assert ws.ler_em(f"perguntas/{P1}.yaml", "HEAD").count("beacon 3") == 1
+
+
 def test_progresso_conta_suspensas(estudio, analista, area):
     projeto, ent, ws = _arvore(estudio, analista)
     _responder_tudo(estudio, area, projeto, ent, ws)
