@@ -1,23 +1,28 @@
 {% extends "base.html" %}
-{% from "_macros.html" import csrf_input %}
+{% from "_macros.html" import csrf_input, ic %}
 {% block titulo %}Entrar{% endblock %}
 {% block conteudo %}
-<section class="cartao estreito">
-  <h1>Entrar</h1>
-  <p class="nota">Login de desenvolvimento do sandbox: escolha um usuário configurado. No banco, a entrada é pelo Entra ID.</p>
+<section class="entrada-cartao" aria-labelledby="t-entrar">
+  <div class="entrada-marca">
+    <span class="marca-simbolo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-7l-4.5 3.5V17H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/><path d="m8 10.5 2.5 2.5L16 8"/></svg></span>
+    <div><strong>Estúdio de Requisitos</strong><span>Das entrevistas aos requisitos rastreáveis</span></div>
+  </div>
+  <h1 id="t-entrar">Entrar</h1>
+  <p class="nota">Login de desenvolvimento do sandbox: escolha quem você quer ser. No banco, a entrada é pelo Microsoft Entra ID.</p>
   <form method="post" action="/entrar">
     {{ csrf_input(csrf) }}
-    <fieldset>
-      <legend>Usuário</legend>
+    <fieldset class="usuarios">
+      <legend class="sr">Usuário</legend>
       {% for u in usuarios %}
-      <div class="opcao">
+      <label class="usuario-opcao" for="login-{{ u.login }}">
         <input type="radio" id="login-{{ u.login }}" name="login" value="{{ u.login }}"{% if loop.first %} checked{% endif %}>
-        <label for="login-{{ u.login }}"><strong>{{ u.nome }}</strong> <span class="nota">({{ u.login }})</span>
-          {% for p in u.papeis|sort %}<span class="selo selo-papel">{{ rotulo(p) }}</span>{% endfor %}</label>
-      </div>
+        <span class="avatar" aria-hidden="true">{{ u.nome[:1]|upper }}</span>
+        <span><strong>{{ u.nome }}</strong> <span class="nota">({{ u.login }})</span>
+          <span class="papeis-lista">{% for p in u.papeis|sort %}<span class="selo selo-papel">{{ ic("user") }}{{ rotulo(p) }}</span>{% endfor %}</span></span>
+      </label>
       {% endfor %}
     </fieldset>
-    <button class="botao" type="submit">Entrar</button>
+    <button class="botao grande" type="submit" style="width: 100%">{{ ic("arrow-right") }}Entrar</button>
   </form>
 </section>
 {% endblock %}

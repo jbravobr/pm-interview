@@ -149,7 +149,7 @@ def test_rascunho_por_fetch_retomado_por_outro_login(nav: Navegador, app):
 
     inicio = nav.get("/projetos").text
     assert "Continuar de onde parou" in inicio and "Seu último rascunho" in inicio and pid in inicio
-    assert re.search(r"\d+ de \d+ respondidas, 0 suspensa\(s\), 1 com rascunho", inicio)
+    assert re.search(r"\d+ de \d+ respondidas · 0 suspensa\(s\) · 1 com rascunho", inicio)
 
     nav.entrar("ana")
     pagina = nav.get(f"{base}/questionamento").text

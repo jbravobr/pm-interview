@@ -1,17 +1,20 @@
 {% extends "base.html" %}
+{% from "_macros.html" import ic %}
 {% block titulo %}{{ titulo }}{% endblock %}
+{% block migalhas %}<li aria-current="page">Erro {{ status }}</li>{% endblock %}
 {% block conteudo %}
-<section class="cartao estreito erro" aria-labelledby="t-erro">
+<section class="{{ 'entrada-cartao' if not usuario else 'cartao estreito' }} erro" aria-labelledby="t-erro">
+  <div class="estado-vazio-icone" style="background: var(--cor-erro-fundo); color: var(--cor-erro)">{{ ic("triangle-alert" if status < 500 else "circle-x", "icone-lg") }}</div>
   <p class="erro-codigo">Erro {{ status }}</p>
   <h1 id="t-erro">{{ titulo }}</h1>
   {% if detalhe %}<p>{{ detalhe }}</p>{% endif %}
-  <p>
-    <button class="botao secundario" type="button" data-voltar hidden>Voltar</button>
+  <div class="botoes">
+    <button class="botao secundario" type="button" data-voltar hidden>{{ ic("arrow-left") }}Voltar</button>
     {% if entrar_de_novo is defined %}
-    <a class="botao" href="/entrar">Entrar de novo</a>
+    <a class="botao" href="/entrar">{{ ic("log-out") }}Entrar de novo</a>
     {% else %}
-    <a class="botao" href="/projetos">Ir para os projetos</a>
+    <a class="botao" href="/projetos">{{ ic("layout-dashboard") }}Ir para o painel</a>
     {% endif %}
-  </p>
+  </div>
 </section>
 {% endblock %}

@@ -1,59 +1,126 @@
+{% from "_macros.html" import ic %}
 <!doctype html>
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
 <title>{% block titulo %}Estúdio{% endblock %} · Estúdio de Requisitos</title>
 <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/static/css/estudio.css">
+<link rel="stylesheet" href="/static/css/telas-projeto.css">
+<link rel="stylesheet" href="/static/css/telas-entrevista.css">
+<link rel="stylesheet" href="/static/css/telas-configuracoes.css">
+<link rel="stylesheet" href="/static/css/telas-auditoria.css">
+<script src="/static/js/cedo.js"></script>
 {% block cabeca %}{% endblock %}
 </head>
 <body>
 <a class="pular" href="#conteudo">Pular para o conteúdo</a>
-<header class="topo">
-  <a class="marca" href="/projetos"><span class="marca-simbolo" aria-hidden="true">ER</span> Estúdio de Requisitos</a>
-  <span class="ambiente" title="Ambiente local, sem Azure, com LLM e conectores simulados">Sandbox</span>
-  {% if usuario %}
-  <div class="conta">
-    <span class="conta-nome">{{ usuario.nome }}</span>
-    <span class="papeis">{% for p in usuario.papeis|sort %}<span class="selo selo-papel">{{ rotulo(p) }}</span>{% endfor %}</span>
-    <form method="post" action="/sair">
-      <input type="hidden" name="{{ campo_csrf }}" value="{{ csrf }}">
-      <button class="botao secundario pequeno" type="submit">Sair</button>
-    </form>
+{% if usuario %}
+<div class="app" data-app>
+  <nav class="trilho" id="trilho" aria-label="Navegação principal">
+    <a class="marca" href="/projetos" aria-label="Estúdio de Requisitos: ir ao painel">
+      <span class="marca-simbolo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-7l-4.5 3.5V17H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/><path d="m8 10.5 2.5 2.5L16 8"/></svg></span>
+      <span class="marca-texto"><span class="marca-nome">Estúdio de Requisitos</span><span class="marca-sub">Entrevistas viram requisitos</span></span>
+    </a>
+    <div class="trilho-secao">
+      <ul>
+        <li><a href="/projetos"{% if secao in ("projetos", "painel") %} aria-current="page"{% endif %}>{{ ic("layout-dashboard") }}Painel</a></li>
+        {% if "admin" in usuario.papeis|map(attribute="value")|list %}
+        <li><a href="/configuracoes"{% if secao == "configuracoes" %} aria-current="page"{% endif %}>{{ ic("settings") }}Configurações</a></li>
+        {% endif %}
+      </ul>
+    </div>
+    {% if projeto %}
+    {% set raiz = "/projetos/" ~ projeto.id %}
+    <div class="trilho-secao">
+      <p class="trilho-rotulo">Projeto</p>
+      <p class="trilho-projeto">{{ projeto.nome }}</p>
+      <ul>
+        {% set itens = [
+          ("visao", raiz, "Visão geral", "layout-grid"),
+          ("entrevistas", raiz ~ "#entrevistas", "Entrevistas", "messages-square"),
+          ("requisitos", raiz ~ "/requisitos", "Requisitos", "list-checks"),
+          ("rnf", raiz ~ "/requisitos/nao-funcionais", "Não funcionais", "gauge"),
+          ("diagramas", raiz ~ "/diagramas", "Diagramas", "workflow"),
+          ("glossario", raiz ~ "#glossario", "Glossário e decisões", "book-open"),
+          ("auditoria", raiz ~ "/auditoria", "Auditoria", "shield-check"),
+          ("custo", raiz ~ "/custo", "Custo", "coins"),
+          ("historico", raiz ~ "/historico", "Histórico", "history"),
+        ] %}
+        {% for chave, href, texto, icone in itens %}
+        <li><a href="{{ href }}"{% if secao == chave %} aria-current="page"{% endif %}>{{ ic(icone) }}{{ texto }}</a></li>
+        {% endfor %}
+      </ul>
+    </div>
+    {% endif %}
+    <div class="trilho-rodape">
+      <span class="ambiente" title="Ambiente local, sem Azure">{{ ic("flag", "icone-sm") }}Sandbox</span>
+      <span>Cada operação vira um commit no repositório do projeto.</span>
+    </div>
+  </nav>
+  <div class="cortina" data-fechar-gaveta></div>
+  <div class="app-principal">
+    <header class="topo">
+      <button class="botao fantasma icone-so topo-menu" type="button" aria-controls="trilho" aria-expanded="false" data-gaveta>{{ ic("menu", rotulo="Abrir o menu de navegação") }}</button>
+      <nav class="migalhas" aria-label="Você está em">
+        <ol>
+          <li><a href="/projetos">Painel</a></li>
+          {% if projeto %}<li><a href="/projetos/{{ projeto.id }}">{{ projeto.nome }}</a></li>{% endif %}
+          {% block migalhas %}{% endblock %}
+        </ol>
+      </nav>
+      <div class="topo-acoes">
+        <div class="tarefas-ativas" data-tarefas-ativas="/tarefas/ativas" hidden></div>
+        <div class="conta">
+          <span class="avatar" aria-hidden="true">{{ usuario.nome[:1]|upper }}</span>
+          <span class="conta-dados"><span class="conta-nome">{{ usuario.nome }}</span><span class="conta-papeis">{% for p in usuario.papeis|sort %}{{ rotulo(p) }}{% if not loop.last %} · {% endif %}{% endfor %}</span></span>
+          <form method="post" action="/sair">
+            <input type="hidden" name="{{ campo_csrf }}" value="{{ csrf }}">
+            <button class="botao secundario pequeno" type="submit">{{ ic("log-out") }}<span class="botao-texto">Sair</span><span class="sr"> da sessão de {{ usuario.nome }}</span></button>
+          </form>
+        </div>
+      </div>
+    </header>
+    <main id="conteudo" tabindex="-1">
+      {% if avisos %}
+      <div class="avisos-servidor" data-avisos>
+        {% for a in avisos %}
+        <div class="aviso aviso-{{ a.tipo }}" role="status" data-tipo="{{ a.tipo }}">{{ ic({"sucesso": "circle-check", "alerta": "triangle-alert", "erro": "circle-x"}.get(a.tipo, "info")) }}<p>{{ a.texto }}</p></div>
+        {% endfor %}
+      </div>
+      {% endif %}
+      {% block conteudo %}{% endblock %}
+    </main>
+    <footer class="rodape">Estúdio de Requisitos · os artefatos de cada projeto ficam num repositório Git que agentes leem pelo <code>AGENTS.md</code>.</footer>
+  </div>
+</div>
+{% else %}
+<main id="conteudo" class="entrada" tabindex="-1">
+  {% if avisos %}
+  <div class="avisos-servidor" data-avisos>
+    {% for a in avisos %}<div class="aviso aviso-{{ a.tipo }}" role="status" data-tipo="{{ a.tipo }}">{{ ic("info") }}<p>{{ a.texto }}</p></div>{% endfor %}
   </div>
   {% endif %}
-</header>
-<div class="corpo{% if projeto %} com-lateral{% endif %}">
-  {% if projeto %}
-  <nav class="lateral" aria-label="Navegação do projeto">
-    <p class="lateral-rotulo">Projeto</p>
-    <p class="lateral-projeto">{{ projeto.nome }}</p>
-    <ul>
-      {% set itens = [
-        ("visao", "/projetos/" ~ projeto.id, "Visão geral"),
-        ("entrevistas", "/projetos/" ~ projeto.id ~ "#entrevistas", "Entrevistas"),
-        ("requisitos", "/projetos/" ~ projeto.id ~ "/requisitos", "Requisitos"),
-        ("rnf", "/projetos/" ~ projeto.id ~ "/requisitos/nao-funcionais", "Não funcionais"),
-        ("diagramas", "/projetos/" ~ projeto.id ~ "/diagramas", "Diagramas"),
-        ("glossario", "/projetos/" ~ projeto.id ~ "#glossario", "Glossário e decisões"),
-        ("historico", "/projetos/" ~ projeto.id ~ "/historico", "Histórico"),
-      ] %}
-      {% for chave, href, texto in itens %}
-      <li><a href="{{ href }}"{% if secao == chave %} aria-current="page"{% endif %}>{{ texto }}</a></li>
-      {% endfor %}
-    </ul>
-    <p class="lateral-rodape"><a href="/projetos">← Todos os projetos</a></p>
-  </nav>
-  {% endif %}
-  <main id="conteudo" tabindex="-1">
-    {% for a in avisos %}
-    <div class="aviso aviso-{{ a.tipo }}" role="status">{{ a.texto }}</div>
-    {% endfor %}
-    {% block conteudo %}{% endblock %}
-  </main>
-</div>
+  {{ self.conteudo() }}
+</main>
+{% endif %}
+<div class="toasts" id="toasts" role="region" aria-label="Notificações" aria-live="polite"></div>
+<dialog class="dialogo" id="dialogo-confirmar" aria-labelledby="dialogo-titulo" aria-describedby="dialogo-texto">
+  <form method="dialog">
+    <div class="dialogo-corpo">
+      <span class="dialogo-icone">{{ ic("triangle-alert", "icone-lg") }}</span>
+      <div><h2 id="dialogo-titulo">Confirmar a ação</h2><p id="dialogo-texto"></p></div>
+    </div>
+    <div class="dialogo-acoes">
+      <button class="botao secundario" value="cancelar" type="submit">Cancelar</button>
+      <button class="botao" value="confirmar" type="submit" data-dialogo-confirmar>Confirmar</button>
+    </div>
+  </form>
+</dialog>
 <script src="/static/js/estudio.js"></script>
+<script src="/static/js/tarefas.js"></script>
 {% block scripts %}{% endblock %}
 </body>
 </html>

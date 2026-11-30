@@ -1,16 +1,92 @@
+{# Componentes do sistema visual. Cor nunca é a única pista: todo status leva ícone e texto. #}
+
+{% macro ic(nome, classe="", rotulo=None) -%}
+<svg class="icone{% if classe %} {{ classe }}{% endif %}"{% if rotulo %} role="img" aria-label="{{ rotulo }}"{% else %} aria-hidden="true"{% endif %} focusable="false"><use href="{{ sprite }}#i-{{ nome }}"></use></svg>
+{%- endmacro %}
+
 {% macro csrf_input(csrf) %}<input type="hidden" name="{{ campo_csrf }}" value="{{ csrf }}">{% endmacro %}
 
-{% macro selo_status(valor) %}<span class="selo selo-{{ valor.value }}">{{ rotulo(valor) }}</span>{% endmacro %}
+{% macro selo_status(valor) -%}
+<span class="selo selo-{{ valor.value }}">{{ ic(icone_de(valor)) }}{{ rotulo(valor) }}</span>
+{%- endmacro %}
+
+{% macro selo(texto, tipo="", icone="circle-dot") -%}
+<span class="selo{% if tipo %} selo-{{ tipo }}{% endif %}">{{ ic(icone) }}{{ texto }}</span>
+{%- endmacro %}
+
+{% macro id_artefato(id, href=None) -%}
+{% if href %}<a class="id" href="{{ href }}">{{ id }}</a>{% else %}<span class="id">{{ id }}</span>{% endif %}
+{%- endmacro %}
 
 {% macro data(valor) %}{{ valor[:10] }} {{ valor[11:16] }}{% endmacro %}
 
+{# Estado vazio explicativo: ícone, título, o porquê e, opcionalmente, a ação (pelo caller). #}
+{% macro estado_vazio(icone, titulo, texto) -%}
+<div class="estado-vazio">
+  <span class="estado-vazio-icone">{{ ic(icone, "icone-lg") }}</span>
+  <h3>{{ titulo }}</h3>
+  <p>{{ texto }}</p>
+  {% if caller %}<div class="botoes">{{ caller() }}</div>{% endif %}
+</div>
+{%- endmacro %}
+
+{% macro kpi(rotulo_kpi, valor, icone, href=None, classe="", rodape="", unidade="") -%}
+{% set tag = "a" if href else "div" %}
+<{{ tag }} class="kpi{% if classe %} {{ classe }}{% endif %}"{% if href %} href="{{ href }}"{% endif %}>
+  <span class="kpi-topo"><span class="kpi-rotulo">{{ rotulo_kpi }}</span><span class="kpi-icone">{{ ic(icone) }}</span></span>
+  <span class="kpi-valor">{{ valor }}{% if unidade %}<small>{{ unidade }}</small>{% endif %}</span>
+  {% if rodape %}<span class="kpi-rodape">{{ rodape }}</span>{% endif %}
+</{{ tag }}>
+{%- endmacro %}
+
+{# Stepper do ciclo de vida: `atual` é o status presente; os anteriores ficam feitos. #}
+{% macro etapas_entrevista(atual) -%}
+{% set indice = ciclo_entrevista.index(atual) %}
+<ol class="etapas" aria-label="Ciclo de vida da entrevista">
+  {% for s in ciclo_entrevista %}
+  {% set estado = "feita" if loop.index0 < indice else ("atual" if loop.index0 == indice else "futura") %}
+  <li class="etapa {{ estado }}"{% if estado == "atual" %} aria-current="step"{% endif %}>
+    <span class="etapa-marca">{% if estado == "feita" %}{{ ic("check") }}{% else %}{{ loop.index }}{% endif %}</span>
+    <span class="etapa-texto">{{ rotulo(s) }}<span class="sr">{% if estado == "feita" %}: concluída{% elif estado == "atual" %}: etapa atual{% else %}: a seguir{% endif %}</span></span>
+  </li>
+  {% endfor %}
+</ol>
+{%- endmacro %}
+
+{# Barra empilhada com legenda e contagens. `segmentos`: lista de dicts com rotulo, valor, classe e href opcional. #}
+{% macro barra_empilhada(segmentos, descricao) -%}
+{% set total = segmentos|sum(attribute="valor") %}
+<div class="barra-empilhada" role="img" aria-label="{{ descricao }}: {% for s in segmentos if s.valor %}{{ s.valor }} {{ s.rotulo|lower }}{% if not loop.last %}, {% endif %}{% endfor %}">
+  {% for s in segmentos if s.valor %}<span class="{{ s.classe }}" style="flex: {{ s.valor }} 1 0"></span>{% endfor %}
+</div>
+<ul class="legenda">
+  {% for s in segmentos %}
+  <li><span class="amostra {{ s.classe }}" aria-hidden="true"></span>{% if s.href %}<a href="{{ s.href }}">{{ s.rotulo }}</a>{% else %}{{ s.rotulo }}{% endif %} <strong>{{ s.valor }}</strong></li>
+  {% endfor %}
+</ul>
+{%- endmacro %}
+
+{# Barras horizontais com rótulo direto. `itens`: lista de dicts com rotulo, valor, classe e href opcional. #}
+{% macro barras_h(itens, descricao) -%}
+{% set maximo = (itens|map(attribute="valor")|max) if itens else 0 %}
+<ul class="barras-h" aria-label="{{ descricao }}">
+  {% for i in itens %}
+  <li>
+    <span class="rotulo-barra">{% if i.href %}<a href="{{ i.href }}">{{ i.rotulo }}</a>{% else %}{{ i.rotulo }}{% endif %}</span>
+    <span class="trilha" aria-hidden="true"><span class="{{ i.classe }}" style="width: {{ (100 * i.valor / maximo) if maximo else 0 }}%"></span></span>
+    <span class="valor">{{ i.valor }}</span>
+  </li>
+  {% endfor %}
+</ul>
+{%- endmacro %}
+
 {% macro diff(linhas) %}
-<pre class="diff" aria-label="Diferenças entre as versões">{% for l in linhas %}<span class="diff-{{ l.classe }}">{{ l.texto }}</span>{% endfor %}</pre>
+<pre class="diff" tabindex="0" aria-label="Diferenças entre as versões">{% for l in linhas %}<span class="diff-{{ l.classe }}">{{ l.texto }}</span>{% endfor %}</pre>
 {% endmacro %}
 
 {% macro historico_versoes(historico, a, b, acao, campos_extra="") %}
 {% if historico|length > 1 %}
-<form method="get" action="{{ acao }}" class="comparar">
+<form method="get" action="{{ acao }}#versoes" class="comparar">
   <div class="campo">
     <label for="versao-a">Versão anterior</label>
     <select id="versao-a" name="a">
@@ -23,36 +99,45 @@
       {% for c in historico %}<option value="{{ c.sha }}"{% if c.sha == b %} selected{% endif %}>{{ c.sha[:8] }} · {{ c.data[:10] }} · {{ c.autor }}</option>{% endfor %}
     </select>
   </div>
-  <button class="botao secundario" type="submit">Comparar</button>
+  <div class="campo"><button class="botao secundario" type="submit">{{ ic("git-compare") }}Comparar</button></div>
 </form>
 {% endif %}
+<div class="tabela-rolavel" tabindex="0" role="region" aria-label="Versões">
 <table class="tabela">
   <caption class="sr">Versões</caption>
   <thead><tr><th scope="col">Data</th><th scope="col">Autor</th><th scope="col">Operação</th><th scope="col">Commit</th></tr></thead>
   <tbody>
   {% for c in historico %}
-    <tr><td>{{ data(c.data) }}</td><td>{{ c.autor }}</td><td>{{ c.mensagem }}</td><td><code>{{ c.sha[:8] }}</code></td></tr>
+    <tr><td class="numero">{{ data(c.data) }}</td><td>{{ c.autor }}</td><td>{{ c.mensagem }}</td><td><code>{{ c.sha[:8] }}</code></td></tr>
   {% endfor %}
   </tbody>
 </table>
+</div>
 {% endmacro %}
 
 {% macro continuar(retomadas, com_projeto=False) %}
 {% if retomadas %}
 <section aria-labelledby="t-continuar" class="cartao">
-  <h2 id="t-continuar">Continuar de onde parou</h2>
+  <div class="cartao-cabeca"><h2 id="t-continuar">{{ ic("history") }}Continuar de onde parou</h2></div>
   {% set primeira = retomadas[0] %}
   {% if primeira.rascunho %}
   {% set r = primeira.rascunho %}
-  <p class="aviso aviso-alerta retomada-destaque">Seu último rascunho: <code>{{ r.id }}</code> {{ r.titulo }}{% if com_projeto %} ({{ primeira.projeto.nome }}){% endif %}, salvo em {{ r.rascunho_em.strftime("%d/%m/%Y %H:%M") }} UTC.
-    <a class="botao pequeno" href="/projetos/{{ primeira.projeto.id }}/entrevistas/{{ primeira.entrevista.id }}/questionamento#{{ r.id }}">Continuar este rascunho</a></p>
+  <div class="aviso aviso-alerta retomada-destaque">{{ ic("pencil") }}
+    <div><p>Seu último rascunho: {{ id_artefato(r.id) }} {{ r.titulo }}{% if com_projeto %} ({{ primeira.projeto.nome }}){% endif %}, salvo em {{ r.rascunho_em.strftime("%d/%m/%Y %H:%M") }} UTC.</p>
+    <a class="botao pequeno" href="/projetos/{{ primeira.projeto.id }}/entrevistas/{{ primeira.entrevista.id }}/questionamento#{{ r.id }}">{{ ic("arrow-right") }}Continuar este rascunho</a></div>
+  </div>
   {% endif %}
-  <ul class="retomadas">
+  <ul class="lista-simples retomadas">
     {% for t in retomadas %}
     {% set base = "/projetos/" ~ t.projeto.id ~ "/entrevistas/" ~ t.entrevista.id %}
-    <li><a href="{{ base }}/questionamento"><code>{{ t.entrevista.id }}</code> {{ t.entrevista.titulo }}</a>{% if com_projeto %} · {{ t.projeto.nome }}{% endif %}
-      · {{ t.progresso.respondidas }} de {{ t.progresso.total }} respondidas, {{ t.progresso.suspensas }} suspensa(s){% if t.progresso.rascunhos %}, {{ t.progresso.rascunhos }} com rascunho{% endif %}
-      · <a href="{{ base }}/arvore">árvore</a></li>
+    {% set p = t.progresso %}
+    <li class="retomada">
+      <div class="retomada-texto">
+        <a href="{{ base }}/questionamento"><span class="id">{{ t.entrevista.id }}</span> {{ t.entrevista.titulo }}</a>{% if com_projeto %} <span class="nota">· {{ t.projeto.nome }}</span>{% endif %}
+        <p class="nota">{{ p.respondidas }} de {{ p.total }} respondidas · {{ p.suspensas }} suspensa(s){% if p.rascunhos %} · {{ p.rascunhos }} com rascunho{% endif %} · <a href="{{ base }}/arvore">árvore de decisão</a></p>
+      </div>
+      <div class="barra" role="progressbar" aria-label="Respondidas em {{ t.entrevista.id }}" aria-valuemin="0" aria-valuemax="{{ p.total }}" aria-valuenow="{{ p.respondidas }}"><span style="--fracao: {{ (100 * p.respondidas / p.total) if p.total else 0 }}%"></span></div>
+    </li>
     {% endfor %}
   </ul>
 </section>
