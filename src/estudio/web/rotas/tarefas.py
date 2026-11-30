@@ -24,19 +24,26 @@ def _admin(usuario: Usuario) -> bool:
     return Papel.ADMIN in usuario.papeis
 
 
+def _dono(t: Tarefa, usuario: Usuario) -> bool:
+    return t.usuario == usuario.login or _admin(usuario)
+
+
 def _visivel(t: Tarefa, usuario: Usuario) -> bool:
     """Tarefa de projeto: todo logado vê, como vê o projeto. Sem projeto (teste de LLM): só o dono e o admin."""
-    return t.projeto_id is not None or t.usuario == usuario.login or _admin(usuario)
+    return t.projeto_id is not None or _dono(t, usuario)
 
 
 def _obter(executor: TarefasDep, tarefa_id: str, usuario: Usuario) -> Tarefa:
+    """Quem não criou a tarefa nem é admin vê o tipo, o estado e o projeto, sem o desfecho."""
     try:
         t = executor.obter(tarefa_id)
     except KeyError:
         raise NaoEncontrado(f"tarefa inexistente: {tarefa_id}") from None
     if not _visivel(t, usuario):
         raise NaoEncontrado(f"tarefa inexistente: {tarefa_id}")
-    return t
+    if _dono(t, usuario):
+        return t
+    return t.model_copy(update={"mensagem": None, "link": None, "falha": None, "resultado": {}})
 
 
 def json_tarefa(t: Tarefa, usuario: Usuario, agora: datetime | None = None) -> dict[str, Any]:
@@ -62,7 +69,7 @@ def json_tarefa(t: Tarefa, usuario: Usuario, agora: datetime | None = None) -> d
         "link": t.link,
         "falha": t.falha.model_dump() if t.falha else None,
         "resultado": t.resultado,
-        "cancelavel": t.cancelavel and t.ativa and (t.usuario == usuario.login or _admin(usuario)),
+        "cancelavel": t.cancelavel and t.ativa and _dono(t, usuario),
         "cancelamento_pedido": t.cancelamento_pedido,
         "criada_em": t.criada_em.isoformat(),
         "iniciada_em": t.iniciada_em.isoformat() if t.iniciada_em else None,
@@ -106,6 +113,7 @@ def tarefa(
             "t": t,
             "dados": dados,
             "terminada": t.estado in (EstadoTarefa.CONCLUIDA, EstadoTarefa.FALHOU, EstadoTarefa.CANCELADA),
+            "restrita": not _dono(t, usuario),
         },
     )
 

@@ -251,3 +251,65 @@ def test_tarefa_sem_projeto_so_para_o_dono_e_admin(nav: Navegador, app):
     assert nav.get(f"/tarefas/{t.id}?formato=json").json()["resultado"] == {"ok": True}
     assert nav.get("/tarefas/" + "0" * 32).status_code == 404
     assert nav.get("/tarefas/nao-e-id").status_code == 400
+
+
+def test_desfecho_da_tarefa_so_para_o_dono_e_admin(nav: Navegador, app):
+    nav.entrar("ana")
+    projeto = _projeto(nav)
+    executor = app.state.tarefas
+
+    def submeter(trabalho):
+        t = executor.submeter(
+            tipo="analisar", titulo="Análise de ENT-0001", usuario="ana", projeto_id=projeto,
+            entrevista_id=None, etapas=[], trabalho=trabalho,
+        )  # fmt: skip
+        return executor.aguardar(t.id, 5)
+
+    def falhar() -> Resultado:
+        raise RuntimeError("detalhe interno")
+
+    ok = submeter(lambda: Resultado("3 requisitos", f"/projetos/{projeto}/requisitos", dados={"ok": True}))
+    falhou = submeter(falhar)
+    assert falhou.estado.value == "falhou" and falhou.falha is not None
+
+    for login in ("ana", "admin"):
+        nav.entrar(login)
+        dados = nav.get(f"/tarefas/{ok.id}?formato=json").json()
+        assert (dados["resultado"], dados["mensagem"]) == ({"ok": True}, "3 requisitos"), login
+        assert dados["link"] == f"/projetos/{projeto}/requisitos"
+        assert nav.get(f"/tarefas/{falhou.id}?formato=json").json()["falha"] is not None
+        assert "Ver o resultado" in nav.get(f"/tarefas/{ok.id}").text
+
+    nav.entrar("bruno")
+    dados = nav.get(f"/tarefas/{ok.id}?formato=json").json()
+    assert (dados["tipo"], dados["estado"]) == ("analisar", "concluida")
+    assert (dados["resultado"], dados["mensagem"], dados["link"], dados["falha"]) == ({}, None, None, None)
+    pagina = nav.get(f"/tarefas/{ok.id}").text
+    assert "Ver o resultado" not in pagina and "3 requisitos" not in pagina
+    assert "só para quem iniciou a tarefa" in pagina
+    assert nav.get(f"/tarefas/{falhou.id}?formato=json").json()["falha"] is None
+    falha = nav.get(f"/tarefas/{falhou.id}")
+    assert falha.status_code == 200 and falhou.falha.titulo not in falha.text
+
+
+def test_admin_cancela_tarefa_de_outro(nav: Navegador, app):
+    nav.entrar("ana")
+    projeto = _projeto(nav)
+    liberar = threading.Event()
+
+    def trabalho() -> Resultado:
+        liberar.wait(5)
+        progresso.notificar("gravar")
+        return Resultado("feito")
+
+    t = app.state.tarefas.submeter(
+        tipo="analisar", titulo="Análise", usuario="ana", projeto_id=projeto, entrevista_id=None,
+        etapas=[("gravar", "Gravar")], trabalho=trabalho,
+    )  # fmt: skip
+    nav.entrar("bruno")
+    assert nav.get(f"/tarefas/{t.id}?formato=json").json()["cancelavel"] is False
+    nav.entrar("admin")
+    assert nav.get(f"/tarefas/{t.id}?formato=json").json()["cancelavel"] is True
+    assert nav.post(f"/tarefas/{t.id}/cancelar").status_code == 200
+    liberar.set()
+    assert app.state.tarefas.aguardar(t.id, 5).estado.value == "cancelada"

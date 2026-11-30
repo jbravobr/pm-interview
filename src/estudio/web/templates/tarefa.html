@@ -42,13 +42,14 @@
     {% if t.estado.value == "concluida" and t.resultado.get("ok") is false %}
     <div class="aviso aviso-alerta">{{ ic("triangle-alert") }}<div><p>{{ t.mensagem }}</p>{% if t.link %}<a class="botao secundario" href="{{ t.link }}">{{ ic("arrow-right") }}Voltar e corrigir</a>{% endif %}</div></div>
     {% elif t.estado.value == "concluida" %}
-    <div class="aviso aviso-sucesso">{{ ic("circle-check") }}<div><p>{{ t.mensagem }}</p>{% if t.link %}<a class="botao" href="{{ t.link }}">{{ ic("arrow-right") }}Ver o resultado</a>{% endif %}</div></div>
+    <div class="aviso aviso-sucesso">{{ ic("circle-check") }}<div><p>{{ t.mensagem or "Tarefa concluída." }}</p>{% if t.link %}<a class="botao" href="{{ t.link }}">{{ ic("arrow-right") }}Ver o resultado</a>{% endif %}</div></div>
     {% elif t.estado.value == "falhou" %}
-    <div class="aviso aviso-erro">{{ ic("circle-x") }}<div><p><strong>{{ t.falha.titulo }}</strong></p><p>{{ t.falha.detalhe }}</p></div></div>
+    <div class="aviso aviso-erro">{{ ic("circle-x") }}<div>{% if t.falha %}<p><strong>{{ t.falha.titulo }}</strong></p><p>{{ t.falha.detalhe }}</p>{% else %}<p>A tarefa falhou.</p>{% endif %}</div></div>
     {% elif t.estado.value == "cancelada" %}
     <div class="aviso aviso-alerta">{{ ic("circle-stop") }}<div><p>Tarefa cancelada. Nada foi gravado no repositório do projeto; as chamadas ao modelo feitas até o cancelamento ficam no custo.</p></div></div>
     {% endif %}
   </div>
+  {% if restrita %}<p class="nota">{{ ic("lock", "icone-sm") }} O resultado e os detalhes ficam visíveis só para quem iniciou a tarefa e para administradores.</p>{% endif %}
 
   <div class="botoes tarefa-acoes">
     {% if dados.cancelavel %}
