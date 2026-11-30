@@ -127,7 +127,7 @@
           {{ csrf_input(csrf) }}
           <input type="hidden" name="evento" value="{{ evento }}">
           {% if evento == "rejeitar" %}
-          <button class="botao perigo" type="submit" data-confirmar="{{ r.id }} sai do fluxo de aprovação e não será publicado. A rejeição fica no histórico e pode ser revista depois." data-confirmar-titulo="Rejeitar {{ r.id }}?" data-confirmar-acao="Rejeitar" data-perigo>{{ ic("ban") }}{{ texto }}</button>
+          <button class="botao perigo" type="submit" data-confirmar="{{ r.id }} sai do fluxo de aprovação e não será publicado. A rejeição é definitiva e fica no histórico." data-confirmar-titulo="Rejeitar {{ r.id }}?" data-confirmar-acao="Rejeitar" data-perigo>{{ ic("ban") }}{{ texto }}</button>
           {% else %}
           <button class="botao{% if evento == 'devolver' %} secundario{% endif %}" type="submit">{{ ic({"enviar_revisao": "send", "validar": "circle-check", "aprovar": "badge-check", "devolver": "undo-2", "revisar": "rotate-ccw"}.get(evento, "arrow-right")) }}{{ texto }}</button>
           {% endif %}
