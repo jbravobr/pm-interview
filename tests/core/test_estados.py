@@ -16,7 +16,10 @@ DA_AREA = {
     E.ENTENDIMENTO_CONFIRMADO: ["alterar_resposta", "reabrir"],
     E.ACEITA: ["alterar_resposta", "requisito_revisado"],
 }
-DO_APROVADOR = {s: [] for s in E} | {E.ENTENDIMENTO_CONFIRMADO: ["aceitar"], E.ACEITA: ["publicar"]}
+DO_APROVADOR = {s: [] for s in E} | {
+    E.ENTENDIMENTO_CONFIRMADO: ["aceitar", "devolver"],
+    E.ACEITA: ["publicar"],
+}
 
 
 @pytest.mark.parametrize("antigo", ["analista", "area_negocio"])
@@ -54,6 +57,9 @@ def test_area_nunca_aceita_e_aprovador_nunca_cria_nem_responde():
     carla = Usuario(login="carla", nome="Carla", papeis=APROVADOR)
     assert not permitido(carla, CRIAR) and not permitido(carla, RESPONDER)
     assert ENTREVISTA.disparar(E.ENTENDIMENTO_CONFIRMADO, "aceitar", APROVADOR) is E.ACEITA
+    assert ENTREVISTA.disparar(E.ENTENDIMENTO_CONFIRMADO, "devolver", APROVADOR) is E.EM_QUESTIONAMENTO
+    with pytest.raises(TransicaoInvalida, match="não podem disparar 'devolver'"):
+        ENTREVISTA.disparar(E.ENTENDIMENTO_CONFIRMADO, "devolver", AREA)
     assert ENTREVISTA.disparar(E.ACEITA, "publicar", APROVADOR) is E.ACEITA
     assert ENTREVISTA.disparar(E.ACEITA, "alterar_resposta", AREA) is E.EM_QUESTIONAMENTO
     assert ENTREVISTA.disparar(E.ACEITA, "requisito_revisado", AREA) is E.ENTENDIMENTO_CONFIRMADO

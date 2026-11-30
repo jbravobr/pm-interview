@@ -50,6 +50,8 @@ ENTREVISTA = Maquina[StatusEntrevista](
         (E.ENTENDIMENTO_CONFIRMADO, "reabrir"): (E.EM_QUESTIONAMENTO, frozenset({A})),
         # o aceite também exige que o login não tenha participado da entrevista (`servicos.participantes`)
         (E.ENTENDIMENTO_CONFIRMADO, "aceitar"): (E.ACEITA, frozenset({P})),
+        # no lugar do aceite: o motivo vira uma pergunta aberta para a área (`servicos.devolver`)
+        (E.ENTENDIMENTO_CONFIRMADO, "devolver"): (E.EM_QUESTIONAMENTO, frozenset({P})),
         # publicar é opcional e repetível: não muda o estado
         (E.ACEITA, "publicar"): (E.ACEITA, frozenset({P})),
         # outra entrevista levou um requisito desta de volta a rascunho: a aceita espera um novo aceite
