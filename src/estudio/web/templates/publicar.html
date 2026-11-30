@@ -45,10 +45,12 @@
     {{ ent.vazio("badge-check", "Nenhum requisito aprovado nesta entrevista", "Publicar agora só muda a situação da entrevista. Aprove os requisitos validados pela área antes, na tela de cada requisito.") }}
     {% endif %}
     {% if pendentes %}
-    <h3>{{ ic("hourglass") }}Ainda fora de “Aprovado”</h3>
-    <ul class="lista-itens">
-      {% for r in pendentes %}<li><p>{{ id_artefato(r.id, "/projetos/" ~ projeto.id ~ "/requisitos/" ~ r.id) }} {{ r.titulo }} {{ selo_status(r.status) }}</p></li>{% endfor %}
-    </ul>
+    <details class="pendentes">
+      <summary>{{ ic("hourglass") }}{{ pendentes|length }} requisito(s) ainda fora de “Aprovado” ficam de fora</summary>
+      <ul class="lista-itens">
+        {% for r in pendentes %}<li><p>{{ id_artefato(r.id, "/projetos/" ~ projeto.id ~ "/requisitos/" ~ r.id) }} {{ r.titulo }} {{ selo_status(r.status) }}</p></li>{% endfor %}
+      </ul>
+    </details>
     {% endif %}
   </section>
   <section class="cartao destacado" aria-labelledby="t-enviar">
@@ -61,7 +63,7 @@
         <p class="ajuda" id="chave-ajuda">Chave do projeto Jira ou nome do projeto no Azure DevOps.</p>
       </div>
       <p class="nota">{{ ic("clock", "icone-sm") }} Em geral menos de 1 minuto, em segundo plano. O envio não pode ser cancelado depois de começar.</p>
-      <button class="botao grande" type="submit" data-confirmar="{{ aprovados|length }} requisito(s) vão para {{ destinos.rastreador }} e {{ destinos.wiki }}. O envio não pode ser cancelado depois de começar." data-confirmar-titulo="Publicar agora?" data-confirmar-acao="Publicar">{{ ic("rocket") }}Publicar {{ aprovados|length }} requisito(s)</button>
+      <button class="botao grande" type="submit"{% if tarefa_ativa %} disabled aria-describedby="aviso-tarefa"{% endif %} data-confirmar="{{ aprovados|length }} requisito(s) vão para {{ destinos.rastreador }} e {{ destinos.wiki }}. O envio não pode ser cancelado depois de começar." data-confirmar-titulo="Publicar agora?" data-confirmar-acao="Publicar">{{ ic("rocket") }}Publicar {{ aprovados|length }} requisito(s)</button>
     </form>
   </section>
 </div>

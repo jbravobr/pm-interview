@@ -11,7 +11,7 @@
 <form method="post" action="{{ base }}/{{ passo.destino }}">
   {{ csrf_input(csrf) }}
   <button class="{{ classe }}" type="submit"
-    {%- if not passo.habilitado %} disabled aria-describedby="motivo-{{ ident }}"{% endif %}
+    {%- if not passo.habilitado %} disabled aria-describedby="motivo-{{ ident }}"{% elif tarefa_ativa %} disabled aria-describedby="aviso-tarefa"{% endif %}
     {%- if passo.destino == "analisar" and resumo %} data-confirmar="A nova análise substitui os requisitos, os diagramas e as perguntas abertas que a análise anterior gerou nesta entrevista. Respostas já dadas continuam valendo." data-confirmar-titulo="Analisar de novo?" data-confirmar-acao="Analisar de novo"{% endif %}>{{ ic(passo.icone) }}{{ passo.rotulo }}</button>
 </form>
 {% else %}
@@ -93,15 +93,15 @@
 
 {% set segmentos_total = transcricoes|map(attribute="segmentos")|map("length")|sum %}
 <div class="kpis kpis-entrevista">
-  {{ kpi("Transcrições", transcricoes|length, "file-text", href="#transcricoes", rodape=(segmentos_total ~ " segmentos com âncora") if transcricoes else "nenhuma carregada") }}
+  {{ kpi("Transcrições", transcricoes|length, "file-text", href="#transcricoes", rodape=(segmentos_total ~ " trechos com endereço próprio") if transcricoes else "nenhuma carregada") }}
   {{ kpi("Dados pessoais removidos", transcricoes|sum(attribute="pii_removidas"), "shield-check", classe="sucesso", rodape="antes de gravar e antes do modelo") }}
   {{ kpi("Requisitos", requisitos|length, "list-checks", href="/projetos/" ~ projeto.id ~ "/requisitos", rodape="com fonte nesta entrevista") }}
   {{ kpi("Perguntas respondidas", progresso.respondidas, "message-circle-question", href=base ~ "/questionamento", classe="roxo", unidade=" de " ~ progresso.total, rodape=(progresso.abertas ~ " aberta(s) · " ~ progresso.suspensas ~ " suspensa(s)") if progresso.total else "nascem da análise") }}
 </div>
 
 {% if pode_carregar %}
-<section class="cartao" id="carregar" aria-labelledby="t-carregar">
-  <div class="cartao-cabeca"><h2 id="t-carregar">{{ ic("file-up") }}Carregar transcrições</h2></div>
+<details class="cartao carregar" id="carregar"{% if not transcricoes %} open{% endif %}>
+  <summary><h2 id="t-carregar">{{ ic("file-up") }}{{ "Carregar transcrições" if not transcricoes else "Carregar mais transcrições" }}</h2>{% if transcricoes %}<span class="nota">Depois, analise de novo para incluir o que chegou.</span>{% endif %}</summary>
   <form method="post" action="{{ base }}/transcricoes" enctype="multipart/form-data" class="upload" data-upload data-limite-bytes="{{ limite_bytes }}" data-max-arquivos="{{ max_arquivos }}">
     {{ csrf_input(csrf) }}
     <div class="soltar" data-soltar>
@@ -116,11 +116,11 @@
       <ul class="lista-escolhidos" data-arquivos-lista></ul>
     </div>
     <div class="form-rodape">
-      <button class="botao" type="submit" data-upload-enviar>{{ ic("upload") }}Carregar e redigir</button>
+      <button class="botao" type="submit" data-upload-enviar{% if tarefa_ativa %} disabled aria-describedby="aviso-tarefa"{% endif %}>{{ ic("upload") }}Carregar e redigir</button>
       <p class="nota">Leva alguns segundos. Depois, analise as transcrições.</p>
     </div>
   </form>
-</section>
+</details>
 {% endif %}
 
 <section id="relatorio" class="secao" aria-labelledby="t-relatorio">
@@ -131,9 +131,9 @@
   {% if resumo %}
   {% set req = resumo.requisitos %}
   {% set dg = resumo.diagramas %}
-  <div class="kpis">
+  <div class="kpis kpis-analise">
     {{ kpi("Requisitos gerados", resumo.total_requisitos, "list-checks", href="/projetos/" ~ projeto.id ~ "/requisitos", rodape=req.get("RF", 0) ~ " funcionais · " ~ req.get("RNF", 0) ~ " não funcionais · " ~ req.get("RN", 0) ~ " regras") }}
-    {{ kpi("Diagramas", resumo.total_diagramas, "workflow", href="/projetos/" ~ projeto.id ~ "/diagramas", classe="acento", rodape=dg.get("processos", 0) ~ " processos · " ~ dg.get("sequencias", 0) ~ " sequências · " ~ dg.get("workflows", 0) ~ " ciclos · " ~ dg.get("jornadas", 0) ~ " jornadas") }}
+    {{ kpi("Diagramas", resumo.total_diagramas, "workflow", href="/projetos/" ~ projeto.id ~ "/diagramas", classe="acento", rodape="processos " ~ dg.get("processos", 0) ~ " · sequências " ~ dg.get("sequencias", 0) ~ " · ciclos de vida " ~ dg.get("workflows", 0) ~ " · jornadas " ~ dg.get("jornadas", 0)) }}
     {{ kpi("Perguntas para a área", resumo.perguntas, "message-circle-question", href=base ~ "/arvore", classe="roxo", rodape=resumo.glossario ~ " termos de glossário") }}
     {{ kpi("Descartados", resumo.descartes, "archive", classe="alerta" if resumo.descartes else "sucesso", rodape="itens sem fonte verificável" if resumo.descartes else "nenhum item descartado") }}
     {{ kpi("Falhas do modelo", resumo.falhas_de_tarefa|length, "circle-x" if resumo.falhas_de_tarefa else "circle-check", classe="erro" if resumo.falhas_de_tarefa else "sucesso", rodape="tarefas sem resposta válida" if resumo.falhas_de_tarefa else "todas as tarefas responderam") }}
@@ -160,9 +160,7 @@
     <div class="markdown">{{ markdown(relatorio) }}</div>
   </details>
   {% else %}
-  {% call estado_vazio("sparkles", "A análise ainda não rodou", "Depois de carregar as transcrições, rode a análise. O relatório mostra o que foi gerado, o que foi descartado e por quê.") %}
-  {% if pode_carregar and not transcricoes %}<a class="botao secundario" href="#carregar">{{ ic("file-up") }}Carregar transcrições</a>{% endif %}
-  {% endcall %}
+  {{ ent.vazio("sparkles", "A análise ainda não rodou", "Depois de carregar as transcrições, rode a análise. O relatório mostra o que foi gerado, o que foi descartado e por quê.") }}
   {% endif %}
 </section>
 
@@ -185,7 +183,7 @@
       <li id="{{ t.id }}-{{ s.n }}" value="{{ s.n }}">
         <a class="ancora" href="#{{ t.id }}-{{ s.n }}" aria-label="Link para o trecho {{ s.n }} de {{ t.id }}">#{{ s.n }}</a>
         {% if s.inicio %}<span class="tempo">{{ s.inicio }}</span>{% endif %}
-        <span class="falante">{{ s.falante or "—" }}</span>
+        <span class="falante">{{ s.falante or "—" }}:</span>
         <span class="fala">{{ s.texto }}</span>
       </li>
       {% endfor %}

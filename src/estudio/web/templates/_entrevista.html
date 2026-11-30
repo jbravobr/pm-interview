@@ -39,7 +39,7 @@
 {# Tarefa em segundo plano no projeto: enquanto ela roda, envios esperam. Leva ao progresso. #}
 {% macro aviso_tarefa(t) -%}
 {% if t %}
-<div class="aviso aviso-alerta aviso-tarefa" role="status">
+<div class="aviso aviso-alerta aviso-tarefa" role="status" id="aviso-tarefa">
   {{ ic("loader-circle", "girando") }}
   <div>
     <p><strong>{{ t.titulo }}</strong> está em andamento neste projeto, iniciada por {{ t.usuario }} às {{ (t.iniciada_em or t.criada_em).strftime("%H:%M") }} UTC. Até ela terminar, envios e gravações neste projeto esperam.</p>
