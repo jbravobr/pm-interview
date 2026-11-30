@@ -1,0 +1,226 @@
+{# Componentes da frente de auditoria e custo: selo de integridade, filtros, linha do tempo e tabelas de custo. #}
+{% from "_macros.html" import ic, selo, id_artefato %}
+
+{# Selo da cadeia de hash. `escopo` muda só a orientação: o log do projeto entra no Git, o global não. #}
+{% macro selo_integridade(v, escopo, ir_quebrada) -%}
+{% set i = v.integridade %}
+{% if i.ok %}
+<section class="aud-integridade aud-ok" aria-labelledby="t-integridade">
+  <span class="aud-integridade-icone">{{ ic("shield-check", "icone-xl") }}</span>
+  <div class="aud-integridade-texto">
+    <h2 id="t-integridade">Cadeia íntegra: {{ i.linhas|milhar }} {{ "evento conferido" if i.linhas == 1 else "eventos conferidos" }}</h2>
+    <p>Cada evento guarda o hash do anterior. A conferência rodou agora: nada foi alterado, removido nem reordenado.</p>
+  </div>
+  {{ selo("Íntegra", "sucesso", "shield-check") }}
+</section>
+{% else %}
+<section class="aud-integridade aud-quebrada" aria-labelledby="t-integridade">
+  <span class="aud-integridade-icone">{{ ic("shield-alert", "icone-xl") }}</span>
+  <div class="aud-integridade-texto">
+    {% if i.linha %}
+    <h2 id="t-integridade">A cadeia quebra na linha {{ i.linha|milhar }}: {{ i.motivo }}</h2>
+    {% else %}
+    <h2 id="t-integridade">O log de auditoria não pôde ser lido: {{ i.motivo }}</h2>
+    {% endif %}
+    <p>Desse ponto em diante o log não prova que os eventos são os originais.
+      {% if escopo == "global" %}Guarde uma cópia de <code>auditoria/app.jsonl</code> e avise a segurança da informação.
+      {% else %}Compare <code>auditoria/eventos.jsonl</code> com o histórico do repositório do projeto e avise a segurança da informação.{% endif %}</p>
+    {% if not i.legivel %}
+    <p>Os eventos não aparecem abaixo porque a linha {{ i.linha or "" }} nem se lê como evento.</p>
+    {% elif i.linha and v.quebrada_visivel %}
+    <p><a href="#linha-{{ i.linha }}">{{ ic("arrow-right") }}Ir para a linha {{ i.linha|milhar }} na linha do tempo</a></p>
+    {% elif ir_quebrada %}
+    <p><a href="{{ ir_quebrada }}">{{ ic("arrow-right") }}Mostrar a linha {{ i.linha|milhar }}, sem filtros</a></p>
+    {% endif %}
+  </div>
+  {{ selo("Quebrada", "erro", "shield-alert") }}
+</section>
+{% endif %}
+{%- endmacro %}
+
+{# Formulário GET: todo filtro fica na URL e combina com os outros por E. #}
+{% macro filtros_auditoria(v, base, entrevistas, com_entrevista) -%}
+{% set f = v.filtros %}
+<form class="filtros aud-filtros" method="get" action="{{ base }}" role="search" aria-label="Filtrar eventos">
+  <div class="campo">
+    <label for="f-usuario">Pessoa</label>
+    <select id="f-usuario" name="usuario">
+      <option value="">Todas as pessoas</option>
+      {% for u in v.usuarios %}<option value="{{ u }}"{% if u == f.usuario %} selected{% endif %}>{{ u }}</option>{% endfor %}
+      {% if f.usuario and f.usuario not in v.usuarios %}<option value="{{ f.usuario }}" selected>{{ f.usuario }}</option>{% endif %}
+    </select>
+  </div>
+  <div class="campo">
+    <label for="f-acao">Ação</label>
+    <select id="f-acao" name="acao" aria-describedby="f-ajuda">
+      <option value="">Todas as ações</option>
+      {% for g in v.acoes %}
+      <optgroup label="{{ g.familia.rotulo }}">
+        {% if g.familia.chave != "outros" %}<option value="{{ g.familia.chave }}"{% if f.acao == g.familia.chave %} selected{% endif %}>{{ g.familia.rotulo }}: todas as ações</option>{% endif %}
+        {% for a, r in g.acoes %}<option value="{{ a }}"{% if f.acao == a %} selected{% endif %}>{{ r }}</option>{% endfor %}
+      </optgroup>
+      {% endfor %}
+    </select>
+  </div>
+  {% if com_entrevista %}
+  <div class="campo">
+    <label for="f-entrevista">Entrevista</label>
+    <select id="f-entrevista" name="entrevista">
+      <option value="">Todas as entrevistas</option>
+      {% for id in v.entrevistas %}<option value="{{ id }}"{% if id == f.entrevista %} selected{% endif %}>{{ id }}{% if id in entrevistas %} · {{ entrevistas[id]|truncate(40) }}{% endif %}</option>{% endfor %}
+      {% if f.entrevista and f.entrevista not in v.entrevistas %}<option value="{{ f.entrevista }}" selected>{{ f.entrevista }}</option>{% endif %}
+    </select>
+  </div>
+  {% endif %}
+  <div class="campo campo-data">
+    <label for="f-desde">Desde</label>
+    <input id="f-desde" name="desde" type="date" value="{{ f.desde.isoformat() if f.desde else '' }}" aria-describedby="f-ajuda">
+  </div>
+  <div class="campo campo-data">
+    <label for="f-ate">Até</label>
+    <input id="f-ate" name="ate" type="date" value="{{ f.ate.isoformat() if f.ate else '' }}" aria-describedby="f-ajuda">
+  </div>
+  <p class="ajuda aud-filtros-ajuda" id="f-ajuda">Os filtros se somam. Em “Ação”, escolha um grupo inteiro ou uma ação exata. Datas em UTC; o último dia entra inteiro.</p>
+  <div class="filtros-botoes">
+    <button class="botao" type="submit">{{ ic("filter") }}Filtrar</button>
+    {% if f.ativos %}<a class="botao secundario" href="{{ base }}">{{ ic("x") }}Limpar filtros</a>{% endif %}
+  </div>
+</form>
+{%- endmacro %}
+
+{% macro uso_llm(u, tarefa) -%}
+{% set rotulos = {"provedor": "Valor do provedor", "tabela": "Estimativa pela tabela", "desconhecido": "Sem preço: custo desconhecido"} %}
+{% set o = origem_custo[u.custo_origem] %}
+{% set cache = u.tokens_cache_leitura + u.tokens_cache_escrita %}
+<dl class="aud-uso">
+  <div><dt>Tarefa</dt><dd>{{ tarefa }}</dd></div>
+  <div><dt>Modelo</dt><dd><code>{{ u.modelo }}</code></dd></div>
+  <div><dt>Tokens</dt><dd>{{ u.tokens_entrada|milhar }} entrada · {{ u.tokens_saida|milhar }} saída{% if cache %} · {{ cache|milhar }} cache{% endif %}</dd></div>
+  <div><dt>Custo</dt><dd><span class="numero">{{ u.custo_usd|usd }}</span> {{ selo(rotulos[u.custo_origem], o[1], o[2]) }}</dd></div>
+  <div><dt>Duração</dt><dd>{{ u.duracao_ms|duracao_ms }}</dd></div>
+</dl>
+{%- endmacro %}
+
+{% macro evento(item) -%}
+{% set e = item.evento %}
+<li class="aud-evento tom-{{ item.tom }}{% if item.quebrado %} aud-evento-quebrado{% endif %}" id="linha-{{ item.linha }}">
+  <span class="aud-marca" aria-hidden="true">{{ ic(item.familia.icone) }}</span>
+  <article class="aud-cartao" aria-labelledby="ev-{{ item.linha }}">
+    <div class="aud-topo">
+      <p class="aud-titulo" id="ev-{{ item.linha }}"><strong>{{ item.rotulo }}</strong></p>
+      <p class="aud-quando"><time datetime="{{ e.ts.isoformat() }}">{{ item.hora }}</time> <abbr title="Tempo universal coordenado">UTC</abbr></p>
+    </div>
+    <p class="aud-quem">
+      <span class="aud-avatar" aria-hidden="true">{{ e.usuario[:1]|upper }}</span><span class="sr">Por </span><span class="aud-usuario">{{ e.usuario }}</span>
+      <span class="aud-familia">{{ item.familia.rotulo }}</span>
+      {% if item.falhou %}{{ selo("Falhou", "erro", "circle-x") }}{% endif %}
+      {% if item.quebrado %}{{ selo("Primeira linha quebrada", "erro", "shield-alert") }}{% endif %}
+    </p>
+    {% if item.resumo %}<p class="aud-resumo">{{ item.resumo }}</p>{% endif %}
+    {% if e.uso_llm %}{{ uso_llm(e.uso_llm, item.tarefa) }}{% endif %}
+    {% set alvo_texto = item.alvo.texto if item.alvo else None %}
+    {% if (item.alvo and e.uso_llm is none) or (e.entrevista_id and e.entrevista_id != alvo_texto) or item.relacionados %}
+    <ul class="aud-ligacoes" aria-label="Artefatos ligados ao evento">
+      {% if item.alvo and e.uso_llm is none %}<li><span class="aud-ligacao-rotulo">Alvo</span>{{ id_artefato(item.alvo.texto, item.alvo.href) }}</li>{% endif %}
+      {% if e.entrevista_id and e.entrevista_id != alvo_texto %}<li><span class="aud-ligacao-rotulo">Entrevista</span>{{ id_artefato(e.entrevista_id, "/projetos/" ~ e.projeto ~ "/entrevistas/" ~ e.entrevista_id if e.projeto else None) }}</li>{% endif %}
+      {% if item.relacionados %}<li><span class="aud-ligacao-rotulo">Ligados</span>{% for r in item.relacionados %}{{ id_artefato(r.texto, r.href) }}{% endfor %}</li>{% endif %}
+    </ul>
+    {% endif %}
+    <details class="aud-detalhes">
+      <summary>Detalhes completos<span class="sr"> do evento da linha {{ item.linha }}</span></summary>
+      <dl class="aud-registro">
+        <div><dt>Linha</dt><dd>{{ item.linha|milhar }}</dd></div>
+        <div><dt>Ação</dt><dd><code>{{ e.acao }}</code></dd></div>
+        <div><dt>Data e hora</dt><dd>{{ e.ts.strftime("%d/%m/%Y %H:%M:%S") }} UTC</dd></div>
+        <div class="aud-hash"><dt>Hash</dt><dd><code>{{ e.hash }}</code></dd></div>
+        <div class="aud-hash"><dt>Hash anterior</dt><dd><code>{{ e.hash_anterior }}</code></dd></div>
+      </dl>
+      {% if item.detalhes_json %}<pre class="aud-json" tabindex="0" aria-label="Detalhes do evento em JSON">{{ item.detalhes_json }}</pre>{% endif %}
+    </details>
+  </article>
+</li>
+{%- endmacro %}
+
+{% macro linha_do_tempo(v) -%}
+{% for dia in v.dias %}
+<section class="aud-dia" aria-labelledby="dia-{{ dia.data.isoformat() }}">
+  <h3 class="aud-dia-titulo" id="dia-{{ dia.data.isoformat() }}">{{ ic("calendar") }}<span>{{ dia.rotulo }}</span><span class="aud-dia-conta">{{ dia.itens|length|milhar }} {{ "evento" if dia.itens|length == 1 else "eventos" }}</span></h3>
+  <ol class="aud-eventos">
+    {% for item in dia.itens %}{{ evento(item) }}{% endfor %}
+  </ol>
+</section>
+{% endfor %}
+{%- endmacro %}
+
+{# Quantos eventos filtrados há em cada família, com o ícone e o tom da linha do tempo. #}
+{% macro por_familia(v) -%}
+{% set maximo = (v.por_familia|map(attribute=1)|max) if v.por_familia else 0 %}
+<ul class="aud-familias">
+  {% for f, n in v.por_familia %}
+  <li class="tom-{{ f.tom }}">
+    <span class="aud-familia-icone" aria-hidden="true">{{ ic(f.icone) }}</span>
+    <span class="aud-familia-nome">{{ f.rotulo }}</span>
+    <span class="aud-familia-valor">{{ n|milhar }}</span>
+    <span class="aud-familia-trilha" aria-hidden="true"><span style="width: {{ (100 * n / maximo) if maximo else 0 }}%"></span></span>
+  </li>
+  {% endfor %}
+</ul>
+{%- endmacro %}
+
+{# ---------- custo ---------- #}
+
+{% macro origem_selo(origem, sem_preco=0) -%}
+{% set o = origem_custo[origem] %}
+{% if origem == "desconhecido" and sem_preco %}
+{{ selo("Estimativa parcial: " ~ sem_preco ~ (" chamada sem preço" if sem_preco == 1 else " chamadas sem preço"), o[1], o[2]) }}
+{% else %}
+{{ selo(o[0], o[1], o[2]) }}
+{% endif %}
+{%- endmacro %}
+
+{# Tabela de custo com a participação de cada linha. Vira cartões abaixo de 48rem. #}
+{% macro tabela_custo(id, titulo, coluna, linhas, taxa, por_custo) -%}
+<div class="aud-tabela-custo">
+<table class="tabela tabela-cartoes" id="{{ id }}">
+  <caption class="sr">{{ titulo }}</caption>
+  <thead>
+    <tr>
+      <th scope="col">{{ coluna }}</th>
+      <th scope="col" class="num">Chamadas</th>
+      <th scope="col" class="num">Tokens</th>
+      <th scope="col" class="num">Duração</th>
+      <th scope="col" class="num">Custo</th>
+      <th scope="col" class="aud-col-participacao">Participação {{ "no custo" if por_custo else "nos tokens" }}</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for p in linhas %}
+    {% set l = p.linha %}
+    <tr>
+      <th scope="row" data-rotulo="{{ coluna }}">{% if p.href %}<a href="{{ p.href }}">{{ p.rotulo }}</a>{% else %}{{ p.rotulo }}{% endif %}{% if l.origem and l.origem != "provedor" %}<br>{{ origem_selo(l.origem, l.sem_preco) }}{% endif %}</th>
+      <td class="num" data-rotulo="Chamadas">{{ l.chamadas|milhar }}{% if l.falhas %}<span class="aud-sub aud-falhas">{{ ic("circle-x", "icone-sm") }}{{ l.falhas|milhar }} {{ "falha" if l.falhas == 1 else "falhas" }}</span>{% endif %}</td>
+      <td class="num" data-rotulo="Tokens">{{ (l.tokens_entrada + l.tokens_saida)|milhar }}<span class="aud-sub">{{ l.tokens_entrada|milhar }} entrada · {{ l.tokens_saida|milhar }} saída{% if l.tokens_cache_leitura + l.tokens_cache_escrita %} · {{ (l.tokens_cache_leitura + l.tokens_cache_escrita)|milhar }} cache{% endif %}</span></td>
+      <td class="num" data-rotulo="Duração">{{ l.duracao_ms|duracao_ms }}</td>
+      <td class="num" data-rotulo="Custo"><strong>{{ l.custo_usd|usd }}</strong>{% if taxa is not none %}<span class="aud-sub">{{ l.custo_brl|brl }}</span>{% endif %}</td>
+      <td data-rotulo="Participação" class="aud-col-participacao">
+        <span class="aud-participacao"><span class="aud-participacao-trilha" aria-hidden="true"><span style="width: {{ p.fracao }}%"></span></span><span class="aud-participacao-valor">{{ ("%.1f"|format(p.fracao)).replace(".", ",") }}%</span></span>
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+</div>
+{%- endmacro %}
+
+{# Barra empilhada com os números em pt-BR (milhar) e a fração de cada parte na legenda. #}
+{% macro composicao(segmentos, descricao) -%}
+{% set total = segmentos|sum(attribute="valor") %}
+<div class="barra-empilhada aud-composicao" role="img" aria-label="{{ descricao }}: {% for s in segmentos if s.valor %}{{ s.valor|milhar }} {{ s.rotulo|lower }}{% if not loop.last %}, {% endif %}{% endfor %}">
+  {% for s in segmentos if s.valor %}<span class="{{ s.classe }}" style="flex: {{ s.valor }} 1 0"></span>{% endfor %}
+</div>
+<ul class="legenda">
+  {% for s in segmentos %}
+  <li><span class="amostra {{ s.classe }}" aria-hidden="true"></span>{{ s.rotulo }} <strong>{{ s.valor|milhar }}</strong>{% if total %}<span class="aud-fracao">{{ "%.0f"|format(100 * s.valor / total) }}%</span>{% endif %}</li>
+  {% endfor %}
+</ul>
+{%- endmacro %}

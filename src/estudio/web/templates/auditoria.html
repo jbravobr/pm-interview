@@ -1,0 +1,107 @@
+{% extends "base.html" %}
+{% from "_macros.html" import ic, kpi, selo, estado_vazio %}
+{% from "_abas.html" import abas_configuracoes %}
+{% from "_auditoria.html" import selo_integridade, filtros_auditoria, linha_do_tempo, por_familia %}
+{% block titulo %}{{ "Auditoria global" if escopo == "global" else "Auditoria" }}{% endblock %}
+{% block migalhas %}
+{% if escopo == "global" %}<li><a href="/configuracoes">Configurações</a></li><li aria-current="page">Auditoria global</li>
+{% else %}<li aria-current="page">Auditoria</li>{% endif %}
+{% endblock %}
+{% block conteudo %}
+{% set v = visao %}
+{% set global_ = escopo == "global" %}
+<header class="cabecalho">
+  <div class="cabecalho-texto">
+    <p class="sobretitulo">{{ ic("shield-check") }}{{ "Configurações" if global_ else projeto.nome }}</p>
+    <h1>{{ "Auditoria global" if global_ else "Auditoria do projeto" }}</h1>
+    <p class="lead">{% if global_ %}Entradas, saídas, mudanças de configuração e testes de conexão de todo o Estúdio, num log só de acréscimo fora dos projetos.{% else %}Tudo o que aconteceu no projeto, por quem e quando: entrevistas, respostas, decisões, requisitos e cada chamada ao modelo.{% endif %}</p>
+  </div>
+  <div class="cabecalho-acoes">
+    <a class="botao secundario" href="{{ csv }}" download>{{ ic("file-down") }}Exportar CSV<span class="sr"> com os filtros atuais</span></a>
+  </div>
+</header>
+{% if global_ %}{{ abas_configuracoes("auditoria") }}{% endif %}
+
+{{ selo_integridade(v, escopo, ir_quebrada) }}
+
+<div class="kpis aud-kpis">
+  {{ kpi("Eventos registrados", v.total|milhar, "list", rodape="no log " ~ ("global" if global_ else "do projeto")) }}
+  {{ kpi("Pessoas", v.usuarios|length|milhar, "users", rodape="com ao menos um evento") }}
+  {% if global_ %}
+  {{ kpi("Entradas no Estúdio", v.contagem["auth.login"]|milhar, "key-round", classe="sucesso" if not v.contagem["auth.login_falhou"] else "alerta", rodape=(v.contagem["auth.login_falhou"]|milhar) ~ " recusada(s)") }}
+  {{ kpi("Mudanças de configuração", v.contagem["config.alterar"]|milhar, "settings", classe="roxo", rodape=((v.contagem["config.testar_llm"] + v.contagem["config.testar_conexao"])|milhar) ~ " teste(s) de conexão") }}
+  {% else %}
+  {{ kpi("Chamadas ao modelo", v.chamadas_llm|milhar, "bot", href="/projetos/" ~ projeto.id ~ "/custo", classe="acento", rodape="somam " ~ (v.custo_llm|usd) ~ " · ver o custo") }}
+  {{ kpi("Último evento", v.ultimo.strftime("%d/%m %H:%M") if v.ultimo else "—", "clock", classe="roxo", rodape="horário UTC") }}
+  {% endif %}
+</div>
+
+{% if v.erros %}
+<div class="aviso aviso-alerta" role="status">{{ ic("triangle-alert") }}
+  <div>{% for erro in v.erros %}<p>{{ erro }}</p>{% endfor %}</div>
+</div>
+{% endif %}
+
+{{ filtros_auditoria(v, base, entrevistas, not global_) }}
+
+<div class="grade-lateral aud-grade">
+  <section class="aud-principal" aria-labelledby="t-linha">
+    <div class="aud-barra-lista">
+      <h2 id="t-linha">Linha do tempo</h2>
+      <p class="aud-contagem" role="status"><strong>{{ v.filtrados|milhar }} de {{ v.total|milhar }} eventos</strong>{% if v.filtros.ativos %} com os filtros{% endif %} · do mais recente ao mais antigo</p>
+    </div>
+    {% if not v.integridade.legivel %}
+    {% call estado_vazio("shield-alert", "Os eventos não podem ser listados", "Uma linha do arquivo não se lê como evento. O selo acima diz qual; a lista volta quando a linha for restaurada a partir de uma cópia íntegra.") %}
+    {% if global_ %}<a class="botao secundario" href="/configuracoes">{{ ic("settings") }}Voltar às configurações</a>
+    {% else %}<a class="botao secundario" href="/projetos/{{ projeto.id }}/historico">{{ ic("history") }}Ver o histórico do repositório</a>{% endif %}
+    {% endcall %}
+    {% elif v.total == 0 %}
+    {% if global_ %}
+    {% call estado_vazio("inbox", "Nenhum evento global ainda", "Entradas, saídas e mudanças de configuração aparecem aqui assim que acontecem.") %}
+    <a class="botao secundario" href="/configuracoes">{{ ic("settings") }}Voltar às configurações</a>
+    {% endcall %}
+    {% else %}
+    {% call estado_vazio("inbox", "Nenhum evento neste projeto ainda", "Cada operação vira um evento: crie uma entrevista e carregue as transcrições para começar a trilha.") %}
+    <a class="botao" href="/projetos/{{ projeto.id }}#entrevistas">{{ ic("messages-square") }}Ir para as entrevistas</a>
+    {% endcall %}
+    {% endif %}
+    {% elif v.filtrados == 0 %}
+    {% call estado_vazio("search", "Nenhum evento com esses filtros", "Os filtros se somam: tire um deles ou amplie o período para ver mais eventos.") %}
+    <a class="botao secundario" href="{{ base }}">{{ ic("x") }}Limpar filtros</a>
+    {% endcall %}
+    {% else %}
+    {{ linha_do_tempo(v) }}
+    {% if v.tem_mais %}
+    <div class="aud-mais">
+      <p>Mostrando os {{ v.mostrados|milhar }} eventos mais recentes de {{ v.filtrados|milhar }}.</p>
+      <a class="botao secundario" href="{{ mais }}">{{ ic("chevron-down") }}Mostrar mais {{ passo }}</a>
+    </div>
+    {% endif %}
+    {% endif %}
+  </section>
+
+  <aside class="aud-lateral" aria-label="Resumo dos eventos">
+    {% if v.por_familia %}
+    <section class="cartao" aria-labelledby="t-familias">
+      <div class="cartao-cabeca"><h2 id="t-familias">{{ ic("chart-column") }}Por tipo de ação</h2></div>
+      {{ por_familia(v) }}
+    </section>
+    {% endif %}
+    {% if v.por_usuario %}
+    <section class="cartao" aria-labelledby="t-pessoas">
+      <div class="cartao-cabeca"><h2 id="t-pessoas">{{ ic("users") }}Quem mais aparece</h2></div>
+      <ul class="aud-pessoas">
+        {% for u, n in v.por_usuario %}
+        <li><span class="aud-avatar" aria-hidden="true">{{ u[:1]|upper }}</span><a href="{{ base }}?{{ v.filtros.query(usuario=u, limite=passo) }}">{{ u }}</a><span class="aud-pessoa-conta">{{ n|milhar }}<span class="sr"> eventos</span></span></li>
+        {% endfor %}
+      </ul>
+    </section>
+    {% endif %}
+    <section class="cartao aud-explica" aria-labelledby="t-cadeia">
+      <div class="cartao-cabeca"><h2 id="t-cadeia">{{ ic("link") }}Como a cadeia funciona</h2></div>
+      <p>Cada evento grava o hash do evento anterior. Mudar, apagar ou reordenar uma linha quebra a conta dali em diante, e o selo do topo mostra onde.</p>
+      <p class="nota">Os detalhes guardam contagens, ids e textos curtos. Nunca guardam segredo nem a transcrição.</p>
+    </section>
+  </aside>
+</div>
+{% endblock %}

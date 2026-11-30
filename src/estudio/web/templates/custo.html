@@ -1,0 +1,111 @@
+{% extends "base.html" %}
+{% from "_macros.html" import ic, kpi, selo, selo_status, id_artefato, estado_vazio %}
+{% from "_abas.html" import abas_entrevista %}
+{% from "_auditoria.html" import origem_selo, tabela_custo, composicao %}
+{% block titulo %}Custo{% if escopo == "entrevista" %} · {{ e.id }}{% endif %}{% endblock %}
+{% block migalhas %}
+{% if escopo == "entrevista" %}<li><a href="/projetos/{{ projeto.id }}/entrevistas/{{ e.id }}">{{ e.id }}</a></li>{% endif %}
+<li aria-current="page">Custo</li>
+{% endblock %}
+{% block conteudo %}
+{% set raiz = "/projetos/" ~ projeto.id %}
+{% set da_entrevista = escopo == "entrevista" %}
+{% set auditoria_llm = raiz ~ "/auditoria?acao=llm" ~ ("&entrevista=" ~ e.id if da_entrevista else "") %}
+<header class="cabecalho">
+  <div class="cabecalho-texto">
+    <p class="sobretitulo">{% if da_entrevista %}{{ id_artefato(e.id, raiz ~ "/entrevistas/" ~ e.id) }} {{ e.titulo }} {{ selo_status(e.status) }}{% else %}{{ ic("coins") }}{{ projeto.nome }}{% endif %}</p>
+    <h1>{{ "Custo da entrevista" if da_entrevista else "Custo do projeto" }}</h1>
+    <p class="lead">A soma de cada chamada ao modelo de linguagem{{ " nesta sessão de entrevista" if da_entrevista else " em todas as entrevistas" }}, tirada do log de auditoria: tokens, tempo e valor, com a origem de cada número.</p>
+  </div>
+  <div class="cabecalho-acoes">
+    <a class="botao secundario" href="{{ auditoria_llm }}">{{ ic("shield-check") }}Ver as chamadas na auditoria</a>
+  </div>
+</header>
+{% if da_entrevista %}{{ abas_entrevista(projeto, e, "custo") }}{% endif %}
+
+{% if erro_log %}
+<div class="aviso aviso-erro">{{ ic("shield-alert") }}
+  <div><p>O custo não pôde ser somado porque o log de auditoria não se lê: {{ erro_log }}.</p>
+  <p><a href="{{ raiz }}/auditoria">Ver o selo de integridade na auditoria do projeto</a></p></div>
+</div>
+{% elif resumo.total.chamadas == 0 %}
+<h2 class="sr">Chamadas ao modelo</h2>
+{% call estado_vazio("coins", "Nenhuma chamada ao modelo ainda", "O custo aparece quando a análise roda: cada tarefa do modelo (requisitos, diagramas, perguntas) entra aqui com tokens, tempo e valor.") %}
+{% if da_entrevista %}<a class="botao" href="{{ raiz }}/entrevistas/{{ e.id }}">{{ ic("sparkles") }}Ir para a entrevista</a>{% else %}<a class="botao" href="{{ raiz }}#entrevistas">{{ ic("messages-square") }}Ir para as entrevistas</a>{% endif %}
+{% endcall %}
+{% else %}
+{% set t = resumo.total %}
+{% set taxa = resumo.taxa_usd_brl %}
+{% set estimativa = t.origem != "provedor" %}
+<section class="aud-custo-total{% if estimativa %} aud-custo-estimado{% endif %}" aria-labelledby="t-total">
+  <div class="aud-custo-numero">
+    <h2 id="t-total" class="aud-custo-rotulo">{{ "Custo estimado" if estimativa else "Custo informado pelo provedor" }}</h2>
+    <p class="aud-custo-valor"><span class="numero">{{ t.custo_usd|usd }}</span>{% if taxa is not none %}<span class="aud-custo-brl">{{ t.custo_brl|brl }}</span>{% endif %}</p>
+    <p class="aud-custo-origem">{{ origem_selo(t.origem, t.sem_preco) }}{% if periodo %}<span class="aud-periodo">{{ ic("calendar", "icone-sm") }}{{ periodo }}</span>{% endif %}</p>
+  </div>
+  <dl class="aud-custo-fatos">
+    <div><dt>Chamadas</dt><dd>{{ t.chamadas|milhar }}</dd></div>
+    <div><dt>Tokens</dt><dd>{{ (t.tokens_entrada + t.tokens_saida)|milhar }}</dd></div>
+    <div><dt>Tempo de modelo</dt><dd>{{ t.duracao_ms|duracao_ms }}</dd></div>
+  </dl>
+</section>
+
+{% if estimativa %}
+<div class="aviso aviso-alerta">{{ ic("receipt") }}
+  <div>
+    <p><strong>Estes valores são estimativa, não o valor cobrado.</strong>
+    {% if t.origem == "tabela" %}O provedor não informou o custo; o Estúdio calculou pelos tokens e pela tabela de preços.{% endif %}
+    {% if t.sem_preco %}{{ t.sem_preco|milhar }} {{ "chamada ficou" if t.sem_preco == 1 else "chamadas ficaram" }} sem preço e {{ "entra" if t.sem_preco == 1 else "entram" }} com US$ 0: o total é um piso, não o custo inteiro.{% endif %}</p>
+    {% if admin %}<p><a href="/configuracoes/custos">Revisar a tabela de preços em Configurações</a></p>{% endif %}
+  </div>
+</div>
+{% endif %}
+{% if taxa is none %}
+<div class="aviso aviso-info">{{ ic("info") }}
+  <div>
+    <p>Valores só em dólar: a taxa de câmbio do dólar para o real ainda não foi definida.</p>
+    {% if admin %}<p><a href="/configuracoes/custos">Definir a taxa em Configurações › Preços e câmbio</a></p>{% else %}<p>Peça à administração do Estúdio para definir a taxa e ver os valores em reais.</p>{% endif %}
+  </div>
+</div>
+{% endif %}
+
+<div class="kpis aud-kpis">
+  {{ kpi("Total em US$", t.custo_usd|usd, "circle-dollar-sign", classe="alerta" if estimativa else "sucesso", rodape="estimativa" if estimativa else "valor do provedor") }}
+  {% if taxa is not none %}{{ kpi("Total em R$", t.custo_brl|brl, "coins", classe="sucesso", rodape="câmbio US$ 1 = " ~ (taxa|brl)) }}{% endif %}
+  {{ kpi("Chamadas", t.chamadas|milhar, "bot", rodape=(t.chamadas - t.falhas)|milhar ~ " com resposta") }}
+  {{ kpi("Falhas", t.falhas|milhar, "circle-x", classe="erro" if t.falhas else "sucesso", rodape="sem resposta do modelo" if t.falhas else "todas responderam") }}
+  {{ kpi("Tokens de entrada", t.tokens_entrada|milhar, "file-up", rodape="enviados ao modelo") }}
+  {{ kpi("Tokens de saída", t.tokens_saida|milhar, "file-down", classe="acento", rodape="gerados pelo modelo") }}
+  {{ kpi("Tokens de cache", (t.tokens_cache_leitura + t.tokens_cache_escrita)|milhar, "database", classe="roxo", rodape=t.tokens_cache_leitura|milhar ~ " lidos · " ~ t.tokens_cache_escrita|milhar ~ " gravados") }}
+  {{ kpi("Duração somada", t.duracao_ms|duracao_ms, "timer", rodape="espera total pelo modelo") }}
+</div>
+
+<section class="cartao" aria-labelledby="t-tokens">
+  <div class="cartao-cabeca"><h2 id="t-tokens">{{ ic("chart-column") }}Para onde foram os tokens</h2></div>
+  {{ composicao(partes_tokens, "Tokens por tipo") }}
+</section>
+
+<section class="cartao" aria-labelledby="t-tarefas">
+  <div class="cartao-cabeca">
+    <h2 id="t-tarefas">{{ ic("list-checks") }}Por tarefa</h2>
+    <p class="nota">Cada etapa da análise e do questionamento é uma tarefa do modelo.</p>
+  </div>
+  {{ tabela_custo("custo-tarefas", "Custo por tarefa do modelo", "Tarefa", tarefas, taxa, por_custo) }}
+</section>
+
+<section class="cartao" aria-labelledby="t-modelos">
+  <div class="cartao-cabeca"><h2 id="t-modelos">{{ ic("bot") }}Por modelo</h2></div>
+  {{ tabela_custo("custo-modelos", "Custo por modelo", "Modelo", modelos, taxa, por_custo) }}
+</section>
+
+{% if not da_entrevista and entrevistas %}
+<section class="cartao" aria-labelledby="t-entrevistas">
+  <div class="cartao-cabeca">
+    <h2 id="t-entrevistas">{{ ic("messages-square") }}Por entrevista</h2>
+    <p class="nota">Abra uma entrevista para ver o custo dela por tarefa e por modelo.</p>
+  </div>
+  {{ tabela_custo("custo-entrevistas", "Custo por entrevista", "Entrevista", entrevistas, taxa, por_custo) }}
+</section>
+{% endif %}
+{% endif %}
+{% endblock %}

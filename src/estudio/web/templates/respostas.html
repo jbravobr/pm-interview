@@ -1,0 +1,101 @@
+{% extends "base.html" %}
+{% from "_macros.html" import ic, kpi, selo, selo_status, id_artefato, estado_vazio %}
+{% from "_auditoria.html" import composicao %}
+{% from "_abas.html" import abas_entrevista %}
+{% block titulo %}Perguntas e respostas · {{ e.id }}{% endblock %}
+{% block migalhas %}<li><a href="/projetos/{{ projeto.id }}/entrevistas/{{ e.id }}">{{ e.id }}</a></li><li aria-current="page">Perguntas e respostas</li>{% endblock %}
+{% block conteudo %}
+{% set raiz = "/projetos/" ~ projeto.id %}
+{% set base = raiz ~ "/entrevistas/" ~ e.id %}
+<header class="cabecalho">
+  <div class="cabecalho-texto">
+    <p class="sobretitulo">{{ id_artefato(e.id, base) }} {{ e.titulo }} {{ selo_status(e.status) }}</p>
+    <h1>Perguntas e respostas</h1>
+    <p class="lead">Cada resposta como o log de auditoria guardou: quem respondeu, quando e de onde veio. Uma alteração mostra a resposta anterior ao lado da nova, com o motivo.</p>
+  </div>
+  <div class="cabecalho-acoes">
+    <a class="botao secundario" href="{{ raiz }}/auditoria?entrevista={{ e.id }}&amp;acao=pergunta">{{ ic("shield-check") }}Ver na auditoria</a>
+  </div>
+</header>
+{{ abas_entrevista(projeto, e, "respostas") }}
+
+{% if erro_log %}
+<div class="aviso aviso-erro">{{ ic("shield-alert") }}
+  <div><p>As respostas não puderam ser lidas do log de auditoria: {{ erro_log }}.</p>
+  <p><a href="{{ raiz }}/auditoria">Ver o selo de integridade na auditoria do projeto</a></p></div>
+</div>
+{% elif not perguntas %}
+<h2 class="sr">Respostas registradas</h2>
+{% call estado_vazio("messages-square", "As respostas aparecem quando o questionamento começa", "Ao iniciar o questionamento, os fatos que as fontes resolvem entram aqui na hora. As respostas da área entram a cada envio, e as alterações ficam ao lado da resposta anterior.") %}
+<a class="botao" href="{{ base }}/questionamento">{{ ic("message-circle-question") }}Ir para o questionamento</a>
+{% endcall %}
+{% else %}
+<div class="kpis aud-kpis">
+  {{ kpi("Perguntas com resposta", perguntas|length|milhar, "message-circle-question", rodape=registros|milhar ~ " registro(s) no log") }}
+  {{ kpi("Respostas da área", origens.area|milhar, "users", classe="sucesso", rodape="dadas por pessoas da área") }}
+  {{ kpi("Resolvidas pelas fontes", origens.fonte|milhar, "database", classe="acento", rodape="fatos achados nas fontes") }}
+  {{ kpi("Alterações", origens.alteracao|milhar, "pencil", classe="alerta", rodape=origens.reabertura|milhar ~ " reabertura(s)") }}
+</div>
+
+<section class="cartao" aria-labelledby="t-origens">
+  <div class="cartao-cabeca"><h2 id="t-origens">{{ ic("chart-column") }}De onde vieram as respostas</h2></div>
+  {{ composicao([
+    {"rotulo": rotulos_origem.area[0], "valor": origens.area, "classe": "serie-cat-2"},
+    {"rotulo": rotulos_origem.fonte[0], "valor": origens.fonte, "classe": "serie-cat-1"},
+    {"rotulo": rotulos_origem.alteracao[0], "valor": origens.alteracao, "classe": "serie-cat-3"},
+    {"rotulo": rotulos_origem.reabertura[0], "valor": origens.reabertura, "classe": "serie-cat-4"},
+  ], "Registros por origem") }}
+</section>
+
+<nav class="aud-indice" aria-label="Perguntas desta página">
+  {% for p in perguntas %}<a href="#{{ p.id }}">{{ p.id }}</a>{% endfor %}
+</nav>
+
+{% for p in perguntas %}
+<article class="cartao aud-pergunta" id="{{ p.id }}" aria-labelledby="t-{{ p.id }}">
+  <header class="aud-pergunta-cabeca">
+    <div class="aud-pergunta-titulo">
+      <p class="aud-pergunta-meta">{{ id_artefato(p.id, raiz ~ "/perguntas/" ~ p.id) }}{% if p.rodada %}<span>Rodada {{ p.rodada }}</span>{% endif %}<span>{{ p.registros|length }} {{ "registro" if p.registros|length == 1 else "registros" }}</span></p>
+      <h2 id="t-{{ p.id }}">{{ p.titulo }}</h2>
+    </div>
+    {% if p.vigente %}{{ selo("Resposta vigente", "sucesso", "circle-check") }}{% else %}{{ selo("Aguarda nova resposta", "alerta", "hourglass") }}{% endif %}
+  </header>
+  {% if p.corpo %}<p class="aud-pergunta-corpo">{{ p.corpo }}</p>{% endif %}
+  <ol class="aud-registros">
+    {% for r in p.registros %}
+    {% set o = rotulos_origem[r.origem] %}
+    <li class="aud-registro-resposta tom-{{ o[1] }}">
+      <span class="aud-marca" aria-hidden="true">{{ ic(o[2]) }}</span>
+      <div class="aud-registro-corpo">
+        <p class="aud-registro-topo">
+          {{ selo(o[0], o[1], o[2]) }}
+          <span class="aud-registro-quem"><span class="aud-avatar" aria-hidden="true">{{ r.respondida_por[:1]|upper }}</span>{{ r.respondida_por }}</span>
+          <time datetime="{{ r.respondida_em.isoformat() }}">{{ r.respondida_em.strftime("%d/%m/%Y às %H:%M") }} UTC</time>
+        </p>
+        {% if r.origem == "alteracao" %}
+        <div class="aud-antes-depois">
+          <div class="aud-antes"><p class="aud-rotulo">{{ ic("undo-2", "icone-sm") }}Resposta anterior</p><p>{{ r.anterior or "Sem resposta" }}</p></div>
+          <div class="aud-depois"><p class="aud-rotulo">{{ ic("check", "icone-sm") }}Resposta nova</p><p>{{ r.resposta }}</p></div>
+        </div>
+        {% elif r.origem == "reabertura" %}
+        <p class="aud-rotulo">Resposta que deixou de valer</p>
+        <blockquote class="trecho aud-resposta aud-revogada">{{ r.resposta or "Sem resposta" }}</blockquote>
+        {% else %}
+        <blockquote class="trecho aud-resposta">{{ r.resposta }}</blockquote>
+        {% endif %}
+        {% if r.motivo %}<p class="aud-motivo"><strong>Motivo:</strong> {{ r.motivo }}</p>{% endif %}
+        {% set ev = href_evidencia(r.evidencia) %}
+        {% if r.decisao_id or r.evidencia %}
+        <ul class="aud-ligacoes">
+          {% if r.decisao_id %}<li><span class="aud-ligacao-rotulo">{{ "Decisão revogada" if r.origem == "reabertura" else "Decisão" }}</span>{{ id_artefato(r.decisao_id, raiz ~ "/decisoes/" ~ r.decisao_id) }}</li>{% endif %}
+          {% if r.evidencia %}<li><span class="aud-ligacao-rotulo">Evidência</span>{% if ev %}<a class="aud-evidencia" href="{{ ev }}"{% if ev.startswith("http") %} rel="noopener noreferrer" target="_blank"{% endif %}>{{ ic("external-link" if ev.startswith("http") else "file-text", "icone-sm") }}{{ r.evidencia|truncate(70) }}{% if ev.startswith("http") %}<span class="sr"> (abre em nova aba)</span>{% endif %}</a>{% else %}<code>{{ r.evidencia|truncate(70) }}</code>{% endif %}</li>{% endif %}
+        </ul>
+        {% endif %}
+      </div>
+    </li>
+    {% endfor %}
+  </ol>
+</article>
+{% endfor %}
+{% endif %}
+{% endblock %}
