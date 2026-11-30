@@ -10,7 +10,9 @@ from estudio.connectors import Conectores, ConfiguracaoConectores
 from estudio.connectors.fake import RastreadorFake
 from estudio.domain.models import (
     EventoAuditoria,
+    Fonte,
     Papel,
+    Requisito,
     StatusEntrevista,
     StatusPergunta,
     StatusRequisito,
@@ -26,6 +28,7 @@ from estudio.servicos import (
     ConfirmacaoBloqueada,
     Estudio,
     ParticipouDaEntrevista,
+    entrevista_dona,
     participantes,
 )
 
@@ -222,7 +225,8 @@ def test_aceite_aprova_em_lote_os_rascunhos_da_entrevista(estudio, ana, area, ap
     assert commit.mensagem.startswith(f"aceitar(ENT-0001): {len(aprovados)} requisitos aprovados")
     assert commit.autor == "Carla Aprovadora"
     (evento,) = estudio.auditoria(projeto.id).consultar(acao="entrevista.aceitar")
-    assert (evento.usuario, evento.alvo, evento.detalhes) == ("carla", ent.id, {"aprovados": aprovados})
+    assert (evento.usuario, evento.alvo) == ("carla", ent.id)
+    assert evento.detalhes == {"aprovados": aprovados, "sem_dona": []}
     with pytest.raises(TransicaoInvalida, match="inválido no estado 'aceita'"):
         estudio.aceitar(aprovador, projeto.id, ent.id)
     with pytest.raises(TransicaoInvalida, match="alteração de uma resposta"):
@@ -296,6 +300,80 @@ def test_quem_confirmou_continua_participante_depois_de_outra_confirmacao(estudi
     assert ws.ler_entrevista(ent.id).status is StatusEntrevista.ACEITA
 
 
+def test_admin_que_rejeitou_requisito_da_entrevista_nao_aceita(estudio, ana, area, aprovador):
+    projeto, ent, ws = _ate_confirmar(estudio, ana, area, *CASOS[0])
+    rid = estudio.requisitos_da_entrevista(ws, ent)[0].id
+
+    estudio.transicionar_requisito(ADMIN, projeto.id, rid, "rejeitar")
+
+    (evento,) = estudio.auditoria(projeto.id).consultar(acao="requisito.transicionar")
+    assert (evento.usuario, evento.entrevista_id, evento.alvo) == ("admin", ent.id, rid)
+    with pytest.raises(ParticipouDaEntrevista, match="admin participou de ENT-0001"):
+        estudio.aceitar(ADMIN, projeto.id, ent.id)
+    assert rid not in estudio.aceitar(aprovador, projeto.id, ent.id)
+
+
+def _confirmada(estudio, ana, area, projeto_id, arquivo):
+    ent = estudio.criar_entrevista(
+        ana,
+        projeto_id,
+        titulo=arquivo,
+        area="Área",
+        entrevistados=["A"],
+        produto="capital de giro",
+        segmento="PJ",
+        data="2026-11-20",
+    )
+    estudio.carregar_transcricoes(
+        ana, projeto_id, ent.id, [Arquivo(arquivo, (SAMPLES / arquivo).read_bytes())]
+    )
+    estudio.analisar_entrevista(ana, projeto_id, ent.id)
+    rodada = estudio.iniciar_questionamento(ana, projeto_id, ent.id)
+    while rodada:
+        rodada = estudio.responder_perguntas(
+            area, projeto_id, ent.id, {p.id: "sim" for p in rodada.perguntas}
+        )
+    return estudio.confirmar_entendimento(area, projeto_id, ent.id)
+
+
+def test_aceite_e_publicacao_valem_so_para_os_requisitos_da_entrevista_dona(estudio, ana, area, aprovador):
+    projeto = estudio.criar_projeto(
+        ana, nome="Duas", descricao="x", segmento="PJ", produtos=["capital de giro"]
+    )
+    ws = estudio.workspace(projeto.id)
+    e1 = _confirmada(estudio, ana, area, projeto.id, CASOS[0][0])
+    e2 = _confirmada(estudio, ana, area, projeto.id, CASOS[1][0])
+    da_1 = [r for r in ws.listar_requisitos() if r.fontes[0].transcricao_id in e1.transcricoes]
+    da_2 = [r for r in ws.listar_requisitos() if r.fontes[0].transcricao_id in e2.transcricoes]
+    dec_1 = next(d for d in ws.listar_decisoes() if ws.ler_pergunta(d.pergunta_id).entrevista_id == e1.id)
+    com_decisao_da_1, dividido, dividido_rejeitado = da_2[:3]
+    with ws.transacao(ana, "teste: decisão da ENT-1 na ENT-2 e fontes nas duas") as w:
+        w.salvar_requisito(
+            com_decisao_da_1.model_copy(update={"decisoes": [*com_decisao_da_1.decisoes, dec_1.id]})
+        )
+        for r in (dividido, dividido_rejeitado):
+            w.salvar_requisito(r.model_copy(update={"fontes": [*r.fontes, da_1[0].fontes[0]]}))
+
+    donos_1 = {r.id for r in estudio.requisitos_da_entrevista(ws, e1)}
+    donos_2 = {r.id for r in estudio.requisitos_da_entrevista(ws, e2)}
+
+    assert donos_1 == {r.id for r in da_1}, "a decisão da ENT-1 não traz o requisito da ENT-2"
+    assert donos_2 == {r.id for r in da_2[3:]} | {com_decisao_da_1.id}, "fontes nas duas: sem dona"
+    estudio.transicionar_requisito(ana, projeto.id, dividido_rejeitado.id, "rejeitar")
+    (evento,) = estudio.auditoria(projeto.id).consultar(acao="requisito.transicionar")
+    assert evento.entrevista_id is None
+
+    for ent, donos in ((e1, donos_1), (e2, donos_2)):
+        aprovados = estudio.aceitar(aprovador, projeto.id, ent.id)
+        assert set(aprovados) == donos
+        evento = estudio.auditoria(projeto.id).consultar(acao="entrevista.aceitar", entrevista_id=ent.id)[-1]
+        assert evento.detalhes == {"aprovados": aprovados, "sem_dona": [dividido.id]}
+        assert (
+            set(estudio.publicar(aprovador, projeto.id, ent.id, chave_rastreador="CRED").requisitos) == donos
+        )
+    assert ws.ler_requisito(dividido.id).status is StatusRequisito.RASCUNHO, "sem dona, nenhum aceite aprova"
+
+
 @pytest.mark.parametrize("so_fez", ["analisar", "iniciar"])
 def test_admin_que_so_analisou_ou_iniciou_o_questionamento_nao_aceita(estudio, ana, area, so_fez):
     projeto = estudio.criar_projeto(
@@ -364,6 +442,47 @@ def test_participantes_da_entrevista():
         "confirma",
         "reabre",
     }
+
+
+@pytest.mark.parametrize(
+    ("transcricoes", "decisoes", "dona"),
+    [
+        (["TRN-0001", "TRN-0001"], ["DEC-0002"], "ENT-0001"),
+        (["TRN-0001", "TRN-0002"], [], None),
+        (["TRN-9999"], ["DEC-0001"], None),
+        ([], ["DEC-0002", "DEC-0003"], "ENT-0002"),
+        ([], ["DEC-0001", "DEC-0002"], None),
+        ([], ["DEC-9999"], None),
+    ],
+    ids=[
+        "fontes de uma entrevista vencem as decisões",
+        "fontes em duas entrevistas",
+        "fonte de transcrição de nenhuma entrevista",
+        "sem fontes, decisões de uma entrevista",
+        "sem fontes, decisões de duas entrevistas",
+        "sem fontes, decisão de nenhuma entrevista",
+    ],
+)
+def test_entrevista_dona(transcricoes, decisoes, dona):
+    requisito = Requisito(
+        id="RF-0001",
+        tipo="funcional",
+        titulo="Renovar o limite",
+        descricao="x",
+        segmento="PJ",
+        produto="giro",
+        ator="gerente",
+        criterios_aceite=["Dado x Quando y Então z"],
+        prioridade="must",
+        fontes=[
+            Fonte(transcricao_id=t, segmento=1, trecho="o gerente renova o limite") for t in transcricoes
+        ],
+        decisoes=decisoes,
+    )
+    por_transcricao = {"TRN-0001": "ENT-0001", "TRN-0002": "ENT-0002"}
+    por_decisao = {"DEC-0001": "ENT-0001", "DEC-0002": "ENT-0002", "DEC-0003": "ENT-0002"}
+
+    assert entrevista_dona(requisito, por_transcricao, por_decisao) == dona
 
 
 def test_papeis_sem_permissao_sao_recusados(estudio, ana, area, aprovador):

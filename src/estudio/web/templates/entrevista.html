@@ -104,7 +104,7 @@
 <div class="kpis kpis-entrevista">
   {{ kpi("Transcrições", transcricoes|length, "file-text", href="#transcricoes", rodape=(segmentos_total ~ " trechos com endereço próprio") if transcricoes else "nenhuma carregada") }}
   {{ kpi("Dados pessoais removidos", transcricoes|sum(attribute="pii_removidas"), "shield-check", classe="sucesso", rodape="antes de gravar e antes do modelo") }}
-  {{ kpi("Requisitos", requisitos|length, "list-checks", href="/projetos/" ~ projeto.id ~ "/requisitos", rodape="com fonte nesta entrevista") }}
+  {{ kpi("Requisitos", requisitos|length, "list-checks", href="/projetos/" ~ projeto.id ~ "/requisitos", rodape="pertencem a esta entrevista") }}
   {{ kpi("Perguntas respondidas", progresso.respondidas, "message-circle-question", href=base ~ "/questionamento", classe="roxo", unidade=" de " ~ progresso.total, rodape=(progresso.abertas ~ " aberta(s) · " ~ progresso.suspensas ~ " suspensa(s)") if progresso.total else "nascem da análise") }}
 </div>
 
@@ -159,7 +159,7 @@
   <div class="cartao">
     <div class="cartao-cabeca"><h3>{{ ic("list-checks") }}Requisitos desta entrevista por situação</h3><a href="/projetos/{{ projeto.id }}/requisitos">Ver os requisitos do projeto</a></div>
     {{ barra_empilhada(segmentos, "Requisitos desta entrevista por situação") }}
-    <p class="nota">{{ requisitos|length }} requisitos têm fonte nas transcrições desta entrevista ou foram alterados por decisões dela.</p>
+    <p class="nota">{{ requisitos|length }} requisitos pertencem a esta entrevista: as fontes estão só nas transcrições dela ou, sem fonte, as decisões são só dela. O aceite e a publicação valem para eles.</p>
   </div>
   {% endif %}
 

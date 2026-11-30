@@ -269,6 +269,26 @@ def participantes(eventos: Iterable[EventoAuditoria], entrevista_id: str) -> fro
     )
 
 
+def entrevistas_ligadas(
+    requisito: Requisito, por_transcricao: Mapping[str, str], por_decisao: Mapping[str, str]
+) -> frozenset[str | None]:
+    """Entrevistas de onde o requisito vem: as das transcrições das fontes; sem fontes, as das perguntas das
+    decisões. `None` marca a referência que nenhuma entrevista tem."""
+    if requisito.fontes:
+        return frozenset(por_transcricao.get(f.transcricao_id) for f in requisito.fontes)
+    return frozenset(por_decisao.get(d) for d in requisito.decisoes)
+
+
+def entrevista_dona(
+    requisito: Requisito, por_transcricao: Mapping[str, str], por_decisao: Mapping[str, str]
+) -> str | None:
+    """A única entrevista de onde o requisito vem, ou `None` quando ele vem de mais de uma, ou de nenhuma. O aceite e
+    a publicação de uma entrevista valem só para os requisitos de que ela é dona: um requisito sem dona nenhum aceite
+    aprova."""
+    ligadas = entrevistas_ligadas(requisito, por_transcricao, por_decisao)
+    return next(iter(ligadas)) if len(ligadas) == 1 else None
+
+
 def _sem_front_matter(texto: str) -> str:
     return texto.split("\n---\n", 1)[1].lstrip() if texto.startswith("---\n") else texto
 
@@ -1405,14 +1425,26 @@ class Estudio:
             r = r.model_copy(update={"status": novo})
             with ws.transacao(usuario, f"requisito({requisito_id}): {evento} -> {novo.value}") as w:
                 w.salvar_requisito(r)
+                # na entrevista dona, rejeitar conta como participação: quem rejeitou não dá o aceite
                 self._registrar(
                     w,
                     usuario,
                     "requisito.transicionar",
+                    entrevista_id=entrevista_dona(r, *self._origens(ws)),
                     alvo=requisito_id,
                     detalhes={"evento": evento, "de": anterior.value, "para": novo.value},
                 )
         return r
+
+    @staticmethod
+    def _origens(ws: Workspace) -> tuple[dict[str, str], dict[str, str]]:
+        """Entrevista de cada transcrição e de cada decisão (pela pergunta), para `entrevista_dona`."""
+        da_pergunta = {p.id: p.entrevista_id for p in ws.listar_perguntas()}
+        por_transcricao = {t: e.id for e in ws.listar_entrevistas() for t in e.transcricoes}
+        por_decisao = {
+            d.id: da_pergunta[d.pergunta_id] for d in ws.listar_decisoes() if d.pergunta_id in da_pergunta
+        }
+        return por_transcricao, por_decisao
 
     @staticmethod
     def participantes_da_entrevista(ws: Workspace, entrevista: Entrevista) -> frozenset[str]:
@@ -1434,6 +1466,7 @@ class Estudio:
                 if r.status is StatusRequisito.RASCUNHO
             ]
             ids = [r.id for r in aprovados]
+            sem_dona = [r.id for r in self.requisitos_sem_dona(ws, entrevista)]
             mensagem = f"aceitar({entrevista_id}): {len(ids)} requisitos aprovados ({', '.join(ids)})"
             with ws.transacao(usuario, mensagem) as w:
                 for r in aprovados:
@@ -1445,19 +1478,24 @@ class Estudio:
                     "entrevista.aceitar",
                     entrevista_id=entrevista_id,
                     alvo=entrevista_id,
-                    detalhes={"aprovados": ids},
+                    detalhes={"aprovados": ids, "sem_dona": sem_dona},
                 )
         return ids
 
     def requisitos_da_entrevista(self, ws: Workspace, entrevista: Entrevista) -> list[Requisito]:
-        """Requisitos com fonte numa transcrição da entrevista ou alterados por decisão dela."""
-        perguntas: set[str] = {p.id for p in ws.listar_perguntas(entrevista.id)}
-        decisoes = {d.id for d in ws.listar_decisoes() if d.pergunta_id in perguntas}
-        transcricoes = set(entrevista.transcricoes)
+        """Requisitos de que a entrevista é dona (`entrevista_dona`): os que o aceite e a publicação dela alcançam."""
+        origens = self._origens(ws)
+        return [r for r in ws.listar_requisitos() if entrevista_dona(r, *origens) == entrevista.id]
+
+    def requisitos_sem_dona(self, ws: Workspace, entrevista: Entrevista) -> list[Requisito]:
+        """Rascunhos que vêm desta e de outra entrevista, ou de alguma que não existe: nenhum aceite os aprova."""
+        origens = self._origens(ws)
         return [
             r
             for r in ws.listar_requisitos()
-            if any(f.transcricao_id in transcricoes for f in r.fontes) or decisoes & set(r.decisoes)
+            if r.status is StatusRequisito.RASCUNHO
+            and entrevista_dona(r, *origens) is None
+            and entrevista.id in entrevistas_ligadas(r, *origens)
         ]
 
     def publicar(
