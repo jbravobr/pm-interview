@@ -1,8 +1,18 @@
 # Lacunas abertas
 
-Esta lista reúne o que falta no Estúdio de Requisitos. Cada item traz o contexto e a origem. A origem é o arquivo de código onde a lacuna está e, quando existe, a linha do registro de decisões que a anotou. As linhas do registro aparecem pelo carimbo da coluna `ts`. O desenho do sistema está em [Arquitetura do Estúdio de Requisitos](ARCHITECTURE.md).
+Esta lista reúne o que falta no Estúdio de Requisitos e os riscos que o código aceita hoje. Cada item traz o contexto e a origem. A origem é o arquivo de código onde a lacuna está e, quando existe, a linha do registro de decisões que a anotou. As linhas do registro aparecem pelo carimbo da coluna `ts`. O desenho do sistema está em [Arquitetura do Estúdio de Requisitos](ARCHITECTURE.md).
 
 A revisão da arquitetura acrescentou dois itens achados no código. O texto de cada um diz isso.
+
+## Custo do LLM
+
+### O provedor padrão tem custo e não tem teto
+
+Com o executável `claude` no `PATH` e sem configuração salva, `provedor_padrao` escolhe o `claude_code`. Cada chamada roda `claude -p` com a conta logada no Claude Code e tem custo. O Estúdio não limita o gasto por chamada, por entrevista nem por mês. A falta de teto é decisão do usuário. As telas **Custo** mostram o gasto depois de cada chamada. O [README](../README.md#custo-com-o-llm-real) traz o custo medido numa entrevista de exemplo.
+
+TODO-CONFERIR: a correção em andamento põe na interface um selo com o LLM ativo, que diz se ele é pago, e um aviso antes da análise e de cada rodada. Confira o commit e descreva aqui o comportamento final.
+
+- **Origem:** `src/estudio/llm/fabrica.py` (`provedor_padrao`) e `decisions.tsv`, linha `auditoria` de `2026-11-30T02:41:51Z`.
 
 ## Segurança e dados pessoais
 
@@ -11,6 +21,25 @@ A revisão da arquitetura acrescentou dois itens achados no código. O texto de 
 `RedatorRegexBR` reconhece e-mail, CNPJ, CPF, cartão, telefone, agência e conta. Nomes de pessoa e de empresa passam. Na amostra `samples/transcricoes/a-capital-giro-pj.txt`, o nome do sócio e o da empresa ficam no texto que vai ao LLM e ao Git. A porta `Redator` existe, mas `Estudio` sempre usa `RedatorRegexBR`, e nenhuma variável escolhe outro redator. O Azure AI Language PII precisa de uma implementação da porta e de uma variável que a escolha.
 
 - **Origem:** `src/estudio/pipeline/redact.py` e `src/estudio/servicos.py` (campo `redator` de `Estudio`).
+
+### O selo de integridade da auditoria não detecta a reescrita do arquivo
+
+Cada linha dos logs de auditoria guarda o próprio sha256 e o da linha anterior. O hash não usa chave, e nenhuma cópia do último hash fica fora do disco. `LogAuditoria.verificar_integridade` acusa a edição de uma linha. Ela não acusa duas mudanças que quem escreve no disco consegue fazer:
+
+- Apagar as últimas linhas do arquivo.
+- Reescrever o arquivo inteiro, com os hashes recalculados.
+
+Nos dois casos, o selo continua verde. Uma medição de 2026-11-30 sobre `LogAuditoria` confirmou os três comportamentos.
+
+O log do projeto, `auditoria/eventos.jsonl`, entra no Git do workspace a cada commit. Uma reescrita aparece em `git log -p -- auditoria/eventos.jsonl`, a menos que o histórico do Git também seja reescrito. O log global, `<dados>/auditoria/app.jsonl`, fica fora do Git e não tem essa segunda prova. Um HMAC com a chave fora do disco, ou o último hash guardado em outro sistema, fecharia a lacuna.
+
+- **Origem:** `src/estudio/store/auditoria.py` (`calcular_hash` e `verificar_integridade`).
+
+### No modo dev, a chave dos segredos fica ao lado deles
+
+Sem `ESTUDIO_CHAVE_CONFIG` e no modo dev, `Cofre.abrir` gera a chave Fernet em `<dados>/config/.chave`. O arquivo fica na mesma pasta do `conexoes.json` que ele decifra. Quem lê `data/config/` decifra todos os segredos salvos pela tela **Configurações**, e um backup de `data/` leva os dois juntos. O arquivo nasce com o modo `0o600`, mas no Windows esse modo não restringe a leitura. Fora do modo dev, a variável é obrigatória, e o Estúdio não cria nem lê o arquivo.
+
+- **Origem:** `src/estudio/config/cofre.py` (`Cofre.abrir`).
 
 ### O logger httpx só fica em WARNING quando a app sobe por main()
 
@@ -60,13 +89,15 @@ A revisão da arquitetura achou este item. `Workspace.exclusivo` devolve um `thr
 
 - **Origem:** `src/estudio/store/workspace.py` (`_trava` e `exclusivo`).
 
-## LLM e conectores
+## LLM, login e conectores
 
-### O LLM real ainda não foi usado
+### Só o provedor claude_code rodou contra um modelo real
 
-O sandbox roda com `ESTUDIO_LLM_PROVEDOR=fake` por decisão do usuário, porque o ambiente não tem chave de LLM. Os adaptadores `anthropic` e `openai_compat` só rodaram nos testes, contra `httpx.MockTransport`. Os prompts de `src/estudio/prompts/` nunca passaram por um modelo real.
+O `claude_code`, com o `claude-opus-5-5`, rodou a análise, o início do questionamento, duas rodadas de resposta e uma avaliação de impacto sobre a amostra `a-capital-giro-pj.txt`. Os prompts de `src/estudio/prompts/` passaram por esse modelo.
 
-- **Origem:** `src/estudio/llm/fabrica.py` e `decisions.tsv`, linha de `2026-11-29T19:56:18Z`.
+Os adaptadores `anthropic` e `openai_compat` só rodaram nos testes, contra `httpx.MockTransport`. Nenhuma chamada real passou pela API da Anthropic, pelo Claude no Microsoft Foundry, pelo Azure OpenAI, pela OpenAI nem pelo Ollama. No primeiro uso de cada serviço, confira a URL base, o cabeçalho de autenticação e a saída estruturada.
+
+- **Origem:** `src/estudio/llm/anthropic.py`, `src/estudio/llm/openai_compat.py` e `tests/core/test_llm.py`. As rodadas reais estão em `.audit/rodada2-backend.tsv`, linha `fluxo-real` de `2026-11-29T23:31:43Z`, e em `.audit/arvore-decisao.tsv`, linha `rodada-real` de `2026-11-30T00:15:09Z`.
 
 ### O adaptador Anthropic não usa streaming
 
@@ -74,29 +105,49 @@ O sandbox roda com `ESTUDIO_LLM_PROVEDOR=fake` por decisão do usuário, porque 
 
 - **Origem:** `src/estudio/llm/anthropic.py`.
 
+### O login pelo Entra ID só passou por um provedor simulado
+
+Os testes do login usam um IdP falso, com `httpx.MockTransport` no discovery, no JWKS e no token endpoint. Nenhum login real passou por um tenant. A lista do que conferir no primeiro uso está em [O que não foi verificado contra um Entra real](entra-id.md#o-que-não-foi-verificado-contra-um-entra-real).
+
+- **Origem:** `src/estudio/web/oidc.py` e `tests/web/test_entra.py`.
+
 ### Os conectores reais nunca falaram com um serviço real
 
 Os testes dos conectores usam `httpx.MockTransport`. Nenhum conector chamou Jira, Confluence, Azure DevOps ou Databricks de verdade. A lista do que conferir no primeiro uso está em [Conectores externos](conectores.md), na seção **O que não foi verificado contra serviço real**.
 
 - **Origem:** `src/estudio/connectors/` e `decisions.tsv`, linha de `2026-11-29T20:03:01Z`.
 
-## Telas
+## Telas e verificação visual
 
-### A legibilidade da sequência e do painel de explicação está em correção
+### Fora da tela, os rótulos do Mermaid não têm fundo opaco
 
-A conferência visual das telas achou rótulos riscados pela linha de vida no diagrama de sequência e o painel de explicação estreito. Os commits `e6b83bf`, `81bf4b9` e `326801e` tratam os dois problemas na tela: um fundo opaco atrás de cada rótulo e a explicação em largura total, abaixo do visor. Quando esta lista foi escrita, o registro ainda não tinha a linha que fecha a rodada de correção.
+Na tela, `diagrama.js` põe um fundo opaco atrás de cada rótulo, e a explicação ocupa a largura toda, abaixo do visor. Os commits `e6b83bf` e `81bf4b9` fizeram essas duas correções. A bateria visual mede os diagramas nesse visor.
 
-Fora da tela, no GitHub e na wiki, o fundo opaco não existe. O diagrama de sequência conta só com o halo branco de 4 px da diretiva `%%{init}%%`. A medição do halo deixou 16 px de linha visível dentro dos rótulos, contra 68 px sem ele. O workflow não tem halo, e a transição pode passar por cima do rótulo.
+No GitHub e na wiki, o fundo opaco não existe. O diagrama de sequência conta só com o halo branco de 4 px da diretiva `%%{init}%%`. A medição do halo deixou 16 px de linha visível dentro dos rótulos, contra 68 px sem ele. O workflow não tem halo, e a transição pode passar por cima do rótulo. A bateria visual não mede esse caso.
 
-- **Origem:** `src/estudio/web/static/js/diagrama.js` e `src/estudio/diagrams/mermaid.py`. Registro em `decisions.tsv`, linhas de `2026-11-29T20:23:12Z` e `2026-11-29T21:23:29Z`, e em `.audit/web.tsv`, linha `diagramas` de `2026-11-29T20:42:03Z`.
+- **Origem:** `src/estudio/web/static/js/diagrama.js` e `src/estudio/diagrams/mermaid.py`. Registro em `decisions.tsv`, linhas de `2026-11-29T20:23:12Z`, `2026-11-29T21:23:29Z` e `2026-11-29T21:45:32Z`, e em `.audit/web.tsv`, linha `diagramas` de `2026-11-29T20:42:03Z`.
+
+### A verificação visual depende do Microsoft Edge
+
+A bateria de diagramas e os testes de tela abrem o Edge da máquina pelo Playwright. Sem o Edge, `uv run pytest -m visual` marca como `skipped` todo teste que desenha, e o resultado não mostra falha. `uv run pytest -q` nem coleta esses testes. Numa máquina sem o Edge, uma suíte verde não prova nada sobre os diagramas nem sobre as telas. `scripts/verificar_visual.py` sai com 2 sem o Edge, e `scripts/verificar_telas.py` para com a exceção `EdgeAusente`.
+
+- **Origem:** `tests/visual/bateria.py` e `tests/web/telas.py` (`EdgeAusente`) e `pyproject.toml` (`addopts`).
+
+## Visão colaborativa
+
+### Comentários e dúvidas existem só como proposta
+
+O [ADR 0001](adr/0001-visao-colaborativa.md) propõe que desenvolvedores, PO, PM e entrevistados comentem os artefatos e marquem dúvidas, com os comentários guardados no workspace Git. Nada disso está no código. O código entrega só as URLs estáveis e as âncoras que o ADR pede às telas. Os papéis `colaborador` e `entrevistado`, o modelo `Comentario`, a máquina `DUVIDA` e o evento `incluir_pergunta` não existem.
+
+- **Origem:** `docs/adr/0001-visao-colaborativa.md`, `src/estudio/domain/models.py` (`Papel`) e `src/estudio/domain/states.py`.
 
 ## Processo
 
-### A camada web não passou por no-comments nem por show-me-your-work
+### A revisão no-comments cobriu só parte do código
 
-A barra da fase web foi pytest verde, ruff limpo, screenshots conferidas e fluxo completo no navegador. As skills `no-comments` e `show-me-your-work` não rodaram sobre ela.
+O registro mostra a revisão `no-comments` em dois lugares: nos conectores e na frente entrevista do redesenho. Nenhuma linha registra essa revisão no resto da camada web nem no backend da rodada 2, que trouxe o LLM real, a configuração salva, a auditoria e o custo. A auditoria da trilha, com a revisão por outro modelo, rodou no fim da rodada 2.
 
-- **Origem:** `.audit/web.tsv`, linha `revisao` de `2026-11-29T21:08:51Z`.
+- **Origem:** `.audit/conectores.tsv`, linha `revisao` de `2026-11-29T19:58:47Z`, `.audit/redesenho.tsv`, linha `no-comments` de `2026-11-30T01:41:12Z`, `.audit/web.tsv`, linha `revisao` de `2026-11-29T21:08:51Z`, e `decisions.tsv`, linhas `auditoria` de `2026-11-30T02:41:51Z`.
 
 ### 16 arquivos não seguem o ruff format
 

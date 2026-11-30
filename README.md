@@ -8,7 +8,23 @@ O Estúdio de Requisitos transforma transcrições de entrevistas com áreas de 
 
 Todo requisito cita o trecho da transcrição que o sustenta ou a decisão que o mudou. Cada projeto é um repositório Git, que Claude Code e outros agentes leem depois.
 
-Este repositório é o sandbox. Ele roda na sua máquina, sem Azure, com conectores fake por padrão. O LLM padrão é o Claude Code da máquina, se o executável `claude` existe, e o LLM fake, se não existe. O desenho do sistema está em [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+Este repositório é o sandbox. Ele roda na sua máquina, sem Azure, com conectores fake por padrão. O LLM padrão é o Claude Code da máquina, se o executável `claude` existe, e o LLM fake, se não existe. O Claude Code tem custo. Leia [Rodar localmente](#rodar-localmente) antes de subir o servidor.
+
+## O que o Estúdio faz
+
+Estas são as capacidades que o código desta branch entrega:
+
+- **Análise.** O LLM lê as transcrições redigidas e gera requisitos, diagramas, perguntas e termos de glossário. O Estúdio confere cada trecho citado contra a transcrição e descarta o requisito que fica sem fonte.
+- **Questionamento por rodadas.** As perguntas formam uma árvore de dependências. Cada rodada traz as perguntas abertas cujas dependências já têm resposta, cada uma com uma recomendação. Uma pergunta de fato passa antes pelas fontes configuradas. Cada resposta vira uma decisão `DEC-NNNN` e uma nova versão dos itens que ela afeta.
+- **Árvore de decisão.** A aba mostra cada pergunta abaixo da pergunta de que depende, com o histórico de respostas. Para alterar uma resposta, o Estúdio mostra antes a prévia do impacto: as perguntas que reabrem, as que mantêm a resposta, as que ficam suspensas e as novas. Nada é gravado antes da confirmação.
+- **Rascunho e retomada.** A tela do questionamento salva o que a pessoa marca ou escreve antes do envio. O painel lista as entrevistas em questionamento para continuar, primeiro as que têm um rascunho seu.
+- **Auditoria.** Cada operação vira um commit no repositório do projeto, com a pessoa como autora, e um evento num log encadeado por hash. As telas filtram os eventos e exportam CSV.
+- **Custo por entrevista.** Cada chamada ao LLM guarda os tokens e o custo. As telas somam o custo por tarefa, por modelo, por entrevista, por projeto e por mês.
+- **Configurações plug'n'play.** O `admin` troca o LLM, as fontes de fatos, o rastreador e a wiki na tela **Configurações**, sem reiniciar o servidor. Os segredos ficam cifrados.
+- **Tarefas em segundo plano.** A análise, as rodadas, a alteração de resposta e a publicação rodam fora da requisição, com barra de progresso, cancelamento e aviso de término.
+- **Login pelo Entra ID.** `ESTUDIO_AUTH=entra` troca o login de desenvolvimento pelo Microsoft Entra ID, com os papéis vindos de app roles ou de grupos.
+- **Publicação.** O aprovador envia os requisitos aprovados ao rastreador e à wiki.
+- **Verificação visual.** Dois scripts abrem o Microsoft Edge e medem os diagramas e as telas como a pessoa os vê.
 
 ## Rodar localmente
 
@@ -17,19 +33,52 @@ Você precisa de:
 - Python 3.11 ou mais novo.
 - [uv](https://docs.astral.sh/uv/).
 - `git` no `PATH`. O Estúdio chama o `git` a cada gravação.
+- O [Claude Code](https://code.claude.com/docs/en/headless) instalado e logado, se você quer o LLM real. Sem ele, o Estúdio usa o LLM fake.
+- O Microsoft Edge, se você quer rodar a [verificação visual](#verificação-visual).
 
-Na raiz do repositório, instale as dependências e suba o servidor:
+Rode cada comando na raiz do repositório. O Estúdio procura a pasta `data/` e o arquivo `.env` na pasta em que o processo começa.
 
-```
-uv sync
-uv run estudio
-```
+1. Escolha o LLM.
+	Se o executável `claude` está no `PATH`, o Estúdio usa o Claude Code com a conta logada. Cada chamada tem custo, e o Estúdio não tem teto de gasto. A seção [Custo com o LLM real](#custo-com-o-llm-real) traz o custo medido. Para rodar sem custo e sem rede, ponha esta linha no arquivo `.env`:
 
-Abra <http://127.0.0.1:8000> e entre com um dos usuários da lista.
+	```
+	ESTUDIO_LLM_PROVEDOR=fake
+	```
 
-No modo dev, o log mostra `ESTUDIO_SECRET_KEY ausente: chave de sessão aleatória; as sessões caem ao reiniciar`. O aviso é esperado. Depois de reiniciar o servidor, você entra de novo.
+	Com ela, o Estúdio usa o LLM fake, que devolve sempre a mesma saída para a mesma entrada. A variável vence o provedor salvo na tela **Configurações**, e a tela não a troca.
+2. Instale as dependências:
 
-Rode o Estúdio a partir da raiz do repositório. Ele procura a pasta `data/` e o arquivo `.env` na pasta em que o processo começa.
+	```
+	uv sync
+	```
+
+3. Suba o servidor:
+
+	```
+	uv run estudio
+	```
+
+	No modo dev, o log mostra `ESTUDIO_SECRET_KEY ausente: chave de sessão aleatória; as sessões caem ao reiniciar`. O aviso é esperado. Depois de reiniciar o servidor, você entra de novo.
+4. Abra <http://127.0.0.1:8000> e entre com um dos [usuários de desenvolvimento](#usuários-de-desenvolvimento-e-papéis).
+
+### Custo com o LLM real
+
+O custo abaixo foi medido em novembro de 2026, com o provedor `claude_code` e o modelo `claude-opus-5-5`. A entrevista teve uma transcrição, `samples/transcricoes/a-capital-giro-pj.txt`. Os valores são os que o Claude Code informou em `total_cost_usd`, somados pelo Estúdio.
+
+| Etapa | Tempo | Custo |
+| --- | --- | --- |
+| Análise e início do questionamento | 311 s | US$ 1,42 |
+| Respostas da rodada 1 | 278 s | US$ 1,27 |
+| Respostas da rodada 2 | 46 s | US$ 0,20 |
+| Avaliação do impacto de uma resposta alterada | 5 s | US$ 0,07 |
+| Confirmação da alteração | 44 s | US$ 0,20 |
+| Total, em 22 chamadas ao modelo | 684 s | US$ 3,16 |
+
+O custo cresce com o tamanho das transcrições e com o número de perguntas. Para acompanhar o gasto, abra a tela **Custo** do projeto ou da entrevista. O painel mostra o custo do mês.
+
+TODO-CONFERIR: a correção em andamento põe na interface um selo com o LLM ativo, que diz se ele é pago, e um aviso antes da análise e de cada rodada. Confira o commit e descreva aqui o que a pessoa vê.
+
+### Testes e lint
 
 Para rodar os testes e o lint:
 
@@ -40,9 +89,21 @@ uv run ruff check .
 
 Os testes ficam em `tests/auditoria`, `tests/config`, `tests/connectors`, `tests/core`, `tests/diagrams`, `tests/visual` e `tests/web`. Para rodar só os testes da interface, use `uv run pytest -q tests/web`.
 
+## Documentação
+
+- [Arquitetura do Estúdio](docs/ARCHITECTURE.md): como o código se organiza e por quê. Cobre o fluxo, os formatos de dados, o workspace, as tarefas em segundo plano, a configuração, a camada web, a segurança e o mapeamento para o Azure.
+- [Lacunas abertas](docs/ROADMAP.md): o que falta e os riscos que o código aceita hoje.
+- [Conectores externos](docs/conectores.md): configuração e operação de Jira, Confluence, Azure DevOps e Databricks.
+- [Configurar o login pelo Microsoft Entra ID](docs/entra-id.md): registro do aplicativo, papéis, variáveis e diagnóstico.
+- [ADR 0001: comentários e dúvidas ficam no workspace Git](docs/adr/0001-visao-colaborativa.md): a proposta da visão colaborativa, ainda sem código.
+
+O manual de uso, com as telas, vai ficar em `docs/manual/MANUAL.md`. O vídeo de demonstração vai ficar em `docs/video/`. Os dois ainda não existem.
+
 ## Verificação visual
 
-A verificação visual abre o Microsoft Edge e mede o que a pessoa vê: os diagramas desenhados e as telas da interface. Ela precisa do Edge instalado. O Playwright, das dependências de dev, usa o Edge da máquina e não baixa navegador. Sem o Edge, os testes são pulados com o motivo.
+A verificação visual abre o Microsoft Edge e mede o que a pessoa vê: os diagramas desenhados e as telas da interface. Ela precisa do Edge instalado. O Playwright, das dependências de dev, usa o Edge da máquina e não baixa navegador.
+
+Sem o Edge, o pytest marca como `skipped` cada teste que desenha, com o motivo, e não acusa falha. Numa máquina sem o Edge, uma execução verde não verificou nada no navegador.
 
 A suíte normal pula a verificação visual. Na raiz do repositório, rode:
 
@@ -132,7 +193,7 @@ Se o executável `claude` existe na máquina, o LLM padrão é o Claude Code, qu
 
 Para trocar de usuário no meio do roteiro, clique em **Sair** no topo da página e entre com outro.
 
-A análise, o início do questionamento, o envio de respostas, a alteração de resposta e a publicação rodam em segundo plano. O botão leva à página da tarefa, que mostra a barra de progresso e as etapas. No fim, a página mostra o resultado e o botão **Ver o resultado**. Você pode sair da página da tarefa. O selo no topo das outras telas mostra as suas tarefas em andamento, e uma notificação avisa quando cada uma termina.
+A análise, o início do questionamento, o envio de respostas, a alteração de resposta e a publicação rodam em segundo plano. O botão leva à página da tarefa, que mostra a barra de progresso e as etapas. No fim, a página mostra o resultado e o botão **Ver o resultado**. Você pode sair da página da tarefa. O selo no topo das outras telas mostra as suas tarefas em andamento, e uma notificação avisa quando cada uma termina. Outra pessoa logada abre a página da sua tarefa e vê o tipo, o estado e as etapas. O resultado, a falha e o link ficam só para você e para o `admin`.
 
 1. Na tela **Entrar**, escolha **Ana Analista** e clique em **Entrar**.
 2. No **Painel**, clique em **Novo projeto**, preencha o formulário e clique em **Criar projeto**.
@@ -192,7 +253,7 @@ As outras telas do projeto ficam no menu lateral:
 - **Não funcionais** agrupa os requisitos não funcionais por categoria e marca os que não têm métrica.
 - **Diagramas** desenha cada diagrama no navegador e baixa a fonte em **Baixar fonte**. Uma sequência longa sai em partes, e o menu baixa uma parte ou um `.zip` com todas.
 - **Glossário e decisões** lista os termos e as decisões do projeto.
-- **Auditoria** lista os eventos do projeto, com filtros por pessoa, ação, entrevista e período. O selo de integridade diz se a cadeia de hash do log confere. **Exportar CSV** baixa os eventos filtrados.
+- **Auditoria** lista os eventos do projeto, com filtros por pessoa, ação, entrevista e período. O selo de integridade diz se a cadeia de hash do log confere. Ele acusa uma linha editada, mas não acusa as últimas linhas apagadas nem o arquivo reescrito por inteiro. Veja [Lacunas abertas](docs/ROADMAP.md#o-selo-de-integridade-da-auditoria-não-detecta-a-reescrita-do-arquivo). **Exportar CSV** baixa os eventos filtrados.
 - **Custo** soma as chamadas ao LLM por tarefa, por modelo e por entrevista. O valor aparece em US$, e em R$ só com uma taxa de câmbio configurada. Quando o provedor não informa o custo, a tela marca o valor como estimativa.
 - **Histórico** lista os commits do workspace e mostra o diff de cada arquivo.
 
@@ -209,7 +270,7 @@ A pasta de dados é `data/` por padrão. A variável `ESTUDIO_DADOS` muda esse c
 | `data/workspaces/<projeto>/` | Um repositório Git por projeto, com os artefatos da tabela abaixo. | Sim, no repositório do projeto. |
 | `data/raw/<projeto>/<ENT>/<TRN>.<extensão>` | O arquivo original de cada transcrição, com os dados pessoais. | Não. |
 | `data/tarefas/<id>.json` | O estado de cada tarefa em segundo plano: etapas, resultado ou falha. Ao subir, o Estúdio marca como falha a tarefa que um reinício interrompeu. | Não. |
-| `data/config/conexoes.json` | A configuração salva pela tela **Configurações**: LLM, conexões, destinos de publicação, preços e câmbio. Os segredos ficam cifrados. No modo dev, sem `ESTUDIO_CHAVE_CONFIG`, a chave da cifra fica em `data/config/.chave`. | Não. |
+| `data/config/conexoes.json` | A configuração salva pela tela **Configurações**: LLM, conexões, destinos de publicação, preços e câmbio. Os segredos ficam cifrados. No modo dev, sem `ESTUDIO_CHAVE_CONFIG`, a chave da cifra fica em `data/config/.chave`, na mesma pasta. Quem lê a pasta decifra os segredos. | Não. |
 | `data/auditoria/app.jsonl` | A auditoria global: entrada, saída, login recusado, mudança de configuração e teste de conexão. | Não. |
 
 Cada operação na interface grava um commit no workspace. O autor do commit é a pessoa logada, com o e-mail `<login>@estudio.local`. A mensagem descreve a operação, por exemplo `requisito(RF-0001): validar -> validado`. Se a operação falha, o workspace volta ao último commit.
@@ -310,13 +371,16 @@ As variáveis do LLM usam o prefixo `ESTUDIO_LLM_` e valem para o perfil ativo. 
 | Variável | Padrão | Descrição |
 | --- | --- | --- |
 | `ESTUDIO_LLM_PROVEDOR` | O perfil ativo em **Configurações**. Sem configuração salva, `claude_code` quando o executável `claude` existe, e `fake` quando não existe. | `claude_code`, `anthropic`, `foundry_claude`, `foundry_openai`, `azure_openai`, `openai_compat` ou `fake`. O `claude_code` roda o CLI local do Claude Code em modo headless (`claude -p`) com a conta já logada e devolve o custo de cada chamada. O `fake` roda offline e devolve sempre a mesma saída para a mesma entrada. `foundry_claude` usa o adaptador `anthropic`. `foundry_openai` e `azure_openai` usam o adaptador `openai_compat`. Com a variável definida, a tela não troca o provedor. |
-| `ESTUDIO_LLM_MODELO` | vazio | Nome do modelo ou do deployment. No `anthropic`, vazio usa `claude-opus-5-5`. No `openai_compat`, é obrigatório. |
+| `ESTUDIO_LLM_MODELO` | vazio | Nome do modelo ou do deployment. No `anthropic` e no `claude_code`, vazio usa `claude-opus-5-5`. No `openai_compat`, é obrigatório. |
+| `ESTUDIO_LLM_MODELOS_POR_TAREFA` | vazio | JSON que troca o modelo de tarefas do LLM, como `{"glossario": "claude-haiku-5-5"}`. As tarefas são `requisitos`, `processos`, `sequencias`, `workflows`, `jornadas`, `perguntas`, `glossario`, `resolver_fato`, `incorporar_resposta`, `avaliar_impacto` e `teste_conexao`. Uma tarefa fora da lista impede a app de subir. |
 | `ESTUDIO_LLM_BASE_URL` | vazio | URL base da API. No `anthropic`, vazio usa `https://api.anthropic.com`. No `openai_compat`, é obrigatória. |
 | `ESTUDIO_LLM_API_KEY` | vazio | Chave ou token da API. No `anthropic`, é obrigatória. |
 | `ESTUDIO_LLM_AUTH` | vazio | Cabeçalho de autenticação: `x-api-key`, `api-key` ou `bearer`. Vazio usa `x-api-key` no `anthropic` e `bearer` no `openai_compat`. |
 | `ESTUDIO_LLM_TIMEOUT` | `600` | Timeout de cada chamada, em segundos. |
-| `ESTUDIO_LLM_TENTATIVAS` | `3` | Total de tentativas por chamada, contando a primeira. O Estúdio repete a chamada em HTTP 429, em HTTP 5xx e em falha de rede. |
+| `ESTUDIO_LLM_TENTATIVAS` | `3` | Total de tentativas por chamada, contando a primeira. O Estúdio repete a chamada em HTTP 429, em HTTP 5xx e em falha de rede. O `claude_code` não usa este valor e não repete a chamada. |
 | `ESTUDIO_LLM_MAX_TOKENS` | `16000` | Limite de tokens da resposta. Só o `anthropic` usa este valor. |
+
+O `claude_code` procura o executável `claude` e depois o `claude.cmd`, só nas entradas absolutas do `PATH` e nunca na pasta atual. Para indicar outro executável, defina `ESTUDIO_CLAUDE_CODE_EXECUTAVEL` com o caminho absoluto. Com o `claude_code` ativo, um caminho relativo ou de arquivo que não existe impede a app de subir.
 
 A docstring de `src/estudio/llm/anthropic.py` traz a URL base do Claude no Microsoft Foundry. A de `src/estudio/llm/openai_compat.py` traz as URLs do Foundry, do Azure OpenAI, da OpenAI e do Ollama.
 
@@ -348,7 +412,8 @@ Os controles HTTP estão em `src/estudio/web/seguranca.py`, `src/estudio/web/aut
 - **Sem CDN:** o Mermaid 12.4.0, o bpmn-js 18.33.1 e os ícones do Lucide 1.73.0 ficam em `src/estudio/web/static/vendor/`. O arquivo `VERSIONS.txt` dessa pasta registra as versões. Os ícones são um sprite SVG local, `lucide/icones.svg`, só com os ícones que as telas usam. O script `scripts/gerar_icones.py` gera o sprite a partir do pacote npm `lucide-static`, de licença ISC. A docstring do script diz como trocar a versão ou incluir um ícone.
 - **Login:** `ESTUDIO_AUTH` escolhe o login. O login de desenvolvimento, `AutenticacaoDev`, só sobe com `ESTUDIO_MODO_DEV=true`. O login pelo Microsoft Entra ID, `AutenticacaoEntra` em `src/estudio/web/oidc.py`, usa OpenID Connect com PKCE e volta por `GET /auth/callback`. O guia [Configurar o login pelo Microsoft Entra ID](docs/entra-id.md) cobre o registro do aplicativo, as variáveis e os erros de login.
 - **Auditoria de sessão:** a entrada, o login recusado e a saída viram os eventos `auth.login`, `auth.login_falhou` e `auth.logout` na auditoria global, em `<dados>/auditoria/app.jsonl`. Se a gravação do evento falha, o erro vai para o log da aplicação, e o login segue.
-- **Configurações:** só o papel `admin` abre as telas. Um segredo salvo nunca volta ao HTML: a tela mostra só se ele está definido. Os segredos ficam cifrados no `conexoes.json`.
+- **Configurações:** só o papel `admin` abre as telas. Um segredo salvo nunca volta ao HTML: a tela mostra só se ele está definido. Os segredos ficam cifrados no `conexoes.json`. No modo dev, a chave da cifra fica na mesma pasta, em `data/config/.chave`.
+- **Claude Code:** o `claude_code` roda `claude -p` numa pasta temporária vazia, sem ferramentas, sem MCP e sem as configurações do usuário. O processo filho recebe só as variáveis de ambiente de uma lista de nomes exatos, `_AMBIENTE_PERMITIDO` em `src/estudio/llm/claude_code.py`. Nenhuma variável `ESTUDIO_*` chega a ele.
 
 A seção de segurança de [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) cobre os outros controles, como a remoção de PII e o tratamento da saída do LLM.
 
@@ -369,6 +434,8 @@ A tabela segue a seção [Mapeamento para o banco (Azure)](docs/ARCHITECTURE.md#
 | Segredos | Variável de ambiente, `.env` ou a tela **Configurações**, que cifra o segredo no `conexoes.json` | Key Vault | Entregue os segredos e a `ESTUDIO_CHAVE_CONFIG` como variáveis de ambiente. O Estúdio não lê o Key Vault direto. |
 
 O Estúdio roda o `git` sem a configuração global, sem a configuração do sistema e sem prompt de credencial. Por isso, um helper de credencial configurado só no seu `~/.gitconfig` não vale para o push do workspace.
+
+Os adaptadores do Microsoft Foundry e do Azure OpenAI, o login pelo Entra ID e os conectores só rodaram contra serviço simulado. Confira cada um no primeiro uso. A seção [LLM, login e conectores](docs/ROADMAP.md#llm-login-e-conectores) das lacunas abertas diz o que conferir.
 
 ## Mapa do código
 
@@ -394,9 +461,3 @@ Fora de `src/`:
 - `scripts/verificar_visual.py` e `scripts/verificar_telas.py` rodam as verificações visuais. Veja [Verificação visual](#verificação-visual).
 - `scripts/gerar_icones.py` gera o sprite de ícones do Lucide.
 - `tests/web/telas.py` é a bancada das telas no Edge: servidor real, cenário de demonstração e medições.
-
-Para ir além deste README:
-
-- [Arquitetura do Estúdio](docs/ARCHITECTURE.md): fluxo, formatos de dados, workspace, tarefas em segundo plano, configuração, camada web, segurança e mapeamento para o Azure.
-- [Conectores externos](docs/conectores.md): configuração e operação de Jira, Confluence, Azure DevOps e Databricks.
-- [Configurar o login pelo Microsoft Entra ID](docs/entra-id.md): registro do aplicativo, papéis, variáveis e diagnóstico.
