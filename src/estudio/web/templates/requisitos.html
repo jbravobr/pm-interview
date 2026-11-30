@@ -1,9 +1,26 @@
 {% extends "base.html" %}
-{% from "_macros.html" import selo_status %}
+{% from "_macros.html" import ic, selo, selo_status, barra_empilhada, estado_vazio %}
 {% block titulo %}Requisitos{% endblock %}
+{% block migalhas %}<li aria-current="page">Requisitos</li>{% endblock %}
 {% block conteudo %}
-<h1>Requisitos</h1>
-<form method="get" action="/projetos/{{ projeto.id }}/requisitos" class="filtros" aria-label="Filtrar requisitos">
+{% set raiz = "/projetos/" ~ projeto.id %}
+<div class="cabecalho">
+  <div class="cabecalho-texto">
+    <p class="sobretitulo">{{ ic("list-checks") }}{{ projeto.nome }}</p>
+    <h1>Requisitos</h1>
+    <p class="lead">Cada requisito nasce de um trecho da entrevista ou de uma decisão, e passa por revisão, validação e aprovação antes de ser publicado.</p>
+  </div>
+  <div class="cabecalho-acoes"><a class="botao secundario" href="{{ raiz }}/requisitos/nao-funcionais">{{ ic("gauge") }}Não funcionais por categoria</a></div>
+</div>
+
+{% if total %}
+<section class="cartao" aria-labelledby="t-situacao">
+  <div class="cartao-cabeca"><h2 id="t-situacao">{{ ic("milestone") }}Situação dos {{ total }} requisitos</h2><span class="nota">clique numa situação para filtrar</span></div>
+  {{ barra_empilhada(por_status.fatias, "Requisitos do projeto por situação") }}
+</section>
+{% endif %}
+
+<form method="get" action="{{ raiz }}/requisitos" class="filtros filtros-requisitos" aria-label="Filtrar requisitos">
   <div class="campo">
     <label for="f-tipo">Tipo</label>
     <select id="f-tipo" name="tipo"><option value="">Todos</option>
@@ -29,31 +46,39 @@
     </select>
   </div>
   <div class="filtros-botoes">
-    <button class="botao" type="submit">Filtrar</button>
-    <a class="botao secundario" href="/projetos/{{ projeto.id }}/requisitos">Limpar</a>
+    <button class="botao" type="submit">{{ ic("filter") }}Filtrar</button>
+    <a class="botao secundario" href="{{ raiz }}/requisitos">{{ ic("x") }}Limpar</a>
   </div>
 </form>
 
-<p class="nota" role="status">{{ requisitos|length }} de {{ total }} requisitos.</p>
+<p class="nota resultado-filtro" role="status">{{ ic("list", "icone-sm") }}{{ requisitos|length }} de {{ total }} requisitos.</p>
 {% if requisitos %}
-<table class="tabela">
+<table class="tabela tabela-cartoes tabela-requisitos">
   <caption class="sr">Requisitos filtrados</caption>
-  <thead><tr><th scope="col">Id</th><th scope="col">Título</th><th scope="col">Tipo</th><th scope="col">Situação</th><th scope="col">Prioridade</th><th scope="col">Segmento</th><th scope="col">Produto</th></tr></thead>
+  <thead><tr><th scope="col">Requisito</th><th scope="col">Tipo</th><th scope="col">Situação</th><th scope="col">Prioridade</th><th scope="col">Segmento</th><th scope="col">Produto</th></tr></thead>
   <tbody>
   {% for r in requisitos %}
-    <tr>
-      <td><a href="/projetos/{{ projeto.id }}/requisitos/{{ r.id }}"><code>{{ r.id }}</code></a></td>
-      <td>{{ r.titulo }}{% if r.conflitos %} <span class="selo selo-alerta" title="Possível conflito com {{ r.conflitos|join(', ') }}">conflito</span>{% endif %}</td>
-      <td>{{ rotulo(r.tipo) }}{% if r.categoria_rnf %} · {{ rotulo(r.categoria_rnf) }}{% endif %}</td>
-      <td>{{ selo_status(r.status) }}</td>
-      <td>{{ r.prioridade.value }}</td>
-      <td>{{ r.segmento.value }}</td>
-      <td>{{ r.produto }}</td>
+    <tr id="{{ r.id }}">
+      <td class="cartao-titulo" data-rotulo="">
+        <a class="requisito-link" href="{{ raiz }}/requisitos/{{ r.id }}"><span class="id">{{ r.id }}</span> <span class="requisito-titulo">{{ r.titulo }}</span></a>
+        {% if r.conflitos %}<span class="selo selo-alerta" title="Possível conflito com {{ r.conflitos|join(', ') }}">{{ ic("triangle-alert") }}Conflito com {{ r.conflitos|join(", ") }}</span>{% endif %}
+      </td>
+      <td data-rotulo="Tipo"><span class="celula tipo-requisito">{{ ic(icone_de(r.tipo)) }}{{ rotulo(r.tipo) }}{% if r.categoria_rnf %} · {{ rotulo(r.categoria_rnf) }}{% endif %}</span></td>
+      <td data-rotulo="Situação"><span class="celula">{{ selo_status(r.status) }}</span></td>
+      <td data-rotulo="Prioridade"><span class="celula prioridade prioridade-{{ r.prioridade.value }}">{{ r.prioridade.value|capitalize }}</span></td>
+      <td data-rotulo="Segmento"><span class="celula">{{ rotulo(r.segmento) }}</span></td>
+      <td data-rotulo="Produto"><span class="celula">{{ r.produto }}</span></td>
     </tr>
   {% endfor %}
   </tbody>
 </table>
+{% elif total %}
+{% call estado_vazio("filter", "Nenhum requisito com estes filtros", "Os filtros escolhidos não casam com nenhum dos " ~ total ~ " requisitos do projeto. Tire um filtro ou limpe todos.") %}
+<a class="botao secundario" href="{{ raiz }}/requisitos">{{ ic("x") }}Limpar os filtros</a>
+{% endcall %}
 {% else %}
-<p class="vazio">Nenhum requisito com estes filtros.</p>
+{% call estado_vazio("list-checks", "Nenhum requisito ainda", "Os requisitos aparecem depois que a análise de uma entrevista roda, cada um com o trecho da transcrição que o sustenta.") %}
+<a class="botao secundario" href="{{ raiz }}#entrevistas">{{ ic("messages-square") }}Ir às entrevistas</a>
+{% endcall %}
 {% endif %}
 {% endblock %}

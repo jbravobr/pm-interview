@@ -1,40 +1,76 @@
 {% extends "base.html" %}
-{% from "_macros.html" import selo_status %}
+{% from "_macros.html" import ic, selo, selo_status, kpi, estado_vazio %}
+{% from "_projeto.html" import gherkin, fonte_trecho %}
 {% block titulo %}Requisitos não funcionais{% endblock %}
+{% block migalhas %}<li><a href="/projetos/{{ projeto.id }}/requisitos">Requisitos</a></li><li aria-current="page">Não funcionais</li>{% endblock %}
 {% block conteudo %}
-<h1>Requisitos não funcionais</h1>
-<p>Levantamento por categoria: o que foi pedido, a métrica que o torna verificável, o critério de aceite e o trecho da entrevista que o sustenta.</p>
+{% set raiz = "/projetos/" ~ projeto.id %}
+{% set icones = {"desempenho": "gauge", "disponibilidade": "clock", "seguranca": "shield-check", "privacidade": "lock",
+  "usabilidade": "user", "acessibilidade": "eye", "auditabilidade": "file-check", "conformidade": "scale",
+  "escalabilidade": "chart-column", "interoperabilidade": "plug", "observabilidade": "search", "manutenibilidade": "settings"} %}
+<div class="cabecalho">
+  <div class="cabecalho-texto">
+    <p class="sobretitulo">{{ ic("gauge") }}{{ projeto.nome }}</p>
+    <h1>Requisitos não funcionais</h1>
+    <p class="lead">Levantamento por categoria: o que foi pedido, a métrica que o torna verificável, o critério de aceite e o trecho da entrevista que o sustenta.</p>
+  </div>
+</div>
+
 {% if total %}
-<p class="nota" role="status">{{ total }} requisito(s) não funcional(is){% if sem_metrica %}; <strong>{{ sem_metrica }} sem métrica explícita</strong>: confirme o número com a área antes de aprovar{% endif %}.</p>
+<section aria-labelledby="t-indicadores-rnf">
+  <h2 id="t-indicadores-rnf" class="sr">Indicadores</h2>
+  <div class="kpis">
+    {{ kpi("Não funcionais", total, "gauge", rodape=grupos|length ~ " categoria(s)") }}
+    {{ kpi("Com métrica", total - sem_metrica, "circle-check", classe="sucesso", rodape="verificáveis por um número") }}
+    {{ kpi("Sem métrica", sem_metrica, "triangle-alert", classe=("alerta" if sem_metrica else ""), rodape="confirme o número com a área antes de aprovar") }}
+  </div>
+</section>
+
+<nav class="resumo-tipos" aria-label="Categorias">
+  <ul>
+    {% for categoria, itens in grupos %}
+    <li><a href="#cat-{{ categoria.value }}"><span class="resumo-tipos-icone" aria-hidden="true">{{ ic(icones[categoria.value]) }}</span><span><strong>{{ itens|length }}</strong> {{ rotulo(categoria) }}</span></a></li>
+    {% endfor %}
+  </ul>
+</nav>
 {% else %}
-<p class="vazio">Nenhum requisito não funcional levantado ainda.</p>
+{% call estado_vazio("gauge", "Nenhum requisito não funcional ainda", "Desempenho, segurança, disponibilidade e as demais categorias aparecem aqui quando a análise de uma entrevista encontrar o pedido.") %}
+<a class="botao secundario" href="{{ raiz }}/requisitos">{{ ic("list-checks") }}Ver todos os requisitos</a>
+{% endcall %}
 {% endif %}
 
 {% for categoria, itens in grupos %}
-<section aria-labelledby="cat-{{ categoria.value }}">
-  <h2 id="cat-{{ categoria.value }}">{{ rotulo(categoria) }} <span class="nota">({{ itens|length }})</span></h2>
-  <table class="tabela rnf">
-    <caption class="sr">Requisitos não funcionais de {{ rotulo(categoria) }}</caption>
-    <thead><tr><th scope="col">Requisito</th><th scope="col">Métrica</th><th scope="col">Critério de aceite</th><th scope="col">Fonte</th></tr></thead>
-    <tbody>
+<section id="cat-{{ categoria.value }}" aria-labelledby="t-cat-{{ categoria.value }}" class="categoria-rnf">
+  <div class="secao-cabeca">
+    <h2 id="t-cat-{{ categoria.value }}">{{ ic(icones[categoria.value]) }}{{ rotulo(categoria) }}</h2>
+    <span class="nota">{{ itens|length }} requisito(s)</span>
+  </div>
+  <ul class="grade cartoes-rnf">
     {% for r, metrica in itens %}
-      <tr>
-        <td><a href="/projetos/{{ projeto.id }}/requisitos/{{ r.id }}"><code>{{ r.id }}</code></a> {{ selo_status(r.status) }}<br><strong>{{ r.titulo }}</strong><br>{{ r.descricao }}</td>
-        <td>{% if metrica %}<span class="metrica">{{ metrica }}</span>{% else %}<span class="selo selo-alerta">sem métrica</span>{% endif %}</td>
-        <td>{% for c in r.criterios_aceite %}<pre class="gherkin">{{ c }}</pre>{% endfor %}</td>
-        <td>
-          {% for f in r.fontes %}
-          <blockquote class="trecho">“{{ f.trecho }}”</blockquote>
-          {% set ent = entrevista_de.get(f.transcricao_id) %}
-          {% if ent %}<a href="/projetos/{{ projeto.id }}/entrevistas/{{ ent }}#{{ f.transcricao_id }}-{{ f.segmento }}">{{ f.transcricao_id }} #{{ f.segmento }}</a>{% else %}{{ f.transcricao_id }} #{{ f.segmento }}{% endif %}
-          {% else %}
-          {% for d in r.decisoes %}<a href="/projetos/{{ projeto.id }}/decisoes/{{ d }}">{{ d }}</a> {% endfor %}
-          {% endfor %}
-        </td>
-      </tr>
+    <li class="cartao cartao-rnf{% if not metrica %} sem-metrica{% endif %}" id="{{ r.id }}">
+      <div class="cartao-rnf-topo"><a class="id" href="{{ raiz }}/requisitos/{{ r.id }}">{{ r.id }}</a>{{ selo_status(r.status) }}</div>
+      <h3><a href="{{ raiz }}/requisitos/{{ r.id }}">{{ r.titulo }}</a></h3>
+      <div class="metrica-bloco">
+        <span class="metrica-rotulo">Métrica</span>
+        {% if metrica %}<span class="metrica-destaque">{{ metrica }}</span>
+        {% else %}{{ selo("Sem métrica", "alerta", "triangle-alert") }}<span class="nota">Confirme o número com a área antes de aprovar.</span>{% endif %}
+      </div>
+      <p class="cartao-rnf-descricao">{{ r.descricao }}</p>
+      {% if r.criterios_aceite %}
+      <details class="detalhe-rnf">
+        <summary>{{ ic("list-checks", "icone-sm") }}Critério{% if r.criterios_aceite|length > 1 %}s{% endif %} de aceite ({{ r.criterios_aceite|length }})</summary>
+        {% for c in r.criterios_aceite %}{{ gherkin(passos(c)) }}{% endfor %}
+      </details>
+      {% endif %}
+      {% if r.fontes %}
+      {{ fonte_trecho(projeto, r.fontes[0], entrevista_de) }}
+      {% if r.fontes|length > 1 %}<p class="nota">e mais {{ r.fontes|length - 1 }} trecho(s) no <a href="{{ raiz }}/requisitos/{{ r.id }}#fontes">requisito</a>.</p>{% endif %}
+      {% elif r.decisoes %}
+      <p class="nota">{{ ic("scale", "icone-sm") }}Sustentado pela decisão {% for d in r.decisoes %}<a class="id" href="{{ raiz }}/decisoes/{{ d }}">{{ d }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</p>
+      {% endif %}
+    </li>
     {% endfor %}
-    </tbody>
-  </table>
+  </ul>
 </section>
 {% endfor %}
 {% endblock %}

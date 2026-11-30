@@ -1,0 +1,103 @@
+{# Componentes das telas de projeto: painel, visão do projeto, requisitos, diagramas e histórico. #}
+{% from "_macros.html" import ic, selo %}
+
+{# Data ISO 8601 (git log %aI) em pt-BR: 29/11/2026 14:02. #}
+{% macro data_br(valor) %}{{ valor[8:10] }}/{{ valor[5:7] }}/{{ valor[:4] }} {{ valor[11:16] }}{% endmacro %}
+
+{# Link estável do artefato. O botão nasce escondido: sem JavaScript não há área de transferência. #}
+{% macro copiar_link(href, texto="Copiar link") -%}
+<button class="botao secundario pequeno" type="button" data-copiar="{{ href }}" hidden>{{ ic("link") }}{{ texto }}</button>
+{%- endmacro %}
+
+{# Link permanente de uma seção ou item do artefato (#criterio-2): a âncora estável da URL. #}
+{% macro ancora(id, descricao="esta seção") -%}
+<a class="ancora-secao" href="#{{ id }}">{{ ic("hash", "icone-sm", "Link para " ~ descricao) }}</a>
+{%- endmacro %}
+
+{# Barra empilhada em que cada segmento é o link da lista filtrada. `fatias`: rotulo, valor, classe, href. #}
+{% macro barra_links(fatias, descricao) -%}
+<div class="barra-empilhada barra-links" role="group" aria-label="{{ descricao }}">
+  {% for s in fatias if s.valor %}<a class="{{ s.classe }}" href="{{ s.href }}" style="flex: {{ s.valor }} 1 0" title="{{ s.rotulo }}: {{ s.valor }}"><span class="sr">{{ s.valor }} {{ s.rotulo|lower }}</span></a>{% endfor %}
+</div>
+{%- endmacro %}
+
+{# Ciclo de vida da entrevista em miniatura: seis traços, os anteriores cheios e o atual em destaque. #}
+{% macro ciclo_mini(atual) -%}
+{% set indice = ciclo_entrevista.index(atual) %}
+<div class="ciclo-mini">
+  <span class="ciclo-mini-tracos" aria-hidden="true">{% for s in ciclo_entrevista %}<span class="{{ 'feita' if loop.index0 < indice else ('atual' if loop.index0 == indice else '') }}"></span>{% endfor %}</span>
+  <span class="ciclo-mini-texto">Etapa {{ indice + 1 }} de {{ ciclo_entrevista|length }}</span>
+</div>
+{%- endmacro %}
+
+{% macro selo_origem(origem) -%}
+{% if origem %}{% set o = origem_custo[origem] %}{{ selo(o[0], o[1], o[2]) }}{% endif %}
+{%- endmacro %}
+
+{# Custo por dia em colunas (SVG próprio), com rótulo direto no maior dia e a tabela equivalente. #}
+{% macro grafico_custo(custo, g) -%}
+{% set maior = g.maior.dia if g.maior else None %}
+<div class="colunas">
+  <div class="colunas-eixo-y" aria-hidden="true">{% for m in g.marcas %}<span style="bottom: {{ m.altura }}%">{{ m.valor|usd }}</span>{% endfor %}</div>
+  <div class="colunas-area">
+    <svg class="grafico grafico-colunas" viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-labelledby="grafico-custo-t grafico-custo-d">
+      <title id="grafico-custo-t">Custo de LLM por dia em {{ custo.mes }}</title>
+      <desc id="grafico-custo-d">Total de {{ custo.total.custo_usd|usd }} em {{ custo.total.chamadas }} chamada(s){% if maior %}; o dia de maior custo foi {{ maior.dia.strftime("%d/%m") }}, com {{ maior.usd|usd }}{% endif %}. A tabela logo abaixo traz o valor de cada dia.</desc>
+      {% for m in g.marcas %}<line class="{{ 'contorno' if not m.altura else 'grade-linha' }}" x1="0" x2="100" y1="{{ 100 - m.altura }}" y2="{{ 100 - m.altura }}" vector-effect="non-scaling-stroke"></line>{% endfor %}
+      {% for c in g.colunas if c.altura %}<rect class="coluna serie-cat-1" x="{{ c.esquerda }}" y="{{ 100 - c.altura }}" width="{{ c.largura }}" height="{{ c.altura }}"></rect>{% endfor %}
+    </svg>
+    {% if g.maior %}<span class="colunas-valor" style="left: {{ g.maior.centro }}%; bottom: {{ g.maior.altura }}%" aria-hidden="true">{{ maior.usd|usd }}</span>{% endif %}
+  </div>
+  <div class="colunas-eixo-x" aria-hidden="true">{% for c in g.colunas if c.rotulo_x %}<span style="left: {{ c.centro }}%">{{ c.dia.dia.day }}</span>{% endfor %}</div>
+</div>
+<details class="tabela-alternativa">
+  <summary>{{ ic("list") }}Ver o custo de cada dia em tabela</summary>
+  <div class="tabela-rolavel" tabindex="0" role="region" aria-label="Custo por dia">
+  <table class="tabela">
+    <caption class="sr">Custo de LLM por dia em {{ custo.mes }}</caption>
+    <thead><tr><th scope="col">Dia</th><th scope="col" class="num">Chamadas</th><th scope="col" class="num">Custo</th></tr></thead>
+    <tbody>
+    {% for d in custo.dias %}<tr><th scope="row">{{ d.dia.strftime("%d/%m/%Y") }}</th><td class="num">{{ d.chamadas }}</td><td class="num">{{ d.usd|usd }}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  </div>
+</details>
+{%- endmacro %}
+
+{# Uma linha do formulário de entrevistados. `n` é a posição (1, 2…) ou "__n__" no <template> do JS. #}
+{% macro linha_entrevistado(n) -%}
+{% set p = "entrevistados-" ~ n %}
+<fieldset class="entrevistado" data-entrevistado>
+  <legend>Entrevistado <span data-numero>{{ n }}</span></legend>
+  <div class="entrevistado-campos">
+    <div class="campo"><label for="{{ p }}-nome">Nome<span class="sr"> do entrevistado <span data-numero>{{ n }}</span></span></label><input id="{{ p }}-nome" name="{{ p }}-nome" maxlength="120" autocomplete="off"></div>
+    <div class="campo"><label for="{{ p }}-cargo">Cargo <span class="opcional">(opcional)</span><span class="sr"> do entrevistado <span data-numero>{{ n }}</span></span></label><input id="{{ p }}-cargo" name="{{ p }}-cargo" maxlength="120" autocomplete="off"></div>
+    <div class="campo"><label for="{{ p }}-area">Área <span class="opcional">(opcional)</span><span class="sr"> do entrevistado <span data-numero>{{ n }}</span></span></label><input id="{{ p }}-area" name="{{ p }}-area" maxlength="120" autocomplete="off"></div>
+    <div class="campo"><label for="{{ p }}-contato">Contato <span class="opcional">(opcional)</span><span class="sr"> do entrevistado <span data-numero>{{ n }}</span></span></label><input id="{{ p }}-contato" name="{{ p }}-contato" maxlength="120" autocomplete="off" spellcheck="false" aria-describedby="{{ p }}-contato-ajuda"><p class="ajuda" id="{{ p }}-contato-ajuda">E-mail ou login corporativo; não use contato pessoal.</p></div>
+  </div>
+  <button class="botao fantasma pequeno entrevistado-remover" type="button" data-remover-entrevistado hidden>{{ ic("trash-2") }}Remover<span class="sr"> o entrevistado <span data-numero>{{ n }}</span></span></button>
+</fieldset>
+{%- endmacro %}
+
+{% macro icone_diagrama(id, classe="") %}{{ ic({"PRC": "workflow", "SEQ": "send", "WFL": "git-branch", "JOR": "route"}[id[:3]], classe) }}{% endmacro %}
+
+{# Critério de aceite com um passo por linha e a palavra-chave em destaque. `passos`: [(palavra, texto)]. #}
+{% macro gherkin(passos) -%}
+<div class="gherkin gherkin-passos">{% for palavra, texto in passos %}<p>{% if palavra %}<strong>{{ palavra }}</strong> {% endif %}{{ texto }}</p>{% endfor %}</div>
+{%- endmacro %}
+
+{# Trecho da transcrição com o link para o segmento âncora da entrevista. #}
+{% macro fonte_trecho(projeto, f, entrevista_de) -%}
+<figure class="fonte-trecho">
+  <blockquote class="trecho">“{{ f.trecho }}”</blockquote>
+  <figcaption class="nota">{{ ic("file-text", "icone-sm") }}
+    {% set ent = entrevista_de.get(f.transcricao_id) %}
+    {% if ent %}<a href="/projetos/{{ projeto.id }}/entrevistas/{{ ent }}#{{ f.transcricao_id }}-{{ f.segmento }}">{{ f.transcricao_id }}, segmento {{ f.segmento }}</a>{% else %}{{ f.transcricao_id }}, segmento {{ f.segmento }}{% endif %}{% if f.inicio %} · {{ f.inicio }}{% endif %}
+  </figcaption>
+</figure>
+{%- endmacro %}
+
+{# Ids de requisito como chips com link. #}
+{% macro chips_requisitos(projeto, ids) -%}
+{% if ids %}<ul class="chips" aria-label="Requisitos relacionados">{% for rid in ids %}<li><a class="id" href="/projetos/{{ projeto.id }}/requisitos/{{ rid }}">{{ rid }}</a></li>{% endfor %}</ul>{% endif %}
+{%- endmacro %}

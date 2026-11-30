@@ -1,23 +1,60 @@
 {% extends "base.html" %}
-{% block titulo %}{{ d.id }}{% endblock %}
+{% from "_macros.html" import ic, selo, selo_status, id_artefato %}
+{% from "_projeto.html" import copiar_link %}
+{% block titulo %}{{ d.id }} · {{ d.titulo }}{% endblock %}
+{% block migalhas %}<li><a href="/projetos/{{ projeto.id }}#decisoes">Decisões</a></li><li aria-current="page">{{ d.id }}</li>{% endblock %}
 {% block conteudo %}
-<p class="migalha"><a href="/projetos/{{ projeto.id }}#decisoes">Decisões</a> / {{ d.id }}</p>
-<h1><code>{{ d.id }}</code> {{ d.titulo }}</h1>
-<dl class="dados">
-  <div><dt>Situação</dt><dd>Aceita</dd></div>
-  <div><dt>Decidido por</dt><dd>{{ d.decidido_por }}</dd></div>
-  <div><dt>Data</dt><dd>{{ d.decidido_em.strftime("%d/%m/%Y %H:%M") }} UTC</dd></div>
-  <div><dt>Pergunta</dt><dd><code>{{ pergunta.id }}</code> ({{ pergunta.entrevista_id }}, rodada {{ pergunta.rodada or "—" }})</dd></div>
-</dl>
-<section aria-labelledby="t-contexto"><h2 id="t-contexto">Contexto</h2><div class="markdown">{{ markdown(d.contexto) }}</div></section>
-<section aria-labelledby="t-decisao"><h2 id="t-decisao">Decisão</h2><p class="destaque">{{ d.decisao }}</p></section>
-<section aria-labelledby="t-alt"><h2 id="t-alt">Alternativas consideradas</h2>
-  {% if d.alternativas %}<ul>{% for a in d.alternativas %}<li>{{ a }}</li>{% endfor %}</ul>{% else %}<p class="vazio">Nenhuma registrada.</p>{% endif %}
-</section>
-<section aria-labelledby="t-cons"><h2 id="t-cons">Consequências</h2><p>{{ d.consequencias or "—" }}</p></section>
-<section aria-labelledby="t-afeta"><h2 id="t-afeta">Requisitos alterados por esta decisão</h2>
-  {% if afetados %}
-  <ul class="lista-links">{% for r in afetados %}<li><a href="/projetos/{{ projeto.id }}/requisitos/{{ r.id }}"><code>{{ r.id }}</code> {{ r.titulo }}</a></li>{% endfor %}</ul>
-  {% else %}<p class="vazio">Nenhum requisito ligado.</p>{% endif %}
-</section>
+{% set raiz = "/projetos/" ~ projeto.id %}
+<div class="cabecalho">
+  <div class="cabecalho-texto">
+    <p class="sobretitulo">{{ ic("scale") }}Decisão registrada a partir da pergunta <a href="{{ raiz }}/perguntas/{{ pergunta.id }}">{{ pergunta.id }}</a></p>
+    <div class="titulo-linha"><h1><span class="id">{{ d.id }}</span> {{ d.titulo }}</h1>
+      {% if d.vigente %}{{ selo("Vigente", "sucesso", "circle-check") }}{% else %}{{ selo("Substituída", "alerta", "history") }}{% endif %}</div>
+  </div>
+  <div class="cabecalho-acoes">{{ copiar_link(raiz ~ "/decisoes/" ~ d.id) }}</div>
+</div>
+
+{% if not d.vigente %}
+<div class="aviso aviso-alerta">{{ ic("history") }}<div><p>Esta decisão não vale mais.{% if substituta %} A resposta foi alterada e a decisão atual é {{ id_artefato(substituta.id, raiz ~ "/decisoes/" ~ substituta.id) }} {{ substituta.titulo }}.{% endif %} O registro fica para a auditoria.</p></div></div>
+{% endif %}
+
+<div class="grade-lateral artefato">
+  <div class="artefato-principal">
+    <section class="cartao" aria-labelledby="t-decisao">
+      <div class="cartao-cabeca"><h2 id="t-decisao">{{ ic("badge-check") }}Decisão</h2></div>
+      <p class="recomendacao decisao-texto">{{ ic("check") }}<span>{{ d.decisao }}</span></p>
+    </section>
+    <section class="cartao" aria-labelledby="t-contexto">
+      <div class="cartao-cabeca"><h2 id="t-contexto">{{ ic("file-text") }}Contexto</h2></div>
+      <div class="markdown">{{ markdown(d.contexto) }}</div>
+    </section>
+    <section class="cartao" aria-labelledby="t-alt">
+      <div class="cartao-cabeca"><h2 id="t-alt">{{ ic("git-branch") }}Alternativas consideradas</h2></div>
+      {% if d.alternativas %}<ul class="lista-alternativas">{% for a in d.alternativas %}<li>{{ a }}</li>{% endfor %}</ul>{% else %}<p class="vazio">Nenhuma alternativa registrada: a resposta aceitou a recomendação.</p>{% endif %}
+    </section>
+    <section class="cartao" aria-labelledby="t-cons">
+      <div class="cartao-cabeca"><h2 id="t-cons">{{ ic("route") }}Consequências</h2></div>
+      {% if d.consequencias %}<p>{{ d.consequencias }}</p>{% else %}<p class="vazio">Nenhuma consequência registrada.</p>{% endif %}
+    </section>
+    <section class="cartao" aria-labelledby="t-afeta">
+      <div class="cartao-cabeca"><h2 id="t-afeta">{{ ic("list-checks") }}Requisitos alterados por esta decisão</h2></div>
+      {% if afetados %}
+      <ul class="lista-simples lista-afetados">{% for r in afetados %}<li>{{ id_artefato(r.id, raiz ~ "/requisitos/" ~ r.id) }} <a href="{{ raiz }}/requisitos/{{ r.id }}">{{ r.titulo }}</a> {{ selo_status(r.status) }}</li>{% endfor %}</ul>
+      {% else %}<p class="vazio">Nenhum requisito ligado a esta decisão.</p>{% endif %}
+    </section>
+  </div>
+  <aside class="artefato-lateral" aria-label="Dados da decisão {{ d.id }}">
+    <section class="cartao" aria-labelledby="t-dados">
+      <div class="cartao-cabeca"><h2 id="t-dados">{{ ic("info") }}Dados</h2></div>
+      <dl class="lista-dados">
+        <div><dt>Situação</dt><dd>{% if d.vigente %}Vigente{% else %}Substituída{% endif %}</dd></div>
+        <div><dt>Decidido por</dt><dd>{{ d.decidido_por }}</dd></div>
+        <div><dt>Data</dt><dd>{{ d.decidido_em.strftime("%d/%m/%Y %H:%M") }} UTC</dd></div>
+        <div><dt>Pergunta</dt><dd>{{ id_artefato(pergunta.id, raiz ~ "/perguntas/" ~ pergunta.id) }} <span class="nota">rodada {{ pergunta.rodada or "—" }}</span><br>{{ pergunta.titulo }}</dd></div>
+        <div><dt>Entrevista</dt><dd>{{ id_artefato(pergunta.entrevista_id, raiz ~ "/entrevistas/" ~ pergunta.entrevista_id) }}</dd></div>
+        {% if d.substitui %}<div><dt>Substitui</dt><dd>{{ id_artefato(d.substitui, raiz ~ "/decisoes/" ~ d.substitui) }}</dd></div>{% endif %}
+      </dl>
+    </section>
+  </aside>
+</div>
 {% endblock %}

@@ -1,16 +1,53 @@
 {% extends "base.html" %}
+{% from "_macros.html" import ic, estado_vazio %}
+{% from "_projeto.html" import icone_diagrama, chips_requisitos %}
 {% block titulo %}Diagramas{% endblock %}
+{% block migalhas %}<li aria-current="page">Diagramas</li>{% endblock %}
 {% block conteudo %}
-<h1>Diagramas</h1>
-<p class="nota">O LLM gera só o modelo de cada diagrama; o layout e a notação saem de código determinístico, com a mesma numeração no desenho e na explicação.</p>
-{% for grupo, itens in grupos %}
-<section aria-labelledby="g-{{ loop.index }}">
-  <h2 id="g-{{ loop.index }}">{{ grupo }}</h2>
-  <ul class="lista-links">
-    {% for d in itens %}<li><a href="/projetos/{{ projeto.id }}/diagramas/{{ d.id }}"><code>{{ d.id }}</code> {{ d.titulo }}</a>{% if d.requisitos %} <span class="nota">— {{ d.requisitos|join(", ") }}</span>{% endif %}</li>{% endfor %}
+{% set raiz = "/projetos/" ~ projeto.id %}
+<div class="cabecalho">
+  <div class="cabecalho-texto">
+    <p class="sobretitulo">{{ ic("workflow") }}{{ projeto.nome }}</p>
+    <h1>Diagramas</h1>
+    <p class="lead">O modelo de cada diagrama vem da análise; o desenho e a explicação numerada saem de código determinístico, com a mesma numeração nos dois.</p>
+  </div>
+</div>
+
+{% if grupos %}
+<nav class="resumo-tipos" aria-label="Tipos de diagrama">
+  <ul>
+    {% for prefixo, tipo, descricao, itens in grupos %}
+    <li><a href="#tipo-{{ prefixo|lower }}"><span class="resumo-tipos-icone" aria-hidden="true">{{ icone_diagrama(prefixo) }}</span><span><strong>{{ itens|length }}</strong> {{ tipo }}</span></a></li>
+    {% endfor %}
+  </ul>
+</nav>
+
+{% for prefixo, tipo, descricao, itens in grupos %}
+<section id="tipo-{{ prefixo|lower }}" aria-labelledby="t-tipo-{{ prefixo|lower }}">
+  <div class="secao-cabeca">
+    <h2 id="t-tipo-{{ prefixo|lower }}">{{ icone_diagrama(prefixo) }}{{ tipo }}</h2>
+    <span class="nota">{{ descricao }}</span>
+  </div>
+  <ul class="grade cartoes-diagrama">
+    {% for d in itens %}
+    <li class="cartao cartao-diagrama">
+      <div class="cartao-diagrama-topo">
+        <span class="cartao-diagrama-icone tipo-{{ prefixo|lower }}" aria-hidden="true">{{ icone_diagrama(d.id, "icone-lg") }}</span>
+        <div>
+          <span class="id">{{ d.id }}</span>
+          <h3><a href="{{ raiz }}/diagramas/{{ d.id }}">{{ d.titulo }}</a></h3>
+        </div>
+      </div>
+      <p class="cartao-diagrama-objetivo">{{ d.objetivo }}</p>
+      {% if d.requisitos %}{{ chips_requisitos(projeto, d.requisitos) }}{% else %}<p class="nota">Sem requisito ligado.</p>{% endif %}
+    </li>
+    {% endfor %}
   </ul>
 </section>
-{% else %}
-<p class="vazio">Nenhum diagrama ainda. Eles aparecem depois da análise de uma entrevista.</p>
 {% endfor %}
+{% else %}
+{% call estado_vazio("workflow", "Nenhum diagrama ainda", "Processos, sequências, workflows e jornadas aparecem depois que a análise de uma entrevista roda. Carregue as transcrições de uma entrevista e rode a análise.") %}
+<a class="botao secundario" href="{{ raiz }}#entrevistas">{{ ic("messages-square") }}Ir às entrevistas</a>
+{% endcall %}
+{% endif %}
 {% endblock %}

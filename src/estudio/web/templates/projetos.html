@@ -1,57 +1,175 @@
 {% extends "base.html" %}
-{% from "_macros.html" import continuar, csrf_input %}
-{% block titulo %}Projetos{% endblock %}
+{% from "_macros.html" import ic, continuar, csrf_input, selo, estado_vazio, kpi, barra_empilhada, barras_h %}
+{% from "_projeto.html" import barra_links, selo_origem, grafico_custo %}
+{% block titulo %}Painel{% endblock %}
 {% block conteudo %}
-<h1>Projetos</h1>
-<p class="nota">Cada projeto é um repositório Git com requisitos, diagramas e decisões versionados, pronto para agentes lerem pelo <code>AGENTS.md</code>.</p>
+{% set custo = painel.custo %}
+<div class="cabecalho">
+  <div class="cabecalho-texto">
+    <p class="sobretitulo">{{ ic("layout-dashboard") }}Todos os projetos · {{ custo.mes }}</p>
+    <h1>Painel</h1>
+    <p class="lead">Onde cada entrevista está no ciclo, quanto dos requisitos já foi aprovado e quanto o modelo de linguagem custou neste mês.</p>
+  </div>
+  {% if pode_criar %}
+  <div class="cabecalho-acoes"><a class="botao" href="#novo-projeto">{{ ic("folder-plus") }}Novo projeto</a></div>
+  {% endif %}
+</div>
+
+{% if painel.projetos %}
+<section aria-labelledby="t-indicadores">
+  <h2 id="t-indicadores" class="sr">Indicadores</h2>
+  <div class="kpis kpis-5">
+    {{ kpi("Projetos", painel.projetos|length, "folder-kanban", "#projetos", rodape="Cada um com repositório Git próprio") }}
+    {{ kpi("Entrevistas", painel.entrevistas.total, "messages-square", classe="acento", rodape=(painel.entrevistas["em_questionamento"] ~ " em questionamento · " ~ painel.entrevistas["publicada"] ~ " publicada(s)")) }}
+    {{ kpi("Requisitos", painel.requisitos.total, "list-checks", classe="sucesso", rodape=(painel.requisitos["aprovado"] ~ " aprovado(s) · " ~ painel.requisitos["publicado"] ~ " publicado(s)")) }}
+    {{ kpi("Perguntas abertas", painel.pendentes.abertas, "message-circle-question", classe=("alerta" if painel.pendentes.abertas else ""), rodape=(painel.pendentes.suspensas ~ " suspensa(s) aguardando outra resposta")) }}
+    <a class="kpi roxo kpi-custo" href="#custo-mes">
+      <span class="kpi-topo"><span class="kpi-rotulo">Custo de LLM no mês</span><span class="kpi-icone">{{ ic("coins") }}</span></span>
+      <span class="kpi-valor">{{ custo.total.custo_usd|usd }}</span>
+      <span class="kpi-rodape">{% if custo.total.custo_brl is not none %}{{ custo.total.custo_brl|brl }} · {% endif %}{{ custo.total.chamadas|milhar }} chamada(s)</span>
+    </a>
+  </div>
+</section>
+{% endif %}
 
 {{ continuar(retomadas, True) }}
 
-{% if projetos %}
-<table class="tabela">
-  <caption class="sr">Projetos existentes</caption>
-  <thead><tr><th scope="col">Projeto</th><th scope="col">Segmento</th><th scope="col">Produtos</th><th scope="col">Criado por</th><th scope="col">Criado em</th></tr></thead>
-  <tbody>
-  {% for p in projetos %}
-    <tr>
-      <td><a href="/projetos/{{ p.id }}">{{ p.nome }}</a><br><span class="nota">{{ p.descricao }}</span></td>
-      <td>{{ rotulo(p.segmento) }}</td>
-      <td>{{ p.produtos|join(", ") or "—" }}</td>
-      <td>{{ p.criado_por }}</td>
-      <td>{{ p.criado_em.strftime("%d/%m/%Y") }}</td>
-    </tr>
-  {% endfor %}
-  </tbody>
-</table>
-{% else %}
-<p class="vazio">Nenhum projeto ainda.</p>
+{% if painel.projetos %}
+<div class="grade-2">
+  <section class="cartao" aria-labelledby="t-etapas">
+    <div class="cartao-cabeca">
+      <h2 id="t-etapas">{{ ic("milestone") }}Entrevistas por etapa</h2>
+      <span class="nota">{{ painel.entrevistas.total }} no total</span>
+    </div>
+    {% if painel.entrevistas.total %}
+    {{ barras_h(painel.entrevistas.fatias, "Entrevistas por etapa do ciclo de vida, da criação à publicação") }}
+    <p class="nota grafico-nota">Da criação à publicação: quanto mais escura a barra, mais adiante no ciclo.</p>
+    {% else %}
+    <p class="vazio">Nenhuma entrevista ainda. Abra um projeto e crie a primeira para carregar as transcrições.</p>
+    {% endif %}
+  </section>
+
+  <section class="cartao" aria-labelledby="t-situacao">
+    <div class="cartao-cabeca">
+      <h2 id="t-situacao">{{ ic("list-checks") }}Requisitos por situação</h2>
+      <span class="nota">{{ painel.requisitos.total }} no total</span>
+    </div>
+    {% if painel.requisitos.total %}
+    {{ barra_empilhada(painel.requisitos.fatias, "Requisitos de todos os projetos por situação") }}
+    <h3 class="subtitulo">Por tipo</h3>
+    {{ barra_empilhada(painel.tipos.fatias, "Requisitos de todos os projetos por tipo") }}
+    <h3 class="subtitulo">Por projeto <span class="nota">cada trecho abre a lista filtrada</span></h3>
+    <ul class="lista-simples por-projeto">
+      {% for r in painel.projetos if r.requisitos.total %}
+      <li>
+        <a href="/projetos/{{ r.projeto.id }}/requisitos">{{ r.projeto.nome }}</a>
+        <span class="numero">{{ r.requisitos.total }}</span>
+        {{ barra_links(r.requisitos.fatias, "Requisitos de " ~ r.projeto.nome ~ " por situação") }}
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="vazio">Os requisitos aparecem depois que a análise de uma entrevista roda.</p>
+    {% endif %}
+  </section>
+</div>
+
+<section class="cartao" id="custo-mes" aria-labelledby="t-custo">
+  <div class="cartao-cabeca">
+    <h2 id="t-custo">{{ ic("coins") }}Custo de LLM em {{ custo.mes }}</h2>
+    {{ selo_origem(custo.total.origem) }}
+  </div>
+  <div class="custo-resumo">
+    <p class="custo-valor"><span class="custo-usd">{{ custo.total.custo_usd|usd }}</span>
+      {% if custo.total.custo_brl is not none %}<span class="custo-brl">≈ {{ custo.total.custo_brl|brl }}</span>{% endif %}</p>
+    <p class="nota">{{ custo.total.chamadas|milhar }} chamada(s) ao modelo desde 01/{{ "%02d"|format(custo.inicio.month) }} (UTC), somadas da auditoria de todos os projetos.{% if custo.total.custo_brl is none %} Sem taxa de câmbio configurada, o valor fica só em dólar.{% endif %}{% if custo.total.origem and custo.total.origem != "provedor" %} É uma estimativa: só o valor informado pelo provedor é o cobrado.{% endif %}</p>
+  </div>
+  {% if custo.total.chamadas %}
+  {{ grafico_custo(custo, grafico) }}
+  {% else %}
+  <p class="vazio">Nenhuma chamada ao modelo neste mês. O custo aparece aqui quando uma análise ou rodada de perguntas rodar.</p>
+  {% endif %}
+  {% if painel.projetos|length > 1 and custo.total.chamadas %}
+  <h3 class="subtitulo">Por projeto</h3>
+  {% set maior_custo = painel.projetos|map(attribute="custo_mes.custo_usd")|max %}
+  <ul class="barras-h barras-custo" aria-label="Custo de LLM no mês por projeto">
+    {% for r in painel.projetos|sort(attribute="custo_mes.custo_usd", reverse=True) %}
+    <li>
+      <span class="rotulo-barra"><a href="/projetos/{{ r.projeto.id }}/custo">{{ r.projeto.nome }}</a></span>
+      <span class="trilha" aria-hidden="true"><span class="serie-cat-4" style="width: {{ (100 * r.custo_mes.custo_usd / maior_custo) if maior_custo else 0 }}%"></span></span>
+      <span class="valor">{{ r.custo_mes.custo_usd|usd }}</span>
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+</section>
 {% endif %}
 
+<section id="projetos" aria-labelledby="t-projetos">
+  <div class="secao-cabeca">
+    <h2 id="t-projetos">{{ ic("folder-kanban") }}Projetos</h2>
+    {% if painel.projetos %}<span class="nota">{{ painel.projetos|length }} projeto(s)</span>{% endif %}
+  </div>
+  {% if painel.projetos %}
+  <ul class="grade cartoes-projeto">
+    {% for r in painel.projetos %}
+    {% set p = r.projeto %}
+    <li class="cartao cartao-projeto">
+      <div class="cartao-projeto-topo">
+        <span class="cartao-projeto-icone" aria-hidden="true">{{ ic("folder-open") }}</span>
+        <h3><a href="/projetos/{{ p.id }}">{{ p.nome }}</a></h3>
+        {{ selo(rotulo(p.segmento), "plano", "users") }}
+      </div>
+      {% if p.descricao %}<p class="cartao-projeto-descricao">{{ p.descricao }}</p>{% endif %}
+      {% if p.produtos %}<ul class="chips" aria-label="Produtos">{% for prod in p.produtos %}<li><span class="chip">{{ ic("tag", "icone-sm") }}{{ prod }}</span></li>{% endfor %}</ul>{% endif %}
+      <dl class="mini-dados">
+        <div><dt>Entrevistas</dt><dd>{{ r.entrevistas.total }}</dd></div>
+        <div><dt>Requisitos</dt><dd>{{ r.requisitos.total }}</dd></div>
+        <div><dt>Abertas</dt><dd>{{ r.pendentes.abertas }}</dd></div>
+        <div><dt>Custo no mês</dt><dd>{{ r.custo_mes.custo_usd|usd }}</dd></div>
+      </dl>
+      {% if r.requisitos.total %}{{ barra_links(r.requisitos.fatias, "Requisitos de " ~ p.nome ~ " por situação") }}{% endif %}
+      <p class="cartao-projeto-rodape nota">{{ ic("user", "icone-sm") }}Criado por {{ p.criado_por }} em {{ p.criado_em.strftime("%d/%m/%Y") }}</p>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  {% if pode_criar %}
+  {% call estado_vazio("folder-plus", "Nenhum projeto ainda", "Um projeto reúne as entrevistas de uma iniciativa e guarda requisitos, diagramas e decisões num repositório Git próprio. Crie o primeiro para começar a carregar transcrições.") %}
+  <a class="botao" href="#novo-projeto">{{ ic("folder-plus") }}Criar o primeiro projeto</a>
+  {% endcall %}
+  {% else %}
+  {% call estado_vazio("folder-plus", "Nenhum projeto ainda", "Um projeto reúne as entrevistas de uma iniciativa. Peça a um analista para criar o primeiro; ele aparece aqui assim que existir.") %}{% endcall %}
+  {% endif %}
+  {% endif %}
+</section>
+
 {% if pode_criar %}
-<section class="cartao">
-  <h2>Novo projeto</h2>
+<section class="cartao" id="novo-projeto" aria-labelledby="t-novo-projeto">
+  <div class="cartao-cabeca"><h2 id="t-novo-projeto">{{ ic("folder-plus") }}Novo projeto</h2></div>
   <form method="post" action="/projetos" class="grade-form">
     {{ csrf_input(csrf) }}
     <div class="campo">
-      <label for="nome">Nome</label>
-      <input id="nome" name="nome" required minlength="3" maxlength="80" autocomplete="off">
+      <label for="np-nome">Nome</label>
+      <input id="np-nome" name="nome" required minlength="3" maxlength="80" autocomplete="off" aria-describedby="np-nome-ajuda">
+      <p class="ajuda" id="np-nome-ajuda">Vira o endereço do projeto. Ex.: Atendimento Integrado.</p>
     </div>
     <div class="campo">
-      <label for="segmento">Segmento</label>
-      <select id="segmento" name="segmento">
+      <label for="np-segmento">Segmento</label>
+      <select id="np-segmento" name="segmento">
         {% for s in segmentos %}<option value="{{ s.value }}">{{ rotulo(s) }}</option>{% endfor %}
       </select>
     </div>
     <div class="campo largo">
-      <label for="descricao">Descrição</label>
-      <textarea id="descricao" name="descricao" rows="2" maxlength="2000"></textarea>
+      <label for="np-descricao">Descrição <span class="opcional">(opcional)</span></label>
+      <textarea id="np-descricao" name="descricao" rows="2" maxlength="2000"></textarea>
     </div>
     <div class="campo largo">
-      <label for="produtos">Produtos</label>
-      <input id="produtos" name="produtos" aria-describedby="produtos-ajuda" maxlength="500">
-      <p class="ajuda" id="produtos-ajuda">Separe por vírgula. Ex.: capital de giro, conta garantida.</p>
+      <label for="np-produtos">Produtos <span class="opcional">(opcional)</span></label>
+      <input id="np-produtos" name="produtos" aria-describedby="np-produtos-ajuda" maxlength="500">
+      <p class="ajuda" id="np-produtos-ajuda">Separe por vírgula. Ex.: capital de giro, conta garantida.</p>
     </div>
-    <div><button class="botao" type="submit">Criar projeto</button></div>
+    <div class="form-rodape"><button class="botao" type="submit">{{ ic("folder-plus") }}Criar projeto</button></div>
   </form>
 </section>
 {% endif %}

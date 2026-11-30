@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import re
+from collections.abc import Mapping
 from typing import Annotated, Any
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
 
-from estudio.domain.models import Segmento
+from estudio.domain.models import Entrevistado, Segmento
 
 
 def _lista(valor: Any) -> Any:
@@ -45,3 +47,41 @@ class Evento(Formulario):
 
 class Publicar(Formulario):
     chave_rastreador: Annotated[str, Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9 _.-]{0,63}$")]
+
+
+# ---------- frente projeto: entrevistados estruturados (entrevistados-{n}-nome|cargo|area|contato) ----------
+
+_CAMPO_ENTREVISTADO = re.compile(r"^entrevistados-(\d{1,2})-(nome|cargo|area|contato)$")
+# E-mail ou login corporativo: uma palavra só, sem espaço. Telefone com espaço ou parênteses fica de fora.
+_CONTATO = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._%+-]*(@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+)?$")
+_LIMITE_ENTREVISTADO = 120
+
+
+class EntrevistadoInvalido(ValueError):
+    pass
+
+
+def entrevistados(form: Mapping[str, Any]) -> list[Entrevistado]:
+    """Linhas do formulário de entrevistados, na ordem de `n`. Linha toda vazia é ignorada; linha com algum
+    campo exige o nome."""
+    linhas: dict[int, dict[str, str]] = {}
+    for chave, valor in form.items():
+        if isinstance(valor, str) and (m := _CAMPO_ENTREVISTADO.match(chave)):
+            linhas.setdefault(int(m[1]), {})[m[2]] = valor.strip()
+    saida = []
+    for n, campos in sorted(linhas.items()):
+        if not any(campos.values()):
+            continue
+        if not campos.get("nome"):
+            raise EntrevistadoInvalido(
+                f"Entrevistado {n}: informe o nome. Cargo, área e contato sozinhos não dizem quem foi ouvido."
+            )
+        if any(len(v) > _LIMITE_ENTREVISTADO for v in campos.values()):
+            raise EntrevistadoInvalido(f"Entrevistado {n}: cada campo aceita até {_LIMITE_ENTREVISTADO} caracteres.")
+        contato = campos.get("contato", "")
+        if contato and not _CONTATO.match(contato):
+            raise EntrevistadoInvalido(
+                f"Entrevistado {n}: o contato aceita só e-mail ou login corporativo, sem espaços."
+            )
+        saida.append(Entrevistado(**campos))
+    return saida

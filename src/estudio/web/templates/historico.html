@@ -1,21 +1,48 @@
 {% extends "base.html" %}
-{% from "_macros.html" import data %}
+{% from "_macros.html" import ic, kpi, barras_h %}
 {% block titulo %}Histórico{% endblock %}
+{% block migalhas %}<li aria-current="page">Histórico</li>{% endblock %}
 {% block conteudo %}
-<h1>Histórico do workspace</h1>
-<p class="nota">Cada operação no Estúdio é um commit com a pessoa como autora. É o mesmo <code>git log</code> que um agente lê no repositório.</p>
-<table class="tabela">
-  <caption class="sr">Commits do workspace, do mais recente ao mais antigo</caption>
-  <thead><tr><th scope="col">Data</th><th scope="col">Autor</th><th scope="col">Operação</th><th scope="col">Commit</th></tr></thead>
-  <tbody>
-  {% for c in commits %}
-    <tr>
-      <td>{{ data(c.data) }}</td>
-      <td>{{ c.autor }} <span class="nota">&lt;{{ c.email }}&gt;</span></td>
-      <td><a href="/projetos/{{ projeto.id }}/historico/{{ c.sha }}">{{ c.mensagem }}</a></td>
-      <td><code>{{ c.sha[:8] }}</code></td>
-    </tr>
-  {% endfor %}
-  </tbody>
-</table>
+{% set raiz = "/projetos/" ~ projeto.id %}
+<div class="cabecalho">
+  <div class="cabecalho-texto">
+    <p class="sobretitulo">{{ ic("git-branch") }}{{ projeto.nome }}</p>
+    <h1>Histórico do repositório</h1>
+    <p class="lead">Cada operação no Estúdio é um commit com a pessoa como autora: o mesmo <code>git log</code> que um agente lê no repositório.</p>
+  </div>
+</div>
+
+<div class="grade-lateral historico">
+  <section aria-labelledby="t-linha" class="cartao">
+    <div class="cartao-cabeca"><h2 id="t-linha">{{ ic("history") }}Linha do tempo</h2><span class="nota">{{ commits|length }} commit(s), do mais recente ao mais antigo</span></div>
+    {% for dia, lista in dias %}
+    <h3 class="dia-historico"><time datetime="{{ dia }}">{{ dia[8:10] }}/{{ dia[5:7] }}/{{ dia[:4] }}</time></h3>
+    <ol class="linha-tempo linha-commits">
+      {% for c in lista %}
+      <li>
+        <a href="{{ raiz }}/historico/{{ c.sha }}">{{ c.mensagem }}</a>
+        <p class="commit-meta"><span class="avatar avatar-pequeno" aria-hidden="true">{{ c.autor[:1]|upper }}</span>{{ c.autor }} <span class="nota">&lt;{{ c.email }}&gt;</span> · <time datetime="{{ c.data }}">{{ c.data[11:16] }}</time> · <code>{{ c.sha[:8] }}</code></p>
+      </li>
+      {% endfor %}
+    </ol>
+    {% endfor %}
+  </section>
+
+  <aside aria-label="Resumo do histórico">
+    <div class="kpis kpis-coluna">
+      {{ kpi("Commits", commits|length, "git-commit-horizontal") }}
+      {{ kpi("Pessoas", autores|length, "users", classe="acento", rodape="autoras de pelo menos um commit") }}
+    </div>
+    <section class="cartao" aria-labelledby="t-operacoes">
+      <div class="cartao-cabeca"><h2 id="t-operacoes">{{ ic("chart-column") }}Operações</h2></div>
+      {{ barras_h(operacoes, "Commits por operação") }}
+    </section>
+    <section class="cartao" aria-labelledby="t-autores">
+      <div class="cartao-cabeca"><h2 id="t-autores">{{ ic("users") }}Quem mudou</h2></div>
+      <ul class="lista-simples lista-autores">
+        {% for autor, n in autores %}<li><span class="avatar avatar-pequeno" aria-hidden="true">{{ autor[:1]|upper }}</span><span>{{ autor }}</span><span class="numero">{{ n }}</span></li>{% endfor %}
+      </ul>
+    </section>
+  </aside>
+</div>
 {% endblock %}

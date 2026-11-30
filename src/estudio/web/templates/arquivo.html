@@ -1,30 +1,44 @@
 {% extends "base.html" %}
-{% from "_macros.html" import diff as mostrar_diff, data %}
+{% from "_macros.html" import ic, selo, diff as mostrar_diff %}
+{% from "_projeto.html" import copiar_link, data_br %}
 {% block titulo %}{{ caminho }}{% endblock %}
+{% block migalhas %}<li><a href="/projetos/{{ projeto.id }}/historico">Histórico</a></li><li aria-current="page">{{ caminho }}</li>{% endblock %}
 {% block conteudo %}
-<p class="migalha"><a href="/projetos/{{ projeto.id }}/historico">Histórico</a> / <code>{{ caminho }}</code></p>
-<h1><code>{{ caminho }}</code></h1>
-<p class="nota">Revisão <code>{{ rev[:8] if rev != "HEAD" else "atual" }}</code>{% if diff %} comparada com a anterior{% endif %}.</p>
+{% set raiz = "/projetos/" ~ projeto.id %}
+{% set aqui = raiz ~ "/arquivo?caminho=" ~ caminho|urlencode ~ "&rev=" ~ rev %}
+<div class="cabecalho">
+  <div class="cabecalho-texto">
+    <p class="sobretitulo">{{ ic("file-text") }}Arquivo do repositório · revisão <code>{{ rev[:8] if rev != "HEAD" else "atual" }}</code></p>
+    <div class="titulo-linha"><h1 class="titulo-caminho"><code>{{ caminho }}</code></h1></div>
+    {% if diff %}<p class="lead">Comparado com a versão anterior: {{ selo(mais ~ " linha(s) a mais", "sucesso", "plus") }} {{ selo(menos ~ " linha(s) a menos", "erro", "x") }}</p>{% endif %}
+  </div>
+  <div class="cabecalho-acoes">
+    {% if diff %}
+    <a class="botao secundario pequeno" href="{{ aqui }}">{{ ic("eye") }}Ver o conteúdo</a>
+    {% elif versoes|length > 1 and rev != "HEAD" %}
+    <a class="botao secundario pequeno" href="{{ aqui }}&amp;diff=true">{{ ic("git-compare") }}Ver a diferença</a>
+    {% endif %}
+    {% if artefato %}<a class="botao secundario pequeno" href="{{ artefato }}">{{ ic("arrow-right") }}Abrir na tela</a>{% endif %}
+    {{ copiar_link(aqui ~ ("&diff=true" if diff else "")) }}
+  </div>
+</div>
 
 {% if diff %}
+<p class="legenda-diff nota"><span class="diff-add">+ linha incluída</span> <span class="diff-del">− linha removida</span> <span class="diff-trecho">@@ trecho</span></p>
 {{ mostrar_diff(diff) }}
 {% else %}
 <pre class="arquivo" tabindex="0" aria-label="Conteúdo de {{ caminho }}">{{ conteudo }}</pre>
 {% endif %}
 
-<section aria-labelledby="t-versoes">
-  <h2 id="t-versoes">Versões deste arquivo</h2>
-  <table class="tabela">
-    <caption class="sr">Commits que mudaram este arquivo</caption>
-    <thead><tr><th scope="col">Data</th><th scope="col">Autor</th><th scope="col">Operação</th><th scope="col">Abrir</th></tr></thead>
-    <tbody>
+<section aria-labelledby="t-versoes" class="cartao">
+  <div class="cartao-cabeca"><h2 id="t-versoes">{{ ic("history") }}Versões deste arquivo</h2><span class="nota">{{ versoes|length }} versão(ões)</span></div>
+  <ol class="linha-tempo linha-commits">
     {% for c in versoes %}
-      <tr>
-        <td>{{ data(c.data) }}</td><td>{{ c.autor }}</td><td>{{ c.mensagem }}</td>
-        <td><a href="/projetos/{{ projeto.id }}/arquivo?caminho={{ caminho|urlencode }}&amp;rev={{ c.sha }}"><code>{{ c.sha[:8] }}</code></a></td>
-      </tr>
+    <li{% if rev != "HEAD" and c.sha.startswith(rev) %} class="atual" aria-current="true"{% endif %}>
+      <a href="{{ raiz }}/arquivo?caminho={{ caminho|urlencode }}&amp;rev={{ c.sha }}">{{ c.mensagem }}</a>
+      <p class="commit-meta">{{ c.autor }} · {{ data_br(c.data) }} · <code>{{ c.sha[:8] }}</code>{% if not loop.last %} · <a href="{{ raiz }}/arquivo?caminho={{ caminho|urlencode }}&amp;rev={{ c.sha }}&amp;diff=true">diferença</a>{% endif %}</p>
+    </li>
     {% endfor %}
-    </tbody>
-  </table>
+  </ol>
 </section>
 {% endblock %}

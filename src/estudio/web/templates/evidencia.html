@@ -1,8 +1,23 @@
 {% extends "base.html" %}
-{% block titulo %}Evidência{% endblock %}
+{% from "_macros.html" import ic %}
+{% block titulo %}Evidência · {{ documento.titulo }}{% endblock %}
+{% block migalhas %}<li aria-current="page">Evidência</li>{% endblock %}
 {% block conteudo %}
-<h1>{{ documento.titulo }}</h1>
-<p class="nota">Fonte simulada <strong>{{ documento.fonte }}</strong> · referência <code>{{ documento.ref }}</code> · <code>{{ documento.url }}</code></p>
-<p class="aviso aviso-alerta" role="note">Sandbox: este documento vem dos dados semente do conector fake. Com os conectores reais, a evidência abre direto no Confluence, Jira, Azure DevOps ou Databricks.</p>
-<blockquote class="trecho grande">{{ documento.texto }}</blockquote>
+<div class="cabecalho">
+  <div class="cabecalho-texto">
+    <p class="sobretitulo">{{ ic("database") }}Evidência de fonte · {{ documento.fonte }}</p>
+    <h1>{{ documento.titulo }}</h1>
+  </div>
+</div>
+<div class="aviso aviso-alerta" role="note">{{ ic("flag") }}<div><p>Sandbox: este documento vem dos dados semente do conector fake. Com os conectores reais, a evidência abre direto no Confluence, Jira, Azure DevOps ou Databricks.</p></div></div>
+<section class="cartao" aria-labelledby="t-trecho">
+  <div class="cartao-cabeca"><h2 id="t-trecho">{{ ic("file-text") }}O que a fonte diz</h2></div>
+  <blockquote class="trecho grande">{{ documento.texto }}</blockquote>
+</section>
+<dl class="dados">
+  <div><dt>Fonte</dt><dd>{{ documento.fonte }}</dd></div>
+  <div><dt>Referência</dt><dd><code>{{ documento.ref }}</code></dd></div>
+  <div><dt>Endereço</dt><dd><code>{{ documento.url }}</code></dd></div>
+</dl>
+<button class="botao secundario" type="button" data-voltar hidden>{{ ic("arrow-left") }}Voltar</button>
 {% endblock %}

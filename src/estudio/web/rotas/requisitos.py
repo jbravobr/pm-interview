@@ -9,8 +9,20 @@ from estudio.domain.models import CategoriaRNF, Segmento, StatusRequisito, TipoR
 from estudio.domain.states import REQUISITO
 from estudio.servicos import EVENTO_PUBLICAR
 from estudio.store.workspace import NaoEncontrado, Workspace
-from estudio.web.apresentacao import EVENTOS_REQUISITO, linhas_diff, metrica, rotulo
-from estudio.web.base import REV, EstudioDep, ProjetoId, RequisitoId, UsuarioDep, avisar, campos, ir, pagina
+from estudio.web import painel
+from estudio.web.apresentacao import EVENTOS_REQUISITO, linhas_diff, metrica, passos_gherkin, rotulo
+from estudio.web.base import (
+    REV,
+    EstudioDep,
+    ProjetoId,
+    RequisitoId,
+    UsuarioDep,
+    avisar,
+    campos,
+    exigir_projeto_livre,
+    ir,
+    pagina,
+)
 from estudio.web.formularios import Evento
 
 router = APIRouter(prefix="/projetos/{projeto_id}/requisitos")
@@ -55,6 +67,7 @@ def lista(
             "secao": "requisitos",
             "requisitos": requisitos,
             "total": len(todos),
+            "por_status": painel.requisitos_por_status(todos, projeto_id),
             "filtros": {"tipo": tipo, "status": status, "segmento": segmento, "produto": produto},
             "tipos": list(TipoRequisito),
             "status_lista": list(StatusRequisito),
@@ -84,6 +97,7 @@ def nao_funcionais(
             "total": len(rnfs),
             "sem_metrica": sum(1 for r in rnfs if metrica(r) is None),
             "entrevista_de": _entrevista_de(ws),
+            "passos": passos_gherkin,
         },
     )
 
@@ -121,6 +135,7 @@ def detalhe(
             "r": r,
             "metrica": metrica(r) if r.tipo is TipoRequisito.NAO_FUNCIONAL else None,
             "entrevista_de": _entrevista_de(ws),
+            "passos": passos_gherkin,
             "decisoes": decisoes,
             "conflitos": [(c, c in existentes) for c in r.conflitos],
             "eventos": [(ev, EVENTOS_REQUISITO.get(ev, ev)) for ev in eventos],
@@ -140,6 +155,7 @@ def transicionar(
     usuario: UsuarioDep,
     estudio: EstudioDep,
 ) -> Response:
+    exigir_projeto_livre(request, projeto_id)
     f: Evento = campos(request, Evento)
     r = estudio.transicionar_requisito(usuario, projeto_id, requisito_id, f.evento)
     avisar(request, f"{r.id} agora está {rotulo(r.status).lower()}.")

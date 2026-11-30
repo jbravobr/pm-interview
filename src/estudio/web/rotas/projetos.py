@@ -1,19 +1,37 @@
 from __future__ import annotations
 
-from collections import Counter
 from typing import Annotated
 
 from fastapi import APIRouter, Query, Request
 from fastapi.responses import Response
 
 from estudio.connectors.fake import SEMENTES
-from estudio.domain.models import Segmento, StatusRequisito, TipoRequisito
-from estudio.servicos import CRIAR, permitido
-from estudio.store.workspace import DIAGRAMAS, NaoEncontrado
-from estudio.web.base import DecisaoId, EstudioDep, ProjetoId, UsuarioDep, avisar, campos, ir, pagina
-from estudio.web.formularios import NovaEntrevista, NovoProjeto
+from estudio.domain.models import Segmento
+from estudio.servicos import CRIAR, Estudio, permitido, slug
+from estudio.store.auditoria import ACAO_LLM
+from estudio.store.custos import resumir
+from estudio.store.workspace import NaoEncontrado
+from estudio.web import painel
+from estudio.web.base import (
+    DecisaoId,
+    EstudioDep,
+    PerguntaId,
+    ProjetoId,
+    UsuarioDep,
+    avisar,
+    campos,
+    exigir_projeto_livre,
+    ir,
+    pagina,
+)
+from estudio.web.formularios import NovaEntrevista, NovoProjeto, entrevistados
+from estudio.web.rotas.diagramas import TIPOS
 
 router = APIRouter()
+
+
+def _taxa(estudio: Estudio) -> float | None:
+    return estudio.configuracao.taxa_usd_brl() if estudio.configuracao is not None else None
 
 
 @router.get("/")
@@ -23,15 +41,28 @@ def inicio() -> Response:
 
 @router.get("/projetos")
 def projetos(request: Request, usuario: UsuarioDep, estudio: EstudioDep) -> Response:
+    agora = estudio.relogio()
+    desde = painel.inicio_do_mes(agora)
+    dados = []
+    for p in estudio.listar_projetos():
+        ws = estudio.workspace(p.id)
+        eventos = estudio.auditoria(p.id).consultar(acao=ACAO_LLM, desde=desde)
+        dados.append(
+            painel.DadosProjeto(
+                p, ws.listar_entrevistas(), ws.listar_requisitos(), ws.listar_perguntas(), eventos
+            )
+        )
+    resumo = painel.montar_painel(dados, agora, _taxa(estudio))
     return pagina(
         request,
         "projetos.html",
         {
-            "projetos": estudio.listar_projetos(),
+            "painel": resumo,
+            "grafico": painel.colunas(resumo.custo.dias),
             "retomadas": estudio.retomadas(usuario),
             "pode_criar": permitido(usuario, CRIAR),
             "segmentos": list(Segmento),
-            "secao": "projetos",
+            "secao": "painel",
         },
     )
 
@@ -49,23 +80,36 @@ def criar_projeto(request: Request, usuario: UsuarioDep, estudio: EstudioDep) ->
 @router.get("/projetos/{projeto_id}")
 def projeto(request: Request, projeto_id: ProjetoId, usuario: UsuarioDep, estudio: EstudioDep) -> Response:
     ws = estudio.workspace(projeto_id)
-    requisitos = ws.listar_requisitos()
+    taxa = _taxa(estudio)
+    projeto = ws.ler_projeto()
+    entrevistas = ws.listar_entrevistas()
+    perguntas = ws.listar_perguntas()
+    eventos = estudio.auditoria(projeto_id).consultar(acao=ACAO_LLM)
+    resumo = painel.resumir_projeto(
+        painel.DadosProjeto(projeto, entrevistas, ws.listar_requisitos(), perguntas, eventos),
+        estudio.relogio(),
+        taxa,
+    )
     diagramas = ws.listar_diagramas()
     return pagina(
         request,
         "projeto.html",
         {
-            "projeto": ws.ler_projeto(),
+            "projeto": projeto,
             "secao": "visao",
-            "entrevistas": ws.listar_entrevistas(),
+            "resumo": resumo,
+            "custo_total": resumir(eventos, escopo="projeto", taxa_usd_brl=taxa).total,
+            "entrevistas": entrevistas,
+            "pendentes": {
+                e.id: painel.pendentes(p for p in perguntas if p.entrevista_id == e.id) for e in entrevistas
+            },
             "retomadas": estudio.retomadas(usuario, projeto_id),
-            "por_status": Counter(r.status for r in requisitos),
-            "por_tipo": Counter(r.tipo for r in requisitos),
-            "status_requisito": list(StatusRequisito),
-            "tipos_requisito": list(TipoRequisito),
-            "total_requisitos": len(requisitos),
-            "diagramas": [(d, DIAGRAMAS[d.id[:3]][0]) for d in diagramas],
-            "glossario": ws.ler_glossario(),
+            "diagramas": [
+                (rotulo, prefixo, [d for d in diagramas if d.id.startswith(prefixo)])
+                for prefixo, rotulo in TIPOS.items()
+            ],
+            "total_diagramas": len(diagramas),
+            "glossario": [(t, slug(t.termo)) for t in ws.ler_glossario()],
             "decisoes": ws.listar_decisoes(),
             "commits": ws.historico()[:8],
             "pode_criar": permitido(usuario, CRIAR),
@@ -78,19 +122,29 @@ def projeto(request: Request, projeto_id: ProjetoId, usuario: UsuarioDep, estudi
 def criar_entrevista(
     request: Request, projeto_id: ProjetoId, usuario: UsuarioDep, estudio: EstudioDep
 ) -> Response:
+    exigir_projeto_livre(request, projeto_id)
     f: NovaEntrevista = campos(request, NovaEntrevista)
     entrevista = estudio.criar_entrevista(
         usuario,
         projeto_id,
         titulo=f.titulo,
         area=f.area,
-        entrevistados=f.entrevistados,
+        entrevistados=[*f.entrevistados, *entrevistados(request.state.form)],
         produto=f.produto,
         segmento=f.segmento,
         data=f.data,
     )
     avisar(request, f"Entrevista {entrevista.id} criada. Carregue as transcrições.")
     return ir(f"/projetos/{projeto_id}/entrevistas/{entrevista.id}")
+
+
+@router.get("/projetos/{projeto_id}/perguntas/{pergunta_id}")
+def pergunta(
+    projeto_id: ProjetoId, pergunta_id: PerguntaId, usuario: UsuarioDep, estudio: EstudioDep
+) -> Response:
+    """URL estável da pergunta: abre a árvore de decisão da entrevista dela, com a pergunta selecionada."""
+    p = estudio.workspace(projeto_id).ler_pergunta(pergunta_id)
+    return ir(f"/projetos/{projeto_id}/entrevistas/{p.entrevista_id}/arvore?no={p.id}#painel")
 
 
 @router.get("/projetos/{projeto_id}/decisoes/{decisao_id}")
@@ -105,10 +159,11 @@ def decisao(
         "decisao.html",
         {
             "projeto": ws.ler_projeto(),
-            "secao": "visao",
+            "secao": "glossario",
             "d": d,
             "pergunta": ws.ler_pergunta(d.pergunta_id),
             "afetados": afetados,
+            "substituta": next((x for x in ws.listar_decisoes() if x.substitui == d.id), None),
         },
     )
 

@@ -186,8 +186,9 @@ def test_telas_de_leitura(nav: Navegador, app):
 
     secao_rnf = nav.get(f"/projetos/{projeto}/requisitos/nao-funcionais").text
     assert "Requisitos não funcionais" in secao_rnf and "Métrica" in secao_rnf
+    assert '<li class="cartao cartao-rnf' in secao_rnf
     for r in rnf:
-        assert f"<code>{r.id}</code>" in secao_rnf
+        assert f'href="/projetos/{projeto}/requisitos/{r.id}"' in secao_rnf
 
     r = ws.listar_requisitos()[0]
     detalhe = nav.get(f"/projetos/{projeto}/requisitos/{r.id}").text

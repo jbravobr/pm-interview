@@ -1,5 +1,6 @@
 {% extends "base.html" %}
-{% from "_macros.html" import diff as mostrar_diff, historico_versoes %}
+{% from "_macros.html" import ic, diff as mostrar_diff, historico_versoes %}
+{% from "_projeto.html" import copiar_link, icone_diagrama, chips_requisitos %}
 {% block titulo %}{{ d.id }} · {{ d.titulo }}{% endblock %}
 {% block cabeca %}
 {% if notacao == "bpmn" %}
@@ -7,16 +8,41 @@
 <link rel="stylesheet" href="/static/vendor/bpmn-js/bpmn-js.css">
 {% endif %}
 {% endblock %}
+{% block migalhas %}<li><a href="/projetos/{{ projeto.id }}/diagramas">Diagramas</a></li><li aria-current="page">{{ d.id }}</li>{% endblock %}
 {% block conteudo %}
-<p class="migalha"><a href="/projetos/{{ projeto.id }}/diagramas">Diagramas</a> / {{ d.id }}</p>
-<h1><code>{{ d.id }}</code> {{ d.titulo }}</h1>
-<p class="nota">{{ tipo }} · {{ d.objetivo }}</p>
+<div class="cabecalho">
+  <div class="cabecalho-texto">
+    <p class="sobretitulo">{{ icone_diagrama(d.id) }}{{ tipo }}</p>
+    <div class="titulo-linha"><h1><span class="id">{{ d.id }}</span> {{ d.titulo }}</h1></div>
+    <p class="lead">{{ d.objetivo }}</p>
+    {{ chips_requisitos(projeto, d.requisitos) }}
+  </div>
+  <div class="cabecalho-acoes">{{ copiar_link(base) }}</div>
+</div>
 
-<div class="barra-diagrama" role="toolbar" aria-label="Controles do diagrama">
-  <button class="botao secundario pequeno" type="button" data-zoom="mais" aria-label="Aproximar">+ Zoom</button>
-  <button class="botao secundario pequeno" type="button" data-zoom="menos" aria-label="Afastar">− Zoom</button>
-  <button class="botao secundario pequeno" type="button" data-zoom="ajustar">Ajustar à tela</button>
-  <a class="botao secundario pequeno" href="{{ fonte_url }}?baixar=true" download>Baixar fonte (.{{ notacao }})</a>
+<div class="barra-diagrama">
+  <div class="barra-grupo" role="group" aria-label="Zoom do diagrama">
+    <button class="botao secundario pequeno" type="button" data-zoom="mais">{{ ic("zoom-in") }}Aproximar</button>
+    <button class="botao secundario pequeno" type="button" data-zoom="menos">{{ ic("zoom-out") }}Afastar</button>
+    <button class="botao secundario pequeno" type="button" data-zoom="ajustar">{{ ic("maximize") }}Ajustar à tela</button>
+  </div>
+  <div class="barra-grupo barra-baixar">
+    {% if partes > 1 %}
+    <details class="menu-baixar">
+      <summary class="botao secundario pequeno">{{ ic("download") }}Baixar fonte{{ ic("chevron-down", "icone-sm") }}</summary>
+      <ul class="menu-baixar-lista">
+        <li><a href="{{ fonte_url }}?baixar=true" download>{{ ic("file-down") }}Arquivo completo <span class="nota">{{ d.id }}.mmd</span></a></li>
+        {% for k in range(1, partes + 1) %}
+        <li><a href="{{ fonte_url }}?baixar=true&amp;parte={{ k }}" download>{{ ic("file-text") }}Parte {{ k }} de {{ partes }} <span class="nota">{{ d.id }}-parte-{{ k }}.mmd</span></a></li>
+        {% endfor %}
+        <li><a href="{{ fonte_url }}?formato=zip" download>{{ ic("file-archive") }}Todas as partes <span class="nota">{{ d.id }}-partes.zip</span></a></li>
+      </ul>
+    </details>
+    {% else %}
+    <a class="botao secundario pequeno" href="{{ fonte_url }}?baixar=true" download>{{ ic("download") }}Baixar fonte (.{{ notacao }})</a>
+    {% endif %}
+  </div>
+  {% if partes > 1 %}<p class="nota barra-nota">{{ ic("info", "icone-sm") }}Sequência longa: desenhada em {{ partes }} partes, com a numeração contínua.</p>{% endif %}
 </div>
 
 <div class="diagrama-empilhado">
@@ -26,14 +52,14 @@
     </div>
     <p class="erro-visor" id="erro-visor" role="alert" hidden></p>
   </figure>
-  <section class="explicacao markdown" aria-labelledby="t-explicacao">
+  <section id="explicacao" class="explicacao markdown" aria-labelledby="t-explicacao">
     <h2 id="t-explicacao">Explicação numerada</h2>
     {{ markdown(explicacao) }}
   </section>
 </div>
 
-<section aria-labelledby="t-versoes">
-  <h2 id="t-versoes">Histórico do modelo</h2>
+<section id="versoes" class="cartao versoes" aria-labelledby="t-versoes">
+  <div class="cartao-cabeca"><h2 id="t-versoes">{{ ic("history") }}Histórico do modelo</h2><span class="nota">{{ historico|length }} versão(ões)</span></div>
   <p class="nota">O modelo canônico é <code>{{ canonico }}</code>; a notação e a explicação são regeneradas a partir dele.</p>
   {{ historico_versoes(historico, a, b, base) }}
   {% if diff %}

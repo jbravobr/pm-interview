@@ -166,13 +166,16 @@ class EdgeAusente(RuntimeError):
 
 _PAGINA = """<!doctype html>
 <html lang="pt-BR"><head><meta charset="utf-8"><title>{titulo}</title>
-<link rel="stylesheet" href="/static/css/estudio.css">{css}
+<link rel="stylesheet" href="/static/css/estudio.css">
+<link rel="stylesheet" href="/static/css/telas-projeto.css">{css}
 </head><body>
-<div class="corpo com-lateral" style="max-width: none"><nav class="lateral"></nav><main id="conteudo">
-<div class="barra-diagrama" role="toolbar">
-  <button class="botao secundario pequeno" type="button" data-zoom="mais">+ Zoom</button>
-  <button class="botao secundario pequeno" type="button" data-zoom="menos">− Zoom</button>
-  <button class="botao secundario pequeno" type="button" data-zoom="ajustar">Ajustar à tela</button>
+<div class="app"><nav class="trilho"></nav><div class="app-principal"><main id="conteudo" style="max-width: none">
+<div class="barra-diagrama">
+  <div class="barra-grupo" role="group" aria-label="Zoom do diagrama">
+    <button class="botao secundario pequeno" type="button" data-zoom="mais">Aproximar</button>
+    <button class="botao secundario pequeno" type="button" data-zoom="menos">Afastar</button>
+    <button class="botao secundario pequeno" type="button" data-zoom="ajustar">Ajustar à tela</button>
+  </div>
 </div>
 <div class="diagrama-empilhado">
   <figure class="visor-moldura">
@@ -181,7 +184,7 @@ _PAGINA = """<!doctype html>
     <p class="erro-visor" id="erro-visor" role="alert" hidden></p>
   </figure>
 </div>
-</main></div>
+</main></div></div>
 <script src="/static/vendor/{biblioteca}"></script>
 <script src="/static/js/diagrama.js"></script>
 </body></html>
