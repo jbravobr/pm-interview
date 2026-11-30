@@ -1,13 +1,9 @@
-{# Peças das telas da entrevista: cabeçalho, aviso de tarefa no projeto, opções de resposta e chips. #}
 {% from "_macros.html" import ic, selo_status, id_artefato, estado_vazio %}
 
-{# Estado vazio sem ações. O `estado_vazio` de _macros testa `caller` sem `is defined`, o que quebra com
-   StrictUndefined fora de um bloco call; aqui ele sempre vem de um call vazio. #}
 {% macro vazio(icone, titulo, texto) -%}
 {% call estado_vazio(icone, titulo, texto) %}{% endcall %}
 {%- endmacro %}
 
-{# Migalhas a partir do projeto: Entrevistas / ENT-0001 / página atual. #}
 {% macro migalhas(projeto, e, pagina=None) -%}
 <li><a href="/projetos/{{ projeto.id }}#entrevistas">Entrevistas</a></li>
 {% if pagina %}
@@ -18,7 +14,6 @@
 {% endif %}
 {%- endmacro %}
 
-{# Cabeçalho comum: sobretítulo com o id da entrevista, h1, selo de status e metadados em linha. #}
 {% macro cabecalho(e, titulo, sobre) -%}
 <header class="cabecalho cabecalho-entrevista">
   <div class="cabecalho-texto">
@@ -36,7 +31,6 @@
 </header>
 {%- endmacro %}
 
-{# Tarefa em segundo plano no projeto: enquanto ela roda, envios esperam. Leva ao progresso. #}
 {% macro aviso_tarefa(t) -%}
 {% if t %}
 <div class="aviso aviso-alerta aviso-tarefa" role="status" id="aviso-tarefa">
@@ -49,7 +43,6 @@
 {% endif %}
 {%- endmacro %}
 
-{# Chips dos requisitos e diagramas que a pergunta afeta, cada um com o link estável. #}
 {% macro chips_afeta(projeto, ids) -%}
 {% if ids %}
 <div class="afeta">
@@ -63,8 +56,6 @@
 {% endif %}
 {%- endmacro %}
 
-{# Opções de resposta como cartões selecionáveis. `prefixo` dá os ids dos campos; o nome é sempre escolha-<PRG>.
-   Os ids `<prefixo>-sim`, `-opN`, `-outra` e `-texto` são o contrato com o rascunho.js e os testes. #}
 {% macro opcoes(p, prefixo, escolha="", texto="", obrigatorio=False) -%}
 <div class="opcoes">
   <label class="opcao-cartao opcao-recomendada">
@@ -88,7 +79,6 @@
 </div>
 {%- endmacro %}
 
-{# Recomendação em destaque, com ícone. #}
 {% macro recomendacao(texto) -%}
 <p class="recomendacao">{{ ic("lightbulb") }}<span><strong>Recomendação:</strong> {{ texto }}</span></p>
 {%- endmacro %}

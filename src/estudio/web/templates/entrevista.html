@@ -8,14 +8,14 @@
 {% macro acao(passo, ident, principal=False) -%}
 {% set classe = "botao" ~ (" grande" if principal else " secundario") %}
 {% if passo.post %}
-<form method="post" action="{{ base }}/{{ passo.destino }}">
+<form method="post" action="{{ base }}{{ passo.destino }}">
   {{ csrf_input(csrf) }}
   <button class="{{ classe }}" type="submit"
     {%- if not passo.habilitado %} disabled aria-describedby="motivo-{{ ident }}"{% elif tarefa_ativa %} disabled aria-describedby="aviso-tarefa"{% endif %}
-    {%- if passo.destino == "analisar" and resumo %} data-confirmar="A nova análise substitui os requisitos, os diagramas e as perguntas abertas que a análise anterior gerou nesta entrevista. Respostas já dadas continuam valendo." data-confirmar-titulo="Analisar de novo?" data-confirmar-acao="Analisar de novo"{% endif %}>{{ ic(passo.icone) }}{{ passo.rotulo }}</button>
+    {%- if passo.destino == "/analisar" and resumo %} data-confirmar="A nova análise substitui os requisitos, os diagramas e as perguntas abertas que a análise anterior gerou nesta entrevista. Respostas já dadas continuam valendo." data-confirmar-titulo="Analisar de novo?" data-confirmar-acao="Analisar de novo"{% endif %}>{{ ic(passo.icone) }}{{ passo.rotulo }}</button>
 </form>
 {% else %}
-<a class="{{ classe }}" href="{{ passo.destino if passo.destino.startswith('#') else base ~ '/' ~ passo.destino }}">{{ ic(passo.icone) }}{{ passo.rotulo }}</a>
+<a class="{{ classe }}" href="{{ base }}{{ passo.destino }}">{{ ic(passo.icone) }}{{ passo.rotulo }}</a>
 {% endif %}
 {%- endmacro %}
 

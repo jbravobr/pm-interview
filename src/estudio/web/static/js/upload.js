@@ -1,6 +1,3 @@
-// Upload das transcrições. O <input type="file" multiple> continua sendo o controle real: sem JavaScript, o
-// formulário envia do mesmo jeito. Com ele, a lista mostra nome, tamanho e formato de cada arquivo, avisa o
-// que está fora do formato ou do limite antes do envio, deixa remover um arquivo e aceita arrastar e soltar.
 (function () {
   "use strict";
 

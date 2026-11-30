@@ -58,7 +58,6 @@ from estudio.web.formularios import Publicar
 router = APIRouter(prefix="/projetos/{projeto_id}/entrevistas/{entrevista_id}")
 _PERGUNTA = re.compile(PERGUNTA)
 
-# Etapas de cada operação longa, na ordem em que os casos de uso avisam (`estudio.progresso`).
 ETAPAS: dict[str, tuple[str, ...]] = {
     "analisar": (
         "requisitos",
@@ -80,12 +79,10 @@ ESPERA_OCUPADO_S = 15
 
 
 class ResumoAnalise(BaseModel):
-    """Contagens da última análise, lidas do evento `entrevista.analisar` da auditoria (JSON, fronteira)."""
-
     model_config = ConfigDict(extra="ignore")
 
-    requisitos: dict[str, int] = {}  # RF, RNF, RN
-    diagramas: dict[str, int] = {}  # processos, sequencias, workflows, jornadas
+    requisitos: dict[str, int] = {}
+    diagramas: dict[str, int] = {}
     perguntas: int = 0
     glossario: int = 0
     descartes: int = 0
@@ -105,8 +102,7 @@ def _base(projeto_id: str, entrevista_id: str) -> str:
     return f"/projetos/{projeto_id}/entrevistas/{entrevista_id}"
 
 
-def _liberar(ws: Workspace, entrevista_id: str, evento: str, usuario: Usuario) -> Entrevista:
-    """Checa já, na requisição, se o evento vale agora para o usuário: 404, 403 ou 409 antes de enfileirar."""
+def _exigir_evento(ws: Workspace, entrevista_id: str, evento: str, usuario: Usuario) -> Entrevista:
     e = ws.ler_entrevista(entrevista_id)
     ENTREVISTA.disparar(e.status, evento, usuario.papeis)
     return e
@@ -123,7 +119,6 @@ def _em_segundo_plano(
     *,
     cancelavel: bool = True,
 ) -> Response:
-    """Enfileira o trabalho e leva à página de progresso. `TarefaEmAndamento` (409) se o projeto está ocupado."""
     t = request.app.state.tarefas.submeter(
         tipo=tipo,
         titulo=titulo,
@@ -216,7 +211,7 @@ def analisar(
     estudio: EstudioDep,
 ) -> Response:
     exigir_projeto_livre(request, projeto_id)
-    _liberar(estudio.workspace(projeto_id), entrevista_id, "analisar", usuario)
+    _exigir_evento(estudio.workspace(projeto_id), entrevista_id, "analisar", usuario)
 
     def trabalho() -> Resultado:
         r = estudio.analisar_entrevista(usuario, projeto_id, entrevista_id).resultado
@@ -242,7 +237,7 @@ def iniciar(
     estudio: EstudioDep,
 ) -> Response:
     exigir_projeto_livre(request, projeto_id)
-    _liberar(estudio.workspace(projeto_id), entrevista_id, "iniciar_questionamento", usuario)
+    _exigir_evento(estudio.workspace(projeto_id), entrevista_id, "iniciar_questionamento", usuario)
 
     def trabalho() -> Resultado:
         rodada = estudio.iniciar_questionamento(usuario, projeto_id, entrevista_id)
@@ -403,7 +398,6 @@ def rascunho(
 ) -> Response:
     """Autosave da tela de questionamento, por fetch e sendBeacon. Responde JSON, sem redirecionar."""
     _pergunta(estudio.workspace(projeto_id), entrevista_id, pergunta_id)
-    # Com tarefa no projeto, gravar esperaria minutos pela trava do workspace: o texto fica na página.
     if (outra := request.app.state.tarefas.ativa(projeto_id)) is not None:
         motivo = (
             f"Rascunho não salvo ainda: o projeto está ocupado com “{outra.titulo}”. "
@@ -508,7 +502,7 @@ def alterar_avaliar(
     exigir_projeto_livre(request, projeto_id)
     ws = estudio.workspace(projeto_id)
     _pergunta(ws, entrevista_id, pergunta_id)
-    _liberar(ws, entrevista_id, EVENTO_ALTERAR, usuario)
+    _exigir_evento(ws, entrevista_id, EVENTO_ALTERAR, usuario)
     form = request.state.form
     resposta = _respostas(form).get(pergunta_id)
     if resposta is None:
@@ -671,7 +665,7 @@ def publicar(
 ) -> Response:
     exigir_projeto_livre(request, projeto_id)
     f: Publicar = campos(request, Publicar)
-    _liberar(estudio.workspace(projeto_id), entrevista_id, "publicar", usuario)
+    _exigir_evento(estudio.workspace(projeto_id), entrevista_id, "publicar", usuario)
 
     def trabalho() -> Resultado:
         pub = estudio.publicar(usuario, projeto_id, entrevista_id, chave_rastreador=f.chave_rastreador)
@@ -686,7 +680,6 @@ def publicar(
             {"requisitos": pub.requisitos},
         )
 
-    # O envio ao rastreador e à wiki não volta atrás: cancelar no meio deixaria itens publicados sem registro.
     return _em_segundo_plano(
         request,
         usuario,

@@ -1,7 +1,5 @@
-/* Telas da entrevista: visão geral, questionamento, árvore de decisão, alteração, publicação e tarefa.
-   Usa só os tokens de estudio.css. */
+/* Estilos das telas desta frente. Usa só os tokens de estudio.css. */
 
-/* ---------- peças comuns ---------- */
 .meta-linha { list-style: none; margin: var(--e-2) 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--e-2) var(--e-4);
   font-size: var(--t-sm); color: var(--cor-texto-2); }
 .meta-linha li { display: inline-flex; align-items: center; gap: .35rem; min-width: 0; overflow-wrap: anywhere; }
@@ -36,7 +34,6 @@
 .kpis-analise { grid-template-columns: repeat(auto-fit, minmax(min(100%, 11.5rem), 1fr)); }
 @media (max-width: 40rem) { .kpis-entrevista, .kpis-analise, .kpis-compactos { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--e-3); } }
 
-/* ---------- visão geral: próximos passos ---------- */
 .entrevista-topo { margin-bottom: var(--e-5); align-items: stretch; }
 .entrevista-topo > .cartao { margin: 0; }
 .passo-principal { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--e-4); align-items: center;
@@ -70,7 +67,6 @@
   .passos-lista .passo-acao { grid-column: 2; }
 }
 
-/* ---------- visão geral: entrevistados ---------- */
 .pessoas { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--e-3); }
 .pessoa { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--e-3); align-items: center; }
 .pessoa-avatar { width: 2.5rem; height: 2.5rem; border-radius: 50%; display: grid; place-items: center; font-weight: 650; font-size: var(--t-sm);
@@ -80,7 +76,6 @@
 .pessoa-nome { font-weight: 620; }
 .pessoa-contato { display: flex; align-items: center; gap: .3rem; overflow-wrap: anywhere; }
 
-/* ---------- visão geral: upload com zona de soltar ---------- */
 details.carregar > summary { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e-2) var(--e-4); }
 details.carregar > summary h2 { margin: 0; font-size: var(--t-lg); display: flex; align-items: center; gap: var(--e-2); color: var(--cor-texto); }
 details.carregar > summary h2 .icone { color: var(--cor-marca); }
@@ -118,7 +113,6 @@ details.carregar > summary .nota { margin: 0; font-weight: 400; }
 .lista-escolhidos li.invalido .arquivo-icone { background: var(--cor-superficie); color: var(--cor-erro); }
 .lista-escolhidos li.invalido .arquivo-detalhe { color: var(--cor-erro); font-weight: 600; }
 
-/* ---------- visão geral: relatório e transcrições ---------- */
 .relatorio-completo .markdown { max-height: 34rem; overflow: auto; padding-right: var(--e-2); }
 .transcricao summary { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: var(--e-1) var(--e-3); align-items: center;
   list-style: none; }
@@ -143,7 +137,6 @@ details.carregar > summary .nota { margin: 0; font-weight: 400; }
   .transcricao summary::after { grid-column: 3; grid-row: 1 / span 2; }
 }
 
-/* ---------- questionamento ---------- */
 .progresso-perguntas .progresso { margin: 0; font-size: var(--t-sm); color: var(--cor-texto-2); }
 .progresso-perguntas .kpis-compactos { margin-bottom: 0; }
 .abas-secundarias { border-bottom: 0; gap: var(--e-2); margin: 0 0 var(--e-4); padding-bottom: 2px; }
@@ -227,7 +220,6 @@ details.carregar > summary .nota { margin: 0; font-weight: 400; }
 .fato-evidencia { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; overflow-wrap: anywhere; }
 .fato-evidencia a { word-break: break-all; }
 
-/* ---------- árvore de decisão ---------- */
 .arvore-resumo { margin: 0 0 var(--e-4); }
 .arvore-resumo p { margin: 0 0 var(--e-1); }
 .arvore-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(20rem, 30rem); gap: var(--e-5); align-items: start; }
@@ -295,7 +287,6 @@ details.carregar > summary .nota { margin: 0; font-weight: 400; }
 [aria-expanded="false"] > .grupo-rotulo .alternar::before,
 [aria-expanded="false"] > .no-cartao .alternar::before { transform: rotate(-45deg); }
 
-/* ---------- alterar resposta com prévia ---------- */
 .dados-compactos { margin: var(--e-3) 0; }
 .dados-compactos > div { background: var(--cor-superficie-2); }
 .resposta-atual .destaque { margin: 0; }
@@ -327,7 +318,6 @@ fieldset.sem-borda { border: 0; padding: 0; margin: 0; background: none; }
   .troca-seta { justify-self: center; transform: rotate(90deg); }
 }
 
-/* ---------- publicação ---------- */
 .destinos { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1fr); gap: var(--e-3); align-items: stretch;
   margin: 0 0 var(--e-2); }
 .destino { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--e-3); align-items: center; padding: var(--e-4);
@@ -348,7 +338,6 @@ fieldset.sem-borda { border: 0; padding: 0; margin: 0; background: none; }
   .destino-seta { justify-self: center; transform: rotate(90deg); }
 }
 
-/* ---------- tarefa em segundo plano ---------- */
 .tarefa-dicas { margin-top: var(--e-4); }
 .tarefa-dicas p { display: flex; align-items: flex-start; gap: .35rem; margin: 0 0 var(--e-1); }
 .tarefa-dicas .icone { margin-top: .2rem; }

@@ -322,34 +322,28 @@ ORIGEM_CUSTO: dict[str, tuple[str, str, str]] = {
 }
 
 
-# ---------- frente entrevista: próximos passos da entrevista ----------
-
-
 @dataclass(frozen=True)
 class Passo:
-    """Uma ação do cartão "Próximos passos". `destino` é relativo à URL da entrevista; `post` envia formulário."""
-
     rotulo: str
     descricao: str
     tempo: str
     icone: str
     destino: str
     post: bool
-    motivo: str = ""  # preenchido quando a ação ainda não está liberada
+    motivo: str = ""
 
     @property
     def habilitado(self) -> bool:
         return not self.motivo
 
 
-# Em ordem de prioridade: o primeiro passo habilitado é a ação principal da tela.
-_PASSOS: dict[str, Passo] = {
+_PASSOS_POR_PRIORIDADE: dict[str, Passo] = {
     "analisar": Passo(
         "Analisar transcrições",
         "O modelo lê as transcrições e gera requisitos, diagramas, perguntas para a área e glossário.",
         "Cerca de 5 minutos com o modelo real. Roda em segundo plano e avisa quando terminar.",
         "sparkles",
-        "analisar",
+        "/analisar",
         post=True,
     ),
     "iniciar_questionamento": Passo(
@@ -357,7 +351,7 @@ _PASSOS: dict[str, Passo] = {
         "Busca nas fontes de conhecimento os fatos que já têm resposta e abre a rodada 1 para a área.",
         "Até alguns minutos, conforme os fatos a buscar. Roda em segundo plano.",
         "message-circle-question",
-        "questionamento/iniciar",
+        "/questionamento/iniciar",
         post=True,
     ),
     "confirmar_entendimento": Passo(
@@ -365,7 +359,7 @@ _PASSOS: dict[str, Passo] = {
         "Fecha o questionamento e libera os requisitos para revisão e aprovação.",
         "Na hora.",
         "badge-check",
-        "confirmar",
+        "/confirmar",
         post=True,
     ),
     "responder": Passo(
@@ -373,7 +367,7 @@ _PASSOS: dict[str, Passo] = {
         "Responda às perguntas da rodada. Cada envio incorpora as respostas aos requisitos e diagramas.",
         "De 1 a 4 minutos por envio, em segundo plano. O rascunho fica salvo enquanto você escreve.",
         "messages-square",
-        "questionamento",
+        "/questionamento",
         post=False,
     ),
     "publicar": Passo(
@@ -381,7 +375,7 @@ _PASSOS: dict[str, Passo] = {
         "Envia os requisitos aprovados ao rastreador e à wiki e grava os links em cada requisito.",
         "Em geral menos de 1 minuto, em segundo plano.",
         "rocket",
-        "publicar",
+        "/publicar",
         post=False,
     ),
     "reabrir": Passo(
@@ -389,7 +383,7 @@ _PASSOS: dict[str, Passo] = {
         "Volta ao questionamento para rever respostas antes da publicação.",
         "Na hora.",
         "rotate-ccw",
-        "reabrir",
+        "/reabrir",
         post=True,
     ),
     "alterar_resposta": Passo(
@@ -397,7 +391,7 @@ _PASSOS: dict[str, Passo] = {
         "Escolha a pergunta na árvore de decisão. O impacto nas perguntas e nos requisitos aparece antes de gravar.",
         "A avaliação do impacto leva até 1 minuto, em segundo plano.",
         "network",
-        "arvore",
+        "/arvore",
         post=False,
     ),
     "carregar_transcricao": Passo(
@@ -413,13 +407,12 @@ _SEM_CONFIRMAR = "Libera quando nenhuma pergunta estiver aberta ou suspensa."
 
 
 def passos_entrevista(eventos: Sequence[str], questionando: bool, pode_confirmar: bool) -> list[Passo]:
-    """Ações disponíveis, da principal às secundárias. `eventos` vem da máquina de estados da entrevista."""
     disponiveis = set(eventos) | ({"responder"} if questionando else set())
     bloqueado = {} if pode_confirmar else {"confirmar_entendimento": _SEM_CONFIRMAR}
     return [
         Passo(p.rotulo, p.descricao, p.tempo, p.icone, p.destino, p.post, bloqueado[chave])
         if chave in bloqueado
         else p
-        for chave, p in _PASSOS.items()
+        for chave, p in _PASSOS_POR_PRIORIDADE.items()
         if chave in disponiveis
     ]

@@ -26,8 +26,6 @@ def _projeto(nav: Navegador) -> str:
 
 
 class LLMLento:
-    """Repassa ao LLM do Estúdio depois de `atraso_s` por chamada. Na tarefa `pausar_em`, avisa e espera."""
-
     def __init__(self, llm, atraso_s: float, pausar_em: str):
         self.info = llm.info
         self._llm = llm
@@ -125,7 +123,6 @@ def test_autosave_com_tarefa_no_projeto_nao_grava_e_explica(nav: Navegador, app)
 
 
 def _rodada_pausada(nav: Navegador, app) -> tuple[str, str, str, LLMLento]:
-    """Questionamento iniciado; a área envia uma resposta e a tarefa para na incorporação, sem gravar ainda."""
     projeto, ent = _criar_ate_analisada(nav, app)
     base = f"/projetos/{projeto}/entrevistas/{ent}"
     concluir(nav, app, nav.post(f"{base}/questionamento/iniciar", follow_redirects=False))

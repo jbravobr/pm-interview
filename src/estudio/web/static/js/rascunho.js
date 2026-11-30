@@ -1,7 +1,6 @@
 // Rascunho automático do questionamento. Sem script inline: o formulário traz data-rascunhos, e cada
 // pergunta aberta traz data-rascunho com a URL. O servidor grava no máximo a cada 30 s por pergunta e
-// devolve a espera; com uma tarefa rodando no projeto, devolve também o motivo, e o texto fica na página.
-// Ao sair da página, sendBeacon força a gravação do que ficou pendente.
+// devolve a espera; ao sair da página, sendBeacon força a gravação do que ficou pendente.
 (function () {
   "use strict";
 
@@ -54,7 +53,6 @@
       estado.appendChild(span);
     }
 
-    // "Outra resposta" marcada pede o texto: o navegador avisa antes do envio, sem perder o resto.
     function exigirTexto() {
       if (texto && outra) texto.required = outra.checked;
     }

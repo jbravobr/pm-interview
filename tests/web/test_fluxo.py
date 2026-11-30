@@ -14,7 +14,6 @@ ARQUIVOS = ["a-capital-giro-pj.txt", "b-contestacao-cartao-pf.vtt", "c-suitabili
 
 
 def concluir(nav: Navegador, app, r) -> tuple[Tarefa, str]:
-    """Segue o 303 até a tarefa em segundo plano, espera ela terminar e abre o link do resultado."""
     assert r.status_code == 303, r.text
     url = r.headers["location"]
     assert url.startswith("/tarefas/"), url
@@ -27,7 +26,6 @@ def concluir(nav: Navegador, app, r) -> tuple[Tarefa, str]:
 
 
 def _botao(html: str, texto: str) -> str:
-    """Tag de abertura do botão cujo texto termina em `texto`."""
     m = re.search(rf"(<button[^>]*>)(?:(?!</?button).)*?{texto}</button>", html, re.DOTALL)
     assert m, f"botão {texto!r} ausente"
     return m.group(1)
