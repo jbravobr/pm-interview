@@ -27,7 +27,14 @@ from estudio.domain.models import (
 )
 from estudio.llm import TAREFA_TESTE
 from estudio.llm.porta import LLMInfo
-from estudio.pipeline.questionamento import PENDENTES, aceita_recomendacao
+from estudio.pipeline.questionamento import (
+    PENDENTES,
+    Bloqueio,
+    ConflitoAberto,
+    PerguntaPendente,
+    SemCriterio,
+    aceita_recomendacao,
+)
 from estudio.tarefas import EstadoEtapa, EstadoTarefa
 
 # html=False: tag HTML vinda do LLM ou da transcrição sai como texto. O validador de links do markdown-it
@@ -439,7 +446,10 @@ _PASSOS_POR_PRIORIDADE: dict[str, Passo] = {
         post=False,
     ),
 }
-_SEM_CONFIRMAR = "Libera quando nenhuma pergunta estiver aberta ou suspensa."
+_SEM_CONFIRMAR = (
+    "Libera quando não houver pergunta aberta ou suspensa, conflito em aberto nem requisito funcional sem "
+    "critério de aceite."
+)
 PARTICIPOU = (
     "Você participou desta entrevista, e quem participou não pode aceitá-la. O aceite fica com outra pessoa de "
     "engenharia ou arquitetura."
@@ -456,3 +466,53 @@ def passos_entrevista(eventos: Sequence[str], questionando: bool, pode_confirmar
         for chave, p in _PASSOS_POR_PRIORIDADE.items()
         if chave in disponiveis
     ]
+
+
+# ---------- frente entrevista: bloqueios do portão de confirmação ----------
+
+
+@dataclass(frozen=True)
+class ItemBloqueio:
+    icone: str
+    ids: list[tuple[str, str]]  # (id, endereço do item)
+    texto: str
+
+
+def itens_bloqueio(bloqueios: Sequence[Bloqueio], projeto_id: str, base: str) -> list[ItemBloqueio]:
+    """Cada bloqueio com o link para o item que o resolve: a pergunta na árvore, o requisito na página dele."""
+
+    def requisito(i: str) -> tuple[str, str]:
+        return i, f"/projetos/{projeto_id}/requisitos/{i}"
+
+    itens = []
+    for b in bloqueios:
+        match b:
+            case PerguntaPendente(pergunta=p, status=StatusPergunta.SUSPENSA):
+                itens.append(
+                    ItemBloqueio(
+                        "circle-pause",
+                        [(p, f"{base}/arvore?no={p}#painel")],
+                        "Pergunta suspensa: espera a nova resposta de um pré-requisito.",
+                    )
+                )
+            case PerguntaPendente(pergunta=p):
+                itens.append(
+                    ItemBloqueio(
+                        "circle-dashed",
+                        [(p, f"{base}/arvore?no={p}#painel")],
+                        "Pergunta aberta: falta a resposta.",
+                    )
+                )
+            case ConflitoAberto(requisito=a, com=c):
+                itens.append(
+                    ItemBloqueio(
+                        "arrow-right-left",
+                        [requisito(a), requisito(c)],
+                        "Requisitos em conflito: rejeite um deles.",
+                    )
+                )
+            case SemCriterio(requisito=r):
+                itens.append(
+                    ItemBloqueio("list-checks", [requisito(r)], "Requisito funcional sem critério de aceite.")
+                )
+    return itens

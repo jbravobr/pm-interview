@@ -129,7 +129,7 @@
   </ol>
   <p class="nota">{{ ic("lock", "icone-sm") }} Só a área de negócio responde às perguntas.</p>
   {% elif fronteira_vazia %}
-  <div class="aviso aviso-sucesso">{{ ic("circle-check") }}<p>Fronteira vazia: não há pergunta aberta nem suspensa. A área pode confirmar o entendimento compartilhado.</p></div>
+  <div class="aviso aviso-sucesso">{{ ic("circle-check") }}<p>Fronteira vazia: não há pergunta aberta nem suspensa. {% if bloqueios %}Antes de confirmar, resolva os bloqueios do <a href="#t-confirmar">portão de confirmação</a>.{% else %}A área pode confirmar o entendimento compartilhado.{% endif %}</p></div>
   {% else %}
   {{ ent.vazio("circle-check", "Nenhuma pergunta aberta", "Esta rodada já foi respondida. Alterações de resposta aparecem aqui como perguntas reabertas.") }}
   {% endif %}
@@ -156,10 +156,18 @@
   <div class="portao-texto">
     <h2 id="t-confirmar">Portão de confirmação</h2>
     <p class="nota" id="confirmar-ajuda">
-      {% if pode_confirmar %}Todas as perguntas foram respondidas ou resolvidas pelas fontes. Confirmar fecha o questionamento e libera os requisitos para aprovação.
+      {% if pode_confirmar %}Todas as perguntas foram respondidas ou resolvidas pelas fontes, sem conflito em aberto e com critério de aceite em cada requisito funcional. Confirmar fecha o questionamento e libera os requisitos para aprovação.
       {% elif not em_questionamento %}Disponível só durante o questionamento.
-      {% else %}Libera quando nenhuma pergunta estiver aberta ou suspensa, para a área de negócio.{% endif %}
+      {% elif bloqueios %}Libera para a área de negócio quando {{ bloqueios|length }} bloqueio(s) abaixo forem resolvidos.
+      {% else %}Libera quando não houver pergunta aberta ou suspensa, conflito em aberto nem requisito funcional sem critério de aceite, para a área de negócio.{% endif %}
     </p>
+    {% if bloqueios %}
+    <ul class="lista-itens bloqueios" aria-label="Bloqueios do portão">
+      {% for b in bloqueios %}
+      <li>{{ ic(b.icone) }}{% for i, href in b.ids %}{{ id_artefato(i, href) }} {% endfor %}<span>{{ b.texto }}</span></li>
+      {% endfor %}
+    </ul>
+    {% endif %}
   </div>
   <form method="post" action="{{ base }}/confirmar">
     {{ csrf_input(csrf) }}

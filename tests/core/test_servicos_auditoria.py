@@ -14,7 +14,7 @@ from estudio.llm.fake import LLMFake
 from estudio.servicos import Arquivo, Estudio
 from estudio.store.auditoria import ACAO_LLM
 
-from .conftest import renderizar_falso
+from .conftest import rejeitar_conflitos, renderizar_falso
 from .test_servicos import SAMPLES, FonteDocs, Rastreador, Resultado, WikiFalsa
 
 T0 = datetime(2026, 11, 29, 16, 0, tzinfo=UTC)
@@ -75,6 +75,7 @@ def _ate_publicar(estudio, ana, area, aprovador):
             respostas[rodada.perguntas[0].id] = ESPECIAL
             primeira = False
         rodada = estudio.responder_perguntas(area, projeto.id, ent.id, respostas)
+    rejeitar_conflitos(estudio, area, projeto.id, ent.id)
     estudio.confirmar_entendimento(area, projeto.id, ent.id)
     estudio.aceitar(aprovador, projeto.id, ent.id)
     estudio.publicar(aprovador, projeto.id, ent.id, chave_rastreador="CRED")

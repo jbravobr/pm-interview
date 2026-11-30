@@ -16,11 +16,13 @@ from estudio.domain.models import (
     StatusEntrevista,
     StatusPergunta,
     StatusRequisito,
+    TipoRequisito,
     Usuario,
 )
 from estudio.domain.states import TransicaoInvalida
 from estudio.llm import ConfiguracaoLLM
 from estudio.llm.fake import LLMFake
+from estudio.pipeline.questionamento import ConflitoAberto, SemCriterio
 from estudio.pipeline.redact import RedatorRegexBR
 from estudio.servicos import (
     AcessoNegado,
@@ -32,7 +34,7 @@ from estudio.servicos import (
     participantes,
 )
 
-from .conftest import renderizar_falso
+from .conftest import rejeitar_conflitos, renderizar_falso
 
 SAMPLES = Path(__file__).parents[2] / "samples" / "transcricoes"
 CARLA = Usuario(login="carla", nome="Carla Aprovadora", papeis=frozenset({Papel.APROVADOR}))
@@ -176,6 +178,7 @@ def _ate_confirmar(estudio, ana, area, arquivo, nome_area, produto, segmento, pi
             assert d.id in ws.ler_requisito(afetado).decisoes
     assert ws.ler_glossario()
 
+    rejeitar_conflitos(estudio, area, projeto.id, ent.id)
     ent = estudio.confirmar_entendimento(area, projeto.id, ent.id)
     assert ent.status is StatusEntrevista.ENTENDIMENTO_CONFIRMADO
     return projeto, ent, ws
@@ -193,6 +196,11 @@ def test_ponta_a_ponta_com_llm_fake(estudio, ana, area, arquivo, nome_area, prod
         ("Ana Souza", "questionar(ENT-0001)"),
         ("Bruno Lima", "responder(ENT-0001)"),
         ("Bruno Lima", "responder(ENT-0001)"),
+        *(
+            ("Bruno Lima", f"requisito({r.id})")
+            for r in ws.listar_requisitos()
+            if r.status.value == "rejeitado"
+        ),
         ("Bruno Lima", "confirmar(ENT-0001)"),
     ]
     agents = ws.ler_texto("AGENTS.md")
@@ -212,7 +220,9 @@ def test_aceite_aprova_em_lote_os_rascunhos_da_entrevista(estudio, ana, area, ap
     with pytest.raises(TransicaoInvalida, match="não podem disparar"):
         estudio.aceitar(area, projeto.id, ent.id)
     rascunhos = [
-        r.id for r in estudio.requisitos_da_entrevista(ws, ws.ler_entrevista(ent.id)) if r.id != primeiro.id
+        r.id
+        for r in estudio.requisitos_da_entrevista(ws, ws.ler_entrevista(ent.id))
+        if r.status is StatusRequisito.RASCUNHO
     ]
 
     aprovados = estudio.aceitar(aprovador, projeto.id, ent.id)
@@ -306,14 +316,15 @@ def test_admin_que_rejeitou_requisito_da_entrevista_nao_aceita(estudio, ana, are
 
     estudio.transicionar_requisito(ADMIN, projeto.id, rid, "rejeitar")
 
-    (evento,) = estudio.auditoria(projeto.id).consultar(acao="requisito.transicionar")
+    evento = estudio.auditoria(projeto.id).consultar(acao="requisito.transicionar")[-1]
     assert (evento.usuario, evento.entrevista_id, evento.alvo) == ("admin", ent.id, rid)
     with pytest.raises(ParticipouDaEntrevista, match="admin participou de ENT-0001"):
         estudio.aceitar(ADMIN, projeto.id, ent.id)
     assert rid not in estudio.aceitar(aprovador, projeto.id, ent.id)
 
 
-def _confirmada(estudio, ana, area, projeto_id, arquivo):
+def _respondida(estudio, ana, area, projeto_id, arquivo):
+    """Entrevista em questionamento com todas as perguntas respondidas: só os requisitos podem bloquear."""
     ent = estudio.criar_entrevista(
         ana,
         projeto_id,
@@ -333,7 +344,45 @@ def _confirmada(estudio, ana, area, projeto_id, arquivo):
         rodada = estudio.responder_perguntas(
             area, projeto_id, ent.id, {p.id: "sim" for p in rodada.perguntas}
         )
+    return ent
+
+
+def _confirmada(estudio, ana, area, projeto_id, arquivo):
+    ent = _respondida(estudio, ana, area, projeto_id, arquivo)
+    rejeitar_conflitos(estudio, area, projeto_id, ent.id)
     return estudio.confirmar_entendimento(area, projeto_id, ent.id)
+
+
+def test_confirmacao_bloqueada_por_conflito_e_por_funcional_sem_criterio(estudio, ana, area):
+    projeto = estudio.criar_projeto(
+        ana, nome="Portão", descricao="x", segmento="PJ", produtos=["capital de giro"]
+    )
+    ws = estudio.workspace(projeto.id)
+    ent = _respondida(estudio, ana, area, projeto.id, CASOS[0][0])
+    sem_criterio = next(
+        r
+        for r in estudio.requisitos_da_entrevista(ws, ent)
+        if r.tipo is TipoRequisito.FUNCIONAL and not r.conflitos
+    )
+    with ws.transacao(ana, "teste: funcional sem critério") as w:
+        w.salvar_requisito(sem_criterio.model_copy(update={"criterios_aceite": []}))
+
+    with pytest.raises(ConfirmacaoBloqueada) as recusa:
+        estudio.confirmar_entendimento(area, projeto.id, ent.id)
+
+    assert recusa.value.bloqueios == [ConflitoAberto("RF-0002", "RF-0009"), SemCriterio(sem_criterio.id)]
+    assert str(recusa.value) == (
+        f"{ent.id}: RF-0002 em conflito com RF-0009; {sem_criterio.id} funcional sem critério de aceite"
+    )
+    assert ws.ler_entrevista(ent.id).status is StatusEntrevista.EM_QUESTIONAMENTO
+    assert not estudio.auditoria(projeto.id).consultar(acao="entrevista.confirmar")
+
+    for rid in ("RF-0009", sem_criterio.id):
+        estudio.transicionar_requisito(area, projeto.id, rid, "rejeitar")
+
+    assert estudio.bloqueios(ws, ent) == []
+    confirmada = estudio.confirmar_entendimento(area, projeto.id, ent.id)
+    assert confirmada.status is StatusEntrevista.ENTENDIMENTO_CONFIRMADO
 
 
 def test_aceite_e_publicacao_valem_so_para_os_requisitos_da_entrevista_dona(estudio, ana, area, aprovador):
@@ -360,16 +409,18 @@ def test_aceite_e_publicacao_valem_so_para_os_requisitos_da_entrevista_dona(estu
     assert donos_1 == {r.id for r in da_1}, "a decisão da ENT-1 não traz o requisito da ENT-2"
     assert donos_2 == {r.id for r in da_2[3:]} | {com_decisao_da_1.id}, "fontes nas duas: sem dona"
     estudio.transicionar_requisito(ana, projeto.id, dividido_rejeitado.id, "rejeitar")
-    (evento,) = estudio.auditoria(projeto.id).consultar(acao="requisito.transicionar")
+    evento = estudio.auditoria(projeto.id).consultar(acao="requisito.transicionar")[-1]
     assert evento.entrevista_id is None
 
     for ent, donos in ((e1, donos_1), (e2, donos_2)):
+        rascunhos = {i for i in donos if ws.ler_requisito(i).status is StatusRequisito.RASCUNHO}
         aprovados = estudio.aceitar(aprovador, projeto.id, ent.id)
-        assert set(aprovados) == donos
+        assert set(aprovados) == rascunhos
         evento = estudio.auditoria(projeto.id).consultar(acao="entrevista.aceitar", entrevista_id=ent.id)[-1]
         assert evento.detalhes == {"aprovados": aprovados, "sem_dona": [dividido.id]}
         assert (
-            set(estudio.publicar(aprovador, projeto.id, ent.id, chave_rastreador="CRED").requisitos) == donos
+            set(estudio.publicar(aprovador, projeto.id, ent.id, chave_rastreador="CRED").requisitos)
+            == rascunhos
         )
     assert ws.ler_requisito(dividido.id).status is StatusRequisito.RASCUNHO, "sem dona, nenhum aceite aprova"
 
@@ -397,6 +448,7 @@ def test_admin_que_so_analisou_ou_iniciou_o_questionamento_nao_aceita(estudio, a
         rodada = estudio.responder_perguntas(
             area, projeto.id, ent.id, {p.id: "sim" for p in rodada.perguntas}
         )
+    rejeitar_conflitos(estudio, area, projeto.id, ent.id)
     estudio.confirmar_entendimento(area, projeto.id, ent.id)
 
     with pytest.raises(ParticipouDaEntrevista, match="admin participou de ENT-0001"):

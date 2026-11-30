@@ -5,6 +5,8 @@ from __future__ import annotations
 import re
 from datetime import UTC, datetime
 
+from core.conftest import rejeitar_conflitos
+
 from estudio.domain.models import Papel, Pergunta, StatusEntrevista, StatusPergunta, Usuario
 from estudio.web.apresentacao import arvore
 
@@ -97,9 +99,10 @@ def test_arvore_com_dag_alteracao_previa_e_confirmacao(nav: Navegador, app):
 
 
 def test_alterar_depois_de_aceita_pela_web(nav: Navegador, app):
-    _projeto, base, ws = _questionamento(nav, app)
+    projeto, base, ws = _questionamento(nav, app)
     nav.entrar("bruno")
     _responder_tudo(nav, app, base)
+    rejeitar_conflitos(app.state.estudio, ANA, projeto, base.rsplit("/", 1)[1])
     assert nav.post(f"{base}/confirmar").status_code == 200
     with ws.transacao(ANA, "teste: aceita") as w:
         e = w.ler_entrevista(base.rsplit("/", 1)[1])

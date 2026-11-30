@@ -20,7 +20,7 @@ from estudio.domain.models import (
 )
 from estudio.domain.states import ENTREVISTA
 from estudio.pipeline.ingest import EXTENSOES
-from estudio.pipeline.questionamento import PENDENTES, RESPONDIDAS, pode_confirmar, progresso
+from estudio.pipeline.questionamento import PENDENTES, RESPONDIDAS, progresso
 from estudio.servicos import (
     EVENTO_ALTERAR,
     RESPONDER,
@@ -37,6 +37,7 @@ from estudio.web.apresentacao import (
     arvore,
     escolha_do_rascunho,
     evidencia_href,
+    itens_bloqueio,
     passos_entrevista,
 )
 from estudio.web.base import (
@@ -166,7 +167,9 @@ def entrevista(
             "secao": "entrevistas",
             "e": ent,
             "base": _base(projeto_id, entrevista_id),
-            "passos": passos_entrevista(eventos, questionando, pode_confirmar(perguntas)),
+            "passos": passos_entrevista(
+                eventos, questionando, not (questionando and estudio.bloqueios(ws, ent))
+            ),
             "motivo_aceite": PARTICIPOU if participou else "",
             "sem_dona": sem_dona,
             "pode_carregar": "carregar_transcricao" in eventos,
@@ -299,6 +302,7 @@ def questionamento(
         if p.status is StatusPergunta.RESOLVIDA_POR_FONTE
     ]
     em_questionamento = ent.status is StatusEntrevista.EM_QUESTIONAMENTO
+    bloqueios = estudio.bloqueios(ws, ent) if em_questionamento else []
     return pagina(
         request,
         "questionamento.html",
@@ -322,8 +326,9 @@ def questionamento(
             "pode_responder": em_questionamento and permitido(usuario, RESPONDER),
             "pode_confirmar": em_questionamento
             and "confirmar_entendimento" in ENTREVISTA.eventos(ent.status, usuario.papeis)
-            and pode_confirmar(perguntas),
-            "fronteira_vazia": em_questionamento and pode_confirmar(perguntas),
+            and not bloqueios,
+            "bloqueios": itens_bloqueio(bloqueios, projeto_id, base),
+            "fronteira_vazia": em_questionamento and not any(p.status in PENDENTES for p in perguntas),
             "em_questionamento": em_questionamento,
             "tem_questionario": atual > 0
             and f"questionarios/{entrevista_id}-rodada-{atual:02d}.md" in ws.arquivos(),

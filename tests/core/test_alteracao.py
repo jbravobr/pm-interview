@@ -35,10 +35,10 @@ from estudio.pipeline.impacto import (
     avaliar_impacto,
     descendentes,
 )
-from estudio.pipeline.questionamento import PerguntaFechada, fronteira, pode_confirmar, progresso
+from estudio.pipeline.questionamento import PerguntaFechada, bloqueios, fronteira, progresso
 from estudio.servicos import AcessoNegado, Arquivo, AvaliacaoInvalida, Estudio, ParticipouDaEntrevista
 
-from .conftest import renderizar_falso
+from .conftest import rejeitar_conflitos, renderizar_falso
 from .test_servicos import SAMPLES, FonteDocs, Rastreador, WikiFalsa
 
 T0 = datetime(2026, 11, 29, 16, 0, tzinfo=UTC)
@@ -149,6 +149,7 @@ def _arvore(estudio, ana):
                 )
             )
     estudio.iniciar_questionamento(ana, projeto.id, ent.id)
+    rejeitar_conflitos(estudio, ana, projeto.id, ent.id)
     return projeto.id, ent.id, ws
 
 
@@ -188,7 +189,7 @@ def test_alterar_folha_nao_reabre_nada_e_substitui_a_decisao(estudio, llm, ana, 
     assert (velha.vigente, nova.vigente, nova.substitui) == (False, True, velha.id)
     assert "substituída" in ws.ler_texto(f"decisoes/{velha.id}.md")
     assert ws.ler_entrevista(ent).status is StatusEntrevista.EM_QUESTIONAMENTO
-    assert pode_confirmar(ws.listar_perguntas(ent)), "nada a responder: só confirmar de novo"
+    assert estudio.bloqueios(ws, ws.ler_entrevista(ent)) == [], "nada a responder: só confirmar de novo"
     assert llm.chamadas.count("avaliar_impacto") == 1
 
 
@@ -226,7 +227,7 @@ def test_alterar_raiz_reabre_filhos_e_suspende_netos(estudio, llm, ana, area):
     assert r.rodada is not None and {p.id for p in r.rodada.perguntas} == {P2, P4, nova.id}
     assert ws.ler_texto(f"questionarios/{ent}-rodada-{r.rodada.numero:02d}.md")
     perguntas = ws.listar_perguntas(ent)
-    assert {p.id for p in fronteira(perguntas)} == {P2, P4, nova.id} and not pode_confirmar(perguntas)
+    assert {p.id for p in fronteira(perguntas)} == {P2, P4, nova.id} and bloqueios(perguntas, [])
 
 
 @pytest.mark.parametrize(("acao", "esperado"), [("manter", "respondida"), ("reabrir", "aberta")])
@@ -737,7 +738,7 @@ def test_descendentes_em_dag_sem_repetir():
 
 def test_fronteira_e_portao_tratam_suspensa_como_pendente():
     perguntas = [_prg(P1, status="suspensa"), _prg(P2, [P1], status="aberta")]
-    assert fronteira(perguntas) == [] and not pode_confirmar(perguntas)
+    assert fronteira(perguntas) == [] and bloqueios(perguntas, [])
 
 
 def test_reabrir_vence_manter_entre_duas_origens():

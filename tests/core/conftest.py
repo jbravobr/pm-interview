@@ -4,6 +4,7 @@ from datetime import UTC, datetime
 import pytest
 
 from estudio.domain.models import Papel, Projeto, Usuario
+from estudio.pipeline.questionamento import ConflitoAberto
 
 
 @dataclass
@@ -19,6 +20,21 @@ def renderizar_falso(modelo) -> ArtefatosFalsos:
     if modelo.id.startswith("PRC"):
         return ArtefatosFalsos(f"<bpmn id='{modelo.id}'/>", "bpmn", "1. Início\n2. Fim")
     return ArtefatosFalsos(f"flowchart LR\n  a-->b %% {modelo.id}", "mmd", "1. Passo")
+
+
+def rejeitar_conflitos(estudio, usuario: Usuario, projeto_id: str, entrevista_id: str) -> list[str]:
+    """Como a área faria antes de confirmar: em cada conflito em aberto, rejeita o lado desta entrevista de id
+    maior. Devolve os rejeitados."""
+    ws = estudio.workspace(projeto_id)
+    entrevista = ws.ler_entrevista(entrevista_id)
+    minhas = {r.id for r in estudio.requisitos_da_entrevista(ws, entrevista)}
+    rejeitados = []
+    for b in estudio.bloqueios(ws, entrevista):
+        if isinstance(b, ConflitoAberto):
+            rid = b.com if b.com in minhas else b.requisito
+            estudio.transicionar_requisito(usuario, projeto_id, rid, "rejeitar")
+            rejeitados.append(rid)
+    return rejeitados
 
 
 @pytest.fixture

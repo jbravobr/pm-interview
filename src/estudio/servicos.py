@@ -62,14 +62,15 @@ from estudio.pipeline.ingest import LIMITE_BYTES, ler
 from estudio.pipeline.questionamento import (
     COM_RESPOSTA,
     PENDENTES,
+    Bloqueio,
     PerguntaFechada,
     Progresso,
     Rodada,
     alterar,
+    bloqueios,
     fronteira,
     incorporar,
     nova_rodada,
-    pode_confirmar,
     progresso,
     questionario_md,
     resolver_fatos,
@@ -120,7 +121,11 @@ class ParticipouDaEntrevista(AcessoNegado):
 
 
 class ConfirmacaoBloqueada(Exception):
-    pass
+    """O portão recusou a confirmação. `bloqueios` diz cada pergunta, conflito e requisito a resolver."""
+
+    def __init__(self, entrevista_id: str, bloqueios: Sequence[Bloqueio]):
+        self.bloqueios = list(bloqueios)
+        super().__init__(f"{entrevista_id}: {'; '.join(map(str, self.bloqueios))}")
 
 
 class ProjetoMudou(ErroWorkspace):
@@ -1418,9 +1423,8 @@ class Estudio:
             entrevista = ws.ler_entrevista(entrevista_id)
             novo = ENTREVISTA.disparar(entrevista.status, "confirmar_entendimento", usuario.papeis)
             perguntas = ws.listar_perguntas(entrevista_id)
-            if not pode_confirmar(perguntas):
-                pendentes = [p.id for p in perguntas if p.status in PENDENTES]
-                raise ConfirmacaoBloqueada(f"{entrevista_id}: perguntas abertas ou suspensas {pendentes}")
+            if pendentes := self.bloqueios(ws, entrevista):
+                raise ConfirmacaoBloqueada(entrevista_id, pendentes)
             entrevista = entrevista.model_copy(update={"status": novo})
             with ws.transacao(usuario, f"confirmar({entrevista_id}): entendimento confirmado") as w:
                 w.salvar_entrevista(entrevista)
@@ -1518,6 +1522,14 @@ class Estudio:
                     detalhes={"aprovados": ids, "sem_dona": sem_dona},
                 )
         return ids
+
+    def bloqueios(self, ws: Workspace, entrevista: Entrevista) -> list[Bloqueio]:
+        """O que hoje impede a área de confirmar o entendimento da entrevista (`questionamento.bloqueios`)."""
+        return bloqueios(
+            ws.listar_perguntas(entrevista.id),
+            self.requisitos_da_entrevista(ws, entrevista),
+            ws.listar_requisitos(),
+        )
 
     def requisitos_da_entrevista(self, ws: Workspace, entrevista: Entrevista) -> list[Requisito]:
         """Requisitos de que a entrevista é dona (`entrevista_dona`): os que o aceite e a publicação dela alcançam."""

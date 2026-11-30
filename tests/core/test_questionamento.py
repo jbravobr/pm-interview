@@ -17,7 +17,6 @@ from estudio.pipeline.questionamento import (
     fronteira,
     incorporar,
     nova_rodada,
-    pode_confirmar,
     questionario_md,
     resolver_fatos,
     responder,
@@ -97,7 +96,7 @@ def test_rodadas_numeradas_seguem_a_arvore(ana, area):
     r2, perguntas = nova_rodada(perguntas)
     assert (r2.numero, ids(r2.perguntas)) == (2, ["PRG-0002"])
     assert [q.rodada for q in perguntas] == [1, 2, None]
-    assert not pode_confirmar(perguntas)
+    assert bloqueios(perguntas, [])
 
 
 def test_sim_aceita_a_recomendacao_e_gera_decisao(area):
@@ -130,12 +129,12 @@ def test_resposta_livre_numero_de_opcao_e_pergunta_fechada(area):
 
 
 def test_portao_de_confirmacao():
-    assert pode_confirmar([])
-    assert pode_confirmar(
-        [prg("PRG-0001", status="respondida"), prg("PRG-0002", status="resolvida_por_fonte")]
+    assert not bloqueios([], [])
+    assert not bloqueios(
+        [prg("PRG-0001", status="respondida"), prg("PRG-0002", status="resolvida_por_fonte")], []
     )
-    assert not pode_confirmar([prg("PRG-0001", status="respondida"), prg("PRG-0002")])
-    assert not pode_confirmar([prg("PRG-0001", ["PRG-0002"]), prg("PRG-0002", ["PRG-0001"])])
+    assert bloqueios([prg("PRG-0001", status="respondida"), prg("PRG-0002")], [])
+    assert bloqueios([prg("PRG-0001", ["PRG-0002"]), prg("PRG-0002", ["PRG-0001"])], [])
 
 
 def test_bloqueio_por_pergunta_aberta_ou_suspensa():

@@ -21,6 +21,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import uvicorn
+from core.conftest import rejeitar_conflitos
 from fastapi import FastAPI
 from playwright.sync_api import Browser, Error, Page, sync_playwright
 
@@ -155,6 +156,7 @@ def montar_cenario(est: Estudio) -> dict[str, str]:
         if not (abertas := _abertas(est, b.id, eb.id)):
             break
         est.responder_perguntas(bruno, b.id, eb.id, {p.id: "sim" for p in abertas})
+    rejeitar_conflitos(est, bruno, b.id, eb.id)
     est.confirmar_entendimento(bruno, b.id, eb.id)
     wb = est.workspace(b.id)
     primeiro = est.requisitos_da_entrevista(wb, wb.ler_entrevista(eb.id))[0]

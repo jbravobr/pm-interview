@@ -5,11 +5,13 @@ from __future__ import annotations
 import re
 from html import unescape
 
+from core.conftest import rejeitar_conflitos
 from fastapi.testclient import TestClient
 
 from estudio.connectors import ConfiguracaoConectores
 from estudio.domain.models import StatusEntrevista, StatusRequisito
 from estudio.llm import ConfiguracaoLLM
+from estudio.pipeline.questionamento import ConflitoAberto
 from estudio.servicos import Arquivo
 from estudio.tarefas import Tarefa
 from estudio.web.app import criar_app
@@ -125,6 +127,14 @@ def test_fluxo_completo_ate_publicar(nav: Navegador, app):
         assert t.titulo == f"Respostas da rodada {rodadas} de {ent}"
     assert rodadas >= 1
     assert "Fronteira vazia" in pagina
+    assert "disabled" in _botao(pagina, "Confirmar entendimento compartilhado"), "os samples têm conflitos"
+    while conflito := next(
+        (b for b in estudio.bloqueios(ws, ws.ler_entrevista(ent)) if isinstance(b, ConflitoAberto)), None
+    ):
+        assert f'href="/projetos/{projeto}/requisitos/{conflito.com}"' in pagina
+        r = nav.post(f"/projetos/{projeto}/requisitos/{conflito.com}/transicoes", {"evento": "rejeitar"})
+        assert r.status_code == 200 and f"{conflito.com} agora está rejeitado" in r.text
+        pagina = nav.get(f"{base}/questionamento").text
     assert "disabled" not in _botao(pagina, "Confirmar entendimento compartilhado")
     decisoes = ws.listar_decisoes()
     assert decisoes and all(d.decidido_por == "bruno" for d in decisoes)
@@ -153,8 +163,12 @@ def test_fluxo_completo_ate_publicar(nav: Navegador, app):
     assert "Publicar exige o papel de aprovador e a entrevista aceita" in nav.get(f"{base}/publicar").text
     pagina = nav.get(base).text
     assert "disabled" not in _botao(pagina, "Aceitar entrevista") and "quem participou" not in pagina
+    aprovados = [
+        q.id
+        for q in estudio.requisitos_da_entrevista(ws, ws.ler_entrevista(ent))
+        if q.status is StatusRequisito.RASCUNHO
+    ]
     r = nav.post(f"{base}/aceitar")
-    aprovados = [q.id for q in estudio.requisitos_da_entrevista(ws, ws.ler_entrevista(ent))]
     assert r.status_code == 200 and f"Entrevista aceita: {len(aprovados)} requisito(s) aprovado(s)" in r.text
     assert ws.ler_entrevista(ent).status is StatusEntrevista.ACEITA
     assert ws.ler_requisito(rid).status is StatusRequisito.APROVADO
@@ -217,6 +231,7 @@ def test_quem_participou_ve_o_motivo_e_nao_aceita(tmp_path):
     rodada = estudio.iniciar_questionamento(ana, projeto.id, ent.id)
     while rodada:
         rodada = estudio.responder_perguntas(ana, projeto.id, ent.id, {p.id: "sim" for p in rodada.perguntas})
+    rejeitar_conflitos(estudio, ana, projeto.id, ent.id)
     estudio.confirmar_entendimento(ana, projeto.id, ent.id)
     nav = Navegador(TestClient(app))
     base = f"/projetos/{projeto.id}/entrevistas/{ent.id}"
@@ -269,6 +284,7 @@ def test_aprovador_ve_aviso_de_requisito_sem_dona_e_o_aceite_nao_o_aprova(tmp_pa
     rodada = estudio.iniciar_questionamento(ana, projeto.id, ent.id)
     while rodada:
         rodada = estudio.responder_perguntas(ana, projeto.id, ent.id, {p.id: "sim" for p in rodada.perguntas})
+    rejeitar_conflitos(estudio, ana, projeto.id, ent.id)
     estudio.confirmar_entendimento(ana, projeto.id, ent.id)
     _, da_outra = entrevista("Outra")
     ws = estudio.workspace(projeto.id)

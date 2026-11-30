@@ -125,6 +125,9 @@ class PerguntaPendente:
     pergunta: str
     status: StatusPergunta
 
+    def __str__(self) -> str:
+        return f"{self.pergunta} {self.status.value}"
+
 
 @dataclass(frozen=True)
 class ConflitoAberto:
@@ -133,12 +136,18 @@ class ConflitoAberto:
     requisito: str
     com: str
 
+    def __str__(self) -> str:
+        return f"{self.requisito} em conflito com {self.com}"
+
 
 @dataclass(frozen=True)
 class SemCriterio:
     """Requisito funcional vivo sem critério de aceite: nada diz quando a entrega está pronta."""
 
     requisito: str
+
+    def __str__(self) -> str:
+        return f"{self.requisito} funcional sem critério de aceite"
 
 
 Bloqueio = PerguntaPendente | ConflitoAberto | SemCriterio
@@ -167,10 +176,6 @@ def bloqueios(
             if r.tipo is TipoRequisito.FUNCIONAL and not any(c.strip() for c in r.criterios_aceite)
         ),
     ]
-
-
-def pode_confirmar(perguntas: Sequence[Pergunta]) -> bool:
-    return not bloqueios(perguntas, ())
 
 
 def resolver_fatos(
