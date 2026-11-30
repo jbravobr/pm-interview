@@ -1,0 +1,38 @@
+from dataclasses import replace
+
+import pytest
+
+from estudio.prompts import TAREFAS, DominioInvalido, carregar, compor, dominios, ler_perfil
+
+
+def test_bancario_esta_entre_os_dominios():
+    assert "bancario" in dominios()
+
+
+def test_dominio_sem_perfil_falha():
+    with pytest.raises(DominioInvalido, match="inexistente"):
+        carregar("requisitos", "inexistente")
+
+
+def test_trecho_que_nenhum_prompt_usa_falha():
+    bancario = ler_perfil("bancario")
+    sobra = replace(bancario, trechos={**bancario.trechos, "sobra": "texto"})
+    with pytest.raises(DominioInvalido, match="sobra"):
+        compor("requisitos", sobra)
+
+
+def test_perfil_em_outro_diretorio_compoe_todas_as_tarefas(tmp_path):
+    secoes = "".join(f"## {chave}\nTrecho de {chave}.\n\n" for chave in ler_perfil("bancario").trechos)
+    (tmp_path / "teste.md").write_text(f"---\nversao: 0.1.0\nnome: Teste\n---\n{secoes}", encoding="utf-8")
+    assert dominios(tmp_path) == ["teste"]
+    perfil = ler_perfil("teste", tmp_path)
+    for tarefa in TAREFAS:
+        p = compor(tarefa, perfil)
+        assert "{{" not in p.texto
+        assert p.versao.endswith("+dominio:teste@0.1.0")
+
+
+def test_secao_repetida_falha(tmp_path):
+    (tmp_path / "teste.md").write_text("---\nversao: 1\nnome: T\n---\n## a\nx\n## a\ny\n", encoding="utf-8")
+    with pytest.raises(DominioInvalido, match="repetida"):
+        ler_perfil("teste", tmp_path)

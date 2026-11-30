@@ -102,6 +102,7 @@ def executar_tarefas(
     transcricoes: Sequence[Transcricao],
     llm: LLM,
     *,
+    dominio: str,
     decisoes_validas: frozenset[str] = frozenset(),
 ) -> Bruto:
     versoes: dict[str, str] = {}
@@ -111,7 +112,7 @@ def executar_tarefas(
         nome: str, modelo: type[Modelo], contexto: dict, *, obrigatoria: bool = False
     ) -> Modelo | None:
         """Sem requisitos não há análise: só essa tarefa propaga `SaidaInvalida`; as demais viram falha no relatório."""
-        prompt = carregar(nome)
+        prompt = carregar(nome, dominio)
         versoes[nome] = prompt.versao
         try:
             return gerar_validado(llm, nome, prompt.texto, montar_usuario(contexto, transcricoes), modelo)
@@ -351,11 +352,14 @@ def analisar(
     llm: LLM,
     renderizar: Renderizador,
     *,
+    dominio: str,
     proximo_id: Callable[[str], str],
     existentes: Sequence[Requisito] = (),
     decisoes_validas: frozenset[str] = frozenset(),
 ) -> Analise:
-    bruto = executar_tarefas(entrevista, transcricoes, llm, decisoes_validas=decisoes_validas)
+    bruto = executar_tarefas(
+        entrevista, transcricoes, llm, dominio=dominio, decisoes_validas=decisoes_validas
+    )
     return consolidar(bruto, proximo_id=proximo_id, renderizar=renderizar, existentes=existentes)
 
 

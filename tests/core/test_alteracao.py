@@ -95,7 +95,12 @@ def llm():
 @pytest.fixture
 def estudio(tmp_path, llm, relogio):
     return Estudio(
-        tmp_path, llm, renderizar_falso, Conectores([FonteDocs()], Rastreador(), WikiFalsa()), relogio=relogio
+        tmp_path,
+        llm,
+        renderizar_falso,
+        Conectores([FonteDocs()], Rastreador(), WikiFalsa()),
+        dominio="bancario",
+        relogio=relogio,
     )
 
 
@@ -573,7 +578,7 @@ def test_avaliar_impacto_limita_novas_e_fixa_dependencia():
             return RespostaLLM({"veredictos": [], "novas_perguntas": [nova] * 5}, uso)
 
     alterada = _prg(P1).model_copy(update={"afeta": ["RF-0001"]})
-    imp = avaliar_impacto(Alteracao(alterada, "a", "b", "m"), [], [], [], Muitas())
+    imp = avaliar_impacto(Alteracao(alterada, "a", "b", "m"), [], [], [], Muitas(), dominio="bancario")
     assert len(imp.novas) == 3 and len(imp.ignorados) == 2
     n = imp.novas[0]
     assert (n.id, n.entrevista_id, n.depende_de, n.afeta) == ("NOVA-0001", "ENT-0001", [P1], ["RF-0001"])

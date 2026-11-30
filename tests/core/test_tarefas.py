@@ -223,7 +223,12 @@ class LLMLento:
 def _montar(raiz: Path, llm, analista):
     """Estúdio com a amostra A carregada: entrevista em `transcricoes_carregadas`."""
     estudio = Estudio(
-        raiz, llm, renderizar_falso, Conectores([], RastreadorFake(), WikiFake()), relogio=lambda: T0
+        raiz,
+        llm,
+        renderizar_falso,
+        Conectores([], RastreadorFake(), WikiFake()),
+        dominio="bancario",
+        relogio=lambda: T0,
     )
     projeto = estudio.criar_projeto(
         analista, nome="Crédito PJ", descricao="Capital de giro.", segmento="PJ", produtos=["capital de giro"]

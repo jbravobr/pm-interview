@@ -50,8 +50,9 @@ def _anthropic_ok(entrada: dict) -> httpx.Response:
 
 def test_prompts_tem_versao_e_texto_comum():
     for tarefa in TAREFAS:
-        p = carregar(tarefa)
+        p = carregar(tarefa, "bancario")
         assert p.versao.startswith(f"{tarefa}@") and "+comum@" in p.versao
+        assert "+dominio:bancario@" in p.versao
         assert "Nada inventado" in p.texto
 
 

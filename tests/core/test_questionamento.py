@@ -143,7 +143,7 @@ def test_fato_com_resultado_e_resolvido_pela_fonte_e_libera_dependentes():
         prg("PRG-0002", ["PRG-0001"], natureza="fato"),
         prg("PRG-0003"),
     ]
-    finais = resolver_fatos(perguntas, [fonte], LLMFake(), agora=AGORA)
+    finais = resolver_fatos(perguntas, [fonte], LLMFake(), dominio="bancario", agora=AGORA)
     assert [(p.id, p.status.value) for p in finais] == [
         ("PRG-0001", "resolvida_por_fonte"),
         ("PRG-0002", "resolvida_por_fonte"),
@@ -158,21 +158,28 @@ def test_fato_com_resultado_e_resolvido_pela_fonte_e_libera_dependentes():
 
 
 def test_fato_sem_resultado_vira_decisao_marcada():
-    (p,) = resolver_fatos([prg("PRG-0001", natureza="fato")], [FonteFalsa([])], LLMFake())
+    (p,) = resolver_fatos([prg("PRG-0001", natureza="fato")], [FonteFalsa([])], LLMFake(), dominio="bancario")
     assert p.natureza is NaturezaPergunta.DECISAO and p.status is StatusPergunta.ABERTA
     assert p.corpo == f"**[{MARCA_FATO_NAO_ENCONTRADO}]** Contexto da dúvida."
 
 
 def test_fonte_com_falha_vira_nota_visivel_na_pergunta():
     quebrada = FonteQuebrada(ErroConector("jira", CausaErro.INDISPONIVEL, "HTTP 503", 503))
-    (p,) = resolver_fatos([prg("PRG-0001", natureza="fato")], [FonteFalsa([]), quebrada], LLMFake())
+    (p,) = resolver_fatos(
+        [prg("PRG-0001", natureza="fato")], [FonteFalsa([]), quebrada], LLMFake(), dominio="bancario"
+    )
     assert p.natureza is NaturezaPergunta.DECISAO
     assert p.corpo.startswith(f"**[{MARCA_FATO_NAO_ENCONTRADO}; sem resposta de: jira (indisponivel)]**")
 
 
 def test_defeito_na_fonte_nao_e_engolido():
     with pytest.raises(KeyError):
-        resolver_fatos([prg("PRG-0001", natureza="fato")], [FonteQuebrada(KeyError("bug"))], LLMFake())
+        resolver_fatos(
+            [prg("PRG-0001", natureza="fato")],
+            [FonteQuebrada(KeyError("bug"))],
+            LLMFake(),
+            dominio="bancario",
+        )
 
 
 def test_evidencia_que_nao_veio_da_busca_nao_resolve():
@@ -184,7 +191,9 @@ def test_evidencia_que_nao_veio_da_busca_nao_resolve():
             )
 
     fonte = FonteFalsa([Resultado("jira", "T", "x", None, "PROJ-1")])
-    (p,) = resolver_fatos([prg("PRG-0001", natureza="fato")], [fonte], LLMQueInventaEvidencia())
+    (p,) = resolver_fatos(
+        [prg("PRG-0001", natureza="fato")], [fonte], LLMQueInventaEvidencia(), dominio="bancario"
+    )
     assert p.natureza is NaturezaPergunta.DECISAO
 
 
@@ -205,7 +214,7 @@ def test_incorporar_gera_nova_versao_e_preserva_fronteira_de_confianca(area):
             saida["requisitos"].append({**saida["requisitos"][0], "id": "RF-0999"})
             return resposta
 
-    inc = incorporar(decisao, [original, wfl("WFL-0001", ["RF-0001"])], LLMQueExtrapola())
+    inc = incorporar(decisao, [original, wfl("WFL-0001", ["RF-0001"])], LLMQueExtrapola(), dominio="bancario")
     (novo,) = inc.requisitos
     assert novo.id == "RF-0001" and novo.decisoes == ["DEC-0001"]
     assert "Decisão DEC-0001" in novo.descricao

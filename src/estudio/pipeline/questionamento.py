@@ -126,6 +126,7 @@ def resolver_fatos(
     fontes: Sequence[FonteConhecimento],
     llm: LLM,
     *,
+    dominio: str,
     agora: datetime | None = None,
     limite: int = 5,
 ) -> list[Pergunta]:
@@ -133,18 +134,23 @@ def resolver_fatos(
     agora = agora or datetime.now(UTC)
     atuais = list(perguntas)
     while alvos := [p for p in fronteira(atuais) if p.natureza is NaturezaPergunta.FATO]:
-        resolvidas = {p.id: _resolver_fato(p, fontes, llm, agora, limite) for p in alvos}
+        resolvidas = {p.id: _resolver_fato(p, fontes, llm, dominio, agora, limite) for p in alvos}
         atuais = [resolvidas.get(p.id, p) for p in atuais]
     return atuais
 
 
 def _resolver_fato(
-    p: Pergunta, fontes: Sequence[FonteConhecimento], llm: LLM, agora: datetime, limite: int
+    p: Pergunta,
+    fontes: Sequence[FonteConhecimento],
+    llm: LLM,
+    dominio: str,
+    agora: datetime,
+    limite: int,
 ) -> Pergunta:
     busca = buscar_em_todas(fontes, p.titulo, limite)
     resultados = busca.resultados
     if resultados:
-        prompt = carregar("resolver_fato")
+        prompt = carregar("resolver_fato", dominio)
         contexto = {
             "pergunta": {"id": p.id, "titulo": p.titulo, "corpo": p.corpo},
             "resultados": [
@@ -320,6 +326,7 @@ def incorporar(
     itens_afetados: Sequence[Requisito | Diagrama],
     llm: LLM,
     *,
+    dominio: str,
     substituida: Decisao | None = None,
 ) -> Incorporacao:
     """Gera as novas versões dos itens afetados e os termos de glossário que a decisão fixa.
@@ -339,7 +346,7 @@ def incorporar(
             for nome, tipo in _DIAGRAMAS.items()
         },
     }
-    prompt = carregar("incorporar_resposta")
+    prompt = carregar("incorporar_resposta", dominio)
     saida = gerar_validado(
         llm, "incorporar_resposta", prompt.texto, montar_usuario(contexto), SaidaIncorporacao
     )

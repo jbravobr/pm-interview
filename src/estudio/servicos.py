@@ -326,6 +326,7 @@ class Estudio:
     llm: LLM
     renderizar: Renderizador
     conectores: Conectores
+    dominio: str
     redator: Redator = field(default_factory=RedatorRegexBR)
     relogio: Callable[[], datetime] = field(default_factory=lambda: _agora)
     limite_upload: int = LIMITE_BYTES
@@ -342,10 +343,12 @@ class Estudio:
         raiz: Path,
         renderizar: Renderizador,
         *,
+        dominio: str,
         llm: ConfiguracaoLLM | None = None,
         conectores: ConfiguracaoConectores | None = None,
     ) -> Estudio:
-        """Monta LLM, fontes, rastreador e wiki pela configuração em `<raiz>/config/conexoes.json`.
+        """Monta LLM, fontes, rastreador e wiki pela configuração em `<raiz>/config/conexoes.json`, com os
+        prompts do `dominio`.
 
         As variáveis `ESTUDIO_*` vencem o arquivo. Uma configuração passada aqui vence as duas.
         """
@@ -355,6 +358,7 @@ class Estudio:
             criar_llm(llm, store.tabela_precos()) if llm else store.montar_llm(),
             renderizar,
             montar_conectores(conectores) if conectores else store.montar_conectores(),
+            dominio,
             configuracao=store,
         )
 
@@ -416,7 +420,7 @@ class Estudio:
         log = log_do_projeto(ws, self.relogio)
 
         def registrar(uso: UsoLLM, detalhes: dict[str, object]) -> None:
-            versao = carregar(uso.tarefa).versao if uso.tarefa in TAREFAS else ""
+            versao = carregar(uso.tarefa, self.dominio).versao if uso.tarefa in TAREFAS else ""
             log.registrar(
                 usuario.login,
                 ACAO_LLM,
@@ -743,6 +747,7 @@ class Estudio:
             entrevista,
             ws.listar_transcricoes(entrevista_id),
             self._llm_auditado(usuario, ws, entrevista_id),
+            dominio=self.dominio,
             decisoes_validas=frozenset(d.id for d in ws.listar_decisoes()),
         )
         notificar("gravar")
@@ -831,6 +836,7 @@ class Estudio:
             antes,
             self._fontes(),
             self._llm_auditado(usuario, ws, entrevista_id),
+            dominio=self.dominio,
             agora=self.relogio(),
         )
         rodada, perguntas = nova_rodada(perguntas)
@@ -915,7 +921,7 @@ class Estudio:
             rodada_atual = max((p.rodada or 0) for p in lista)
             nova: Rodada | None = None
             if not any(p.status is StatusPergunta.ABERTA and p.rodada == rodada_atual for p in lista):
-                lista = resolver_fatos(lista, self._fontes(), llm, agora=self.relogio())
+                lista = resolver_fatos(lista, self._fontes(), llm, dominio=self.dominio, agora=self.relogio())
                 proxima, lista = nova_rodada(lista)
                 nova = proxima if proxima.perguntas else None
 
@@ -992,7 +998,13 @@ class Estudio:
         if substituida is not None:
             ids += [r.id for r in ws.listar_requisitos() if substituida.id in r.decisoes and r.id not in ids]
         afetados = [itens.get(i) or self.ler_item(ws, i) for i in ids]
-        inc = incorporar(decisao, [a for a in afetados if a is not None], llm, substituida=substituida)
+        inc = incorporar(
+            decisao,
+            [a for a in afetados if a is not None],
+            llm,
+            dominio=self.dominio,
+            substituida=substituida,
+        )
         itens.update({i.id: i for i in [*inc.requisitos, *inc.diagramas]})
         revisados = []
         for i in ids if revisar else []:
@@ -1052,6 +1064,7 @@ class Estudio:
                 [d for d in abaixo if d.status is StatusPergunta.ABERTA],
                 self._requisitos_de(ws, [c, *abaixo]),
                 llm,
+                dominio=self.dominio,
             )
             veredictos += [(c.id, v) for v in impacto.veredictos]
             novas += [n.model_copy(update={"id": numerar("PRG")}) for n in impacto.novas]
@@ -1080,6 +1093,7 @@ class Estudio:
             [d for d in abaixo if d.status is StatusPergunta.ABERTA],
             self._requisitos_de(ws, [p, *abaixo]),
             self._llm_auditado(usuario, ws, p.entrevista_id),
+            dominio=self.dominio,
         )
         agora = self.relogio()
         previsao = aplicar_impacto(
@@ -1162,7 +1176,7 @@ class Estudio:
             termos, revisados = self._incorporar(ws, usuario, llm, decisao, anterior, itens, revisar=True)
             rodada: Rodada | None = None
             if cascata.reabertas or novas:
-                lista = resolver_fatos(lista, self._fontes(), llm, agora=agora)
+                lista = resolver_fatos(lista, self._fontes(), llm, dominio=self.dominio, agora=agora)
                 proxima, lista = nova_rodada(lista)
                 rodada = proxima if proxima.perguntas else None
             alterada = next(q for q in lista if q.id == p.id)

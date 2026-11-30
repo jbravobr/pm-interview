@@ -38,6 +38,7 @@ class ConfiguracaoWeb(BaseSettings):
     secret_key: SecretStr | None = None
     usuarios_dev: str = USUARIOS_DEV_PADRAO
     dados: Path = Path("data")
+    dominio: str = "bancario"
     host: str = "127.0.0.1"
     porta: int = 8000
     chave_rastreador: str = "REQ"

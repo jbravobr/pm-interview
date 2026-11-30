@@ -76,6 +76,7 @@ def preparar(dados: Path) -> None:
     est = Estudio.configurado(
         dados,
         renderizar,
+        dominio="bancario",
         llm=ConfiguracaoLLM(_env_file=None, provedor="fake"),
         conectores=ConfiguracaoConectores(_env_file=None),
     )

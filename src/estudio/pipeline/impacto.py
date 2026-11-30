@@ -96,6 +96,8 @@ def avaliar_impacto(
     pendentes: Sequence[Pergunta],
     requisitos: Sequence[Requisito],
     llm: LLM,
+    *,
+    dominio: str,
 ) -> Impacto:
     p = alteracao.pergunta
     contexto = {
@@ -114,7 +116,7 @@ def avaliar_impacto(
             for r in requisitos
         ],
     }
-    prompt = carregar("avaliar_impacto")
+    prompt = carregar("avaliar_impacto", dominio)
     saida = gerar_validado(
         llm, "avaliar_impacto", prompt.texto, montar_usuario(contexto), SaidaAvaliacaoImpacto
     )

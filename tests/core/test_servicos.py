@@ -82,6 +82,7 @@ def estudio(tmp_path, wiki):
         LLMFake(),
         renderizar_falso,
         Conectores([FonteDocs()], Rastreador(), wiki),
+        dominio="bancario",
         relogio=lambda: datetime(2026, 11, 29, 16, 0, tzinfo=UTC),
     )
 
@@ -249,6 +250,7 @@ def test_configurado_monta_llm_e_conectores_pela_configuracao(tmp_path):
     estudio = Estudio.configurado(
         tmp_path,
         renderizar_falso,
+        dominio="bancario",
         llm=ConfiguracaoLLM(provedor="fake"),
         conectores=ConfiguracaoConectores(_env_file=None, fontes=["fake"]),
     )

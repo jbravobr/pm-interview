@@ -184,7 +184,9 @@ def test_analisar_com_fake_descarta_fonte_inventada_e_gera_relatorio():
             return resposta
 
     e, t = _entrevista_e_transcricao()
-    a = analisar(e, [t], FakeQueInventa(), renderizar_falso, proximo_id=lambda p: f"{p}-0001")
+    a = analisar(
+        e, [t], FakeQueInventa(), renderizar_falso, dominio="bancario", proximo_id=lambda p: f"{p}-0001"
+    )
     assert [r.id for r in a.resultado.requisitos] == ["RF-0001", "RNF-0001"]
     assert {
         d.id
@@ -219,10 +221,24 @@ def test_tarefa_opcional_invalida_vira_falha_no_relatorio_e_requisitos_propagam(
             return RespostaLLM({"lixo": 1}, resposta.uso) if tarefa == self.quebrar else resposta
 
     e, t = _entrevista_e_transcricao()
-    a = analisar(e, [t], FakeQueQuebra("jornadas"), renderizar_falso, proximo_id=lambda p: f"{p}-0001")
+    a = analisar(
+        e,
+        [t],
+        FakeQueQuebra("jornadas"),
+        renderizar_falso,
+        dominio="bancario",
+        proximo_id=lambda p: f"{p}-0001",
+    )
     assert a.resultado.jornadas == [] and "## Falhas de tarefa" in a.relatorio_md
     with pytest.raises(SaidaInvalida):
-        analisar(e, [t], FakeQueQuebra("requisitos"), renderizar_falso, proximo_id=lambda p: f"{p}-0001")
+        analisar(
+            e,
+            [t],
+            FakeQueQuebra("requisitos"),
+            renderizar_falso,
+            dominio="bancario",
+            proximo_id=lambda p: f"{p}-0001",
+        )
 
 
 def test_falha_de_renderizacao_descarta_o_diagrama_e_avisa():
@@ -232,7 +248,7 @@ def test_falha_de_renderizacao_descarta_o_diagrama_e_avisa():
         return renderizar_falso(modelo)
 
     e, t = _entrevista_e_transcricao()
-    a = analisar(e, [t], LLMFake(), renderizar, proximo_id=lambda p: f"{p}-0001")
+    a = analisar(e, [t], LLMFake(), renderizar, dominio="bancario", proximo_id=lambda p: f"{p}-0001")
     assert a.resultado.sequencias == [] and "SEQ-0001" not in a.artefatos
     assert (
         "SEQ-0001: diagrama descartado; a renderização falhou (ValueError: participante desconhecido)"
@@ -250,6 +266,8 @@ def test_status_e_publicacoes_vindos_do_llm_sao_ignorados():
             return resposta
 
     e, t = _entrevista_e_transcricao()
-    a = analisar(e, [t], FakeQueSePublica(), renderizar_falso, proximo_id=lambda p: f"{p}-0001")
+    a = analisar(
+        e, [t], FakeQueSePublica(), renderizar_falso, dominio="bancario", proximo_id=lambda p: f"{p}-0001"
+    )
     assert a.resultado.requisitos
     assert {(r.status.value, str(r.publicacoes)) for r in a.resultado.requisitos} == {("rascunho", "{}")}

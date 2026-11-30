@@ -79,7 +79,9 @@ def criar_app(
     Sem `llm` e `conectores`, o LLM, as fontes, o rastreador e a wiki vêm da configuração salva pela tela de
     Configurações (`estudio.config.ConfiguracaoStore`), com as variáveis `ESTUDIO_*` por cima."""
     cfg = cfg or ConfiguracaoWeb()
-    estudio = estudio or Estudio.configurado(cfg.dados, renderizar, llm=llm, conectores=conectores)
+    estudio = estudio or Estudio.configurado(
+        cfg.dados, renderizar, dominio=cfg.dominio, llm=llm, conectores=conectores
+    )
     autenticacao = _autenticacao(cfg, cliente_idp)
     externo = autenticacao.origem_externa
     if cfg.secret_key is None:

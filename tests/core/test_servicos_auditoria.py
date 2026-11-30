@@ -39,6 +39,7 @@ def estudio(tmp_path, llm):
         llm,
         renderizar_falso,
         Conectores([FonteDocs()], Rastreador(), WikiFalsa()),
+        dominio="bancario",
         relogio=_relogio(),
         configuracao=ConfiguracaoStore(tmp_path, env_file=None),
     )
@@ -182,7 +183,7 @@ def test_configurado_usa_o_store_e_recarrega(tmp_path, monkeypatch):
         monkeypatch.delenv(nome)
     store = ConfiguracaoStore(tmp_path)
     store.ativar_llm(ADMIN, "fake")
-    estudio = Estudio.configurado(tmp_path, renderizar_falso)
+    estudio = Estudio.configurado(tmp_path, renderizar_falso, dominio="bancario")
     assert estudio.llm.info.provedor == "fake" and estudio.configuracao is not None
     assert [f.nome for f in estudio.conectores.fontes] == ["fake"]
     store.salvar_perfil_llm(
@@ -230,6 +231,7 @@ def test_cpf_digitado_na_resposta_e_na_evidencia_nao_sai_da_fronteira(tmp_path, 
         llm,
         renderizar_falso,
         Conectores([FonteComPII()], Rastreador(), WikiFalsa()),
+        dominio="bancario",
         relogio=_relogio(),
     )
     projeto, ent = _analisada(estudio, analista)
