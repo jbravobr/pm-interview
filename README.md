@@ -19,7 +19,7 @@ Estas são as capacidades que o código desta branch entrega:
 - **Árvore de decisão.** A aba mostra cada pergunta abaixo da pergunta de que depende, com o histórico de respostas. Para alterar uma resposta, o Estúdio mostra antes a prévia do impacto: as perguntas que reabrem, as que mantêm a resposta, as que ficam suspensas e as novas. Nada é gravado antes da confirmação.
 - **Rascunho e retomada.** A tela do questionamento salva o que a pessoa marca ou escreve antes do envio. O painel lista as entrevistas em questionamento para continuar, primeiro as que têm um rascunho seu.
 - **Auditoria.** Cada operação vira um commit no repositório do projeto, com a pessoa como autora, e um evento num log encadeado por hash. As telas filtram os eventos e exportam CSV.
-- **Custo por entrevista.** Cada chamada ao LLM guarda os tokens e o custo. As telas somam o custo por tarefa, por modelo, por entrevista, por projeto e por mês.
+- **Custo por entrevista.** Cada chamada ao LLM guarda os tokens e o custo. As telas somam o custo por tarefa, por modelo, por entrevista, por projeto e por mês. Um selo no menu lateral diz quando o LLM em execução gera custo.
 - **Configurações plug'n'play.** O `admin` troca o LLM, as fontes de fatos, o rastreador e a wiki na tela **Configurações**, sem reiniciar o servidor. Os segredos ficam cifrados.
 - **Tarefas em segundo plano.** A análise, as rodadas, a alteração de resposta e a publicação rodam fora da requisição, com barra de progresso, cancelamento e aviso de término.
 - **Login pelo Entra ID.** `ESTUDIO_AUTH=entra` troca o login de desenvolvimento pelo Microsoft Entra ID, com os papéis vindos de app roles ou de grupos.
@@ -76,7 +76,7 @@ O custo abaixo foi medido em novembro de 2026, com o provedor `claude_code` e o 
 
 O custo cresce com o tamanho das transcrições e com o número de perguntas. Para acompanhar o gasto, abra a tela **Custo** do projeto ou da entrevista. O painel mostra o custo do mês.
 
-TODO-CONFERIR: a correção em andamento põe na interface um selo com o LLM ativo, que diz se ele é pago, e um aviso antes da análise e de cada rodada. Confira o commit e descreva aqui o que a pessoa vê.
+A interface avisa, mas não bloqueia. No pé do menu lateral, ao lado de **Sandbox**, um selo mostra o LLM em execução e diz "pago" quando ele gera custo. Na entrevista, o passo **Analisar transcrições** mostra quanto uma análise custa em média com esse provedor, pela auditoria de todos os projetos. Na tela **Questionamento**, o envio das respostas mostra quanto a entrevista custou até agora. Iniciar o questionamento e alterar uma resposta também chamam o LLM, sem aviso.
 
 ### Testes e lint
 

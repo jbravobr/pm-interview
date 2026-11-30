@@ -409,7 +409,9 @@ Dentro de uma entrevista, os caminhos começam em `/projetos/{projeto_id}/entrev
 
 As telas de custo mostram o valor em US$. O valor em R$ só aparece com uma taxa de câmbio, salva em **Configurações** ou em `ESTUDIO_USD_BRL`. O custo de uma chamada vem do provedor, da tabela de preços ou fica desconhecido. Só o valor do provedor é cobrado de fato. Nos outros casos, a tela marca o total como estimativa, e com uma chamada sem preço o total é um piso. O Estúdio não tem teto de custo. As telas mostram o gasto depois de cada chamada.
 
-TODO-CONFERIR: a correção em andamento põe um selo com o LLM ativo, que diz se ele é pago, e um aviso antes da análise e de cada rodada. Confira o commit e descreva aqui o selo, o aviso e as rotas que os mostram.
+**Selo do LLM.** `pagina`, em `src/estudio/web/base.py`, passa a toda tela logada o `SeloLLM` do LLM em execução, montado por `selo_llm` em `src/estudio/web/apresentacao.py`. O mapa `PROVEDORES_LLM` dá o rótulo pelo adaptador e diz se ele gera custo. Por isso, o Claude no Foundry aparece como **Claude API**, e o Foundry OpenAI e o Azure OpenAI aparecem como **API compatível com OpenAI**. Só o `fake` é gratuito. O `openai_compat` e um provedor fora do mapa contam como pagos, porque a tela não sabe se o `openai_compat` aponta para um Ollama local. O selo fica no pé do menu lateral e, para o `admin`, leva a `/configuracoes/llm`.
+
+Com um provedor pago, a macro `aviso_custo` põe um aviso em dois lugares. Na entrevista, ao lado do passo **Analisar transcrições**, o aviso traz `media_por_analise`, de `src/estudio/store/custos.py`. A média soma as chamadas das tarefas de análise do provedor em todos os projetos e divide pelas análises concluídas. As chamadas de uma análise que falhou entram no custo e não na contagem, então a média erra para cima. No questionamento, ao lado do envio das respostas, o aviso traz o custo da entrevista até agora. Os dois avisos são texto e não bloqueiam o envio.
 
 As ações da entrevista são POST nestes caminhos:
 

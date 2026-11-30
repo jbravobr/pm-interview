@@ -10,9 +10,9 @@ A revisão da arquitetura acrescentou dois itens achados no código. O texto de 
 
 Com o executável `claude` no `PATH` e sem configuração salva, `provedor_padrao` escolhe o `claude_code`. Cada chamada roda `claude -p` com a conta logada no Claude Code e tem custo. O Estúdio não limita o gasto por chamada, por entrevista nem por mês. A falta de teto é decisão do usuário. As telas **Custo** mostram o gasto depois de cada chamada. O [README](../README.md#custo-com-o-llm-real) traz o custo medido numa entrevista de exemplo.
 
-TODO-CONFERIR: a correção em andamento põe na interface um selo com o LLM ativo, que diz se ele é pago, e um aviso antes da análise e de cada rodada. Confira o commit e descreva aqui o comportamento final.
+A interface avisa, mas não bloqueia. Um selo no menu lateral mostra o LLM em execução e marca "pago". Dois avisos mostram o custo antes da análise e antes do envio das respostas. Iniciar o questionamento, avaliar o impacto de uma alteração e confirmar a alteração também chamam o LLM e não mostram aviso. O `openai_compat` conta sempre como pago, porque a tela não sabe se ele aponta para um Ollama local.
 
-- **Origem:** `src/estudio/llm/fabrica.py` (`provedor_padrao`) e `decisions.tsv`, linha `auditoria` de `2026-11-30T02:41:51Z`.
+- **Origem:** `src/estudio/llm/fabrica.py` (`provedor_padrao`), `src/estudio/web/apresentacao.py` (`PROVEDORES_LLM`) e `decisions.tsv`, linha `auditoria` de `2026-11-30T02:41:51Z`.
 
 ## Segurança e dados pessoais
 
