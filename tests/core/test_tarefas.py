@@ -1,0 +1,482 @@
+"""Tarefas em segundo plano: reducer puro, armazém em JSON e executor sobre o LLM fake com latência."""
+
+import logging
+import threading
+import time
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+import pytest
+
+from estudio import progresso
+from estudio.connectors import Conectores
+from estudio.connectors.fake import RastreadorFake, WikiFake
+from estudio.domain.models import StatusEntrevista, StatusPergunta
+from estudio.llm.fake import LLMFake
+from estudio.servicos import Arquivo, Estudio
+from estudio.tarefas import (
+    INTERROMPIDA,
+    ArmazemTarefas,
+    Cancelou,
+    Concluiu,
+    EstadoEtapa,
+    EstadoTarefa,
+    Etapa,
+    EtapaIniciou,
+    Executor,
+    FalhaTarefa,
+    Falhou,
+    Iniciou,
+    PediuCancelamento,
+    Resultado,
+    Tarefa,
+    TarefaEmAndamento,
+    aplicar,
+)
+
+from .conftest import renderizar_falso
+
+SAMPLES = Path(__file__).parents[2] / "samples" / "transcricoes"
+T0 = datetime(2026, 11, 29, 14, 2, tzinfo=UTC)
+ETAPAS_ANALISE = [
+    ("requisitos", "Requisitos"),
+    ("processos", "Processos"),
+    ("sequencias", "Sequências"),
+    ("workflows", "Workflows"),
+    ("jornadas", "Jornadas"),
+    ("perguntas", "Perguntas"),
+    ("glossario", "Glossário"),
+    ("gravar", "Gravação"),
+]
+ROTULOS = {"incorporar_resposta": "Incorporando respostas"}
+P, R, F, X, S = (
+    EstadoEtapa.PENDENTE,
+    EstadoEtapa.RODANDO,
+    EstadoEtapa.FEITA,
+    EstadoEtapa.FALHOU,
+    EstadoEtapa.PULADA,
+)
+
+
+# ---------- reducer ----------
+
+
+def _tarefa(id_: str = "0" * 32, **extra) -> Tarefa:
+    etapas = [
+        Etapa(chave=c, rotulo=r)
+        for c, r in [("requisitos", "Requisitos"), ("processos", "Processos"), ("gravar", "Gravação")]
+    ]
+    return Tarefa(
+        id=id_,
+        tipo="analise",
+        titulo="Análise de ENT-0001",
+        usuario="ana",
+        projeto_id="credito-pj",
+        entrevista_id="ENT-0001",
+        etapas=etapas,
+        criada_em=T0,
+        **extra,
+    )
+
+
+def _seguir(t: Tarefa, *eventos) -> Tarefa:
+    """Aplica os eventos um segundo depois do outro."""
+    for i, evento in enumerate(eventos, 1):
+        t = aplicar(t, evento, T0 + timedelta(seconds=i), ROTULOS)
+    return t
+
+
+def _estados(t: Tarefa) -> list[EstadoEtapa]:
+    return [e.estado for e in t.etapas]
+
+
+def test_reducer_sequencia_feliz():
+    t = _seguir(_tarefa(), Iniciou(), EtapaIniciou("requisitos"))
+    assert (t.estado, t.iniciada_em, t.etapa_atual.chave, t.fracao) == (
+        EstadoTarefa.RODANDO,
+        T0 + timedelta(seconds=1),
+        "requisitos",
+        0,
+    )
+
+    t = aplicar(t, EtapaIniciou("processos"), T0 + timedelta(seconds=5), ROTULOS)
+    assert _estados(t) == [F, R, P] and t.fracao == pytest.approx(1 / 3)
+    assert t.etapas[0].fim == t.etapas[1].inicio == T0 + timedelta(seconds=5)
+
+    t = _seguir(t, EtapaIniciou("gravar"), Concluiu("ENT-0001 analisada", "/projetos/x", {"requisitos": 12}))
+    assert t.estado is EstadoTarefa.CONCLUIDA and not t.ativa and t.etapa_atual is None
+    assert _estados(t) == [F, F, F] and t.fracao == 1
+    assert (t.mensagem, t.link, t.resultado) == ("ENT-0001 analisada", "/projetos/x", {"requisitos": 12})
+    assert t.terminada_em == T0 + timedelta(seconds=2)
+
+
+def test_reducer_repetir_chave_soma_chamadas_sem_etapa_nova():
+    t = _seguir(_tarefa(), Iniciou(), EtapaIniciou("requisitos"), EtapaIniciou("requisitos"))
+    assert len(t.etapas) == 3 and _estados(t) == [R, P, P]
+    assert (t.etapas[0].chamadas, t.etapas[0].inicio) == (2, T0 + timedelta(seconds=2))
+
+    t = _seguir(t, EtapaIniciou("processos"), EtapaIniciou("requisitos"))
+    assert _estados(t) == [R, F, P] and t.etapas[0].chamadas == 3 and t.etapas[0].fim is None
+
+
+def test_reducer_chave_desconhecida_vira_etapa_nova_no_fim():
+    t = _seguir(
+        _tarefa(), Iniciou(), EtapaIniciou("incorporar_resposta"), EtapaIniciou("incorporar_resposta")
+    )
+    nova = t.etapas[-1]
+    assert (nova.chave, nova.rotulo, nova.estado, nova.chamadas) == (
+        "incorporar_resposta",
+        "Incorporando respostas",
+        R,
+        2,
+    )
+    t = _seguir(t, EtapaIniciou("avaliar_impacto"))
+    assert [e.chave for e in t.etapas][-2:] == ["incorporar_resposta", "avaliar_impacto"]
+    assert t.etapas[-1].rotulo == "avaliar_impacto" and _estados(t) == [P, P, P, F, R]
+
+
+def test_reducer_concluir_pula_pendentes():
+    t = _seguir(_tarefa(), Iniciou(), EtapaIniciou("requisitos"), Concluiu("pronto"))
+    assert _estados(t) == [F, S, S] and t.fracao == 1
+
+
+def test_reducer_falhar_e_cancelar_fecham_a_etapa_que_rodava():
+    rodando = _seguir(_tarefa(), Iniciou(), EtapaIniciou("requisitos"), EtapaIniciou("processos"))
+    falha = FalhaTarefa(status=502, titulo="LLM fora do ar", detalhe="Tente de novo em alguns minutos.")
+    falhou = _seguir(rodando, Falhou(falha))
+    assert falhou.estado is EstadoTarefa.FALHOU and falhou.falha == falha and _estados(falhou) == [F, X, P]
+
+    cancelada = _seguir(rodando, PediuCancelamento(), PediuCancelamento(), Cancelou())
+    assert cancelada.estado is EstadoTarefa.CANCELADA and _estados(cancelada) == [F, F, P]
+    assert _seguir(_tarefa(), Cancelou()).estado is EstadoTarefa.CANCELADA
+
+
+@pytest.mark.parametrize(
+    ("antes", "evento", "mensagem"),
+    [
+        ([Iniciou()], Iniciou(), "não vale no estado rodando"),
+        ([], EtapaIniciou("requisitos"), "não vale no estado na_fila"),
+        ([], Concluiu("pronto"), "não vale no estado na_fila"),
+        ([], PediuCancelamento(), "não vale no estado na_fila"),
+        ([Iniciou()], Cancelou(), "sem pedido de cancelamento"),
+        ([Iniciou(), Concluiu("pronto")], Falhou(INTERROMPIDA), "não vale no estado concluida"),
+        ([Iniciou(), Concluiu("pronto")], EtapaIniciou("gravar"), "não vale no estado concluida"),
+        ([Iniciou(), Concluiu("pronto")], PediuCancelamento(), "já terminou"),
+        ([Cancelou()], Cancelou(), "já terminou"),
+    ],
+)
+def test_reducer_transicao_invalida_levanta(antes, evento, mensagem):
+    t = _seguir(_tarefa(), *antes)
+    with pytest.raises(ValueError, match=mensagem):
+        aplicar(t, evento, T0, ROTULOS)
+
+
+def test_reducer_tarefa_nao_cancelavel_recusa_cancelamento():
+    t = _tarefa(cancelavel=False)
+    for antes, evento in [([], Cancelou()), ([Iniciou()], PediuCancelamento())]:
+        with pytest.raises(ValueError, match="não pode ser cancelada"):
+            aplicar(_seguir(t, *antes), evento, T0, ROTULOS)
+
+
+def test_tarefa_recusa_chave_de_etapa_repetida():
+    with pytest.raises(ValueError, match="chave repetida"):
+        Tarefa.model_validate({**_tarefa().model_dump(), "etapas": [{"chave": "a", "rotulo": "A"}] * 2})
+
+
+# ---------- progresso ----------
+
+
+def test_notificar_sem_ouvinte_nao_faz_nada_e_ouvindo_restaura_o_anterior():
+    progresso.notificar("requisitos")
+    fora, dentro = [], []
+    with progresso.ouvindo(fora.append):
+        progresso.notificar("a")
+        with progresso.ouvindo(dentro.append):
+            progresso.notificar("b")
+        progresso.notificar("c")
+    progresso.notificar("d")
+    assert (fora, dentro) == (["a", "c"], ["b"])
+
+
+# ---------- Estúdio com LLM lento ----------
+
+
+class LLMLento:
+    """Repassa ao LLM depois de `atraso_s`. Na tarefa `pausar_em`, avisa `chegou` e espera `liberar`."""
+
+    def __init__(self, llm: LLMFake, atraso_s: float, *, pausar_em: str | None = None):
+        self.info = llm.info
+        self.llm = llm
+        self.atraso_s = atraso_s
+        self.pausar_em = pausar_em
+        self.chegou = threading.Event()
+        self.liberar = threading.Event()
+
+    def gerar_json(self, tarefa, sistema, usuario, schema):
+        if tarefa == self.pausar_em:
+            self.chegou.set()
+            self.liberar.wait(5)
+        time.sleep(self.atraso_s)
+        return self.llm.gerar_json(tarefa, sistema, usuario, schema)
+
+
+def _montar(raiz: Path, llm, analista):
+    """Estúdio com a amostra A carregada: entrevista em `transcricoes_carregadas`."""
+    estudio = Estudio(
+        raiz, llm, renderizar_falso, Conectores([], RastreadorFake(), WikiFake()), relogio=lambda: T0
+    )
+    projeto = estudio.criar_projeto(
+        analista, nome="Crédito PJ", descricao="Capital de giro.", segmento="PJ", produtos=["capital de giro"]
+    )
+    ent = estudio.criar_entrevista(
+        analista,
+        projeto.id,
+        titulo="Renovação de capital de giro",
+        area="Crédito PJ",
+        entrevistados=["Área"],
+        produto="capital de giro",
+        segmento="PJ",
+        data="2026-11-20",
+    )
+    nome = "a-capital-giro-pj.txt"
+    estudio.carregar_transcricoes(
+        analista, projeto.id, ent.id, [Arquivo(nome, (SAMPLES / nome).read_bytes())]
+    )
+    return estudio, projeto, ent
+
+
+def _descrever(e: BaseException) -> FalhaTarefa:
+    return FalhaTarefa(
+        status=422 if isinstance(e, ValueError) else 500, titulo="Não deu certo", detalhe=str(e)
+    )
+
+
+@pytest.fixture
+def executor(tmp_path):
+    ex = Executor(
+        ArmazemTarefas(tmp_path / "tarefas"), relogio=lambda: T0, rotulos=ROTULOS, descrever=_descrever
+    )
+    yield ex
+    ex.encerrar(timeout=2)
+
+
+@pytest.fixture
+def lento(tmp_path, analista):
+    llm = LLMLento(LLMFake(), 0.02, pausar_em="sequencias")
+    yield llm, *_montar(tmp_path / "estudio", llm, analista)
+    llm.liberar.set()
+
+
+def _submeter_analise(executor, estudio, analista, projeto, ent) -> Tarefa:
+    def trabalho() -> Resultado:
+        analise = estudio.analisar_entrevista(analista, projeto.id, ent.id)
+        return Resultado(
+            f"{ent.id} analisada",
+            link=f"/projetos/{projeto.id}/entrevistas/{ent.id}",
+            dados={"requisitos": len(analise.resultado.requisitos)},
+        )
+
+    return executor.submeter(
+        tipo="analise",
+        titulo=f"Análise de {ent.id}",
+        usuario=analista.login,
+        projeto_id=projeto.id,
+        entrevista_id=ent.id,
+        etapas=ETAPAS_ANALISE,
+        trabalho=trabalho,
+    )
+
+
+def test_analise_em_segundo_plano_mostra_progresso_e_persiste(executor, lento, analista, tmp_path):
+    llm, estudio, projeto, ent = lento
+    tarefa = _submeter_analise(executor, estudio, analista, projeto, ent)
+    assert tarefa.estado is EstadoTarefa.NA_FILA and executor.ativa(projeto.id).id == tarefa.id
+
+    assert llm.chegou.wait(2)
+    meio = executor.obter(tarefa.id)
+    assert meio.estado is EstadoTarefa.RODANDO and meio.etapa_atual.chave == "sequencias"
+    assert 0 < meio.fracao < 1 and meio.fracao == 2 / 8
+    assert _estados(meio) == [F, F, R, P, P, P, P, P]
+    assert [t.id for t in executor.ativas_de("ana")] == [tarefa.id]
+    llm.liberar.set()
+
+    fim = executor.aguardar(tarefa.id, timeout=5)
+    assert fim.estado is EstadoTarefa.CONCLUIDA, fim.falha
+    assert set(_estados(fim)) <= {F, S} and fim.fracao == 1
+    assert [e.chamadas for e in fim.etapas] == [1] * 8
+    assert fim.resultado["requisitos"] >= 10 and fim.link == f"/projetos/{projeto.id}/entrevistas/{ent.id}"
+    assert estudio.workspace(projeto.id).ler_entrevista(ent.id).status is StatusEntrevista.ANALISADA
+    assert executor.ativa(projeto.id) is None and executor.ativas_de("ana") == []
+    assert executor.recentes_de("ana", 5) == [fim]
+
+    pasta = tmp_path / "tarefas"
+    assert Tarefa.model_validate_json((pasta / f"{tarefa.id}.json").read_bytes()) == fim
+    assert ArmazemTarefas(pasta).ler(tarefa.id) == fim
+    assert not list(pasta.glob("*.tmp"))
+
+
+def _esperando(liberar: threading.Event, mensagem: str = "pronto"):
+    def trabalho() -> Resultado:
+        liberar.wait(5)
+        return Resultado(mensagem)
+
+    return trabalho
+
+
+def _submeter(executor, *, projeto_id, usuario="ana", titulo="Análise de ENT-0001", **extra) -> Tarefa:
+    return executor.submeter(
+        tipo=extra.pop("tipo", "analise"),
+        titulo=titulo,
+        usuario=usuario,
+        projeto_id=projeto_id,
+        entrevista_id=None,
+        etapas=extra.pop("etapas", []),
+        trabalho=extra.pop("trabalho", lambda: Resultado("pronto")),
+        **extra,
+    )
+
+
+def test_uma_tarefa_ativa_por_projeto(executor):
+    liberar = threading.Event()
+    try:
+        primeira = _submeter(executor, projeto_id="credito-pj", trabalho=_esperando(liberar))
+        with pytest.raises(TarefaEmAndamento) as erro:
+            _submeter(executor, projeto_id="credito-pj", usuario="bruno", titulo="Incorporação de ENT-0001")
+        assert erro.value.tarefa.id == primeira.id
+        assert str(erro.value) == (
+            "Já há uma tarefa em andamento neste projeto: “Análise de ENT-0001”, iniciada por ana às 14:02 UTC. "
+            "Aguarde terminar; a página avisa quando acabar."
+        )
+        outra = _submeter(executor, projeto_id="cartoes-pf")
+        conexao = _submeter(executor, projeto_id=None, tipo="teste_conexao", titulo="Teste do LLM")
+        assert executor.aguardar(outra.id, 2).estado is EstadoTarefa.CONCLUIDA
+        assert executor.aguardar(conexao.id, 2).estado is EstadoTarefa.CONCLUIDA
+    finally:
+        liberar.set()
+    assert executor.aguardar(primeira.id, 2).estado is EstadoTarefa.CONCLUIDA
+    assert (
+        executor.aguardar(_submeter(executor, projeto_id="credito-pj").id, 2).estado is EstadoTarefa.CONCLUIDA
+    )
+
+
+def test_cancelar_no_meio_da_analise_nao_muda_o_workspace(executor, lento, analista):
+    llm, estudio, projeto, ent = lento
+    ws = estudio.workspace(projeto.id)
+    head = ws.head()
+    tarefa = _submeter_analise(executor, estudio, analista, projeto, ent)
+    assert llm.chegou.wait(2)
+
+    with pytest.raises(PermissionError, match="Só quem iniciou a tarefa"):
+        executor.cancelar(tarefa.id, "bruno", admin=False)
+    pedido = executor.cancelar(tarefa.id, "ana", admin=False)
+    assert pedido.estado is EstadoTarefa.RODANDO and pedido.cancelamento_pedido
+    llm.liberar.set()
+
+    fim = executor.aguardar(tarefa.id, timeout=5)
+    assert fim.estado is EstadoTarefa.CANCELADA and _estados(fim) == [F, F, F, P, P, P, P, P]
+    assert llm.llm.chamadas == ["requisitos", "processos", "sequencias"]
+    assert ws.head() == head
+    assert ws.ler_entrevista(ent.id).status is StatusEntrevista.TRANSCRICOES_CARREGADAS
+    assert executor.ativa(projeto.id) is None
+
+
+def test_cancelar_na_fila_por_admin_e_recusar_nao_cancelavel(tmp_path):
+    ex = Executor(ArmazemTarefas(tmp_path), trabalhadores=1, relogio=lambda: T0, descrever=_descrever)
+    liberar, rodou = threading.Event(), []
+    try:
+        ocupada = _submeter(ex, projeto_id=None, trabalho=_esperando(liberar), cancelavel=False)
+        na_fila = _submeter(
+            ex,
+            projeto_id="credito-pj",
+            usuario="bruno",
+            trabalho=lambda: rodou.append(1) or Resultado("rodou"),
+        )
+        assert ex.cancelar(na_fila.id, "carla", admin=True).estado is EstadoTarefa.CANCELADA
+        assert ex.ativa("credito-pj") is None
+        with pytest.raises(ValueError, match="não pode ser cancelada"):
+            ex.cancelar(ocupada.id, "ana", admin=False)
+    finally:
+        liberar.set()
+    assert ex.aguardar(ocupada.id, 2).estado is EstadoTarefa.CONCLUIDA
+    ex.encerrar(timeout=2)
+    assert rodou == []
+    with pytest.raises(ValueError, match="já terminou"):
+        ex.cancelar(na_fila.id, "bruno", admin=False)
+    with pytest.raises(KeyError):
+        ex.obter("f" * 32)
+
+
+def test_trabalho_que_falha_termina_falhou_e_o_worker_segue(tmp_path, caplog):
+    ex = Executor(ArmazemTarefas(tmp_path), trabalhadores=1, relogio=lambda: T0, descrever=_descrever)
+
+    def quebra() -> Resultado:
+        progresso.notificar("requisitos")
+        raise ValueError("a transcrição está vazia")
+
+    with caplog.at_level(logging.ERROR, logger="estudio.tarefas"):
+        falhou = ex.aguardar(
+            _submeter(ex, projeto_id="credito-pj", trabalho=quebra, etapas=ETAPAS_ANALISE).id, 2
+        )
+    assert falhou.estado is EstadoTarefa.FALHOU
+    assert falhou.falha == FalhaTarefa(status=422, titulo="Não deu certo", detalhe="a transcrição está vazia")
+    assert _estados(falhou) == [X, P, P, P, P, P, P, P]
+    assert any(r.exc_info and r.exc_info[0] is ValueError for r in caplog.records)
+
+    assert ex.aguardar(_submeter(ex, projeto_id="credito-pj").id, 2).estado is EstadoTarefa.CONCLUIDA
+    ex.encerrar(timeout=2)
+
+
+def test_reinicio_marca_tarefa_ativa_como_interrompida(tmp_path):
+    pasta = tmp_path / "tarefas"
+    pasta.mkdir()
+    rodando = _seguir(_tarefa("a" * 32), Iniciou(), EtapaIniciou("requisitos"), EtapaIniciou("processos"))
+    concluida = _seguir(_tarefa("b" * 32), Iniciou(), Concluiu("pronto"))
+    for t in (rodando, concluida, _tarefa("c" * 32)):
+        (pasta / f"{t.id}.json").write_text(t.model_dump_json(), encoding="utf-8")
+
+    armazem = ArmazemTarefas(pasta)
+    lida = armazem.ler(rodando.id)
+    assert lida.estado is EstadoTarefa.FALHOU and _estados(lida) == [F, X, P]
+    assert (lida.falha.status, lida.falha.titulo, lida.falha.detalhe) == (
+        500,
+        "Tarefa interrompida",
+        "O servidor reiniciou durante a tarefa. Rode a operação de novo.",
+    )
+    assert armazem.ler("c" * 32).falha == INTERROMPIDA
+    assert armazem.ler(concluida.id) == concluida
+    assert Tarefa.model_validate_json((pasta / f"{rodando.id}.json").read_bytes()) == lida
+    with pytest.raises(KeyError):
+        armazem.ler("../" + "a" * 29)
+
+    ex = Executor(armazem, descrever=_descrever)
+    assert ex.obter(rodando.id) == lida and ex.ativas_de("ana") == [] and len(ex.recentes_de("ana", 2)) == 2
+    ex.encerrar(timeout=2)
+
+
+# ---------- ganchos nos casos de uso ----------
+
+
+def test_casos_de_uso_avisam_as_etapas_e_cancelar_antes_de_gravar_nao_grava(tmp_path, analista):
+    llm = LLMFake()
+    estudio, projeto, ent = _montar(tmp_path, llm, analista)
+    ws = estudio.workspace(projeto.id)
+
+    vistas: list[str] = []
+    with progresso.ouvindo(vistas.append):
+        estudio.analisar_entrevista(analista, projeto.id, ent.id)
+    assert vistas == [chave for chave, _ in ETAPAS_ANALISE]
+
+    rodada = estudio.iniciar_questionamento(analista, projeto.id, ent.id)
+    head = ws.head()
+
+    def cancelar_ao_gravar(etapa: str) -> None:
+        vistas.append(etapa)
+        if etapa == "gravar":
+            raise progresso.Cancelada(etapa)
+
+    vistas.clear()
+    with progresso.ouvindo(cancelar_ao_gravar), pytest.raises(progresso.Cancelada):
+        estudio.responder_perguntas(analista, projeto.id, ent.id, {p.id: "sim" for p in rodada.perguntas})
+    assert "incorporar_resposta" in vistas and vistas[-1] == "gravar"
+    assert ws.head() == head
+    assert all(ws.ler_pergunta(p.id).status is StatusPergunta.ABERTA for p in rodada.perguntas)
