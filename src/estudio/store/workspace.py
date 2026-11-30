@@ -345,6 +345,12 @@ class Workspace:
     def salvar_analise(self, entrevista_id: str, markdown: str) -> None:
         self._escrever(f"entrevistas/{self._id(entrevista_id)}/analise.md", markdown)
 
+    def salvar_desfecho(self, entrevista_id: str, markdown: str) -> None:
+        self._escrever(f"entrevistas/{self._id(entrevista_id)}/desfecho.md", markdown)
+
+    def ler_desfecho(self, entrevista_id: str) -> str:
+        return self.ler_texto(f"entrevistas/{self._id(entrevista_id)}/desfecho.md")
+
     @staticmethod
     def _id(id_: str) -> str:
         if not _ID.match(id_):
@@ -608,6 +614,11 @@ class Workspace:
                     "de prompt."
                 ),
                 (
+                    "- `entrevistas/<ENT>/desfecho.md`: o desfecho com que a área concordou ao confirmar o entendimento "
+                    "(requisitos por tipo, decisões vigentes, fatos das fontes e glossário), e que o aceite aprova. "
+                    "Regravado a cada confirmação; o sha256 dele fica no evento `entrevista.confirmar`."
+                ),
+                (
                     "- `perguntas/<id>.yaml` e `decisoes/<id>.md` (ADR): o questionamento com a área. Toda decisão aponta "
                     "para a pergunta de origem; todo requisito alterado por decisão lista o id dela em `decisoes`."
                 ),
@@ -632,7 +643,7 @@ class Workspace:
                 "### Entrevistas",
                 "",
                 tabela(
-                    ["Id", "Título", "Área", "Produto", "Status"],
+                    ["Id", "Título", "Área", "Produto", "Status", "Desfecho"],
                     [
                         [
                             f"[{e.id}](entrevistas/{e.id}/entrevista.yaml)",
@@ -640,6 +651,9 @@ class Workspace:
                             e.area,
                             e.produto,
                             e.status.value,
+                            f"[desfecho.md](entrevistas/{e.id}/desfecho.md)"
+                            if (self.dir / "entrevistas" / e.id / "desfecho.md").is_file()
+                            else "—",
                         ]
                         for e in self.listar_entrevistas()
                     ],

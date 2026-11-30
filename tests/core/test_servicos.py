@@ -1,3 +1,4 @@
+import hashlib
 from collections import Counter
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -351,6 +352,44 @@ def _confirmada(estudio, ana, area, projeto_id, arquivo):
     ent = _respondida(estudio, ana, area, projeto_id, arquivo)
     rejeitar_conflitos(estudio, area, projeto_id, ent.id)
     return estudio.confirmar_entendimento(area, projeto_id, ent.id)
+
+
+def test_confirmar_grava_o_desfecho_no_commit_e_o_sha_no_evento(estudio, ana, area):
+    projeto = estudio.criar_projeto(
+        ana, nome="Desfecho", descricao="x", segmento="PJ", produtos=["capital de giro"]
+    )
+    ws = estudio.workspace(projeto.id)
+    ent = _respondida(estudio, ana, area, projeto.id, CASOS[0][0])
+    (conflitante,) = rejeitar_conflitos(estudio, area, projeto.id, ent.id)
+    previa = estudio.desfecho(ws, ws.ler_entrevista(ent.id))
+
+    estudio.confirmar_entendimento(area, projeto.id, ent.id)
+
+    caminho = f"entrevistas/{ent.id}/desfecho.md"
+    assert ws.ler_desfecho(ent.id) == previa, "a confirmação grava o que a tela mostrou"
+    (evento,) = estudio.auditoria(projeto.id).consultar(acao="entrevista.confirmar")
+    assert evento.detalhes["desfecho_sha256"] == hashlib.sha256((ws.dir / caminho).read_bytes()).hexdigest()
+    commit = ws.historico()[0]
+    assert commit.mensagem.startswith("confirmar(") and ws.historico(caminho)[0] == commit
+    assert f"| [desfecho.md]({caminho}) |" in ws.ler_texto("AGENTS.md")
+    assert f"| {conflitante} | Funcional |" in previa.split("### Rejeitados", 1)[1]
+    assert "| PRG-0001: Existe política vigente" in previa and "| https://wiki/pol |" in previa
+    for d in ws.listar_decisoes():
+        assert f"| {d.id} | {d.pergunta_id}: {d.titulo} | {d.decisao} |" in previa
+
+    estudio.reabrir_questionamento(area, projeto.id, ent.id)
+    outro = next(
+        r.id
+        for r in estudio.requisitos_da_entrevista(ws, ws.ler_entrevista(ent.id))
+        if r.status is StatusRequisito.RASCUNHO
+    )
+    estudio.transicionar_requisito(area, projeto.id, outro, "rejeitar")
+    estudio.confirmar_entendimento(area, projeto.id, ent.id)
+
+    regravado = ws.ler_desfecho(ent.id)
+    assert regravado != previa and f"| {outro} |" in regravado.split("### Rejeitados", 1)[1]
+    segundo = estudio.auditoria(projeto.id).consultar(acao="entrevista.confirmar")[-1]
+    assert segundo.detalhes["desfecho_sha256"] == hashlib.sha256(regravado.encode()).hexdigest()
 
 
 def test_confirmacao_bloqueada_por_conflito_e_por_funcional_sem_criterio(estudio, ana, area):

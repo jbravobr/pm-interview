@@ -49,6 +49,7 @@ from estudio.domain.models import (
 from estudio.domain.states import ENTREVISTA, REQUISITO, TransicaoInvalida
 from estudio.llm import LLM, ConfiguracaoLLM, ErroLLM, ErroProvedor, RespostaLLM, criar_llm
 from estudio.pipeline.analisar import Analise, Diagrama, Numerador, Renderizador, consolidar, executar_tarefas
+from estudio.pipeline.desfecho import desfecho_md
 from estudio.pipeline.impacto import (
     Alteracao,
     Cascata,
@@ -1425,16 +1426,21 @@ class Estudio:
             perguntas = ws.listar_perguntas(entrevista_id)
             if pendentes := self.bloqueios(ws, entrevista):
                 raise ConfirmacaoBloqueada(entrevista_id, pendentes)
+            desfecho = self.desfecho(ws, entrevista)
             entrevista = entrevista.model_copy(update={"status": novo})
             with ws.transacao(usuario, f"confirmar({entrevista_id}): entendimento confirmado") as w:
                 w.salvar_entrevista(entrevista)
+                w.salvar_desfecho(entrevista_id, desfecho)
                 self._registrar(
                     w,
                     usuario,
                     "entrevista.confirmar",
                     entrevista_id=entrevista_id,
                     alvo=entrevista_id,
-                    detalhes={"perguntas": len(perguntas)},
+                    detalhes={
+                        "perguntas": len(perguntas),
+                        "desfecho_sha256": hashlib.sha256(desfecho.encode()).hexdigest(),
+                    },
                 )
         return entrevista
 
@@ -1522,6 +1528,16 @@ class Estudio:
                     detalhes={"aprovados": ids, "sem_dona": sem_dona},
                 )
         return ids
+
+    def desfecho(self, ws: Workspace, entrevista: Entrevista) -> str:
+        """O desfecho de agora, byte a byte o que a confirmação gravaria."""
+        return desfecho_md(
+            entrevista,
+            self.requisitos_da_entrevista(ws, entrevista),
+            ws.listar_perguntas(entrevista.id),
+            ws.listar_decisoes(),
+            ws.ler_glossario(),
+        )
 
     def bloqueios(self, ws: Workspace, entrevista: Entrevista) -> list[Bloqueio]:
         """O que hoje impede a área de confirmar o entendimento da entrevista (`questionamento.bloqueios`)."""
