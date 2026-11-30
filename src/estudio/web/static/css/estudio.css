@@ -204,6 +204,13 @@ main:focus, [tabindex="-1"]:focus:not(:focus-visible) { outline: none; }
 .ambiente { display: inline-flex; align-items: center; gap: .35rem; width: fit-content; padding: .15rem .55rem;
   border-radius: var(--raio-pilula); background: rgb(245 196 107 / .14); color: #f5c46b; font-weight: 600; font-size: var(--t-xs);
   border: 1px solid rgb(245 196 107 / .35); }
+.trilho-selos { display: flex; flex-wrap: wrap; gap: .35rem; }
+.selo-llm { display: inline-flex; align-items: center; gap: .35rem; width: fit-content; padding: .15rem .55rem;
+  border-radius: var(--raio-pilula); background: rgb(255 255 255 / .08); color: var(--trilho-texto); font-weight: 600;
+  font-size: var(--t-xs); border: 1px solid rgb(255 255 255 / .18); text-decoration: none; }
+.selo-llm.pago { background: rgb(248 113 113 / .14); color: #fca5a5; border-color: rgb(248 113 113 / .35); }
+a.selo-llm:hover, a.selo-llm:focus-visible { text-decoration: underline; }
+.aviso-custo { display: flex; align-items: flex-start; gap: .35rem; margin-top: var(--e-2); }
 
 .topo {
   position: sticky; top: 0; z-index: 20; height: var(--topo-altura); display: flex; align-items: center; gap: var(--e-3);

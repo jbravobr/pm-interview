@@ -176,6 +176,7 @@ def entrevista(
             "progresso": progresso(perguntas),
             "rotulos_etapas": ROTULOS_ETAPAS,
             "tarefa_ativa": request.app.state.tarefas.ativa(projeto_id),
+            "media_analise": estudio.media_por_analise(),
         },
     )
 
@@ -320,6 +321,7 @@ def questionamento(
             "tem_questionario": atual > 0
             and f"questionarios/{entrevista_id}-rodada-{atual:02d}.md" in ws.arquivos(),
             "tarefa_ativa": request.app.state.tarefas.ativa(projeto_id),
+            "custo_entrevista": estudio.custo_entrevista(projeto_id, entrevista_id).total,
         },
     )
 

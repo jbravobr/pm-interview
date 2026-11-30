@@ -4,6 +4,10 @@
 <svg class="icone{% if classe %} {{ classe }}{% endif %}"{% if rotulo %} role="img" aria-label="{{ rotulo }}"{% else %} aria-hidden="true"{% endif %} focusable="false"><use href="{{ sprite }}#i-{{ nome }}"></use></svg>
 {%- endmacro %}
 
+{% macro aviso_custo(llm, href) -%}
+{% if llm and llm.pago %}<p class="nota aviso-custo">{{ ic("coins", "icone-sm") }}<span>{{ llm.rotulo }} ({{ llm.modelo }}) gera custo real. {{ caller() }} <a href="{{ href }}">Ver o custo</a></span></p>{% endif %}
+{%- endmacro %}
+
 {% macro csrf_input(csrf) %}<input type="hidden" name="{{ campo_csrf }}" value="{{ csrf }}">{% endmacro %}
 
 {% macro selo_status(valor) -%}

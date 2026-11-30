@@ -17,6 +17,10 @@ from estudio.domain.models import EventoAuditoria, UsoLLM
 from estudio.store.auditoria import ACAO_LLM, LogAuditoria
 
 Origem = Literal["provedor", "tabela", "desconhecido"]
+ACAO_ANALISAR = "entrevista.analisar"
+TAREFAS_ANALISE = frozenset(
+    {"requisitos", "processos", "sequencias", "workflows", "jornadas", "perguntas", "glossario"}
+)
 _GRAVIDADE: dict[str, int] = {"provedor": 0, "tabela": 1, "desconhecido": 2}
 
 
@@ -103,6 +107,27 @@ def resumir(
         inicio=min((e.ts for e, _ in pares), default=None),
         fim=max((e.ts for e, _ in pares), default=None),
     )
+
+
+class MediaAnalise(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    custo_usd: float
+    analises: int
+
+
+def media_por_analise(eventos: Iterable[EventoAuditoria], provedor: str) -> MediaAnalise | None:
+    """Custo das chamadas de análise do provedor dividido pelas análises que ele concluiu. As chamadas
+    de uma análise que falhou entram no custo e não na contagem: a média fica do lado de cima."""
+    custo, analises = 0.0, 0
+    for e in eventos:
+        if e.acao == ACAO_ANALISAR and e.detalhes.get("provedor") == provedor:
+            analises += 1
+        elif (
+            e.acao == ACAO_LLM and (u := e.uso_llm) and u.provedor == provedor and u.tarefa in TAREFAS_ANALISE
+        ):
+            custo += u.custo_usd
+    return MediaAnalise(custo_usd=round(custo / analises, 4), analises=analises) if analises else None
 
 
 class Custos:

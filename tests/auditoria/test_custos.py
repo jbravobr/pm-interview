@@ -7,7 +7,7 @@ import pytest
 
 from estudio.domain.models import UsoLLM
 from estudio.store.auditoria import LogAuditoria
-from estudio.store.custos import Custos, resumir
+from estudio.store.custos import Custos, MediaAnalise, media_por_analise, resumir
 
 
 def _uso(tarefa: str, modelo: str, usd: float, origem: str, **campos) -> UsoLLM:
@@ -72,3 +72,14 @@ def test_resumo_do_projeto_por_entrevista_e_sem_taxa(log):
 def test_sem_chamadas_o_resumo_e_vazio():
     r = resumir([], escopo="ENT-0009", taxa_usd_brl=5.0)
     assert (r.total.chamadas, r.total.custo_usd, r.total.origem, r.inicio) == (0, 0.0, None, None)
+
+
+def test_media_por_analise_so_do_provedor_e_das_tarefas_de_analise(log):
+    assert media_por_analise(log.eventos(), "claude_code") is None, "sem análise concluída não há média"
+    log.registrar(
+        "ana", "llm.chamada", uso_llm=_uso("incorporar_resposta", "claude-opus-5-5", 5.0, "provedor")
+    )
+    for provedor in ("claude_code", "claude_code", "fake"):
+        log.registrar("ana", "entrevista.analisar", detalhes={"provedor": provedor})
+    assert media_por_analise(log.eventos(), "claude_code") == MediaAnalise(custo_usd=0.755, analises=2)
+    assert media_por_analise(log.eventos(), "fake") == MediaAnalise(custo_usd=0.0, analises=1)

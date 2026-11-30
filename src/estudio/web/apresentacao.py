@@ -26,6 +26,7 @@ from estudio.domain.models import (
     TipoRequisito,
 )
 from estudio.llm import TAREFA_TESTE
+from estudio.llm.porta import LLMInfo
 from estudio.pipeline.questionamento import PENDENTES, aceita_recomendacao
 from estudio.tarefas import EstadoEtapa, EstadoTarefa
 
@@ -320,6 +321,28 @@ ORIGEM_CUSTO: dict[str, tuple[str, str, str]] = {
     "tabela": ("Estimativa pela tabela de preços", "estimativa", "receipt"),
     "desconhecido": ("Estimativa parcial: há chamadas sem preço", "erro", "circle-help"),
 }
+
+
+@dataclass(frozen=True)
+class SeloLLM:
+    rotulo: str
+    modelo: str
+    pago: bool
+
+
+# Provedor em execução -> (rótulo, gera custo real). O compatível com OpenAI pode ser um Ollama local e
+# gratuito, mas a tela não sabe: avisa como pago. Provedor fora do mapa também conta como pago.
+PROVEDORES_LLM: dict[str, tuple[str, bool]] = {
+    "claude_code": ("Claude Code", True),
+    "anthropic": ("Claude API", True),
+    "openai_compat": ("API compatível com OpenAI", True),
+    "fake": ("Demonstração offline", False),
+}
+
+
+def selo_llm(info: LLMInfo) -> SeloLLM:
+    rotulo, pago = PROVEDORES_LLM.get(info.provedor, (info.provedor, True))
+    return SeloLLM(rotulo, info.modelo, pago)
 
 
 # ---------- frente projeto: passos do critério de aceite ----------

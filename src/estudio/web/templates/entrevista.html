@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import ic, csrf_input, selo, id_artefato, estado_vazio, kpi, etapas_entrevista, barra_empilhada %}
+{% from "_macros.html" import ic, csrf_input, selo, id_artefato, estado_vazio, kpi, etapas_entrevista, barra_empilhada, aviso_custo %}
 {% from "_abas.html" import abas_entrevista %}
 {% import "_entrevista.html" as ent %}
 {% block titulo %}{{ e.id }} · {{ e.titulo }}{% endblock %}
@@ -16,6 +16,12 @@
 </form>
 {% else %}
 <a class="{{ classe }}" href="{{ base }}{{ passo.destino }}">{{ ic(passo.icone) }}{{ passo.rotulo }}</a>
+{% endif %}
+{%- endmacro %}
+
+{% macro custo_analise(passo) -%}
+{% if passo.destino == "/analisar" and passo.habilitado %}
+{% call aviso_custo(llm, base ~ "/custo") %}{% if media_analise %}Uma análise custa em média {{ media_analise.custo_usd|usd }} ({{ media_analise.analises }} análise(s) no histórico).{% else %}Ainda não há análise com este provedor na auditoria para estimar o custo.{% endif %}{% endcall %}
 {% endif %}
 {%- endmacro %}
 
@@ -37,6 +43,7 @@
         <h3>{{ principal.rotulo }}</h3>
         <p>{{ principal.descricao }}</p>
         <p class="passo-tempo">{{ ic("clock", "icone-sm") }}{{ principal.tempo }}</p>
+        {{ custo_analise(principal) }}
       </div>
       <div class="passo-acao">{{ acao(principal, "principal", True) }}</div>
     </div>
@@ -50,6 +57,7 @@
         <div class="passo-texto">
           <p class="passo-rotulo">{{ p.rotulo }}</p>
           <p class="nota">{{ p.descricao }} {{ p.tempo }}</p>
+          {{ custo_analise(p) }}
           {% if not p.habilitado %}<p class="nota passo-motivo" id="motivo-passo-{{ loop.index }}">{{ ic("lock", "icone-sm") }}{{ p.motivo }}</p>{% endif %}
         </div>
         <div class="passo-acao">{{ acao(p, "passo-" ~ loop.index) }}</div>

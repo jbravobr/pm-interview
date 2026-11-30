@@ -92,7 +92,7 @@ from estudio.store.auditoria import (
     log_global,
     perguntas_e_respostas,
 )
-from estudio.store.custos import Custos, ResumoCusto
+from estudio.store.custos import Custos, MediaAnalise, ResumoCusto, media_por_analise
 from estudio.store.rascunhos import Pendentes, RascunhoPendente
 from estudio.store.workspace import SLUG, ErroWorkspace, NaoEncontrado, Workspace
 
@@ -377,6 +377,11 @@ class Estudio:
     def _custos(self, projeto_id: str) -> Custos:
         taxa = self.configuracao.taxa_usd_brl() if self.configuracao is not None else None
         return Custos(self.auditoria(projeto_id), taxa)
+
+    def media_por_analise(self) -> MediaAnalise | None:
+        """Custo médio de uma análise com o provedor em execução, somado da auditoria de todos os projetos."""
+        eventos = (e for p in self.listar_projetos() for e in self.auditoria(p.id).eventos())
+        return media_por_analise(eventos, self.llm.info.provedor)
 
     def custo_entrevista(self, projeto_id: str, entrevista_id: str) -> ResumoCusto:
         self.workspace(projeto_id).ler_entrevista(entrevista_id)

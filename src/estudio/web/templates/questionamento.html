@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import ic, csrf_input, selo, selo_status, id_artefato, estado_vazio, kpi, barra_empilhada %}
+{% from "_macros.html" import ic, csrf_input, selo, selo_status, id_artefato, estado_vazio, kpi, barra_empilhada, aviso_custo %}
 {% from "_abas.html" import abas_entrevista %}
 {% import "_entrevista.html" as ent %}
 {% block titulo %}Questionamento {{ e.id }}{% endblock %}
@@ -112,6 +112,7 @@
       <div class="barra-envio-texto">
         <p data-contagem aria-live="polite"><strong>{{ abertas|length }}</strong> pergunta(s) aberta(s) nesta rodada</p>
         <p class="nota">Pode responder parte agora; a próxima rodada abre quando todas desta forem respondidas. O registro leva de 1 a 4 minutos, em segundo plano.</p>
+        {% call aviso_custo(llm, base ~ "/custo") %}Esta entrevista custou {{ custo_entrevista.custo_usd|usd }} até agora.{% endcall %}
       </div>
       <button class="botao grande" type="submit"{% if tarefa_ativa %} disabled aria-describedby="aviso-tarefa"{% endif %}>{{ ic("send") }}Registrar respostas</button>
     </div>

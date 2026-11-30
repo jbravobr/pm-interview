@@ -118,6 +118,7 @@ def pagina(
     usuario = usuario_da_sessao(request.session)
     base = {
         "usuario": usuario,
+        "llm": apresentacao.selo_llm(request.app.state.estudio.llm.info) if usuario else None,
         "csrf": token_csrf(request.session),
         "avisos": request.session.pop("avisos", []),
         "projeto": None,
