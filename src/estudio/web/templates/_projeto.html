@@ -79,7 +79,7 @@
 </fieldset>
 {%- endmacro %}
 
-{% macro icone_diagrama(id, classe="") %}{{ ic({"PRC": "workflow", "SEQ": "send", "WFL": "git-branch", "JOR": "route"}[id[:3]], classe) }}{% endmacro %}
+{% macro icone_diagrama(id, classe="") %}{{ ic({"PRC": "workflow", "SEQ": "arrow-right-left", "WFL": "git-branch", "JOR": "route"}[id[:3]], classe) }}{% endmacro %}
 
 {# Critério de aceite com um passo por linha e a palavra-chave em destaque. `passos`: [(palavra, texto)]. #}
 {% macro gherkin(passos) -%}

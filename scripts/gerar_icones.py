@@ -23,14 +23,14 @@ from pathlib import Path
 DESTINO = Path(__file__).resolve().parents[1] / "src" / "estudio" / "web" / "static" / "vendor" / "lucide"
 
 ICONES = [
-    "archive", "arrow-left", "arrow-right", "badge-check", "ban", "bell", "book-open", "bot", "building-2",
+    "archive", "arrow-left", "arrow-right", "arrow-right-left", "badge-check", "ban", "bell", "book-open", "bot", "briefcase", "building-2",
     "calendar", "chart-column", "check", "chevron-down", "chevron-left", "chevron-right", "chevron-up",
     "circle-alert", "circle-check", "circle-dashed", "circle-dollar-sign", "circle-dot", "circle-help",
     "circle-pause", "circle-play", "circle-stop", "circle-x", "clock", "coins", "copy", "database", "download",
     "external-link", "eye", "eye-off", "file-archive", "file-check", "file-down", "file-text", "file-up",
     "filter", "flag", "folder-kanban", "folder-open", "folder-plus", "gauge", "git-branch", "git-commit-horizontal",
     "git-compare", "hash", "history", "hourglass", "inbox", "info", "key-round", "layout-dashboard",
-    "layout-grid", "lightbulb", "link", "list", "list-checks", "list-tree", "loader-circle", "lock", "log-in", "log-out",
+    "layout-grid", "lightbulb", "link", "list", "list-checks", "list-tree", "loader-circle", "lock", "log-in", "log-out", "mail",
     "maximize", "menu", "message-circle-question", "messages-square", "milestone", "network", "notebook-text",
     "pencil", "play", "plug", "plus", "receipt", "refresh-cw", "rocket", "rotate-ccw", "route", "scale", "search",
     "send", "settings", "shield-alert", "shield-check", "sparkles", "square", "tag", "timer", "trash-2",

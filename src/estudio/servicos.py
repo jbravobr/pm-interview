@@ -114,6 +114,10 @@ class ConfirmacaoBloqueada(Exception):
     pass
 
 
+class ProjetoMudou(ErroWorkspace):
+    """Outra operação gravou no projeto durante a fase longa (LLM, rastreador): nada desta foi gravado."""
+
+
 class AvaliacaoInvalida(Exception):
     """Token de avaliação desconhecido, vencido, de outro projeto, ou de perguntas que já mudaram."""
 
@@ -213,7 +217,7 @@ def _fase_longa(ws: Workspace) -> Iterator[Callable[[], None]]:
         trava.acquire()
         travada = True
         if ws.head() != inicio:
-            raise ErroWorkspace("o projeto mudou durante a operação; nada foi gravado. Rode de novo")
+            raise ProjetoMudou("o projeto mudou durante a operação; nada foi gravado. Rode de novo")
 
     try:
         yield travar_se_inalterado

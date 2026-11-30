@@ -153,7 +153,7 @@ def test_escrita_no_projeto_com_tarefa_ativa_e_recusada(nav: Navegador, app):
 
 
 def test_url_estavel_da_pergunta_abre_a_arvore_com_ela_selecionada(nav: Navegador, app):
-    projeto, ent = _criar_ate_analisada(nav)
+    projeto, ent = _criar_ate_analisada(nav, app)
     p = app.state.estudio.workspace(projeto).listar_perguntas()[0]
     r = nav.get(f"/projetos/{projeto}/perguntas/{p.id}", follow_redirects=False)
     destino = f"/projetos/{projeto}/entrevistas/{ent}/arvore?no={p.id}#painel"
@@ -165,7 +165,7 @@ def test_url_estavel_da_pergunta_abre_a_arvore_com_ela_selecionada(nav: Navegado
 
 
 def test_requisito_tem_as_ancoras_estaveis_e_o_link_para_copiar(nav: Navegador, app):
-    projeto, _ = _criar_ate_analisada(nav)
+    projeto, _ = _criar_ate_analisada(nav, app)
     r = next(x for x in app.state.estudio.workspace(projeto).listar_requisitos() if x.fontes)
     url = f"/projetos/{projeto}/requisitos/{r.id}"
     html = nav.get(url).text
@@ -185,7 +185,7 @@ def test_requisito_tem_as_ancoras_estaveis_e_o_link_para_copiar(nav: Navegador, 
 
 
 def test_lista_de_requisitos_vira_cartoes_com_id_por_linha(nav: Navegador, app):
-    projeto, _ = _criar_ate_analisada(nav)
+    projeto, _ = _criar_ate_analisada(nav, app)
     requisitos = app.state.estudio.workspace(projeto).listar_requisitos()
     html = nav.get(f"/projetos/{projeto}/requisitos").text
     assert 'class="tabela tabela-cartoes' in html
@@ -280,7 +280,7 @@ def test_painel_sem_projetos_explica_e_convida_a_criar(nav: Navegador):
 
 
 def test_painel_mostra_graficos_custo_do_mes_e_cartoes_de_projeto(nav: Navegador, app):
-    projeto, _ = _criar_ate_analisada(nav)
+    projeto, _ = _criar_ate_analisada(nav, app)
     estudio = app.state.estudio
     agora = estudio.relogio()
     log = log_do_projeto(estudio.workspace(projeto), lambda: agora)
@@ -312,7 +312,7 @@ def test_painel_mostra_graficos_custo_do_mes_e_cartoes_de_projeto(nav: Navegador
 
 
 def test_visao_do_projeto_tem_ancoras_de_termo_e_cartoes_de_entrevista(nav: Navegador, app):
-    projeto, ent = _criar_ate_analisada(nav)
+    projeto, ent = _criar_ate_analisada(nav, app)
     ws = app.state.estudio.workspace(projeto)
     html = nav.get(f"/projetos/{projeto}").text
     termos = ws.ler_glossario()

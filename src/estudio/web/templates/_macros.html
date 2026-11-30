@@ -61,7 +61,7 @@
 </div>
 <ul class="legenda">
   {% for s in segmentos %}
-  <li><span class="amostra {{ s.classe }}" aria-hidden="true"></span>{% if s.href %}<a href="{{ s.href }}">{{ s.rotulo }}</a>{% else %}{{ s.rotulo }}{% endif %} <strong>{{ s.valor }}</strong></li>
+  <li><span class="amostra {{ s.classe }}" aria-hidden="true"></span>{% if s.href is defined and s.href %}<a href="{{ s.href }}">{{ s.rotulo }}</a>{% else %}{{ s.rotulo }}{% endif %} <strong>{{ s.valor }}</strong></li>
   {% endfor %}
 </ul>
 {%- endmacro %}
@@ -72,7 +72,7 @@
 <ul class="barras-h" aria-label="{{ descricao }}">
   {% for i in itens %}
   <li>
-    <span class="rotulo-barra">{% if i.href %}<a href="{{ i.href }}">{{ i.rotulo }}</a>{% else %}{{ i.rotulo }}{% endif %}</span>
+    <span class="rotulo-barra">{% if i.href is defined and i.href %}<a href="{{ i.href }}">{{ i.rotulo }}</a>{% else %}{{ i.rotulo }}{% endif %}</span>
     <span class="trilha" aria-hidden="true"><span class="{{ i.classe }}" style="width: {{ (100 * i.valor / maximo) if maximo else 0 }}%"></span></span>
     <span class="valor">{{ i.valor }}</span>
   </li>

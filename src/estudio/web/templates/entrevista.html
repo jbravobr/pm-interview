@@ -79,8 +79,8 @@
         <span class="pessoa-avatar" aria-hidden="true">{{ (partes[0][:1] ~ (partes[-1][:1] if partes|length > 1 else ""))|upper }}</span>
         <div class="pessoa-dados">
           <p class="pessoa-nome">{{ pessoa.nome }}</p>
-          {% if pessoa.cargo or pessoa.area %}<p class="nota">{{ pessoa.cargo }}{% if pessoa.cargo and pessoa.area %} · {% endif %}{{ pessoa.area }}</p>{% endif %}
-          {% if pessoa.contato %}<p class="nota pessoa-contato">{{ ic("link", "icone-sm") }}<span class="sr">Contato: </span>{{ pessoa.contato }}</p>{% endif %}
+          {% if pessoa.cargo or pessoa.area %}<p class="nota">{{ ic("briefcase", "icone-sm") }} {{ pessoa.cargo }}{% if pessoa.cargo and pessoa.area %} · {% endif %}{{ pessoa.area }}</p>{% endif %}
+          {% if pessoa.contato %}<p class="nota pessoa-contato">{{ ic("mail", "icone-sm") }}<span class="sr">Contato: </span>{{ pessoa.contato }}</p>{% endif %}
         </div>
       </li>
       {% endfor %}

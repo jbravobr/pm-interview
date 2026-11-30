@@ -16,7 +16,7 @@ from estudio.domain.states import TransicaoInvalida
 from estudio.llm import ErroLLM
 from estudio.pipeline.ingest import ArquivoInvalido
 from estudio.pipeline.questionamento import PerguntaFechada
-from estudio.servicos import AcessoNegado, AvaliacaoInvalida, ConfirmacaoBloqueada
+from estudio.servicos import AcessoNegado, AvaliacaoInvalida, ConfirmacaoBloqueada, ProjetoMudou
 from estudio.store.workspace import CaminhoInvalido, ErroWorkspace, NaoEncontrado
 from estudio.tarefas import TarefaEmAndamento
 from estudio.web.auth import LoginInvalido
@@ -47,6 +47,14 @@ _MAPA: dict[type[BaseException], tuple[int, str, str | None]] = {
     CorpoGrande: (413, "Envio grande demais", ""),
     ErroConector: (502, "Serviço externo indisponível", ""),
     ErroLLM: (502, "Falha no modelo de linguagem", "Tente de novo em instantes."),
+    ProjetoMudou: (
+        409,
+        "O projeto mudou durante a tarefa",
+        (
+            "Outra operação gravou no projeto enquanto esta rodava. Nada desta tarefa foi gravado: rode de novo. "
+            "Os rascunhos continuam salvos."
+        ),
+    ),
     ErroWorkspace: (409, "Conflito no repositório do projeto", "Recarregue a página e tente de novo."),
     PermissionError: (403, "Acesso negado", ""),
     ValidationError: (400, "Dados inválidos", ""),
