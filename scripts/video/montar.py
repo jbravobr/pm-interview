@@ -368,7 +368,8 @@ def readme(docs: Path, cenas: list[dict], duracao: float, voz: str) -> None:
         "| Início | Capítulo |",
         "| --- | --- |",
     ]
-    linhas += [f"| {tempo_curto(c['inicio'])} | {c['titulo']} |" for c in cenas]
+    # O primeiro capítulo começa em 0, como na faixa de capítulos do MP4.
+    linhas += [f"| {tempo_curto(c['inicio'] if k else 0)} | {c['titulo']} |" for k, c in enumerate(cenas)]
     linhas += [
         "",
         "## Regravar o vídeo",
