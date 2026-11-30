@@ -99,7 +99,12 @@ Estas páginas cobrem o que este README não cobre:
 - [Configurar o login pelo Microsoft Entra ID](docs/entra-id.md): registro do aplicativo, papéis, variáveis e diagnóstico.
 - [ADR 0001: comentários e dúvidas ficam no workspace Git](docs/adr/0001-visao-colaborativa.md): a proposta da visão colaborativa, ainda sem código.
 
-O manual de uso, com as telas, vai ficar em `docs/manual/MANUAL.md`. O vídeo de demonstração vai ficar em `docs/video/`. Os dois ainda não existem.
+Para aprender o uso pela interface, com as telas, comece por estes dois materiais:
+
+- [Manual do Estúdio de Requisitos](docs/manual/MANUAL.md): um tutorial do login à publicação, guias de tarefa e a referência de papéis, estados e telas.
+- [Vídeo do tour](docs/video/estudio-de-requisitos-tour.mp4): o mesmo percurso em 16 minutos, com narração. A [página do vídeo](docs/video/README.md) traz os capítulos, a legenda e como regravar.
+
+As imagens do manual e o vídeo ficam no Git LFS. Se um deles abrir como texto, rode `git lfs pull`.
 
 ## Usuários de desenvolvimento e papéis
 
