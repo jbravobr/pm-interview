@@ -86,6 +86,7 @@
   {% if sem_preco %}
   <p class="aviso aviso-alerta">{{ ic("triangle-alert") }}<span>Sem preço: {% for m in sem_preco %}<code>{{ m }}</code>{% if not loop.last %}, {% endif %}{% endfor %}. O custo das chamadas desses modelos fica como estimativa parcial até você informar o preço.</span></p>
   {% endif %}
+  <div class="tabela-rolavel" tabindex="0" role="region" aria-label="Preços por modelo">
   <table class="tabela tabela-cartoes config-precos-tabela">
     <caption class="sr">Preço por modelo, em US$ por 1 milhão de tokens</caption>
     <thead><tr><th scope="col">Modelo</th>{% for nome, rotulo_p in campos_preco %}<th scope="col" class="num">{{ rotulo_p }}</th>{% endfor %}<th scope="col">Origem</th><th scope="col"><span class="sr">Ações</span></th></tr></thead>
@@ -122,6 +123,7 @@
     {% endfor %}
     </tbody>
   </table>
+  </div>
 
   <form method="post" action="/configuracoes/custos/precos" novalidate class="config-novo-preco" id="preco-novo" aria-labelledby="t-novo-preco">
     {{ csrf_input(csrf) }}<input type="hidden" name="novo" value="sim">

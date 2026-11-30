@@ -99,6 +99,7 @@
 <details class="config-tarefas"{% if personalizados or cartao.erro %} open{% endif %}>
   <summary>{{ ic("list-tree") }}Modelo por tarefa <span class="nota">opcional · {% if personalizados %}{{ personalizados }} personalizado{{ "s" if personalizados > 1 }}{% else %}todas usam o modelo do perfil{% endif %}</span></summary>
   <p class="ajuda" id="{{ cartao.id }}-tarefas-ajuda">Vazio usa {{ padrao }}. Serve para mandar tarefas simples a um modelo mais barato e as difíceis ao mais capaz.</p>
+  <div class="tabela-rolavel" tabindex="0" role="region" aria-label="Modelo por tarefa">
   <table class="tabela tabela-cartoes config-tarefas-tabela">
     <caption class="sr">Modelo usado em cada tarefa de {{ cartao.desc.rotulo }}</caption>
     <thead><tr><th scope="col">Tarefa</th><th scope="col">{{ modelo.rotulo }}</th></tr></thead>
@@ -112,6 +113,7 @@
     {% endfor %}
     </tbody>
   </table>
+  </div>
 </details>
 {%- endmacro %}
 

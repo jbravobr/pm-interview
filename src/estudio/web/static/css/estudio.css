@@ -380,7 +380,7 @@ h1 .selo { font-size: var(--t-sm); }
   color: var(--a-texto, var(--cor-info)); }
 .aviso > .icone { margin-top: .15rem; }
 .aviso > div > :last-child, .aviso > p:last-child { margin-bottom: 0; }
-.aviso a { color: inherit; font-weight: 600; }
+.aviso a:not(.botao) { color: inherit; font-weight: 600; }
 .aviso-sucesso { --a-texto: var(--cor-sucesso); --a-fundo: var(--cor-sucesso-fundo); --a-borda: var(--cor-sucesso-borda); }
 .aviso-alerta { --a-texto: var(--cor-alerta); --a-fundo: var(--cor-alerta-fundo); --a-borda: var(--cor-alerta-borda); }
 .aviso-erro { --a-texto: var(--cor-erro); --a-fundo: var(--cor-erro-fundo); --a-borda: var(--cor-erro-borda); }
@@ -483,6 +483,8 @@ html.js .avisos-servidor { display: none; }
 .dados dd { margin: .15rem 0 0; font-weight: 600; overflow-wrap: anywhere; }
 
 /* ---------- tabelas ---------- */
+/* Contêiner de rolagem é bloco de contenção: o `.sr` (absoluto) dentro dele rola junto e não alarga a página. */
+.tabela-rolavel, .abas, .arquivo, .diff, .visor { position: relative; }
 .tabela-rolavel { max-width: 100%; overflow-x: auto; margin: 0 0 var(--e-4); border: 1px solid var(--cor-borda); border-radius: var(--raio-2);
   background: var(--cor-superficie); scrollbar-width: thin; scrollbar-color: var(--cor-borda-forte) var(--cor-superficie-2);
   scrollbar-gutter: stable; }
@@ -504,6 +506,8 @@ html.js .avisos-servidor { display: none; }
 
 /* tabela que vira lista de cartões em tela estreita: cada td traz data-rotulo */
 @media (max-width: 47.99rem) {
+  /* em cartões, o contêiner de rolagem some: cada linha já cabe na largura */
+  .tabela-rolavel:has(> .tabela-cartoes) { border: 0; background: none; overflow: visible; }
   .tabela-cartoes { border: 0; background: none; overflow: visible; }
   .tabela-cartoes thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   .tabela-cartoes, .tabela-cartoes tbody, .tabela-cartoes tr, .tabela-cartoes td, .tabela-cartoes th[scope="row"] { display: block; width: 100%; }
@@ -703,7 +707,7 @@ main.entrada { max-width: none; min-height: 100vh; display: grid; place-items: c
 .tarefa-etapa.etapa-feita { color: var(--cor-texto-2); }
 .tarefa-etapa.etapa-feita .icone { color: var(--cor-sucesso); }
 .tarefa-etapa.etapa-falhou { border-color: var(--cor-erro-borda); background: var(--cor-erro-fundo); color: var(--cor-erro); }
-.tarefa-etapa.etapa-pulada { opacity: .75; }
+.tarefa-etapa.etapa-pulada { border-style: dashed; background: transparent; }
 .tarefa-acoes { margin-top: var(--e-3); }
 .selo-cancelada { --s-texto: var(--cor-neutro); }
 

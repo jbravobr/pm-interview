@@ -22,7 +22,7 @@ from pathlib import Path
 
 import uvicorn
 from fastapi import FastAPI
-from playwright.sync_api import Browser, Page, sync_playwright
+from playwright.sync_api import Browser, Error, Page, sync_playwright
 
 from estudio.connectors import ConfiguracaoConectores
 from estudio.domain.models import Entrevistado, Segmento, StatusPergunta
@@ -220,10 +220,17 @@ def servidor(
         app.state.tarefas.encerrar(1)
 
 
+class EdgeAusente(RuntimeError):
+    pass
+
+
 @contextmanager
 def edge() -> Iterator[Browser]:
     with sync_playwright() as pw:
-        navegador = pw.chromium.launch(channel="msedge", headless=True)
+        try:
+            navegador = pw.chromium.launch(channel="msedge", headless=True)
+        except Error as e:
+            raise EdgeAusente(f"Microsoft Edge não encontrado para o Playwright (channel=msedge): {e}") from e
         try:
             yield navegador
         finally:

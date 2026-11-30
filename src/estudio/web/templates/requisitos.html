@@ -53,6 +53,7 @@
 
 <p class="nota resultado-filtro" role="status">{{ ic("list", "icone-sm") }}{{ requisitos|length }} de {{ total }} requisitos.</p>
 {% if requisitos %}
+<div class="tabela-rolavel" tabindex="0" role="region" aria-label="Requisitos filtrados">
 <table class="tabela tabela-cartoes tabela-requisitos">
   <caption class="sr">Requisitos filtrados</caption>
   <thead><tr><th scope="col">Requisito</th><th scope="col">Tipo</th><th scope="col">Situação</th><th scope="col">Prioridade</th><th scope="col">Segmento</th><th scope="col">Produto</th></tr></thead>
@@ -72,6 +73,7 @@
   {% endfor %}
   </tbody>
 </table>
+</div>
 {% elif total %}
 {% call estado_vazio("filter", "Nenhum requisito com estes filtros", "Os filtros escolhidos não casam com nenhum dos " ~ total ~ " requisitos do projeto. Tire um filtro ou limpe todos.") %}
 <a class="botao secundario" href="{{ raiz }}/requisitos">{{ ic("x") }}Limpar os filtros</a>
