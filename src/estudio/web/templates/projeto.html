@@ -20,8 +20,8 @@
 <section aria-labelledby="t-indicadores">
   <h2 id="t-indicadores" class="sr">Indicadores do projeto</h2>
   <div class="kpis kpis-5">
-    {{ kpi("Entrevistas", resumo.entrevistas.total, "messages-square", "#entrevistas", "acento", resumo.entrevistas["em_questionamento"] ~ " em questionamento · " ~ resumo.entrevistas["publicada"] ~ " publicada(s)") }}
-    {{ kpi("Requisitos", resumo.requisitos.total, "list-checks", raiz ~ "/requisitos", "sucesso", resumo.requisitos["aprovado"] ~ " aprovado(s) · " ~ resumo.requisitos["publicado"] ~ " publicado(s)") }}
+    {{ kpi("Entrevistas", resumo.entrevistas.total, "messages-square", "#entrevistas", "acento", resumo.entrevistas["em_questionamento"] ~ " em questionamento · " ~ resumo.entrevistas["aceita"] ~ " aceita(s)") }}
+    {{ kpi("Requisitos", resumo.requisitos.total, "list-checks", raiz ~ "/requisitos", "sucesso", resumo.requisitos["aprovado"] ~ " aprovado(s) · " ~ resumo.requisitos["rascunho"] ~ " em rascunho") }}
     {{ kpi("Perguntas abertas", resumo.pendentes.abertas, "message-circle-question", None, "alerta" if resumo.pendentes.abertas else "", resumo.pendentes.suspensas ~ " suspensa(s)") }}
     {{ kpi("Diagramas", total_diagramas, "workflow", raiz ~ "/diagramas", "", decisoes|length ~ " decisão(ões) registrada(s)") }}
     <a class="kpi roxo kpi-custo" href="{{ raiz }}/custo">

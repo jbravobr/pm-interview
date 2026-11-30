@@ -382,7 +382,7 @@ _PASSOS_POR_PRIORIDADE: dict[str, Passo] = {
     ),
     "confirmar_entendimento": Passo(
         "Confirmar entendimento compartilhado",
-        "Fecha o questionamento e libera os requisitos para revisão e aprovação.",
+        "Fecha o questionamento e libera a entrevista para o aceite de engenharia ou arquitetura.",
         "Na hora.",
         "badge-check",
         "/confirmar",
@@ -396,9 +396,19 @@ _PASSOS_POR_PRIORIDADE: dict[str, Passo] = {
         "/questionamento",
         post=False,
     ),
+    "aceitar": Passo(
+        "Aceitar entrevista",
+        "Aceite formal de engenharia ou arquitetura. Aprova de uma vez os requisitos em rascunho desta entrevista; "
+        "os rejeitados ficam como estão.",
+        "Na hora.",
+        "file-check",
+        "/aceitar",
+        post=True,
+    ),
     "publicar": Passo(
         "Publicar",
-        "Envia os requisitos aprovados ao rastreador e à wiki e grava os links em cada requisito.",
+        "Opcional: o aceite já vale sem publicar. Envia os requisitos aprovados ao rastreador e à wiki e grava os "
+        "links em cada requisito.",
         "Em geral menos de 1 minuto, em segundo plano.",
         "rocket",
         "/publicar",
@@ -406,7 +416,7 @@ _PASSOS_POR_PRIORIDADE: dict[str, Passo] = {
     ),
     "reabrir": Passo(
         "Reabrir questionamento",
-        "Volta ao questionamento para rever respostas antes da publicação.",
+        "Volta ao questionamento para rever respostas antes do aceite.",
         "Na hora.",
         "rotate-ccw",
         "/reabrir",
@@ -430,6 +440,10 @@ _PASSOS_POR_PRIORIDADE: dict[str, Passo] = {
     ),
 }
 _SEM_CONFIRMAR = "Libera quando nenhuma pergunta estiver aberta ou suspensa."
+PARTICIPOU = (
+    "Você participou desta entrevista, e quem participou não pode aceitá-la. O aceite fica com outra pessoa de "
+    "engenharia ou arquitetura."
+)
 
 
 def passos_entrevista(eventos: Sequence[str], questionando: bool, pode_confirmar: bool) -> list[Passo]:

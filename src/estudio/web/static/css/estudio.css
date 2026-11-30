@@ -369,13 +369,13 @@ a.kpi:hover { border-color: var(--cor-marca); box-shadow: var(--sombra-2); }
   color: var(--s-texto); background: var(--s-fundo); border: 1px solid var(--s-borda); }
 .selo .icone { width: .95rem; height: .95rem; vertical-align: 0; }
 h1 .selo { font-size: var(--t-sm); }
-.selo-info, .selo-transcricoes_carregadas, .selo-analisada, .selo-em_revisao, .selo-papel {
+.selo-info, .selo-transcricoes_carregadas, .selo-analisada, .selo-papel {
   --s-texto: var(--cor-info); --s-fundo: var(--cor-info-fundo); --s-borda: var(--cor-info-borda); }
-.selo-roxo, .selo-em_questionamento, .selo-validado {
+.selo-roxo, .selo-em_questionamento {
   --s-texto: var(--cor-roxo); --s-fundo: var(--cor-roxo-fundo); --s-borda: var(--cor-roxo-borda); }
 .selo-sucesso, .selo-entendimento_confirmado, .selo-aprovado, .selo-respondida, .selo-resolvida_por_fonte, .selo-feita, .selo-concluida, .selo-ok {
   --s-texto: var(--cor-sucesso); --s-fundo: var(--cor-sucesso-fundo); --s-borda: var(--cor-sucesso-borda); }
-.selo-publicado, .selo-publicada { --s-texto: var(--cor-sobre-marca); --s-fundo: var(--cor-marca-forte); --s-borda: var(--cor-marca-forte); }
+.selo-aceita { --s-texto: var(--cor-sobre-marca); --s-fundo: var(--cor-marca-forte); --s-borda: var(--cor-marca-forte); }
 .selo-alerta, .selo-suspensa, .selo-rodando, .selo-na_fila, .selo-estimativa {
   --s-texto: var(--cor-alerta); --s-fundo: var(--cor-alerta-fundo); --s-borda: var(--cor-alerta-borda); }
 .selo-erro, .selo-rejeitado, .selo-descartada, .selo-falhou, .selo-quebrado {

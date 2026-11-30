@@ -38,7 +38,7 @@
 {% if aba == 'anteriores' %}
 <section aria-labelledby="t-anteriores">
   <h2 id="t-anteriores" class="sr">Rodadas anteriores</h2>
-  <p class="nota">Todas as rodadas já respondidas, com a resposta vigente. Alterar uma resposta reavalia as perguntas que dependem dela, mesmo com o entendimento confirmado ou a entrevista publicada. Uma pergunta reaberta sai da rodada original e entra na rodada atual; as respostas anteriores ficam no histórico, na árvore de decisão.</p>
+  <p class="nota">Todas as rodadas já respondidas, com a resposta vigente. Alterar uma resposta reavalia as perguntas que dependem dela, mesmo com o entendimento confirmado ou a entrevista aceita. Uma pergunta reaberta sai da rodada original e entra na rodada atual; as respostas anteriores ficam no histórico, na árvore de decisão.</p>
   {% for numero, lista in anteriores %}
   <h3 id="rodada-{{ numero }}" class="rodada-titulo">{% if numero %}{{ ic("history") }}Rodada {{ numero }}{% else %}{{ ic("database") }}Antes da rodada 1: fatos resolvidos pelas fontes{% endif %} <span class="selo selo-plano">{{ lista|length }} pergunta(s)</span></h3>
   <table class="tabela tabela-cartoes">

@@ -76,7 +76,7 @@ def _abertas(est: Estudio, projeto: str, ent: str):
 
 
 def montar_cenario(est: Estudio) -> dict[str, str]:
-    """Crédito PJ com ENT-0001 em questionamento (rascunho pendente) e ENT-0002 analisada; Cartões PF publicada."""
+    """Crédito PJ com ENT-0001 em questionamento (rascunho pendente) e ENT-0002 analisada; Cartões PF aceita e publicada."""
     ana, bruno, carla = U["ana"], U["bruno"], U["carla"]
     a = est.criar_projeto(
         ana,

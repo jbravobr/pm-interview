@@ -57,7 +57,8 @@ ACOES: dict[str, str] = {
     "entrevista.analisar": "Transcrições analisadas",
     "entrevista.confirmar": "Entendimento confirmado",
     "entrevista.reabrir": "Questionamento reaberto",
-    "entrevista.publicar": "Entrevista publicada",
+    "entrevista.aceitar": "Entrevista aceita",
+    "entrevista.publicar": "Publicação no rastreador e na wiki",
     "transcricao.carregar": "Transcrição carregada",
     "questionamento.iniciar": "Questionamento iniciado",
     "questionamento.rodada": "Rodada de perguntas aberta",
@@ -236,6 +237,10 @@ def _confirmar(d: Mapping[str, object], e: EventoAuditoria) -> str:
     return f"{_plural(int(d.get('perguntas') or 0), 'pergunta conferida', 'perguntas conferidas')}"  # type: ignore[call-overload]
 
 
+def _aceitar(d: Mapping[str, object], e: EventoAuditoria) -> str:
+    return _plural(len(d.get("aprovados") or []), "requisito aprovado", "requisitos aprovados")  # type: ignore[arg-type]
+
+
 def _publicar(d: Mapping[str, object], e: EventoAuditoria) -> str:
     requisitos = len(d.get("requisitos") or [])  # type: ignore[arg-type]
     chave = d.get("chave_rastreador")
@@ -299,6 +304,7 @@ RESUMOS: dict[str, Callable[[Mapping[str, object], EventoAuditoria], str]] = {
     "entrevista.analisar": _entrevista_analisar,
     "entrevista.confirmar": _confirmar,
     "entrevista.reabrir": lambda d, e: "A entrevista volta a receber respostas",
+    "entrevista.aceitar": _aceitar,
     "entrevista.publicar": _publicar,
     "transcricao.carregar": _transcricao,
     "questionamento.iniciar": _questionamento_iniciar,

@@ -126,17 +126,14 @@
         <form method="post" action="{{ url }}/transicoes">
           {{ csrf_input(csrf) }}
           <input type="hidden" name="evento" value="{{ evento }}">
-          {% if evento == "rejeitar" %}
-          <button class="botao perigo" type="submit" data-confirmar="{{ r.id }} sai do fluxo de aprovação e não será publicado. A rejeição é definitiva e fica no histórico." data-confirmar-titulo="Rejeitar {{ r.id }}?" data-confirmar-acao="Rejeitar" data-perigo>{{ ic("ban") }}{{ texto }}</button>
-          {% else %}
-          <button class="botao{% if evento == 'devolver' %} secundario{% endif %}" type="submit">{{ ic({"enviar_revisao": "send", "validar": "circle-check", "aprovar": "badge-check", "devolver": "undo-2", "revisar": "rotate-ccw"}.get(evento, "arrow-right")) }}{{ texto }}</button>
-          {% endif %}
+          <button class="botao perigo" type="submit" data-confirmar="{{ r.id }} fica fora do aceite da entrevista e não será publicado. A rejeição é definitiva e fica no histórico." data-confirmar-titulo="Rejeitar {{ r.id }}?" data-confirmar-acao="Rejeitar" data-perigo>{{ ic("ban") }}{{ texto }}</button>
         </form>
       {% endfor %}
       </div>
       {% else %}
       <p class="nota">Nenhuma ação disponível para os seus papéis nesta situação.</p>
       {% endif %}
+      <p class="nota">A aprovação vem do aceite da entrevista, que aprova de uma vez os requisitos dela em rascunho.</p>
     </section>
 
     <section id="publicacoes" class="cartao" aria-labelledby="t-publicacoes">
@@ -148,7 +145,7 @@
       {% endfor %}
       </ul>
       {% else %}
-      <p class="vazio">Ainda não publicado. A publicação da entrevista leva os requisitos aprovados ao rastreador e à wiki.</p>
+      <p class="vazio">Ainda não publicado. Depois do aceite da entrevista, publicar no rastreador e na wiki é opcional.</p>
       {% endif %}
     </section>
   </aside>

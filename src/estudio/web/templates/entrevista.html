@@ -34,6 +34,7 @@
 <div class="grade-lateral entrevista-topo">
   <section class="cartao passos" aria-labelledby="t-passos">
     <div class="cartao-cabeca"><h2 id="t-passos">{{ ic("route") }}Próximos passos</h2></div>
+    {% if motivo_aceite %}<div class="aviso aviso-alerta" role="status">{{ ic("lock") }}<p>{{ motivo_aceite }}</p></div>{% endif %}
     {% set habilitados = passos|selectattr("habilitado")|list %}
     {% set principal = habilitados[0] if habilitados else None %}
     {% if principal %}
@@ -70,8 +71,8 @@
       "criada": "A área carrega as transcrições e roda a análise. As perguntas para a área chegam depois, no questionamento.",
       "transcricoes_carregadas": "A área roda a análise das transcrições. As perguntas para a área chegam depois, no questionamento.",
       "analisada": "A área inicia o questionamento. Então as perguntas da rodada 1 aparecem na aba Questionamento.",
-      "entendimento_confirmado": "Os requisitos seguem para revisão e aprovação. O aprovador publica a entrevista quando eles estiverem aprovados.",
-      "publicada": "A entrevista foi publicada. Os links do rastreador e da wiki estão na aba Publicação.",
+      "entendimento_confirmado": "Falta o aceite formal de engenharia ou arquitetura, que aprova de uma vez os requisitos desta entrevista.",
+      "aceita": "A entrevista foi aceita e os requisitos dela estão aprovados. Publicar no rastreador e na wiki é opcional, na aba Publicação.",
     } %}
     {{ ent.vazio("hourglass", "Nada a fazer por você nesta etapa", quem.get(e.status.value, "Acompanhe pelas abas acima.")) }}
     {% endif %}
@@ -152,7 +153,7 @@
   {% endif %}
 
   {% if requisitos %}
-  {% set cores = {"rascunho": "serie-ciclo-1", "em_revisao": "serie-ciclo-2", "validado": "serie-ciclo-3", "aprovado": "serie-ciclo-4", "publicado": "serie-ciclo-6", "rejeitado": "serie-negativa"} %}
+  {% set cores = {"rascunho": "serie-ciclo-1", "aprovado": "serie-ciclo-4", "rejeitado": "serie-negativa"} %}
   {% set segmentos = [] %}
   {% for s, n in por_status.items() %}{% set _ = segmentos.append({"rotulo": rotulo(s), "valor": n, "classe": cores[s.value], "href": None}) %}{% endfor %}
   <div class="cartao">

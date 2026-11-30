@@ -32,6 +32,7 @@ from estudio.servicos import (
 from estudio.store.workspace import NaoEncontrado, Workspace
 from estudio.tarefas import Resultado
 from estudio.web.apresentacao import (
+    PARTICIPOU,
     ROTULOS_ETAPAS,
     arvore,
     escolha_do_rascunho,
@@ -153,6 +154,9 @@ def entrevista(
     )
     requisitos = estudio.requisitos_da_entrevista(ws, ent)
     questionando = ent.status is StatusEntrevista.EM_QUESTIONAMENTO
+    participou = "aceitar" in eventos and usuario.login in estudio.participantes_da_entrevista(ws, ent)
+    if participou:
+        eventos.remove("aceitar")
     return pagina(
         request,
         "entrevista.html",
@@ -162,6 +166,7 @@ def entrevista(
             "e": ent,
             "base": _base(projeto_id, entrevista_id),
             "passos": passos_entrevista(eventos, questionando, pode_confirmar(perguntas)),
+            "motivo_aceite": PARTICIPOU if participou else "",
             "pode_carregar": "carregar_transcricao" in eventos,
             "aceitos": ",".join(f".{x}" for x in sorted(EXTENSOES)),
             "limite_mb": estudio.limite_upload // (1024 * 1024),
@@ -604,7 +609,7 @@ def confirmar(
 ) -> Response:
     exigir_projeto_livre(request, projeto_id)
     estudio.confirmar_entendimento(usuario, projeto_id, entrevista_id)
-    avisar(request, "Entendimento compartilhado confirmado. Os requisitos seguem para aprovação.")
+    avisar(request, "Entendimento compartilhado confirmado. A entrevista segue para o aceite.")
     return ir(_base(projeto_id, entrevista_id))
 
 
@@ -620,6 +625,24 @@ def reabrir(
     estudio.reabrir_questionamento(usuario, projeto_id, entrevista_id)
     avisar(request, "Questionamento reaberto.")
     return ir(_base(projeto_id, entrevista_id) + "/questionamento")
+
+
+@router.post("/aceitar")
+def aceitar(
+    request: Request,
+    projeto_id: ProjetoId,
+    entrevista_id: EntrevistaId,
+    usuario: UsuarioDep,
+    estudio: EstudioDep,
+) -> Response:
+    exigir_projeto_livre(request, projeto_id)
+    aprovados = estudio.aceitar(usuario, projeto_id, entrevista_id)
+    avisar(
+        request,
+        f"Entrevista aceita: {len(aprovados)} requisito(s) aprovado(s). "
+        "Publicar no rastreador e na wiki é opcional.",
+    )
+    return ir(_base(projeto_id, entrevista_id))
 
 
 @router.get("/publicar")

@@ -3,7 +3,7 @@
 O script sobe o Estúdio numa pasta temporária, monta o cenário de demonstração (`tests/web/telas.py`) e percorre
 a interface como as pessoas percorrem: login, painel, projeto novo, entrevista com entrevistados, upload de três
 transcrições, análise com progresso, questionamento com rascunho e retomada, árvore de decisão, alteração de
-resposta com prévia, confirmação, requisitos e não funcionais, diagramas, aprovação, publicação, auditoria, custo
+resposta com prévia, confirmação, requisitos e não funcionais, aceite da entrevista, diagramas, publicação, auditoria, custo
 e configurações com teste de conexão.
 
 Depois fotografa cada tela visitada em 1440, 1024, 768 e 390 px (e no tema escuro a 1440) e mede, por tela e
@@ -252,7 +252,7 @@ def fluxo(s, nav, p: Percurso) -> dict[str, str]:
     bruno.wait_for_load_state()
     p.marcar(bruno, "entrevista-confirmada", "bruno")
 
-    # --- Requisitos, não funcionais, aprovação ---
+    # --- Requisitos, não funcionais, aceite ---
     ana.goto(f"{base}/projetos/{projeto}/requisitos")
     p.marcar(ana, "requisitos", "ana")
     ana.goto(f"{base}/projetos/{projeto}/requisitos/nao-funcionais")
@@ -260,17 +260,13 @@ def fluxo(s, nav, p: Percurso) -> dict[str, str]:
     ids = s.estudio.requisitos_da_entrevista(
         s.estudio.workspace(projeto), s.estudio.workspace(projeto).ler_entrevista("ENT-0001")
     )
-    alvos = [r.id for r in ids[:2]]
     carla = entrar(nav, base, "carla")
-    for rid in alvos:
-        for pessoa, evento in ((ana, "enviar_revisao"), (bruno, "validar"), (carla, "aprovar")):
-            pessoa.goto(f"{base}/projetos/{projeto}/requisitos/{rid}")
-            enviar(
-                pessoa,
-                f"form[action$='/transicoes']:has(input[name=evento][value={evento}]) button[type=submit]",
-            )
-            pessoa.wait_for_load_state()
-    carla.goto(f"{base}/projetos/{projeto}/requisitos/{alvos[0]}")
+    carla.goto(ent)
+    p.marcar(carla, "entrevista-para-aceite", "carla")
+    enviar(carla, "form[action$='/aceitar'] button[type=submit]")
+    carla.wait_for_load_state()
+    p.marcar(carla, "entrevista-aceita", "carla")
+    carla.goto(f"{base}/projetos/{projeto}/requisitos/{ids[0].id}")
     p.marcar(carla, "requisito-aprovado", "carla")
 
     # --- Diagramas ---
