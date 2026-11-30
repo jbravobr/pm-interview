@@ -10,9 +10,10 @@ from datetime import UTC, datetime
 
 import pytest
 
-from estudio.domain.models import Papel, UsoLLM, Usuario
+from estudio.domain.models import EventoAuditoria, Papel, UsoLLM, Usuario
 from estudio.servicos import Arquivo
 from estudio.store.auditoria import log_do_projeto
+from estudio.web.auditoria_visao import resumo, rotulo_acao
 
 from .conftest import SAMPLES, Navegador
 
@@ -119,6 +120,30 @@ def test_filtros_mudam_a_lista_e_a_contagem(nav: Navegador, projeto, query, espe
     assert f"{len(esperadas)} de {TOTAL} eventos" in r.text
     if not esperadas:
         assert "Nenhum evento com esses filtros" in r.text
+
+
+def test_resumo_do_aceite_desfeito_e_dos_sem_dona():
+    def evento(acao, detalhes):
+        quando = datetime(2026, 11, 29, 16, 0, tzinfo=UTC)
+        return EventoAuditoria(
+            ts=quando,
+            usuario="dora",
+            acao=acao,
+            entrevista_id="ENT-0001",
+            detalhes=detalhes,
+            hash_anterior="0",
+            hash="1",
+        )
+
+    desfeito = evento(
+        "entrevista.requisito_revisado",
+        {"de": "aceita", "para": "entendimento_confirmado", "requisitos": ["RF-0003"], "origem": "ENT-0002"},
+    )
+    aceite = evento("entrevista.aceitar", {"aprovados": ["RF-0001"], "sem_dona": ["RF-0002"]})
+
+    assert rotulo_acao(desfeito.acao) == "Aceite desfeito por requisito revisado"
+    assert resumo(desfeito) == "RF-0003 voltou a rascunho por decisão da ENT-0002; falta um novo aceite"
+    assert resumo(aceite) == "1 requisito aprovado · 1 sem entrevista dona, fora do aceite"
 
 
 def test_filtro_invalido_vira_aviso_e_nao_erro(nav: Navegador, projeto):

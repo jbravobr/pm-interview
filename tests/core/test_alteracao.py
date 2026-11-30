@@ -310,6 +310,70 @@ def test_alterar_resposta_na_entrevista_aceita_volta_requisito_e_entrevista(estu
     assert {ws.ler_requisito(i).status for i in outros} == {StatusRequisito.APROVADO}
 
 
+def test_decisao_de_outra_entrevista_devolve_a_dona_aceita_ao_entendimento_confirmado(
+    estudio, ana, area, aprovador
+):
+    projeto, ent1, ws = _arvore(estudio, ana)
+    _responder_tudo(estudio, area, projeto, ent1, ws)
+    estudio.confirmar_entendimento(area, projeto, ent1)
+    estudio.aceitar(aprovador, projeto, ent1)
+    rid = ws.ler_pergunta(P6).afeta[0]
+    ent2 = estudio.criar_entrevista(
+        ana,
+        projeto,
+        titulo="Complemento",
+        area="Crédito PJ",
+        entrevistados=["Gil"],
+        produto="capital de giro",
+        segmento="PJ",
+        data="2026-11-21",
+    ).id
+    conteudo = (SAMPLES / "a-capital-giro-pj.txt").read_bytes()
+    estudio.carregar_transcricoes(ana, projeto, ent2, [Arquivo("complemento.txt", conteudo)])
+    estudio.analisar_entrevista(ana, projeto, ent2)
+    sobre_rid, *resto = ws.listar_perguntas(ent2)
+    with ws.transacao(ana, "teste: pergunta da ENT-2 sobre requisito da ENT-1") as w:
+        for p in resto:
+            w.salvar_pergunta(p.model_copy(update={"status": StatusPergunta.DESCARTADA}))
+        w.salvar_pergunta(
+            sobre_rid.model_copy(
+                update={
+                    "natureza": NaturezaPergunta.DECISAO,
+                    "opcoes": ["Opção A", "Opção B"],
+                    "depende_de": [],
+                    "afeta": [rid],
+                }
+            )
+        )
+    estudio.iniciar_questionamento(ana, projeto, ent2)
+    _responder_tudo(estudio, area, projeto, ent2, ws)
+    assert ws.ler_entrevista(ent1).status is StatusEntrevista.ACEITA
+    assert ws.ler_requisito(rid).status is StatusRequisito.APROVADO
+    dora = Usuario(login="dora", nome="Dora", papeis=frozenset({Papel.AREA}))
+
+    estudio.alterar_resposta(dora, projeto, sobre_rid.id, "2", "A área mudou de ideia.")
+
+    assert ws.ler_requisito(rid).status is StatusRequisito.RASCUNHO
+    assert ws.ler_entrevista(ent1).status is StatusEntrevista.ENTENDIMENTO_CONFIRMADO
+    assert ws.ler_entrevista(ent2).status is StatusEntrevista.EM_QUESTIONAMENTO
+    ultimo = ws.historico()[0]
+    assert ultimo.mensagem.startswith(f"alterar({sobre_rid.id})")
+    assert ws.historico(f"entrevistas/{ent1}/entrevista.yaml")[0] == ultimo, "no mesmo commit da alteração"
+    (evento,) = estudio.auditoria(projeto).consultar(acao="entrevista.requisito_revisado")
+    assert (evento.usuario, evento.entrevista_id, evento.alvo) == ("dora", ent1, ent1)
+    assert evento.detalhes == {
+        "de": "aceita",
+        "para": "entendimento_confirmado",
+        "requisitos": [rid],
+        "origem": ent2,
+    }
+    assert "dora" in estudio.participantes_da_entrevista(ws, ws.ler_entrevista(ent1))
+
+    assert estudio.aceitar(aprovador, projeto, ent1) == [rid]
+    assert ws.ler_requisito(rid).status is StatusRequisito.APROVADO
+    assert ws.ler_entrevista(ent1).status is StatusEntrevista.ACEITA
+
+
 def test_descendente_sem_veredicto_reabre_e_veredicto_estranho_e_ignorado(estudio, llm, ana, area):
     projeto, ent, ws = _arvore(estudio, ana)
     _responder_tudo(estudio, area, projeto, ent, ws)

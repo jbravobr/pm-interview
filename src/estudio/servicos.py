@@ -554,6 +554,39 @@ class Estudio:
                 detalhes={"evento": "revisar", "de": de, "para": para, "decisao_id": decisao},
             )
 
+    def _devolver_donas_aceitas(
+        self, w: Workspace, usuario: Usuario, origem: str, revisados: Sequence[str]
+    ) -> None:
+        """Entrevista aceita só tem requisitos aprovados ou rejeitados: a dona aceita de um requisito revisado volta a
+        `entendimento_confirmado`, para um novo aceite. A própria `origem` segue o evento `alterar_resposta`."""
+        if not revisados:
+            return
+        origens = self._origens(w)
+        por_dona: dict[str, list[str]] = {}
+        for rid in revisados:
+            dona = entrevista_dona(w.ler_requisito(rid), *origens)
+            if dona is not None and dona != origem:
+                por_dona.setdefault(dona, []).append(rid)
+        for dona, ids in por_dona.items():
+            entrevista = w.ler_entrevista(dona)
+            if entrevista.status is not StatusEntrevista.ACEITA:
+                continue
+            novo = ENTREVISTA.disparar(entrevista.status, "requisito_revisado", usuario.papeis)
+            w.salvar_entrevista(entrevista.model_copy(update={"status": novo}))
+            self._registrar(
+                w,
+                usuario,
+                "entrevista.requisito_revisado",
+                entrevista_id=dona,
+                alvo=dona,
+                detalhes={
+                    "de": entrevista.status.value,
+                    "para": novo.value,
+                    "requisitos": ids,
+                    "origem": origem,
+                },
+            )
+
     def _registrar_impacto(
         self,
         ws: Workspace,
@@ -1014,6 +1047,7 @@ class Estudio:
                     if d.substitui:
                         self._registrar_substituida(w, usuario, entrevista_id, d)
                 self._registrar_revisados(w, usuario, entrevista_id, revisados)
+                self._devolver_donas_aceitas(w, usuario, entrevista_id, [r[0] for r in revisados])
                 for origem, impacto in impactos:
                     self._registrar_impacto(w, usuario, entrevista_id, origem, impacto, "resposta")
                 self._registrar_cascata(w, usuario, entrevista_id, cascata, novas)
@@ -1272,6 +1306,7 @@ class Estudio:
                 if anterior:
                     self._registrar_substituida(w, usuario, av.entrevista_id, decisao)
                 self._registrar_revisados(w, usuario, av.entrevista_id, revisados)
+                self._devolver_donas_aceitas(w, usuario, av.entrevista_id, [r[0] for r in revisados])
                 self._registrar_cascata(w, usuario, av.entrevista_id, cascata, novas)
                 self._registrar_resolvidas(w, usuario, av.entrevista_id, cascata.perguntas, lista)
                 if rodada:

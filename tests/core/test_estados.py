@@ -14,7 +14,7 @@ DA_AREA = {
     E.ANALISADA: ["carregar_transcricao", "iniciar_questionamento"],
     E.EM_QUESTIONAMENTO: ["alterar_resposta", "confirmar_entendimento"],
     E.ENTENDIMENTO_CONFIRMADO: ["alterar_resposta", "reabrir"],
-    E.ACEITA: ["alterar_resposta"],
+    E.ACEITA: ["alterar_resposta", "requisito_revisado"],
 }
 DO_APROVADOR = {s: [] for s in E} | {E.ENTENDIMENTO_CONFIRMADO: ["aceitar"], E.ACEITA: ["publicar"]}
 
@@ -56,6 +56,7 @@ def test_area_nunca_aceita_e_aprovador_nunca_cria_nem_responde():
     assert ENTREVISTA.disparar(E.ENTENDIMENTO_CONFIRMADO, "aceitar", APROVADOR) is E.ACEITA
     assert ENTREVISTA.disparar(E.ACEITA, "publicar", APROVADOR) is E.ACEITA
     assert ENTREVISTA.disparar(E.ACEITA, "alterar_resposta", AREA) is E.EM_QUESTIONAMENTO
+    assert ENTREVISTA.disparar(E.ACEITA, "requisito_revisado", AREA) is E.ENTENDIMENTO_CONFIRMADO
 
 
 @pytest.mark.parametrize(("gravado", "lido"), [("publicada", E.ACEITA), *((s.value, s) for s in E)])
