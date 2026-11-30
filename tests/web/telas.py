@@ -1,0 +1,268 @@
+"""Bancada de telas no Edge headless: servidor real, cenário de demonstração e medições por tela.
+
+Usada por `tests/web/test_telas_navegador.py` (marcador `visual`) e por `scripts/verificar_telas.py`. Mede, em
+cada tela e largura: rolagem horizontal da página, erros de console (inclusive violação de CSP, que o Chromium
+registra como erro de console), `pageerror` e as violações do axe-core 4.14.0 (vendorizado em
+`tests/web/vendor/axe-core`, injetado por `page.evaluate`, que a CSP não bloqueia; a aplicação nunca o serve).
+
+O cenário usa o LLM fake. `LLMDemo` pode atrasar cada chamada (para ver o progresso das tarefas) e precificar os
+tokens do fake pela tabela do claude-opus-5-5: o custo das telas é uma **estimativa** de demonstração.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import tempfile
+import threading
+import time
+from collections.abc import Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import uvicorn
+from fastapi import FastAPI
+from playwright.sync_api import Browser, Page, sync_playwright
+
+from estudio.connectors import ConfiguracaoConectores
+from estudio.domain.models import Entrevistado, Segmento, StatusPergunta
+from estudio.llm import PRECOS_PADRAO, ConfiguracaoLLM, precificar
+from estudio.pipeline.questionamento import fronteira
+from estudio.servicos import Arquivo, Estudio
+from estudio.web.app import criar_app
+from estudio.web.config import USUARIOS_DEV_PADRAO, ConfiguracaoWeb, usuarios_dev
+
+RAIZ = Path(__file__).resolve().parents[2]
+SAMPLES = RAIZ / "samples" / "transcricoes"
+AXE = Path(__file__).with_name("vendor") / "axe-core" / "axe.min.js"
+U = usuarios_dev(USUARIOS_DEV_PADRAO)
+GRAVES = ("serious", "critical")
+
+
+class LLMDemo:
+    """Repassa ao LLM fake, com atraso opcional por chamada e custo estimado pela tabela de preços."""
+
+    def __init__(self, llm, atraso_s: float = 0.0, modelo: str = "claude-opus-5-5"):
+        self._llm = llm
+        self.info = llm.info
+        self.atraso_s = atraso_s
+        self._modelo = modelo
+
+    def gerar_json(self, tarefa, sistema, usuario, schema):
+        if self.atraso_s:
+            time.sleep(self.atraso_s)
+        r = self._llm.gerar_json(tarefa, sistema, usuario, schema)
+        uso = r.uso.model_copy(
+            update={
+                "modelo": self._modelo,
+                "custo_origem": "desconhecido",
+                "tokens_entrada": r.uso.tokens_entrada * 6,
+                "tokens_saida": r.uso.tokens_saida * 3,
+            }
+        )
+        return dataclasses.replace(r, uso=precificar(uso, PRECOS_PADRAO))
+
+
+def _arquivos(*nomes: str) -> list[Arquivo]:
+    return [Arquivo(n, (SAMPLES / n).read_bytes()) for n in nomes]
+
+
+def _abertas(est: Estudio, projeto: str, ent: str):
+    return [
+        p
+        for p in fronteira(est.workspace(projeto).listar_perguntas(ent))
+        if p.status is StatusPergunta.ABERTA
+    ]
+
+
+def montar_cenario(est: Estudio) -> dict[str, str]:
+    """Crédito PJ com ENT-0001 em questionamento (rascunho pendente) e ENT-0002 analisada; Cartões PF publicada."""
+    ana, bruno, carla = U["ana"], U["bruno"], U["carla"]
+    a = est.criar_projeto(
+        ana,
+        nome="Crédito PJ",
+        descricao="Renovação de capital de giro e conta garantida para empresas, com alçadas e garantias.",
+        segmento=Segmento.PJ,
+        produtos=["capital de giro", "conta garantida"],
+    )
+    e1 = est.criar_entrevista(
+        ana,
+        a.id,
+        titulo="Renovação de capital de giro",
+        area="Crédito PJ",
+        entrevistados=[
+            Entrevistado(
+                nome="Fábio Moura", cargo="Gerente de carteira PJ", area="Crédito PJ", contato="fmoura"
+            ),
+            Entrevistado(nome="Camila Reis", cargo="Coordenadora de risco", area="Risco de crédito"),
+        ],
+        produto="capital de giro",
+        segmento=Segmento.PJ,
+        data="2026-11-20",
+    )
+    est.carregar_transcricoes(
+        ana,
+        a.id,
+        e1.id,
+        _arquivos("a-capital-giro-pj.txt", "b-contestacao-cartao-pf.vtt", "c-suitability-crm-pf.txt"),
+    )
+    est.analisar_entrevista(ana, a.id, e1.id)
+    est.iniciar_questionamento(ana, a.id, e1.id)
+    abertas = _abertas(est, a.id, e1.id)
+    if len(abertas) > 1:
+        est.responder_perguntas(bruno, a.id, e1.id, {p.id: "sim" for p in abertas[:-1]})
+    restantes = _abertas(est, a.id, e1.id)
+    rascunho = restantes[0].id if restantes else ""
+    if rascunho:
+        est.salvar_rascunho(
+            bruno, a.id, rascunho, "Prazo de 3 dias úteis, com exceção pelo comitê.", forcar=True
+        )
+
+    e2 = est.criar_entrevista(
+        ana,
+        a.id,
+        titulo="Conta garantida: limites e alçadas",
+        area="Crédito PJ",
+        entrevistados=[Entrevistado(nome="Renata Lopes", cargo="Superintendente PJ", area="Comercial PJ")],
+        produto="conta garantida",
+        segmento=Segmento.PJ,
+        data="2026-11-24",
+    )
+    est.carregar_transcricoes(ana, a.id, e2.id, _arquivos("a-capital-giro-pj.txt"))
+    est.analisar_entrevista(ana, a.id, e2.id)
+
+    b = est.criar_projeto(
+        ana,
+        nome="Cartões PF",
+        descricao="Contestação de compras no cartão de crédito pessoa física.",
+        segmento=Segmento.PF,
+        produtos=["cartão de crédito"],
+    )
+    eb = est.criar_entrevista(
+        ana,
+        b.id,
+        titulo="Contestação de compra",
+        area="Cartões PF",
+        entrevistados=[Entrevistado(nome="Paulo Teixeira", cargo="Especialista de disputas", area="Cartões")],
+        produto="cartão de crédito",
+        segmento=Segmento.PF,
+        data="2026-11-18",
+    )
+    est.carregar_transcricoes(ana, b.id, eb.id, _arquivos("b-contestacao-cartao-pf.vtt"))
+    est.analisar_entrevista(ana, b.id, eb.id)
+    est.iniciar_questionamento(ana, b.id, eb.id)
+    for _ in range(12):
+        if not (abertas := _abertas(est, b.id, eb.id)):
+            break
+        est.responder_perguntas(bruno, b.id, eb.id, {p.id: "sim" for p in abertas})
+    est.confirmar_entendimento(bruno, b.id, eb.id)
+    wb = est.workspace(b.id)
+    for r in est.requisitos_da_entrevista(wb, wb.ler_entrevista(eb.id))[:4]:
+        est.transicionar_requisito(ana, b.id, r.id, "enviar_revisao")
+        est.transicionar_requisito(bruno, b.id, r.id, "validar")
+        est.transicionar_requisito(carla, b.id, r.id, "aprovar")
+    est.publicar(carla, b.id, eb.id, chave_rastreador="CART")
+    requisito = est.workspace(a.id).listar_requisitos()[0].id
+    diagrama = est.workspace(a.id).listar_diagramas()[0].id
+    return {
+        "projeto": a.id,
+        "entrevista": e1.id,
+        "entrevista2": e2.id,
+        "rascunho": rascunho,
+        "requisito": requisito,
+        "diagrama": diagrama,
+        "projeto_b": b.id,
+        "entrevista_b": eb.id,
+    }
+
+
+@dataclass
+class Servidor:
+    app: FastAPI
+    base: str
+    dados: Path
+    ids: dict[str, str] = field(default_factory=dict)
+
+    @property
+    def estudio(self) -> Estudio:
+        return self.app.state.estudio
+
+
+@contextmanager
+def servidor(
+    porta: int = 0, *, atraso_s: float = 0.0, cenario: bool = True, taxa: float | None = 5.4
+) -> Iterator[Servidor]:
+    dados = Path(tempfile.mkdtemp(prefix="estudio-telas-"))
+    app = criar_app(
+        ConfiguracaoWeb(_env_file=None, dados=dados, modo_dev=True),
+        llm=ConfiguracaoLLM(provedor="fake"),
+        conectores=ConfiguracaoConectores(_env_file=None, fontes=["fake"], rastreador="fake", wiki="fake"),
+    )
+    est: Estudio = app.state.estudio
+    demo = LLMDemo(est.llm)
+    est.llm = demo
+    if taxa and est.configuracao is not None:
+        est.configuracao.definir_taxa_usd_brl(U["admin"], taxa)
+    ids = montar_cenario(est) if cenario else {}
+    demo.atraso_s = atraso_s
+    config = uvicorn.Config(app, host="127.0.0.1", port=porta, log_level="warning")
+    srv = uvicorn.Server(config)
+    fio = threading.Thread(target=srv.run, daemon=True)
+    fio.start()
+    while not srv.started:
+        time.sleep(0.05)
+    porta_real = srv.servers[0].sockets[0].getsockname()[1]
+    try:
+        yield Servidor(app, f"http://127.0.0.1:{porta_real}", dados, ids)
+    finally:
+        srv.should_exit = True
+        fio.join(5)
+        app.state.tarefas.encerrar(1)
+
+
+@contextmanager
+def edge() -> Iterator[Browser]:
+    with sync_playwright() as pw:
+        navegador = pw.chromium.launch(channel="msedge", headless=True)
+        try:
+            yield navegador
+        finally:
+            navegador.close()
+
+
+def entrar(navegador: Browser, base: str, login: str, *, tema: str = "light", largura: int = 1440) -> Page:
+    """Contexto novo com sessão do usuário. Guarda erros de console e de página em `pagina.erros`."""
+    ctx = navegador.new_context(viewport={"width": largura, "height": 900}, locale="pt-BR", color_scheme=tema)
+    pagina = ctx.new_page()
+    erros: list[str] = []
+    pagina.on("console", lambda m: m.type == "error" and erros.append(f"console: {m.text}"))
+    pagina.on("pageerror", lambda e: erros.append(f"pageerror: {e}"))
+    pagina.erros = erros  # type: ignore[attr-defined]
+    pagina.goto(f"{base}/entrar")
+    pagina.check(f"#login-{login}", force=True)
+    pagina.click("form[action='/entrar'] button[type=submit]")
+    pagina.wait_for_load_state()
+    return pagina
+
+
+def rolagem_horizontal(pagina: Page) -> int:
+    return pagina.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
+
+
+def axe(pagina: Page) -> list[dict]:
+    """Violações do axe (WCAG 2.x A e AA) com impacto, regra, ajuda e os seletores atingidos."""
+    if not pagina.evaluate("typeof window.axe !== 'undefined'"):
+        pagina.evaluate(AXE.read_text(encoding="utf-8"))
+    resultado = pagina.evaluate(
+        """async () => {
+          const r = await axe.run(document, {runOnly: {type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']},
+                                             resultTypes: ['violations']});
+          return r.violations.map(v => ({id: v.id, impacto: v.impact, ajuda: v.help,
+                                         alvos: v.nodes.slice(0, 5).map(n => n.target.join(' '))}));
+        }"""
+    )
+    return resultado
+
+
+def graves(violacoes: list[dict]) -> list[dict]:
+    return [v for v in violacoes if v["impacto"] in GRAVES]

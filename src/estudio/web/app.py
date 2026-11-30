@@ -10,6 +10,7 @@ from pathlib import Path
 
 import httpx
 from fastapi import Depends, FastAPI
+from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
@@ -114,6 +115,10 @@ def criar_app(
     ):
         app.include_router(modulo.router)
     app.mount("/static", StaticFiles(directory=_ESTATICOS), name="static")
+    # O navegador pede /favicon.ico por conta própria (num JSON aberto direto, por exemplo); sem isso, 404 no console.
+    app.add_api_route(
+        "/favicon.ico", lambda: RedirectResponse("/static/favicon.svg", 301), include_in_schema=False
+    )
     erros.registrar(app)
     app.add_exception_handler(LoginInvalido, sessao.login_recusado)  # depois de erros: status vem da exceção
 
