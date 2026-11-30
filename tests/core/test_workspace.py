@@ -1,3 +1,4 @@
+import subprocess
 import threading
 from datetime import UTC, datetime
 
@@ -321,3 +322,90 @@ def test_id_removido_nunca_volta(ws, ana):
     with ws.transacao(ana, "analisar(ENT-0001): substitui WFL-0001") as w:
         w.remover_diagrama("WFL-0001")
     assert ws.proximo_id("WFL") == "WFL-0003"
+
+
+def _git(diretorio, *args: str) -> str:
+    r = subprocess.run(["git", "-C", str(diretorio), *args], capture_output=True, text=True, check=True)
+    return r.stdout.strip()
+
+
+def test_tag_anotada_do_aprovador_marca_o_commit_da_transacao(ws, aprovador):
+    assert ws.tags_de_aceite("ENT-0001") == [] and ws.proxima_tag_aceite("ENT-0001") == "aceite/ENT-0001"
+
+    with ws.transacao(aprovador, "aceitar(ENT-0001): 1 requisito", tag="aceite/ENT-0001") as w:
+        w.salvar_requisito(requisito())
+
+    assert _git(ws.dir, "rev-parse", "aceite/ENT-0001^{commit}") == ws.head()
+    assert _git(ws.dir, "cat-file", "-t", "aceite/ENT-0001") == "tag", "anotada, não leve"
+    quem = _git(ws.dir, "for-each-ref", "--format=%(taggername) %(taggeremail)", "refs/tags/aceite/ENT-0001")
+    assert quem == "Carla Aprovadora <carla@estudio.local>"
+    assert "titulo: Avisar o gerente do vencimento" in ws.ler_em("requisitos/RF-0001.md", "aceite/ENT-0001")
+    assert ws.tags_de_aceite("ENT-0001") == ["aceite/ENT-0001"]
+    assert ws.proxima_tag_aceite("ENT-0001") == "aceite/ENT-0001-2"
+    assert ws.proxima_tag_aceite("ENT-0002") == "aceite/ENT-0002"
+
+
+def test_proxima_tag_de_aceite_nunca_reusa_numero(ws, aprovador):
+    with ws.transacao(aprovador, "x", tag="aceite/ENT-0001") as w:
+        w.salvar_requisito(requisito())
+    _git(ws.dir, "tag", "aceite/ENT-0001-3")
+    _git(ws.dir, "tag", "aceite/ENT-00010")
+    assert ws.tags_de_aceite("ENT-0001") == ["aceite/ENT-0001", "aceite/ENT-0001-3"]
+    assert ws.proxima_tag_aceite("ENT-0001") == "aceite/ENT-0001-4"
+
+
+@pytest.mark.parametrize(
+    "tag",
+    [
+        "aceite/ENT-0001-1",
+        "aceite/ENT-0001-02",
+        "aceite/ENT-01",
+        "aceite/RF-0001",
+        "aceite/ENT-0001/x",
+        "aceite/../ENT-0001",
+        "aceite/ENT-0001 x",
+        "--force",
+        "v1.0",
+    ],
+)
+def test_tag_fora_do_padrao_e_recusada_antes_de_gravar(ws, aprovador, tag):
+    with pytest.raises(CaminhoInvalido, match="tag inválida"), ws.transacao(aprovador, "x", tag=tag) as w:
+        w.salvar_requisito(requisito())
+    assert ws.listar_requisitos() == [] and len(ws.historico()) == 1
+    assert _git(ws.dir, "tag", "--list") == ""
+
+
+def test_tag_existente_nunca_se_move_e_a_falha_desfaz_o_commit(ws, aprovador):
+    with ws.transacao(aprovador, "primeiro aceite", tag="aceite/ENT-0001") as w:
+        w.salvar_requisito(requisito())
+    marcado = ws.head()
+
+    with pytest.raises(ErroWorkspace), ws.transacao(aprovador, "segundo", tag="aceite/ENT-0001") as w:
+        w.salvar_requisito(requisito(titulo="Avisar o gerente 60 dias antes"))
+
+    assert ws.head() == marcado and len(ws.historico()) == 2
+    assert _git(ws.dir, "rev-parse", "aceite/ENT-0001^{commit}") == marcado
+    assert ws.ler_requisito("RF-0001").titulo == "Avisar o gerente do vencimento"
+    assert _git(ws.dir, "status", "--porcelain") == ""
+
+
+def test_push_leva_o_head_e_as_tags_ao_origin(ws, aprovador, tmp_path):
+    assert ws.tem_remote() is False and ws.push() is False
+    remoto = tmp_path / "remoto.git"
+    _git(tmp_path, "init", "-q", "--bare", str(remoto))
+    _git(ws.dir, "remote", "add", "origin", str(remoto))
+    with ws.transacao(aprovador, "aceitar(ENT-0001)", tag="aceite/ENT-0001") as w:
+        w.salvar_requisito(requisito())
+
+    assert ws.tem_remote() is True and ws.push() is True
+
+    assert _git(remoto, "rev-parse", "aceite/ENT-0001^{commit}") == ws.head()
+    assert _git(remoto, "rev-parse", "main") == ws.head()
+
+
+def test_falha_do_push_nao_expoe_a_credencial_do_remote(ws, tmp_path):
+    inexistente = tmp_path / "nao-existe.git"
+    _git(ws.dir, "remote", "add", "origin", f"file://usuario:segredo@{inexistente.as_posix()}")
+    with pytest.raises(ErroWorkspace) as falha:
+        ws.push()
+    assert "segredo" not in str(falha.value) and "git push falhou" in str(falha.value)

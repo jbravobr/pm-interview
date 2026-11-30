@@ -21,6 +21,7 @@ import yaml
 from pydantic import BaseModel
 
 from estudio.domain.models import (
+    TAG_ACEITE,
     Decisao,
     DiagramaSequencia,
     Entrevista,
@@ -51,6 +52,8 @@ SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{1,62}$")
 _ID = re.compile(r"^[A-Z]{2,5}-\d{4}$")
 _PREFIXO = re.compile(r"^[A-Z]{2,5}$")
 _REV = re.compile(r"^[0-9A-Za-z_][0-9A-Za-z_./~^@{}-]{0,99}$")
+_TAG = re.compile(TAG_ACEITE)
+_CREDENCIAL = re.compile(r"//[^/@\s'\"]+@")
 _FRONT = re.compile(r"\A---\n(.*?)\n---\n", re.DOTALL)
 _LINHA_TRN = re.compile(r"^(\d+)\. \[(\d{2}:\d{2}:\d{2}|--:--:--)\] \*\*(.*?):\*\* (.*)$")
 _SEM_FALANTE = "—"
@@ -104,6 +107,11 @@ def _celula(texto: object) -> str:
     return " ".join(str(texto).split()).replace("|", "\\|")
 
 
+def sem_credencial(texto: str) -> str:
+    """Tira usuário e senha de toda URL do texto: a saída do git repete a URL do remote como foi configurada."""
+    return _CREDENCIAL.sub("//***@", texto)
+
+
 def partes_mermaid(fonte: str) -> list[str]:
     """A notação `.mmd` em diagramas completos, um por parte. Sem marcador de parte, a fonte inteira."""
     return [p.rstrip() + "\n" for p in _PARTE_MERMAID.split(fonte) if p.strip()]
@@ -152,7 +160,8 @@ class Workspace:
             check=False,
         )
         if r.returncode != 0:
-            raise ErroWorkspace(f"git {args[0]} falhou: {r.stderr.strip()[:300]}")
+            comando = next((a for a in args if not a.startswith("-") and "=" not in a), args[0])
+            raise ErroWorkspace(f"git {comando} falhou: {sem_credencial(r.stderr.strip())[:300]}")
         return r.stdout
 
     def _relativo(self, caminho: str) -> str:
@@ -191,14 +200,15 @@ class Workspace:
                 raise NaoEncontrado(caminho)
             return alvo.read_text(encoding="utf-8")
 
+    @staticmethod
+    def _autor(usuario: Usuario) -> tuple[str, ...]:
+        return "-c", f"user.name={usuario.nome}", "-c", f"user.email={usuario.login}@estudio.local"
+
     def _commit(self, usuario: Usuario, mensagem: str) -> str | None:
         self._git("add", "-A")
         if not self._git("status", "--porcelain").strip():
             return None
-        self._git(
-            "-c", f"user.name={usuario.nome}", "-c", f"user.email={usuario.login}@estudio.local",
-            "commit", "-q", "-m", mensagem,
-        )  # fmt: skip
+        self._git(*self._autor(usuario), "commit", "-q", "-m", mensagem)
         return self.head()
 
     def head(self) -> str:
@@ -208,13 +218,28 @@ class Workspace:
         """Trava do workspace, para alocar ids e gravar sem corrida: `with ws.exclusivo(): ...`."""
         return self._trava
 
+    def tem_remote(self) -> bool:
+        return "origin" in self._git("remote").split()
+
     def push(self) -> bool:
-        """Envia ao remote `origin`, se houver. Sem remote (sandbox), não faz nada e devolve False."""
+        """Envia o HEAD e as tags anotadas dele ao remote `origin`, se houver. Sem remote (sandbox), não faz nada e
+        devolve False. Falha de rede ou de credencial levanta `ErroWorkspace`, sem a credencial na mensagem."""
         with self._trava:
-            if "origin" not in self._git("remote").split():
+            if not self.tem_remote():
                 return False
-            self._git("push", "-q", "origin", "HEAD")
+            self._git("push", "-q", "--follow-tags", "origin", "HEAD")
             return True
+
+    def tags_de_aceite(self, entrevista_id: str) -> list[str]:
+        base = f"aceite/{self._id(entrevista_id)}"
+        return [t for t in self._git("tag", "--list", f"{base}*").split() if t == base or t.startswith(f"{base}-")]
+
+    def proxima_tag_aceite(self, entrevista_id: str) -> str:
+        """`aceite/ENT-0001` no primeiro aceite, `-2`, `-3`... nos seguintes: uma tag nunca se move nem volta."""
+        base = f"aceite/{self._id(entrevista_id)}"
+        numeros = [1 if t == base else int(t.rsplit("-", 1)[1]) for t in self.tags_de_aceite(entrevista_id)]
+        n = max(numeros, default=0) + 1
+        return base if n == 1 else f"{base}-{n}"
 
     def criar(self, projeto: Projeto, usuario: Usuario) -> str:
         if projeto.id != self.slug:
@@ -236,12 +261,17 @@ class Workspace:
                 self._dono = None
 
     @contextmanager
-    def transacao(self, usuario: Usuario, mensagem: str) -> Iterator[Workspace]:
+    def transacao(self, usuario: Usuario, mensagem: str, *, tag: str | None = None) -> Iterator[Workspace]:
         """Uma operação de alto nível = um commit. Exceção dentro do bloco desfaz tudo até o HEAD.
+
+        Com `tag`, uma tag anotada, com o usuário como autor, marca esse commit. Se ela falhar (já existe, por
+        exemplo: uma tag nunca se move), o commit também é desfeito.
 
         O desfazer preserva o log de auditoria como estava no início da transação: as linhas gravadas
         fora de transação, como as chamadas ao LLM, ficam; as da operação que falhou saem.
         """
+        if tag is not None and not _TAG.match(tag):
+            raise CaminhoInvalido(f"tag inválida: {tag!r}")
         with self._trava:
             if self._dono is not None:
                 raise ErroWorkspace("transação aninhada")
@@ -250,13 +280,16 @@ class Workspace:
             self._dono = threading.get_ident()
             log = self.arquivo_auditoria
             tamanho = log.stat().st_size if log.is_file() else 0
+            antes = self.head()
             try:
                 yield self
                 self._escrever("AGENTS.md", self._agents_md())
                 self._commit(usuario, mensagem)
+                if tag is not None:
+                    self._git(*self._autor(usuario), "tag", "-a", tag, "-m", mensagem)
             except BaseException:
                 preservado = log.read_bytes()[:tamanho] if tamanho else b""
-                self._git("reset", "-q", "--hard", "HEAD")
+                self._git("reset", "-q", "--hard", antes)
                 self._git("clean", "-q", "-fd")
                 if preservado:
                     log.parent.mkdir(parents=True, exist_ok=True)
