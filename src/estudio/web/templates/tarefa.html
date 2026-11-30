@@ -6,11 +6,20 @@
 <li aria-current="page">Tarefa</li>
 {% endblock %}
 {% block conteudo %}
+{% set duracoes = {
+  "analisar": "Uma análise leva cerca de 5 minutos com o modelo real.",
+  "iniciar_questionamento": "Leva até alguns minutos, conforme os fatos a buscar nas fontes.",
+  "responder": "Uma rodada leva de 1 a 4 minutos com o modelo real.",
+  "avaliar_alteracao": "A avaliação do impacto leva até 1 minuto.",
+  "confirmar_alteracao": "Aplicar a alteração leva de 1 a 4 minutos com o modelo real.",
+  "publicar": "Em geral menos de 1 minuto.",
+} %}
 <div class="cabecalho">
   <div class="cabecalho-texto">
     <p class="sobretitulo">{{ ic("timer") }}Tarefa em segundo plano · iniciada por {{ t.usuario }} às {{ t.criada_em.strftime("%H:%M") }} UTC</p>
     <div class="titulo-linha"><h1>{{ t.titulo }}</h1><span data-tarefa-selo>{{ selo_status(t.estado) }}</span></div>
   </div>
+  {% if t.entrevista_id and projeto %}<div class="cabecalho-acoes"><a class="botao secundario" href="/projetos/{{ projeto.id }}/entrevistas/{{ t.entrevista_id }}">{{ ic("arrow-left") }}Voltar à entrevista</a></div>{% endif %}
 </div>
 
 <section class="cartao tarefa" aria-labelledby="t-progresso" data-tarefa="/tarefas/{{ t.id }}?formato=json" data-estado="{{ t.estado.value }}">
@@ -48,8 +57,12 @@
       <button class="botao secundario" type="submit" data-confirmar="A tarefa para na próxima etapa e nada é gravado no repositório. O custo das chamadas já feitas continua." data-confirmar-titulo="Cancelar a tarefa?" data-confirmar-acao="Cancelar a tarefa" data-perigo{% if t.cancelamento_pedido %} disabled{% endif %}>{{ ic("circle-stop") }}{% if t.cancelamento_pedido %}Cancelamento pedido{% else %}Cancelar{% endif %}</button>
     </form>
     {% endif %}
-    {% if t.entrevista_id and projeto %}<a class="botao fantasma" href="/projetos/{{ projeto.id }}/entrevistas/{{ t.entrevista_id }}">{{ ic("arrow-left") }}Voltar à entrevista</a>{% endif %}
   </div>
-  {% if not terminada %}<p class="nota" data-tarefa-dica>{{ ic("info", "icone-sm") }} Pode sair desta página: a tarefa continua, e um aviso aparece quando ela terminar.</p>{% endif %}
+  {% if not terminada %}
+  <div class="tarefa-dicas" data-tarefa-dica>
+    <p class="nota">{{ ic("info", "icone-sm") }} {% if t.tipo in duracoes %}{{ duracoes[t.tipo] }} {% endif %}Pode sair desta página: a tarefa continua, e um aviso aparece quando ela terminar.</p>
+    {% if not t.cancelavel %}<p class="nota">{{ ic("lock", "icone-sm") }} Esta tarefa não pode ser cancelada: o envio ao rastreador e à wiki não volta atrás.</p>{% endif %}
+  </div>
+  {% endif %}
 </section>
 {% endblock %}

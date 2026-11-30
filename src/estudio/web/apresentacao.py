@@ -328,9 +328,108 @@ _PASSO_GHERKIN = re.compile(r"(?:^|\s+)(Dado|Dada|Dados|Dadas|Quando|Então|Mas|
 
 
 def passos_gherkin(texto: str) -> list[tuple[str, str]]:
-    """"Dado x Quando y Então z" em [("Dado", "x"), ("Quando", "y"), ("Então", "z")], um passo por linha na tela.
+    """ "Dado x Quando y Então z" em [("Dado", "x"), ("Quando", "y"), ("Então", "z")], um passo por linha na tela.
     Texto que não começa por palavra-chave do Gherkin fica num passo só, sem palavra-chave."""
     partes = _PASSO_GHERKIN.split(texto.strip())
     if len(partes) < 3 or partes[0]:
         return [("", texto.strip())]
     return [(partes[k], partes[k + 1].strip()) for k in range(1, len(partes) - 1, 2)]
+
+
+# ---------- frente entrevista: próximos passos ----------
+
+
+@dataclass(frozen=True)
+class Passo:
+    rotulo: str
+    descricao: str
+    tempo: str
+    icone: str
+    destino: str
+    post: bool
+    motivo: str = ""
+
+    @property
+    def habilitado(self) -> bool:
+        return not self.motivo
+
+
+_PASSOS_POR_PRIORIDADE: dict[str, Passo] = {
+    "analisar": Passo(
+        "Analisar transcrições",
+        "O modelo lê as transcrições e gera requisitos, diagramas, perguntas para a área e glossário.",
+        "Cerca de 5 minutos com o modelo real. Roda em segundo plano e avisa quando terminar.",
+        "sparkles",
+        "/analisar",
+        post=True,
+    ),
+    "iniciar_questionamento": Passo(
+        "Iniciar questionamento",
+        "Busca nas fontes de conhecimento os fatos que já têm resposta e abre a rodada 1 para a área.",
+        "Até alguns minutos, conforme os fatos a buscar. Roda em segundo plano.",
+        "message-circle-question",
+        "/questionamento/iniciar",
+        post=True,
+    ),
+    "confirmar_entendimento": Passo(
+        "Confirmar entendimento compartilhado",
+        "Fecha o questionamento e libera os requisitos para revisão e aprovação.",
+        "Na hora.",
+        "badge-check",
+        "/confirmar",
+        post=True,
+    ),
+    "responder": Passo(
+        "Abrir o questionamento",
+        "Responda às perguntas da rodada. Cada envio incorpora as respostas aos requisitos e diagramas.",
+        "De 1 a 4 minutos por envio, em segundo plano. O rascunho fica salvo enquanto você escreve.",
+        "messages-square",
+        "/questionamento",
+        post=False,
+    ),
+    "publicar": Passo(
+        "Publicar",
+        "Envia os requisitos aprovados ao rastreador e à wiki e grava os links em cada requisito.",
+        "Em geral menos de 1 minuto, em segundo plano.",
+        "rocket",
+        "/publicar",
+        post=False,
+    ),
+    "reabrir": Passo(
+        "Reabrir questionamento",
+        "Volta ao questionamento para rever respostas antes da publicação.",
+        "Na hora.",
+        "rotate-ccw",
+        "/reabrir",
+        post=True,
+    ),
+    "alterar_resposta": Passo(
+        "Rever uma resposta",
+        "Escolha a pergunta na árvore de decisão. O impacto nas perguntas e nos requisitos aparece antes de gravar.",
+        "A avaliação do impacto leva até 1 minuto, em segundo plano.",
+        "network",
+        "/arvore",
+        post=False,
+    ),
+    "carregar_transcricao": Passo(
+        "Carregar transcrições",
+        "Envie os arquivos da entrevista. CPF, e-mail, telefone e outros dados pessoais saem antes de gravar.",
+        "Alguns segundos.",
+        "file-up",
+        "#carregar",
+        post=False,
+    ),
+}
+_SEM_CONFIRMAR = "Libera quando nenhuma pergunta estiver aberta ou suspensa."
+
+
+def passos_entrevista(eventos: Sequence[str], questionando: bool, pode_confirmar: bool) -> list[Passo]:
+    disponiveis = set(eventos) | ({"responder"} if questionando else set())
+    bloqueado = {} if pode_confirmar else {"confirmar_entendimento": _SEM_CONFIRMAR}
+    return [
+        Passo(p.rotulo, p.descricao, p.tempo, p.icone, p.destino, p.post, bloqueado[chave])
+        if chave in bloqueado
+        else p
+        for chave, p in _PASSOS_POR_PRIORIDADE.items()
+        if chave in disponiveis
+    ]

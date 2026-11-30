@@ -6,8 +6,11 @@
 
   var form = document.querySelector("form[data-rascunhos]");
   if (!form) return;
+  var E = window.Estudio || { icone: function () { return document.createElement("span"); } };
   var csrf = form.querySelector("input[name=csrf]").value;
+  var contagem = form.querySelector("[data-contagem]");
   var PAUSA_MS = 1500;
+  var ICONES = { salvo: "circle-check", pendente: "clock", erro: "triangle-alert", ocupado: "hourglass", salvando: "loader-circle" };
   var enviando = false;
   var perguntas = [];
 
@@ -15,10 +18,21 @@
     return new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
   }
 
+  function contar() {
+    if (!contagem) return;
+    var escolhidas = perguntas.filter(function (p) { return p.escolhida(); }).length;
+    var forte = document.createElement("strong");
+    forte.textContent = String(escolhidas);
+    contagem.textContent = "";
+    contagem.appendChild(forte);
+    contagem.appendChild(document.createTextNode(" de " + perguntas.length + " pergunta(s) com resposta escolhida"));
+  }
+
   form.querySelectorAll("fieldset[data-rascunho]").forEach(function (fs) {
     var url = fs.getAttribute("data-rascunho");
     var estado = fs.querySelector("[data-rascunho-estado]");
     var texto = fs.querySelector("textarea");
+    var outra = fs.querySelector("input[type=radio][value=outra]");
     var timer = null;
 
     function valor() {
@@ -29,14 +43,25 @@
 
     var salvo = valor();
 
-    function mostrar(mensagem) {
-      if (estado) estado.textContent = mensagem;
+    function mostrar(tipo, mensagem) {
+      if (!estado) return;
+      estado.setAttribute("data-estado", tipo);
+      estado.textContent = "";
+      estado.appendChild(E.icone(ICONES[tipo] || "pencil", tipo === "salvando" ? "girando" : ""));
+      var span = document.createElement("span");
+      span.textContent = mensagem;
+      estado.appendChild(span);
+    }
+
+    function exigirTexto() {
+      if (texto && outra) texto.required = outra.checked;
     }
 
     function enviar() {
       timer = null;
       var atual = valor();
       if (atual === salvo) return;
+      mostrar("salvando", "Salvando o rascunho…");
       fetch(url, {
         method: "POST",
         headers: { "X-CSRF-Token": csrf },
@@ -50,14 +75,17 @@
         .then(function (dados) {
           if (dados.gravado) {
             salvo = atual;
-            mostrar("Rascunho salvo às " + hora() + ".");
+            mostrar("salvo", "Rascunho salvo às " + hora() + ".");
+          } else if (dados.motivo) {
+            mostrar("ocupado", dados.motivo);
+            agendar(dados.espera_s * 1000);
           } else {
-            mostrar("Rascunho pendente: grava em " + dados.espera_s + " s.");
+            mostrar("pendente", "Rascunho pendente: grava em " + dados.espera_s + " s.");
             agendar(dados.espera_s * 1000);
           }
         })
         .catch(function () {
-          mostrar("Não foi possível salvar o rascunho. O texto continua nesta página.");
+          mostrar("erro", "Não foi possível salvar o rascunho. O texto continua nesta página.");
         });
     }
 
@@ -66,11 +94,19 @@
       timer = setTimeout(enviar, ms);
     }
 
-    fs.addEventListener("input", function () { agendar(PAUSA_MS); });
-    fs.addEventListener("change", function () { agendar(PAUSA_MS); });
+    function mudou() {
+      exigirTexto();
+      contar();
+      agendar(PAUSA_MS);
+    }
+
+    fs.addEventListener("input", mudou);
+    fs.addEventListener("change", mudou);
+    exigirTexto();
 
     perguntas.push({
       url: url,
+      escolhida: function () { return Boolean(fs.querySelector("input[type=radio]:checked")); },
       pendente: function () {
         var atual = valor();
         return atual === salvo ? null : atual;
@@ -78,6 +114,7 @@
     });
   });
 
+  contar();
   form.addEventListener("submit", function () { enviando = true; });
 
   window.addEventListener("pagehide", function () {

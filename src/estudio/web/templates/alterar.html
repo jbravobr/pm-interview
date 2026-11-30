@@ -1,89 +1,111 @@
 {% extends "base.html" %}
-{% from "_macros.html" import csrf_input, selo_status %}
+{% from "_macros.html" import ic, csrf_input, selo, selo_status, id_artefato, kpi %}
+{% from "_abas.html" import abas_entrevista %}
+{% import "_entrevista.html" as ent %}
 {% block titulo %}Alterar {{ p.id }}{% endblock %}
-{% macro lista_perguntas(ids, justificativas=None) %}
-<ul class="lista-links">
+{% block migalhas %}{{ ent.migalhas(projeto, e, "Alterar " ~ p.id) }}{% endblock %}
+
+{% macro lista_impacto(ids, rotulo_id, classe) %}
+<ul class="lista-impacto {{ classe }}" aria-labelledby="{{ rotulo_id }}">
   {% for pid in ids %}
-  <li><a href="{{ base }}/arvore?no={{ pid }}#painel"><code>{{ pid }}</code></a> {{ titulos.get(pid, "") }}{% if justificativas and justificativas.get(pid) %} — <em>{{ justificativas[pid] }}</em>{% endif %}</li>
+  <li>
+    <p>{{ id_artefato(pid, base ~ "/arvore?no=" ~ pid ~ "#painel") }} {{ titulos.get(pid, "") }}</p>
+    {% if justificativas.get(pid) %}<p class="nota justificativa">{{ ic("info", "icone-sm") }}{{ justificativas[pid] }}</p>{% endif %}
+  </li>
   {% endfor %}
 </ul>
 {% endmacro %}
-{% block conteudo %}
-<p class="migalha"><a href="/projetos/{{ projeto.id }}#entrevistas">Entrevistas</a> / <a href="{{ base }}">{{ e.id }}</a> / <a href="{{ base }}/arvore?no={{ p.id }}#painel">Árvore de decisão</a> / Alterar {{ p.id }}</p>
-<h1>Alterar a resposta de <code>{{ p.id }}</code></h1>
-<p class="destaque">{{ p.titulo }}</p>
-<p>Entrevista {{ selo_status(e.status) }}. Alterar uma resposta reabre o questionamento a partir deste galho, inclusive depois da confirmação ou da publicação.</p>
 
-<dl class="dados">
-  <div><dt>Resposta vigente</dt><dd>{{ p.resposta or "—" }}</dd></div>
-  <div><dt>Respondida por</dt><dd>{{ p.respondida_por or "—" }}</dd></div>
-  <div><dt>Em</dt><dd>{% if p.respondida_em %}{{ p.respondida_em.strftime("%d/%m/%Y %H:%M") }} UTC{% else %}—{% endif %}</dd></div>
-  <div><dt>Recomendação</dt><dd>{{ p.recomendacao }}</dd></div>
-</dl>
+{% block conteudo %}
+<header class="cabecalho">
+  <div class="cabecalho-texto">
+    <p class="sobretitulo">{{ ic("pencil") }}Alterar resposta · {{ id_artefato(e.id, base) }} {{ selo_status(e.status) }}</p>
+    <div class="titulo-linha"><h1>Alterar a resposta de {{ id_artefato(p.id) }}</h1></div>
+    <p class="lead">{{ p.titulo }}</p>
+  </div>
+  <div class="cabecalho-acoes"><a class="botao fantasma" href="{{ base }}/arvore?no={{ p.id }}#painel">{{ ic("arrow-left") }}Voltar à árvore</a></div>
+</header>
+{{ abas_entrevista(projeto, e, "arvore") }}
+{{ ent.aviso_tarefa(tarefa_ativa) }}
+
+<section class="cartao resposta-atual" aria-labelledby="t-atual">
+  <div class="cartao-cabeca"><h2 id="t-atual">{{ ic("message-circle-question") }}Resposta vigente</h2>{{ selo_status(p.status) }}</div>
+  <p class="destaque">{{ p.resposta or "Sem resposta vigente." }}</p>
+  <dl class="dados dados-compactos">
+    <div><dt>Respondida por</dt><dd>{{ p.respondida_por or "—" }}</dd></div>
+    <div><dt>Em</dt><dd>{% if p.respondida_em %}{{ p.respondida_em.strftime("%d/%m/%Y %H:%M") }} UTC{% else %}—{% endif %}</dd></div>
+    <div><dt>Respostas anteriores</dt><dd>{{ p.historico|length }}</dd></div>
+  </dl>
+  {{ ent.recomendacao(p.recomendacao) }}
+</section>
 
 {% if av %}
-<section class="cartao" aria-labelledby="t-previa">
-  <h2 id="t-previa">Impacto avaliado: confirme para aplicar</h2>
-  <p>Nova resposta: <strong>{{ av.resposta_nova }}</strong></p>
-  <p>Motivo: {{ av.motivo }}</p>
-  {% set prev = av.previsao %}
+{% set prev = av.previsao %}
+<section class="cartao impacto destacado" aria-labelledby="t-previa">
+  <div class="cartao-cabeca"><h2 id="t-previa">{{ ic("git-compare") }}Impacto avaliado: confirme para aplicar</h2>{{ selo("Prévia: nada foi gravado", "info", "eye") }}</div>
+  <div class="troca">
+    <div class="troca-lado"><p class="troca-rotulo">Hoje</p><p>{{ p.resposta or "Sem resposta" }}</p></div>
+    <span class="troca-seta" aria-hidden="true">{{ ic("arrow-right", "icone-lg") }}</span>
+    <div class="troca-lado novo"><p class="troca-rotulo">Depois da confirmação</p><p class="destaque">{{ av.resposta_nova }}</p></div>
+  </div>
+  <p class="nota">{{ ic("notebook-text", "icone-sm") }} Motivo: {{ av.motivo }}</p>
+
+  <div class="kpis kpis-compactos">
+    {{ kpi("Reabertas", prev.reabertas|length, "rotate-ccw", classe="alerta" if prev.reabertas else "", rodape="voltam para a área") }}
+    {{ kpi("Mantidas", prev.mantidas|length, "circle-check", classe="sucesso", rodape="a resposta continua valendo") }}
+    {{ kpi("Suspensas", prev.suspensas|length, "circle-pause", classe="alerta" if prev.suspensas else "", rodape="esperam um pré-requisito") }}
+    {{ kpi("Novas", av.impacto.novas|length, "plus", classe="roxo", rodape="perguntas que surgem") }}
+    {{ kpi("Requisitos a revisar", av.revisar|length, "pencil", classe="erro" if av.revisar else "", rodape="voltam a rascunho") }}
+  </div>
   <p class="destaque">{{ prev.reabertas|length }} pergunta(s) serão reabertas, {{ prev.mantidas|length }} mantida(s){% if prev.suspensas %}, {{ prev.suspensas|length }} suspensa(s) até nova resposta{% endif %}{% if av.impacto.novas %}, {{ av.impacto.novas|length }} pergunta(s) nova(s){% endif %}.</p>
-  {% if prev.reabertas %}<h3>Serão reabertas</h3>{{ lista_perguntas(prev.reabertas.keys()|list, justificativas) }}{% endif %}
-  {% if prev.suspensas %}<h3>Ficam suspensas</h3><p class="nota">Têm resposta, mas dependem de uma pergunta reaberta. Voltam a valer, ou são reabertas, quando ela for respondida de novo.</p>{{ lista_perguntas(prev.suspensas, justificativas) }}{% endif %}
-  {% if prev.mantidas %}<h3>Serão mantidas</h3>{{ lista_perguntas(prev.mantidas, justificativas) }}{% endif %}
-  {% if prev.retomadas %}<h3>Voltam a valer</h3>{{ lista_perguntas(prev.retomadas, justificativas) }}{% endif %}
-  {% if av.impacto.novas %}
-  <h3>Perguntas novas</h3>
-  <ul>{% for n in av.impacto.novas %}<li>{{ n.titulo }} <span class="nota">Recomendação: {{ n.recomendacao }}</span></li>{% endfor %}</ul>
-  {% endif %}
-  {% if av.impacto.sem_veredicto %}<p class="aviso aviso-alerta">O modelo não avaliou {{ av.impacto.sem_veredicto|join(", ") }}: por segurança, elas serão reabertas.</p>{% endif %}
-  {% if av.revisar %}<h3>Requisitos que voltam a rascunho</h3><p>{{ av.revisar|join(", ") }}. Eles perdem a validação ou a aprovação e passam por revisão de novo.</p>{% endif %}
-  {% if not prev.reabertas and not prev.suspensas and not av.impacto.novas %}<p>Nenhuma outra pergunta muda. A entrevista volta ao questionamento só para confirmar o entendimento de novo.</p>{% endif %}
-  <p class="nota">A confirmação aplica exatamente esta avaliação. Ela vale por 30 minutos e só para você. Se outra resposta mudar antes, avalie de novo.</p>
-  <div class="botoes">
-    <form method="post" action="{{ base }}/perguntas/{{ p.id }}/alterar/confirmar">
-      {{ csrf_input(csrf) }}
-      <input type="hidden" name="avaliacao" value="{{ av.token }}">
-      <button class="botao" type="submit">Confirmar alteração</button>
-    </form>
-    <a class="botao secundario" href="{{ base }}/perguntas/{{ p.id }}/alterar">Mudar a resposta</a>
-    <a class="botao secundario" href="{{ base }}/arvore?no={{ p.id }}#painel">Cancelar</a>
+
+  <div class="grade-2 impacto-listas">
+    {% if prev.reabertas %}<div><h3 id="t-reabertas">{{ ic("rotate-ccw") }}Serão reabertas</h3>{{ lista_impacto(prev.reabertas.keys()|list, "t-reabertas", "reabertas") }}</div>{% endif %}
+    {% if prev.suspensas %}<div><h3 id="t-suspensas">{{ ic("circle-pause") }}Ficam suspensas</h3><p class="nota">Têm resposta, mas dependem de uma pergunta reaberta. Voltam a valer, ou são reabertas, quando ela for respondida de novo.</p>{{ lista_impacto(prev.suspensas, "t-suspensas", "suspensas") }}</div>{% endif %}
+    {% if prev.mantidas %}<div><h3 id="t-mantidas">{{ ic("circle-check") }}Serão mantidas</h3>{{ lista_impacto(prev.mantidas, "t-mantidas", "mantidas") }}</div>{% endif %}
+    {% if prev.retomadas %}<div><h3 id="t-retomadas">{{ ic("circle-play") }}Voltam a valer</h3>{{ lista_impacto(prev.retomadas, "t-retomadas", "mantidas") }}</div>{% endif %}
+    {% if av.impacto.novas %}
+    <div><h3 id="t-novas">{{ ic("plus") }}Perguntas novas</h3>
+    <ul class="lista-impacto novas" aria-labelledby="t-novas">{% for n in av.impacto.novas %}<li><p>{{ n.titulo }}</p><p class="nota justificativa">{{ ic("lightbulb", "icone-sm") }}Recomendação: {{ n.recomendacao }}</p></li>{% endfor %}</ul></div>
+    {% endif %}
+    {% if av.revisar %}<div><h3 id="t-revisar">{{ ic("pencil") }}Requisitos que voltam a rascunho</h3><p class="nota">Perdem a validação ou a aprovação e passam por revisão de novo.</p><ul class="chips">{% for r in av.revisar %}<li>{{ id_artefato(r, "/projetos/" ~ projeto.id ~ "/requisitos/" ~ r) }}</li>{% endfor %}</ul></div>{% endif %}
+  </div>
+  {% if av.impacto.sem_veredicto %}<div class="aviso aviso-alerta">{{ ic("triangle-alert") }}<p>O modelo não avaliou {{ av.impacto.sem_veredicto|join(", ") }}: por segurança, elas serão reabertas.</p></div>{% endif %}
+  {% if not prev.reabertas and not prev.suspensas and not av.impacto.novas %}<div class="aviso aviso-sucesso">{{ ic("circle-check") }}<p>Nenhuma outra pergunta muda. A entrevista volta ao questionamento só para confirmar o entendimento de novo.</p></div>{% endif %}
+
+  <div class="confirmar-alteracao">
+    <p class="nota">{{ ic("clock", "icone-sm") }} A confirmação aplica exatamente esta avaliação e incorpora a nova resposta aos requisitos, em segundo plano (de 1 a 4 minutos). A avaliação vale por 30 minutos e só para você. Se outra resposta mudar antes, avalie de novo.</p>
+    <div class="botoes">
+      <form method="post" action="{{ base }}/perguntas/{{ p.id }}/alterar/confirmar">
+        {{ csrf_input(csrf) }}
+        <input type="hidden" name="avaliacao" value="{{ av.token }}">
+        <button class="botao" type="submit"{% if tarefa_ativa %} disabled aria-describedby="aviso-tarefa"{% endif %} data-confirmar="A resposta de {{ p.id }} muda para “{{ av.resposta_nova|truncate(120) }}”. {{ prev.reabertas|length }} pergunta(s) voltam para a área e {{ av.revisar|length }} requisito(s) voltam a rascunho. Fica tudo no histórico e na auditoria." data-confirmar-titulo="Aplicar a alteração?" data-confirmar-acao="Confirmar alteração">{{ ic("check") }}Confirmar alteração</button>
+      </form>
+      <a class="botao secundario" href="{{ base }}/perguntas/{{ p.id }}/alterar">{{ ic("pencil") }}Mudar a resposta</a>
+      <a class="botao fantasma" href="{{ base }}/arvore?no={{ p.id }}#painel">Cancelar</a>
+    </div>
   </div>
 </section>
 {% elif pode_alterar %}
-<form method="post" action="{{ base }}/perguntas/{{ p.id }}/alterar/avaliar" class="cartao">
+<form method="post" action="{{ base }}/perguntas/{{ p.id }}/alterar/avaliar" class="cartao form-alterar">
   {{ csrf_input(csrf) }}
-  <fieldset>
-    <legend>Nova resposta</legend>
-    <div class="opcao">
-      <input type="radio" id="nova-sim" name="escolha-{{ p.id }}" value="sim" required>
-      <label for="nova-sim">Aceitar a recomendação</label>
-    </div>
-    {% for o in p.opcoes %}
-    <div class="opcao">
-      <input type="radio" id="nova-op{{ loop.index }}" name="escolha-{{ p.id }}" value="{{ loop.index }}">
-      <label for="nova-op{{ loop.index }}">Opção {{ loop.index }}: {{ o }}</label>
-    </div>
-    {% endfor %}
-    <div class="opcao">
-      <input type="radio" id="nova-outra" name="escolha-{{ p.id }}" value="outra">
-      <label for="nova-outra">Outra resposta</label>
-    </div>
-    <div class="campo">
-      <label for="nova-texto">Resposta em texto livre</label>
-      <textarea id="nova-texto" name="texto-{{ p.id }}" rows="3" maxlength="2000" data-escolha="nova-outra"></textarea>
-    </div>
+  <div class="cartao-cabeca"><h2>{{ ic("pencil") }}Nova resposta</h2></div>
+  <fieldset class="sem-borda">
+    <legend class="sr">Nova resposta para {{ p.id }}</legend>
+    {{ ent.opcoes(p, "nova", obrigatorio=True) }}
   </fieldset>
   <div class="campo">
     <label for="motivo">Motivo da alteração</label>
     <textarea id="motivo" name="motivo" rows="2" maxlength="1000" required aria-describedby="motivo-ajuda"></textarea>
     <p class="ajuda" id="motivo-ajuda">Fica no histórico da pergunta e no log de auditoria. Não escreva CPF nem contato pessoal.</p>
   </div>
-  <p class="nota">O modelo avalia as perguntas que dependem desta antes de qualquer gravação. Você vê o impacto e então confirma.</p>
-  <button class="botao" type="submit">Avaliar impacto</button>
-  <a class="botao secundario" href="{{ base }}/arvore?no={{ p.id }}#painel">Cancelar</a>
+  <div class="aviso aviso-info">{{ ic("info") }}<p>O modelo avalia as perguntas que dependem desta antes de qualquer gravação: leva até 1 minuto, em segundo plano. Você vê o impacto e então confirma.</p></div>
+  <div class="botoes">
+    <button class="botao" type="submit"{% if tarefa_ativa %} disabled aria-describedby="aviso-tarefa"{% endif %}>{{ ic("git-compare") }}Avaliar impacto</button>
+    <a class="botao fantasma" href="{{ base }}/arvore?no={{ p.id }}#painel">Cancelar</a>
+  </div>
 </form>
 {% else %}
-<p class="aviso aviso-alerta">Esta resposta não pode ser alterada agora: a pergunta precisa ter resposta vigente, e só analista ou área de negócio alteram.</p>
+<div class="aviso aviso-alerta">{{ ic("lock") }}<p>Esta resposta não pode ser alterada agora: a pergunta precisa ter resposta vigente, e só analista ou área de negócio alteram.</p></div>
 {% endif %}
 {% endblock %}

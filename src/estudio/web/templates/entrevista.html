@@ -1,90 +1,199 @@
 {% extends "base.html" %}
-{% from "_macros.html" import csrf_input, selo_status %}
+{% from "_macros.html" import ic, csrf_input, selo, id_artefato, estado_vazio, kpi, etapas_entrevista, barra_empilhada %}
+{% from "_abas.html" import abas_entrevista %}
+{% import "_entrevista.html" as ent %}
 {% block titulo %}{{ e.id }} · {{ e.titulo }}{% endblock %}
+{% block migalhas %}{{ ent.migalhas(projeto, e) }}{% endblock %}
+
+{% macro acao(passo, ident, principal=False) -%}
+{% set classe = "botao" ~ (" grande" if principal else " secundario") %}
+{% if passo.post %}
+<form method="post" action="{{ base }}{{ passo.destino }}">
+  {{ csrf_input(csrf) }}
+  <button class="{{ classe }}" type="submit"
+    {%- if not passo.habilitado %} disabled aria-describedby="motivo-{{ ident }}"{% elif tarefa_ativa %} disabled aria-describedby="aviso-tarefa"{% endif %}
+    {%- if passo.destino == "/analisar" and resumo %} data-confirmar="A nova análise substitui os requisitos, os diagramas e as perguntas abertas que a análise anterior gerou nesta entrevista. Respostas já dadas continuam valendo." data-confirmar-titulo="Analisar de novo?" data-confirmar-acao="Analisar de novo"{% endif %}>{{ ic(passo.icone) }}{{ passo.rotulo }}</button>
+</form>
+{% else %}
+<a class="{{ classe }}" href="{{ base }}{{ passo.destino }}">{{ ic(passo.icone) }}{{ passo.rotulo }}</a>
+{% endif %}
+{%- endmacro %}
+
 {% block conteudo %}
-<p class="migalha"><a href="/projetos/{{ projeto.id }}#entrevistas">Entrevistas</a> / {{ e.id }}</p>
-<h1>{{ e.titulo }} {{ selo_status(e.status) }}</h1>
+{{ ent.cabecalho(e, e.titulo, "Entrevista") }}
+{{ etapas_entrevista(e.status) }}
+{{ abas_entrevista(projeto, e, "visao") }}
+{{ ent.aviso_tarefa(tarefa_ativa) }}
 
-<dl class="dados">
-  <div><dt>Área</dt><dd>{{ e.area }}</dd></div>
-  <div><dt>Produto</dt><dd>{{ e.produto }}</dd></div>
-  <div><dt>Segmento</dt><dd>{{ rotulo(e.segmento) }}</dd></div>
-  <div><dt>Data</dt><dd>{{ e.data }}</dd></div>
-  <div><dt>Entrevistados</dt><dd>{{ e.entrevistados|map(attribute="nome")|join(", ") or "—" }}</dd></div>
-  <div><dt>Transcrições</dt><dd>{{ e.transcricoes|length }}</dd></div>
-</dl>
+<div class="grade-lateral entrevista-topo">
+  <section class="cartao passos" aria-labelledby="t-passos">
+    <div class="cartao-cabeca"><h2 id="t-passos">{{ ic("route") }}Próximos passos</h2></div>
+    {% set habilitados = passos|selectattr("habilitado")|list %}
+    {% set principal = habilitados[0] if habilitados else None %}
+    {% if principal %}
+    <div class="passo-principal">
+      <span class="passo-icone">{{ ic(principal.icone, "icone-lg") }}</span>
+      <div class="passo-texto">
+        <h3>{{ principal.rotulo }}</h3>
+        <p>{{ principal.descricao }}</p>
+        <p class="passo-tempo">{{ ic("clock", "icone-sm") }}{{ principal.tempo }}</p>
+      </div>
+      <div class="passo-acao">{{ acao(principal, "principal", True) }}</div>
+    </div>
+    {% endif %}
+    {% set outros = passos|reject("sameas", principal)|list %}
+    {% if outros %}
+    <ul class="passos-lista">
+      {% for p in outros %}
+      <li class="passo{% if not p.habilitado %} bloqueado{% endif %}">
+        <span class="passo-icone-sm">{{ ic(p.icone) }}</span>
+        <div class="passo-texto">
+          <p class="passo-rotulo">{{ p.rotulo }}</p>
+          <p class="nota">{{ p.descricao }} {{ p.tempo }}</p>
+          {% if not p.habilitado %}<p class="nota passo-motivo" id="motivo-passo-{{ loop.index }}">{{ ic("lock", "icone-sm") }}{{ p.motivo }}</p>{% endif %}
+        </div>
+        <div class="passo-acao">{{ acao(p, "passo-" ~ loop.index) }}</div>
+      </li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+    {% if not passos %}
+    {% set quem = {
+      "criada": "A analista carrega as transcrições e roda a análise. As perguntas para a área chegam depois, no questionamento.",
+      "transcricoes_carregadas": "A analista roda a análise das transcrições. As perguntas para a área chegam depois, no questionamento.",
+      "analisada": "A analista inicia o questionamento. Então as perguntas da rodada 1 aparecem na aba Questionamento.",
+      "entendimento_confirmado": "Os requisitos seguem para revisão e aprovação. O aprovador publica a entrevista quando eles estiverem aprovados.",
+      "publicada": "A entrevista foi publicada. Os links do rastreador e da wiki estão na aba Publicação.",
+    } %}
+    {{ ent.vazio("hourglass", "Nada a fazer por você nesta etapa", quem.get(e.status.value, "Acompanhe pelas abas acima.")) }}
+    {% endif %}
+  </section>
 
-<section class="acoes" aria-labelledby="t-acoes">
-  <h2 id="t-acoes">Próximos passos</h2>
-  {% if botoes or pode_publicar or perguntas %}
-  <div class="botoes">
-    {% for b in botoes %}
-    <form method="post" action="{{ b.acao }}">
-      {{ csrf_input(csrf) }}
-      <button class="botao" type="submit"{% if not b.habilitado %} disabled aria-describedby="porque-desabilitado"{% endif %}>{{ b.rotulo }}</button>
-    </form>
-    {% endfor %}
-    {% if perguntas %}<a class="botao secundario" href="/projetos/{{ projeto.id }}/entrevistas/{{ e.id }}/questionamento">Abrir questionamento</a>
-    <a class="botao secundario" href="/projetos/{{ projeto.id }}/entrevistas/{{ e.id }}/arvore">Árvore de decisão</a>{% endif %}
-    {% if pode_publicar %}<a class="botao" href="/projetos/{{ projeto.id }}/entrevistas/{{ e.id }}/publicar">Publicar…</a>{% endif %}
-  </div>
-  {% if botoes|rejectattr("habilitado")|list %}
-  <p class="nota" id="porque-desabilitado">A confirmação libera quando não houver pergunta aberta no questionamento.</p>
-  {% endif %}
-  {% else %}
-  <p class="nota">Nenhuma ação disponível para os seus papéis nesta etapa.</p>
-  {% endif %}
-</section>
+  <section class="cartao" aria-labelledby="t-pessoas">
+    <div class="cartao-cabeca"><h2 id="t-pessoas">{{ ic("users") }}Entrevistados</h2>{% if e.entrevistados %}<span class="selo">{{ e.entrevistados|length }}</span>{% endif %}</div>
+    {% if e.entrevistados %}
+    <ul class="pessoas">
+      {% for pessoa in e.entrevistados %}
+      {% set partes = pessoa.nome.split() %}
+      <li class="pessoa">
+        <span class="pessoa-avatar" aria-hidden="true">{{ (partes[0][:1] ~ (partes[-1][:1] if partes|length > 1 else ""))|upper }}</span>
+        <div class="pessoa-dados">
+          <p class="pessoa-nome">{{ pessoa.nome }}</p>
+          {% if pessoa.cargo or pessoa.area %}<p class="nota">{{ pessoa.cargo }}{% if pessoa.cargo and pessoa.area %} · {% endif %}{{ pessoa.area }}</p>{% endif %}
+          {% if pessoa.contato %}<p class="nota pessoa-contato">{{ ic("link", "icone-sm") }}<span class="sr">Contato: </span>{{ pessoa.contato }}</p>{% endif %}
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    {{ ent.vazio("user", "Ninguém registrado", "Os nomes dos entrevistados ajudam o modelo a reconhecer quem fala em cada trecho. Eles vêm do cadastro da entrevista.") }}
+    {% endif %}
+  </section>
+</div>
+
+{% set segmentos_total = transcricoes|map(attribute="segmentos")|map("length")|sum %}
+<div class="kpis kpis-entrevista">
+  {{ kpi("Transcrições", transcricoes|length, "file-text", href="#transcricoes", rodape=(segmentos_total ~ " trechos com endereço próprio") if transcricoes else "nenhuma carregada") }}
+  {{ kpi("Dados pessoais removidos", transcricoes|sum(attribute="pii_removidas"), "shield-check", classe="sucesso", rodape="antes de gravar e antes do modelo") }}
+  {{ kpi("Requisitos", requisitos|length, "list-checks", href="/projetos/" ~ projeto.id ~ "/requisitos", rodape="com fonte nesta entrevista") }}
+  {{ kpi("Perguntas respondidas", progresso.respondidas, "message-circle-question", href=base ~ "/questionamento", classe="roxo", unidade=" de " ~ progresso.total, rodape=(progresso.abertas ~ " aberta(s) · " ~ progresso.suspensas ~ " suspensa(s)") if progresso.total else "nascem da análise") }}
+</div>
 
 {% if pode_carregar %}
-<section class="cartao" aria-labelledby="t-upload">
-  <h2 id="t-upload">Carregar transcrições</h2>
-  <form method="post" action="/projetos/{{ projeto.id }}/entrevistas/{{ e.id }}/transcricoes" enctype="multipart/form-data">
+<details class="cartao carregar" id="carregar"{% if not transcricoes %} open{% endif %}>
+  <summary><h2 id="t-carregar">{{ ic("file-up") }}{{ "Carregar transcrições" if not transcricoes else "Carregar mais transcrições" }}</h2>{% if transcricoes %}<span class="nota">Depois, analise de novo para incluir o que chegou.</span>{% endif %}</summary>
+  <form method="post" action="{{ base }}/transcricoes" enctype="multipart/form-data" class="upload" data-upload data-limite-bytes="{{ limite_bytes }}" data-max-arquivos="{{ max_arquivos }}">
     {{ csrf_input(csrf) }}
-    <div class="campo">
-      <label for="arquivos">Arquivos de transcrição</label>
-      <input id="arquivos" name="arquivos" type="file" multiple required accept="{{ aceitos }}" aria-describedby="arquivos-ajuda">
-      <p class="ajuda" id="arquivos-ajuda">Aceita {{ aceitos|replace(",", ", ") }}; até {{ max_arquivos }} arquivos de {{ limite_mb }} MB cada. CPF, CNPJ, e-mail, telefone, cartão e conta são removidos antes de gravar e antes do LLM.</p>
+    <div class="soltar" data-soltar>
+      <span class="soltar-icone">{{ ic("upload", "icone-xl") }}</span>
+      <label for="arquivos" class="soltar-rotulo">Arquivos de transcrição</label>
+      <p class="soltar-dica" id="arquivos-dica" hidden>Arraste os arquivos para esta área ou escolha no computador.</p>
+      <input id="arquivos" name="arquivos" type="file" multiple required accept="{{ aceitos }}" aria-describedby="arquivos-ajuda arquivos-dica">
+      <p class="ajuda" id="arquivos-ajuda">Aceita {{ aceitos|replace(",", ", ") }}; até {{ max_arquivos }} arquivos de {{ limite_mb }} MB cada. CPF, CNPJ, e-mail, telefone, cartão e conta são removidos antes de gravar e antes do modelo.</p>
     </div>
-    <button class="botao" type="submit">Carregar</button>
+    <div class="arquivos-escolhidos" data-arquivos hidden>
+      <p class="arquivos-resumo" data-arquivos-resumo aria-live="polite"></p>
+      <ul class="lista-escolhidos" data-arquivos-lista></ul>
+    </div>
+    <div class="form-rodape">
+      <button class="botao" type="submit" data-upload-enviar{% if tarefa_ativa %} disabled aria-describedby="aviso-tarefa"{% endif %}>{{ ic("upload") }}Carregar e redigir</button>
+      <p class="nota">Leva alguns segundos. Depois, analise as transcrições.</p>
+    </div>
   </form>
-</section>
+</details>
 {% endif %}
 
-{% if requisitos %}
-<section aria-labelledby="t-req">
-  <h2 id="t-req">Requisitos desta entrevista</h2>
-  <p><a href="/projetos/{{ projeto.id }}/requisitos">{{ requisitos|length }} requisitos</a> com fonte nas transcrições desta entrevista ou alterados por decisões dela.</p>
-</section>
-{% endif %}
+<section id="relatorio" class="secao" aria-labelledby="t-relatorio">
+  <div class="secao-cabeca">
+    <h2 id="t-relatorio">{{ ic("sparkles") }}Relatório da análise</h2>
+    {% if analise %}<p class="nota">Rodada por {{ analise.usuario }} em {{ analise.ts.strftime("%d/%m/%Y às %H:%M") }} UTC{% if analise.detalhes.modelo %} · modelo {{ analise.detalhes.modelo }}{% endif %}</p>{% endif %}
+  </div>
+  {% if resumo %}
+  {% set req = resumo.requisitos %}
+  {% set dg = resumo.diagramas %}
+  <div class="kpis kpis-analise">
+    {{ kpi("Requisitos gerados", resumo.total_requisitos, "list-checks", href="/projetos/" ~ projeto.id ~ "/requisitos", rodape=req.get("RF", 0) ~ " funcionais · " ~ req.get("RNF", 0) ~ " não funcionais · " ~ req.get("RN", 0) ~ " regras") }}
+    {{ kpi("Diagramas", resumo.total_diagramas, "workflow", href="/projetos/" ~ projeto.id ~ "/diagramas", classe="acento", rodape="processos " ~ dg.get("processos", 0) ~ " · sequências " ~ dg.get("sequencias", 0) ~ " · ciclos de vida " ~ dg.get("workflows", 0) ~ " · jornadas " ~ dg.get("jornadas", 0)) }}
+    {{ kpi("Perguntas para a área", resumo.perguntas, "message-circle-question", href=base ~ "/arvore", classe="roxo", rodape=resumo.glossario ~ " termos de glossário") }}
+    {{ kpi("Descartados", resumo.descartes, "archive", classe="alerta" if resumo.descartes else "sucesso", rodape="itens sem fonte verificável" if resumo.descartes else "nenhum item descartado") }}
+    {{ kpi("Falhas do modelo", resumo.falhas_de_tarefa|length, "circle-x" if resumo.falhas_de_tarefa else "circle-check", classe="erro" if resumo.falhas_de_tarefa else "sucesso", rodape="tarefas sem resposta válida" if resumo.falhas_de_tarefa else "todas as tarefas responderam") }}
+  </div>
+  {% if resumo.falhas_de_tarefa %}
+  <div class="aviso aviso-erro">{{ ic("circle-x") }}<div><p>O modelo não deu resposta válida para: {% for f in resumo.falhas_de_tarefa %}<strong>{{ rotulos_etapas.get(f, f) }}</strong>{% if not loop.last %}, {% endif %}{% endfor %}. O resto da análise foi gravado; o detalhe está no relatório completo. Analise de novo para tentar outra vez.</p></div></div>
+  {% endif %}
+  {% endif %}
 
-<section id="relatorio" aria-labelledby="t-relatorio">
-  <h2 id="t-relatorio">Relatório da análise</h2>
+  {% if requisitos %}
+  {% set cores = {"rascunho": "serie-ciclo-1", "em_revisao": "serie-ciclo-2", "validado": "serie-ciclo-3", "aprovado": "serie-ciclo-4", "publicado": "serie-ciclo-6", "rejeitado": "serie-negativa"} %}
+  {% set segmentos = [] %}
+  {% for s, n in por_status.items() %}{% set _ = segmentos.append({"rotulo": rotulo(s), "valor": n, "classe": cores[s.value], "href": None}) %}{% endfor %}
+  <div class="cartao">
+    <div class="cartao-cabeca"><h3>{{ ic("list-checks") }}Requisitos desta entrevista por situação</h3><a href="/projetos/{{ projeto.id }}/requisitos">Ver os requisitos do projeto</a></div>
+    {{ barra_empilhada(segmentos, "Requisitos desta entrevista por situação") }}
+    <p class="nota">{{ requisitos|length }} requisitos têm fonte nas transcrições desta entrevista ou foram alterados por decisões dela.</p>
+  </div>
+  {% endif %}
+
   {% if relatorio %}
-  <div class="markdown">{{ markdown(relatorio) }}</div>
+  <details class="cartao relatorio-completo">
+    <summary>Relatório completo, como está no repositório</summary>
+    <div class="markdown">{{ markdown(relatorio) }}</div>
+  </details>
   {% else %}
-  <p class="vazio">A análise ainda não rodou.</p>
+  {{ ent.vazio("sparkles", "A análise ainda não rodou", "Depois de carregar as transcrições, rode a análise. O relatório mostra o que foi gerado, o que foi descartado e por quê.") }}
   {% endif %}
 </section>
 
-<section aria-labelledby="t-transcricoes">
-  <h2 id="t-transcricoes">Transcrições redigidas</h2>
-  <p class="nota">Cada segmento tem âncora (<code>#TRN-0001-12</code>); as fontes dos requisitos apontam para ela.</p>
+<section id="transcricoes" class="secao" aria-labelledby="t-transcricoes">
+  <div class="secao-cabeca">
+    <h2 id="t-transcricoes">{{ ic("file-text") }}Transcrições redigidas</h2>
+    <p class="nota">Cada trecho tem endereço próprio (<code>#TRN-0001-12</code>): as fontes dos requisitos apontam para ele.</p>
+  </div>
   {% for t in transcricoes %}
+  {% set falantes = t.segmentos|map(attribute="falante")|select|unique|list %}
   <details class="transcricao" id="{{ t.id }}">
-    <summary><strong>{{ t.id }}</strong> · {{ t.nome_arquivo }} · {{ t.segmentos|length }} segmentos · {{ t.pii_removidas }} dados pessoais removidos</summary>
+    <summary>
+      <span class="transcricao-icone">{{ ic("file-text") }}</span>
+      <span class="transcricao-nome">{{ id_artefato(t.id) }} <strong>{{ t.nome_arquivo }}</strong></span>
+      <span class="transcricao-dados nota">{{ t.formato|upper }} · {{ t.segmentos|length }} trechos · {{ falantes|length }} falante(s) · carregada por {{ t.carregada_por }} em {{ t.carregada_em.strftime("%d/%m/%Y") }}</span>
+      {{ selo(t.pii_removidas ~ " dado(s) pessoal(is) removido(s)", "sucesso" if t.pii_removidas else "", "shield-check") }}
+    </summary>
     <ol class="segmentos">
       {% for s in t.segmentos %}
       <li id="{{ t.id }}-{{ s.n }}" value="{{ s.n }}">
-        <a class="ancora" href="#{{ t.id }}-{{ s.n }}" aria-label="Link para o segmento {{ s.n }}">#{{ s.n }}</a>
+        <a class="ancora" href="#{{ t.id }}-{{ s.n }}" aria-label="Link para o trecho {{ s.n }} de {{ t.id }}">#{{ s.n }}</a>
         {% if s.inicio %}<span class="tempo">{{ s.inicio }}</span>{% endif %}
-        <strong>{{ s.falante or "—" }}:</strong> {{ s.texto }}
+        <span class="falante">{{ s.falante or "—" }}:</span>
+        <span class="fala">{{ s.texto }}</span>
       </li>
       {% endfor %}
     </ol>
   </details>
   {% else %}
-  <p class="vazio">Nenhuma transcrição carregada.</p>
+  {% call estado_vazio("file-up", "Carregue as transcrições para começar", "Arquivos .txt, .md, .vtt ou .docx. Os dados pessoais saem antes de gravar, e cada trecho ganha um endereço para as fontes dos requisitos.") %}
+  {% if pode_carregar %}<a class="botao" href="#carregar">{{ ic("file-up") }}Carregar transcrições</a>{% endif %}
+  {% endcall %}
   {% endfor %}
 </section>
 {% endblock %}
+{% block scripts %}{% if pode_carregar %}<script src="/static/js/upload.js"></script>{% endif %}{% endblock %}

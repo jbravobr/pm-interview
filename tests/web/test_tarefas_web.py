@@ -2,17 +2,167 @@
 
 from __future__ import annotations
 
+import re
 import threading
+import time
 
 from estudio import progresso
+from estudio.domain.models import Papel, Pergunta, Usuario
 from estudio.tarefas import Resultado
 
-from .conftest import Navegador
+from .conftest import SAMPLES, Navegador
+from .test_fluxo import _criar_ate_analisada, concluir
+
+_ANA = Usuario(login="ana", nome="Ana", papeis=frozenset({Papel.ANALISTA}))
+_PERGUNTA = Pergunta(
+    id="PRG-0001", entrevista_id="ENT-0001", titulo="Qual o prazo?", corpo="Prazo de análise.",
+    recomendacao="Dois dias úteis.", natureza="decisao", rodada=1, status="aberta",
+)  # fmt: skip
 
 
 def _projeto(nav: Navegador) -> str:
     r = nav.post("/projetos", {"nome": "Crédito PJ", "segmento": "PJ"}, follow_redirects=False)
     return r.headers["location"].rsplit("/", 1)[1]
+
+
+class LLMLento:
+    def __init__(self, llm, atraso_s: float, pausar_em: str):
+        self.info = llm.info
+        self._llm = llm
+        self.atraso_s = atraso_s
+        self.pausar_em = pausar_em
+        self.chegou = threading.Event()
+        self.liberar = threading.Event()
+
+    def gerar_json(self, tarefa, sistema, usuario, schema):
+        if tarefa == self.pausar_em:
+            self.chegou.set()
+            self.liberar.wait(10)
+        time.sleep(self.atraso_s)
+        return self._llm.gerar_json(tarefa, sistema, usuario, schema)
+
+
+def _entrevista_carregada(nav: Navegador) -> str:
+    projeto = _projeto(nav)
+    r = nav.post(
+        f"/projetos/{projeto}/entrevistas",
+        {"titulo": "Capital de giro", "area": "Crédito PJ", "produto": "capital de giro", "segmento": "PJ",
+         "data": "2026-11-20"},
+        follow_redirects=False,
+    )  # fmt: skip
+    base = r.headers["location"]
+    nome = "a-capital-giro-pj.txt"
+    arquivos = [("arquivos", (nome, (SAMPLES / nome).read_bytes(), "text/plain"))]
+    assert nav.post(f"{base}/transcricoes", files=arquivos).status_code == 200
+    return base
+
+
+def test_analise_pela_web_roda_em_segundo_plano_com_latencia(nav: Navegador, app):
+    nav.entrar("ana")
+    base = _entrevista_carregada(nav)
+    estudio = app.state.estudio
+    lento = LLMLento(estudio.llm, 0.03, pausar_em="processos")
+    estudio.llm = lento
+    try:
+        r = nav.post(f"{base}/analisar", follow_redirects=False)
+        assert r.status_code == 303 and r.headers["location"].startswith("/tarefas/")
+        url = r.headers["location"]
+        assert lento.chegou.wait(10), "a análise não chegou aos processos"
+
+        pagina = nav.get(url).text
+        assert "Análise de ENT-0001" in pagina and "Agora: Processos BPMN" in pagina
+        dados = nav.get(f"{url}?formato=json").json()
+        assert dados["estado"] == "rodando" and dados["etapa_atual"] == "Processos BPMN"
+        assert [e["estado"] for e in dados["etapas"][:3]] == ["feita", "rodando", "pendente"]
+        assert dados["etapas"][-1]["rotulo"] == "Gravar no repositório do projeto"
+
+        segunda = nav.post(f"{base}/analisar")
+        assert segunda.status_code == 409 and "Já há uma tarefa em andamento" in segunda.text
+        assert "Análise de ENT-0001" in segunda.text and "ana" in segunda.text
+        assert nav.post(f"{base}/confirmar").status_code == 409, "escrita síncrona também espera"
+        visao = nav.get(base).text
+        assert "Acompanhar o progresso" in visao and f'href="{url}"' in visao, (
+            "a entrevista leva ao progresso"
+        )
+    finally:
+        lento.liberar.set()
+
+    t = app.state.tarefas.aguardar(url.rsplit("/", 1)[1], 30)
+    dados = nav.get(f"{url}?formato=json").json()
+    assert dados["estado"] == "concluida" and dados["fracao"] == 1, t.falha
+    assert dados["link"] == f"{base}#relatorio" and dados["mensagem"].startswith("Análise concluída")
+    assert {e["estado"] for e in dados["etapas"]} <= {"feita", "pulada"}
+    assert dados["etapas"][-1]["estado"] == "feita"
+    assert "Relatório da análise" in nav.get(dados["link"]).text
+
+
+def test_autosave_com_tarefa_no_projeto_nao_grava_e_explica(nav: Navegador, app):
+    nav.entrar("ana")
+    base = _entrevista_carregada(nav)
+    projeto = base.split("/")[2]
+    liberar = threading.Event()
+    t = app.state.tarefas.submeter(
+        tipo="analisar", titulo="Análise de ENT-0001", usuario="ana", projeto_id=projeto, entrevista_id="ENT-0001",
+        etapas=[("gravar", "Gravar")], trabalho=lambda: (liberar.wait(5), Resultado("ok"))[1],
+    )  # fmt: skip
+    try:
+        with app.state.estudio.workspace(projeto).transacao(_ANA, "teste: pergunta") as w:
+            w.salvar_pergunta(_PERGUNTA)
+        r = nav.c.post(
+            f"{base}/perguntas/PRG-0001/rascunho",
+            data={"texto": "Prazo"},
+            headers={"X-CSRF-Token": nav.token},
+        )
+        assert r.status_code == 200
+        dados = r.json()
+        assert dados["gravado"] is False and dados["espera_s"] == 15
+        assert "Análise de ENT-0001" in dados["motivo"] and "continua nesta página" in dados["motivo"]
+    finally:
+        liberar.set()
+    app.state.tarefas.aguardar(t.id, 5)
+
+
+def _rodada_pausada(nav: Navegador, app) -> tuple[str, str, str, LLMLento]:
+    projeto, ent = _criar_ate_analisada(nav, app)
+    base = f"/projetos/{projeto}/entrevistas/{ent}"
+    concluir(nav, app, nav.post(f"{base}/questionamento/iniciar", follow_redirects=False))
+    nav.entrar("bruno")
+    pagina = nav.get(f"{base}/questionamento").text
+    pid = re.search(r'name="escolha-(PRG-\d{4})" value="sim"', pagina).group(1)
+    lento = LLMLento(app.state.estudio.llm, 0.0, pausar_em="incorporar_resposta")
+    app.state.estudio.llm = lento
+    r = nav.post(f"{base}/questionamento/responder", {f"escolha-{pid}": "sim"}, follow_redirects=False)
+    assert lento.chegou.wait(10), "a rodada não chegou à incorporação"
+    return projeto, base, r.headers["location"], lento
+
+
+def test_rodada_em_segundo_plano_nao_prende_as_leituras_do_projeto(nav: Navegador, app):
+    _projeto, base, url, lento = _rodada_pausada(nav, app)
+    try:
+        inicio = time.monotonic()
+        assert "Agora: Incorporar resposta da área" in nav.get(url).text
+        assert nav.get(base).status_code == 200 and nav.get(f"{base}/arvore").status_code == 200
+        assert time.monotonic() - inicio < 3, "a leitura esperou a trava da tarefa"
+    finally:
+        lento.liberar.set()
+    t = app.state.tarefas.aguardar(url.rsplit("/", 1)[1], 30)
+    assert t.estado.value == "concluida", t.falha
+
+
+def test_commit_durante_a_rodada_recusa_a_gravacao_em_vez_de_sobrescrever(nav: Navegador, app):
+    projeto, _base, url, lento = _rodada_pausada(nav, app)
+    estudio = app.state.estudio
+    ws = estudio.workspace(projeto)
+    antes = {p.id: p.status for p in ws.listar_perguntas("ENT-0001")}
+    try:
+        rid = ws.listar_requisitos()[0].id
+        estudio.transicionar_requisito(_ANA, projeto, rid, "enviar_revisao")
+    finally:
+        lento.liberar.set()
+    t = app.state.tarefas.aguardar(url.rsplit("/", 1)[1], 30)
+    assert t.estado.value == "falhou" and t.falha.status == 409 and "Conflito" in t.falha.titulo
+    assert {p.id: p.status for p in ws.listar_perguntas("ENT-0001")} == antes, "nada da rodada foi gravado"
+    assert ws.ler_requisito(rid).status.value == "em_revisao", "o commit do meio continua valendo"
 
 
 def test_progresso_por_json_e_pagina_ate_concluir(nav: Navegador, app):
@@ -53,7 +203,7 @@ def test_progresso_por_json_e_pagina_ate_concluir(nav: Navegador, app):
     assert [x["titulo"] for x in nav.get("/tarefas/ativas").json()["tarefas"]] == ["Análise de ENT-0001"]
 
     bloqueado = nav.post(f"/projetos/{projeto}/entrevistas/ENT-0001/questionamento/iniciar")
-    assert "Já há uma tarefa em andamento" in bloqueado.text or bloqueado.status_code in (404, 409)
+    assert bloqueado.status_code == 409 and "Já há uma tarefa em andamento" in bloqueado.text
 
     liberar.set()
     executor.aguardar(t.id, 5)

@@ -1,20 +1,43 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from typing import Annotated
 from urllib.parse import quote
 
 from fastapi import APIRouter, Path, Query, Request
 from fastapi.responses import JSONResponse, Response
+from pydantic import BaseModel, ConfigDict
 from starlette.datastructures import FormData, UploadFile
 
-from estudio.domain.models import Pergunta, StatusEntrevista, StatusPergunta, StatusRequisito
+from estudio.domain.models import (
+    Entrevista,
+    Pergunta,
+    StatusEntrevista,
+    StatusPergunta,
+    StatusRequisito,
+    Usuario,
+)
 from estudio.domain.states import ENTREVISTA
 from estudio.pipeline.ingest import EXTENSOES
 from estudio.pipeline.questionamento import PENDENTES, RESPONDIDAS, pode_confirmar, progresso
-from estudio.servicos import EVENTO_ALTERAR, RESPONDER, Arquivo, AvaliacaoInvalida, permitido
+from estudio.servicos import (
+    EVENTO_ALTERAR,
+    RESPONDER,
+    AcessoNegado,
+    Arquivo,
+    AvaliacaoInvalida,
+    permitido,
+)
 from estudio.store.workspace import NaoEncontrado, Workspace
-from estudio.web.apresentacao import EVENTOS_ENTREVISTA, arvore, escolha_do_rascunho, evidencia_href
+from estudio.tarefas import Resultado
+from estudio.web.apresentacao import (
+    ROTULOS_ETAPAS,
+    arvore,
+    escolha_do_rascunho,
+    evidencia_href,
+    passos_entrevista,
+)
 from estudio.web.base import (
     PERGUNTA,
     EntrevistaId,
@@ -25,17 +48,88 @@ from estudio.web.base import (
     avisar,
     campos,
     destinos_publicacao,
+    exigir_projeto_livre,
     ir,
     pagina,
+    url_tarefa,
 )
 from estudio.web.formularios import Publicar
 
 router = APIRouter(prefix="/projetos/{projeto_id}/entrevistas/{entrevista_id}")
 _PERGUNTA = re.compile(PERGUNTA)
 
+ETAPAS: dict[str, tuple[str, ...]] = {
+    "analisar": (
+        "requisitos",
+        "processos",
+        "sequencias",
+        "workflows",
+        "jornadas",
+        "perguntas",
+        "glossario",
+        "gravar",
+    ),
+    "iniciar_questionamento": ("resolver_fato", "gravar"),
+    "responder": ("incorporar_resposta", "avaliar_impacto", "resolver_fato", "gravar"),
+    "avaliar_alteracao": ("avaliar_impacto",),
+    "confirmar_alteracao": ("incorporar_resposta", "resolver_fato", "gravar"),
+    "publicar": ("publicar", "gravar"),
+}
+ESPERA_OCUPADO_S = 15
+
+
+class ResumoAnalise(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    requisitos: dict[str, int] = {}
+    diagramas: dict[str, int] = {}
+    perguntas: int = 0
+    glossario: int = 0
+    descartes: int = 0
+    correcoes_de_fonte: int = 0
+    falhas_de_tarefa: list[str] = []
+
+    @property
+    def total_requisitos(self) -> int:
+        return sum(self.requisitos.values())
+
+    @property
+    def total_diagramas(self) -> int:
+        return sum(self.diagramas.values())
+
 
 def _base(projeto_id: str, entrevista_id: str) -> str:
     return f"/projetos/{projeto_id}/entrevistas/{entrevista_id}"
+
+
+def _exigir_evento(ws: Workspace, entrevista_id: str, evento: str, usuario: Usuario) -> Entrevista:
+    e = ws.ler_entrevista(entrevista_id)
+    ENTREVISTA.disparar(e.status, evento, usuario.papeis)
+    return e
+
+
+def _em_segundo_plano(
+    request: Request,
+    usuario: Usuario,
+    projeto_id: str,
+    entrevista_id: str,
+    tipo: str,
+    titulo: str,
+    trabalho: Callable[[], Resultado],
+    *,
+    cancelavel: bool = True,
+) -> Response:
+    t = request.app.state.tarefas.submeter(
+        tipo=tipo,
+        titulo=titulo,
+        usuario=usuario.login,
+        projeto_id=projeto_id,
+        entrevista_id=entrevista_id,
+        etapas=[(chave, ROTULOS_ETAPAS[chave]) for chave in ETAPAS[tipo]],
+        trabalho=trabalho,
+        cancelavel=cancelavel,
+    )
+    return ir(url_tarefa(t.id))
 
 
 @router.get("")
@@ -54,15 +148,11 @@ def entrevista(
         relatorio = ws.ler_texto(f"entrevistas/{entrevista_id}/analise.md")
     except NaoEncontrado:
         relatorio = None
-    botoes = [
-        {
-            "rotulo": EVENTOS_ENTREVISTA[ev][0],
-            "acao": f"{_base(projeto_id, entrevista_id)}/{EVENTOS_ENTREVISTA[ev][1]}",
-            "habilitado": ev != "confirmar_entendimento" or pode_confirmar(perguntas),
-        }
-        for ev in eventos
-        if ev in EVENTOS_ENTREVISTA
-    ]
+    analises = estudio.auditoria(projeto_id).consultar(
+        acao="entrevista.analisar", entrevista_id=entrevista_id
+    )
+    requisitos = estudio.requisitos_da_entrevista(ws, ent)
+    questionando = ent.status is StatusEntrevista.EM_QUESTIONAMENTO
     return pagina(
         request,
         "entrevista.html",
@@ -70,17 +160,22 @@ def entrevista(
             "projeto": ws.ler_projeto(),
             "secao": "entrevistas",
             "e": ent,
-            "botoes": botoes,
+            "base": _base(projeto_id, entrevista_id),
+            "passos": passos_entrevista(eventos, questionando, pode_confirmar(perguntas)),
             "pode_carregar": "carregar_transcricao" in eventos,
-            "pode_publicar": "publicar" in eventos,
             "aceitos": ",".join(f".{x}" for x in sorted(EXTENSOES)),
             "limite_mb": estudio.limite_upload // (1024 * 1024),
+            "limite_bytes": estudio.limite_upload,
             "max_arquivos": request.app.state.cfg_web.max_arquivos,
             "relatorio": relatorio,
+            "analise": analises[-1] if analises else None,
+            "resumo": ResumoAnalise.model_validate(analises[-1].detalhes) if analises else None,
             "transcricoes": ws.listar_transcricoes(entrevista_id),
-            "requisitos": estudio.requisitos_da_entrevista(ws, ent),
-            "perguntas": perguntas,
-            "questionando": ent.status is StatusEntrevista.EM_QUESTIONAMENTO,
+            "requisitos": requisitos,
+            "por_status": {s: sum(r.status is s for r in requisitos) for s in StatusRequisito},
+            "progresso": progresso(perguntas),
+            "rotulos_etapas": ROTULOS_ETAPAS,
+            "tarefa_ativa": request.app.state.tarefas.ativa(projeto_id),
         },
     )
 
@@ -93,6 +188,7 @@ def carregar(
     usuario: UsuarioDep,
     estudio: EstudioDep,
 ) -> Response:
+    exigir_projeto_livre(request, projeto_id)
     enviados = [u for u in request.state.form.getlist("arquivos") if isinstance(u, UploadFile) and u.filename]
     # Ler um byte além do limite basta para a ingestão recusar o arquivo grande sem carregá-lo inteiro.
     arquivos = [Arquivo(u.filename or "", u.file.read(estudio.limite_upload + 1)) for u in enviados]
@@ -103,7 +199,7 @@ def carregar(
         f"{len(transcricoes)} transcrição(ões) carregada(s): {', '.join(t.id for t in transcricoes)}. "
         f"{pii} dado(s) pessoal(is) removido(s) antes de gravar.",
     )
-    return ir(_base(projeto_id, entrevista_id))
+    return ir(_base(projeto_id, entrevista_id) + "#transcricoes")
 
 
 @router.post("/analisar")
@@ -114,14 +210,22 @@ def analisar(
     usuario: UsuarioDep,
     estudio: EstudioDep,
 ) -> Response:
-    analise = estudio.analisar_entrevista(usuario, projeto_id, entrevista_id)
-    r = analise.resultado
-    diagramas = len(r.processos) + len(r.sequencias) + len(r.workflows) + len(r.jornadas)
-    avisar(
-        request,
-        f"Análise concluída: {len(r.requisitos)} requisitos, {diagramas} diagramas e {len(r.perguntas)} perguntas.",
+    exigir_projeto_livre(request, projeto_id)
+    _exigir_evento(estudio.workspace(projeto_id), entrevista_id, "analisar", usuario)
+
+    def trabalho() -> Resultado:
+        r = estudio.analisar_entrevista(usuario, projeto_id, entrevista_id).resultado
+        diagramas = len(r.processos) + len(r.sequencias) + len(r.workflows) + len(r.jornadas)
+        return Resultado(
+            f"Análise concluída: {len(r.requisitos)} requisitos, {diagramas} diagramas "
+            f"e {len(r.perguntas)} perguntas.",
+            _base(projeto_id, entrevista_id) + "#relatorio",
+            {"requisitos": len(r.requisitos), "diagramas": diagramas, "perguntas": len(r.perguntas)},
+        )
+
+    return _em_segundo_plano(
+        request, usuario, projeto_id, entrevista_id, "analisar", f"Análise de {entrevista_id}", trabalho
     )
-    return ir(_base(projeto_id, entrevista_id) + "#relatorio")
 
 
 @router.post("/questionamento/iniciar")
@@ -132,9 +236,25 @@ def iniciar(
     usuario: UsuarioDep,
     estudio: EstudioDep,
 ) -> Response:
-    rodada = estudio.iniciar_questionamento(usuario, projeto_id, entrevista_id)
-    avisar(request, f"Rodada {rodada.numero} aberta com {len(rodada.perguntas)} pergunta(s).")
-    return ir(_base(projeto_id, entrevista_id) + "/questionamento")
+    exigir_projeto_livre(request, projeto_id)
+    _exigir_evento(estudio.workspace(projeto_id), entrevista_id, "iniciar_questionamento", usuario)
+
+    def trabalho() -> Resultado:
+        rodada = estudio.iniciar_questionamento(usuario, projeto_id, entrevista_id)
+        return Resultado(
+            f"Rodada {rodada.numero} aberta com {len(rodada.perguntas)} pergunta(s).",
+            _base(projeto_id, entrevista_id) + "/questionamento",
+        )
+
+    return _em_segundo_plano(
+        request,
+        usuario,
+        projeto_id,
+        entrevista_id,
+        "iniciar_questionamento",
+        f"Início do questionamento de {entrevista_id}",
+        trabalho,
+    )
 
 
 @router.get("/questionamento")
@@ -186,6 +306,7 @@ def questionamento(
             "aba": aba,
             "suspensas": [p for p in perguntas if p.status is StatusPergunta.SUSPENSA],
             "progresso": progresso(perguntas),
+            "pela_area": sum(p.status is StatusPergunta.RESPONDIDA for p in perguntas),
             "rascunhos": {p.id: escolha_do_rascunho(p) for p in da_rodada},
             "fatos": fatos,
             "respondidas": RESPONDIDAS,
@@ -198,6 +319,7 @@ def questionamento(
             "em_questionamento": em_questionamento,
             "tem_questionario": atual > 0
             and f"questionarios/{entrevista_id}-rodada-{atual:02d}.md" in ws.arquivos(),
+            "tarefa_ativa": request.app.state.tarefas.ativa(projeto_id),
         },
     )
 
@@ -210,14 +332,31 @@ def responder(
     usuario: UsuarioDep,
     estudio: EstudioDep,
 ) -> Response:
+    exigir_projeto_livre(request, projeto_id)
+    if not permitido(usuario, RESPONDER):
+        raise AcessoNegado("só analista e área de negócio respondem às perguntas")
     respostas = _respostas(request.state.form)
-    nova = estudio.responder_perguntas(usuario, projeto_id, entrevista_id, respostas)
-    registradas = f"{len(respostas)} resposta(s) registrada(s) como decisão."
-    if nova:
-        avisar(request, f"{registradas} Rodada {nova.numero} aberta com {len(nova.perguntas)} pergunta(s).")
-    else:
-        avisar(request, registradas)
-    return ir(_base(projeto_id, entrevista_id) + "/questionamento")
+    if not respostas:
+        raise ValueError("escolha a resposta de pelo menos uma pergunta antes de enviar")
+    perguntas = estudio.workspace(projeto_id).listar_perguntas(entrevista_id)
+    rodada = max((p.rodada or 0 for p in perguntas), default=0)
+
+    def trabalho() -> Resultado:
+        nova = estudio.responder_perguntas(usuario, projeto_id, entrevista_id, respostas)
+        registradas = f"{len(respostas)} resposta(s) registrada(s) como decisão."
+        if nova:
+            registradas += f" Rodada {nova.numero} aberta com {len(nova.perguntas)} pergunta(s)."
+        return Resultado(registradas, _base(projeto_id, entrevista_id) + "/questionamento")
+
+    return _em_segundo_plano(
+        request,
+        usuario,
+        projeto_id,
+        entrevista_id,
+        "responder",
+        f"Respostas da rodada {rodada} de {entrevista_id}",
+        trabalho,
+    )
 
 
 def _respostas(form: FormData) -> dict[str, str]:
@@ -259,6 +398,12 @@ def rascunho(
 ) -> Response:
     """Autosave da tela de questionamento, por fetch e sendBeacon. Responde JSON, sem redirecionar."""
     _pergunta(estudio.workspace(projeto_id), entrevista_id, pergunta_id)
+    if (outra := request.app.state.tarefas.ativa(projeto_id)) is not None:
+        motivo = (
+            f"Rascunho não salvo ainda: o projeto está ocupado com “{outra.titulo}”. "
+            f"O texto continua nesta página; nova tentativa em {ESPERA_OCUPADO_S} s."
+        )
+        return JSONResponse({"gravado": False, "espera_s": ESPERA_OCUPADO_S, "motivo": motivo})
     form = request.state.form
     texto = str(form.get("texto", ""))
     r = estudio.salvar_rascunho(usuario, projeto_id, pergunta_id, texto, forcar=form.get("forcar") == "1")
@@ -305,6 +450,7 @@ def arvore_decisao(
             "progresso": progresso(perguntas),
             "respondidas": RESPONDIDAS,
             "pode_alterar": EVENTO_ALTERAR in ENTREVISTA.eventos(ent.status, usuario.papeis),
+            "tarefa_ativa": request.app.state.tarefas.ativa(projeto_id),
         },
     )
 
@@ -339,6 +485,7 @@ def alterar_tela(
             "titulos": {q.id: q.titulo for q in ws.listar_perguntas(entrevista_id)},
             "pode_alterar": EVENTO_ALTERAR in ENTREVISTA.eventos(ent.status, usuario.papeis)
             and p.status in RESPONDIDAS,
+            "tarefa_ativa": request.app.state.tarefas.ativa(projeto_id),
         },
     )
 
@@ -352,14 +499,37 @@ def alterar_avaliar(
     usuario: UsuarioDep,
     estudio: EstudioDep,
 ) -> Response:
-    _pergunta(estudio.workspace(projeto_id), entrevista_id, pergunta_id)
+    exigir_projeto_livre(request, projeto_id)
+    ws = estudio.workspace(projeto_id)
+    _pergunta(ws, entrevista_id, pergunta_id)
+    _exigir_evento(ws, entrevista_id, EVENTO_ALTERAR, usuario)
     form = request.state.form
     resposta = _respostas(form).get(pergunta_id)
     if resposta is None:
         raise ValueError(f"{pergunta_id}: escolha a nova resposta")
     motivo = str(form.get("motivo", ""))[:1000]
-    av = estudio.avaliar_alteracao(usuario, projeto_id, pergunta_id, resposta, motivo)
-    return ir(f"{_base(projeto_id, entrevista_id)}/perguntas/{pergunta_id}/alterar?avaliacao={av.token}")
+    if not motivo.strip():
+        raise ValueError(f"{pergunta_id}: informe o motivo da alteração")
+    base = _base(projeto_id, entrevista_id)
+
+    def trabalho() -> Resultado:
+        av = estudio.avaliar_alteracao(usuario, projeto_id, pergunta_id, resposta, motivo)
+        prev = av.previsao
+        return Resultado(
+            f"Impacto avaliado: {len(prev.reabertas)} reaberta(s), {len(prev.mantidas)} mantida(s), "
+            f"{len(prev.suspensas)} suspensa(s) e {len(av.impacto.novas)} nova(s). Confira e confirme.",
+            f"{base}/perguntas/{pergunta_id}/alterar?avaliacao={av.token}",
+        )
+
+    return _em_segundo_plano(
+        request,
+        usuario,
+        projeto_id,
+        entrevista_id,
+        "avaliar_alteracao",
+        f"Impacto da alteração de {pergunta_id}",
+        trabalho,
+    )
 
 
 @router.post("/perguntas/{pergunta_id}/alterar/confirmar")
@@ -371,24 +541,38 @@ def alterar_confirmar(
     usuario: UsuarioDep,
     estudio: EstudioDep,
 ) -> Response:
+    exigir_projeto_livre(request, projeto_id)
     token = str(request.state.form.get("avaliacao", ""))
     av = estudio.avaliacao(usuario, projeto_id, token)
     if av.pergunta.id != pergunta_id or av.entrevista_id != entrevista_id:
         raise AvaliacaoInvalida("a avaliação é de outra pergunta")
-    r = estudio.confirmar_alteracao(usuario, projeto_id, token)
-    partes = [f"Resposta de {pergunta_id} alterada ({r.decisao.id})."]
-    if r.cascata.reabertas:
-        partes.append(f"Reabertas: {', '.join(r.cascata.reabertas)}.")
-    if r.cascata.suspensas:
-        partes.append(f"Suspensas: {', '.join(r.cascata.suspensas)}.")
-    if r.novas:
-        partes.append(f"Novas: {', '.join(n.id for n in r.novas)}.")
-    if r.revisados:
-        partes.append(f"Voltaram a rascunho: {', '.join(r.revisados)}.")
-    if r.rodada:
-        partes.append(f"Rodada {r.rodada.numero} aberta.")
-    avisar(request, " ".join(partes))
-    return ir(f"{_base(projeto_id, entrevista_id)}/arvore?no={pergunta_id}#painel")
+
+    def trabalho() -> Resultado:
+        r = estudio.confirmar_alteracao(usuario, projeto_id, token)
+        partes = [f"Resposta de {pergunta_id} alterada ({r.decisao.id})."]
+        if r.cascata.reabertas:
+            partes.append(f"Reabertas: {', '.join(r.cascata.reabertas)}.")
+        if r.cascata.suspensas:
+            partes.append(f"Suspensas: {', '.join(r.cascata.suspensas)}.")
+        if r.novas:
+            partes.append(f"Novas: {', '.join(n.id for n in r.novas)}.")
+        if r.revisados:
+            partes.append(f"Voltaram a rascunho: {', '.join(r.revisados)}.")
+        if r.rodada:
+            partes.append(f"Rodada {r.rodada.numero} aberta.")
+        return Resultado(
+            " ".join(partes), f"{_base(projeto_id, entrevista_id)}/arvore?no={pergunta_id}#painel"
+        )
+
+    return _em_segundo_plano(
+        request,
+        usuario,
+        projeto_id,
+        entrevista_id,
+        "confirmar_alteracao",
+        f"Alteração da resposta de {pergunta_id}",
+        trabalho,
+    )
 
 
 @router.get("/questionamento/rodadas/{numero}")
@@ -416,6 +600,7 @@ def confirmar(
     usuario: UsuarioDep,
     estudio: EstudioDep,
 ) -> Response:
+    exigir_projeto_livre(request, projeto_id)
     estudio.confirmar_entendimento(usuario, projeto_id, entrevista_id)
     avisar(request, "Entendimento compartilhado confirmado. Os requisitos seguem para aprovação.")
     return ir(_base(projeto_id, entrevista_id))
@@ -429,6 +614,7 @@ def reabrir(
     usuario: UsuarioDep,
     estudio: EstudioDep,
 ) -> Response:
+    exigir_projeto_livre(request, projeto_id)
     estudio.reabrir_questionamento(usuario, projeto_id, entrevista_id)
     avisar(request, "Questionamento reaberto.")
     return ir(_base(projeto_id, entrevista_id) + "/questionamento")
@@ -464,6 +650,7 @@ def publicar_tela(
             ],
             "chave": request.app.state.cfg_web.chave_rastreador,
             "destinos": destinos_publicacao(estudio),
+            "tarefa_ativa": request.app.state.tarefas.ativa(projeto_id),
         },
     )
 
@@ -476,12 +663,30 @@ def publicar(
     usuario: UsuarioDep,
     estudio: EstudioDep,
 ) -> Response:
+    exigir_projeto_livre(request, projeto_id)
     f: Publicar = campos(request, Publicar)
-    pub = estudio.publicar(usuario, projeto_id, entrevista_id, chave_rastreador=f.chave_rastreador)
-    push = (
-        "Repositório enviado ao remote."
-        if pub.push
-        else "Sem remote configurado: o repositório ficou só local."
+    _exigir_evento(estudio.workspace(projeto_id), entrevista_id, "publicar", usuario)
+
+    def trabalho() -> Resultado:
+        pub = estudio.publicar(usuario, projeto_id, entrevista_id, chave_rastreador=f.chave_rastreador)
+        push = (
+            "Repositório enviado ao remote."
+            if pub.push
+            else "Sem remote configurado: o repositório ficou só local."
+        )
+        return Resultado(
+            f"{len(pub.requisitos)} requisito(s) publicado(s) no rastreador e na wiki. {push}",
+            _base(projeto_id, entrevista_id) + "/publicar",
+            {"requisitos": pub.requisitos},
+        )
+
+    return _em_segundo_plano(
+        request,
+        usuario,
+        projeto_id,
+        entrevista_id,
+        "publicar",
+        f"Publicação de {entrevista_id}",
+        trabalho,
+        cancelavel=False,
     )
-    avisar(request, f"{len(pub.requisitos)} requisito(s) publicado(s) no rastreador e na wiki. {push}")
-    return ir(_base(projeto_id, entrevista_id) + "/publicar")

@@ -4,53 +4,53 @@ from __future__ import annotations
 
 import re
 from datetime import UTC, datetime
-from html import unescape
 
 from estudio.domain.models import Papel, Pergunta, StatusEntrevista, StatusPergunta, Usuario
 from estudio.web.apresentacao import arvore
 
 from .conftest import Navegador
-from .test_fluxo import _criar_ate_analisada
+from .test_fluxo import _criar_ate_analisada, concluir
 
 ANA = Usuario(login="ana", nome="Ana", papeis=frozenset({Papel.ANALISTA}))
 
 
 def _questionamento(nav: Navegador, app) -> tuple[str, str, object]:
     """Entrevista analisada, com PRG-0004 também dependente de PRG-0003 (DAG) e PRG-0006 neta de PRG-0002."""
-    projeto, ent = _criar_ate_analisada(nav)
+    projeto, ent = _criar_ate_analisada(nav, app)
     ws = app.state.estudio.workspace(projeto)
     with ws.transacao(ANA, "teste: DAG") as w:
         p4, p6 = w.ler_pergunta("PRG-0004"), w.ler_pergunta("PRG-0006")
         w.salvar_pergunta(p4.model_copy(update={"depende_de": ["PRG-0002", "PRG-0003"]}))
         w.salvar_pergunta(p6.model_copy(update={"depende_de": ["PRG-0004"]}))
     base = f"/projetos/{projeto}/entrevistas/{ent}"
-    assert nav.post(f"{base}/questionamento/iniciar").status_code == 200
+    concluir(nav, app, nav.post(f"{base}/questionamento/iniciar", follow_redirects=False))
     return projeto, base, ws
 
 
-def _responder_tudo(nav: Navegador, base: str) -> None:
+def _responder_tudo(nav: Navegador, app, base: str) -> None:
     pagina = nav.get(f"{base}/questionamento").text
     for _ in range(10):
         ids = re.findall(r'name="escolha-(PRG-\d{4})" value="sim"', pagina)
         if not ids:
             return
-        r = nav.post(f"{base}/questionamento/responder", {f"escolha-{pid}": "sim" for pid in ids})
-        assert r.status_code == 200, r.text
-        pagina = r.text
+        respostas = {f"escolha-{pid}": "sim" for pid in ids}
+        _, pagina = concluir(
+            nav, app, nav.post(f"{base}/questionamento/responder", respostas, follow_redirects=False)
+        )
     raise AssertionError("o questionamento não converge")
 
 
 def test_arvore_com_dag_alteracao_previa_e_confirmacao(nav: Navegador, app):
     _projeto, base, ws = _questionamento(nav, app)
     nav.entrar("bruno")
-    _responder_tudo(nav, base)
+    _responder_tudo(nav, app, base)
 
     pagina = nav.get(f"{base}/arvore").text
     assert 'role="tree"' in pagina and 'role="treeitem"' in pagina and "Rodada 1" in pagina
     no4 = pagina.split('id="no-PRG-0004"')[1].split('id="no-PRG-0005"')[0]
     assert "Também depende de" in no4 and "PRG-0003" in no4, "DAG: o segundo pai aparece no nó"
     assert 'id="no-PRG-0006"' in no4, "PRG-0006 fica sob o primeiro pai, PRG-0004"
-    assert "✓</span> Respondida" in pagina and "bruno ·" in pagina
+    assert re.search(r'class="selo selo-respondida">.*?Respondida</span>', pagina) and "bruno ·" in pagina
     assert '<script src="/static/js/arvore.js"></script>' in pagina and "<script>" not in pagina
 
     painel = nav.get(f"{base}/arvore?no=PRG-0002").text
@@ -64,11 +64,11 @@ def test_arvore_com_dag_alteracao_previa_e_confirmacao(nav: Navegador, app):
         {"escolha-PRG-0002": "outra", "texto-PRG-0002": "Só os regulatórios.", "motivo": "Mudou o escopo."},
         follow_redirects=False,
     )
-    assert r.status_code == 303, r.text
-    previa = nav.get(r.headers["location"]).text
+    t, previa = concluir(nav, app, r)
+    assert t.titulo == "Impacto da alteração de PRG-0002" and "?avaliacao=" in t.link
     token = re.search(r'name="avaliacao" value="([^"]+)"', previa).group(1)
     assert "serão reabertas" in previa and "Ficam suspensas" in previa
-    reabertas = previa.split("<h3>Serão reabertas</h3>")[1].split("</ul>")[0]
+    reabertas = previa.split('id="t-reabertas"')[1].split("</ul>")[0]
     assert "PRG-0004" in reabertas and "PRG-0005" in reabertas and "PRG-0006" not in reabertas
     assert ws.ler_pergunta("PRG-0004").status is StatusPergunta.RESPONDIDA, "a prévia não grava"
 
@@ -76,9 +76,11 @@ def test_arvore_com_dag_alteracao_previa_e_confirmacao(nav: Navegador, app):
     outro = nav.post(f"{base}/perguntas/PRG-0002/alterar/confirmar", {"avaliacao": token})
     assert outro.status_code == 403
     nav.entrar("bruno")
-    r = nav.post(f"{base}/perguntas/PRG-0002/alterar/confirmar", {"avaliacao": token})
-    assert r.status_code == 200 and "Resposta de PRG-0002 alterada" in r.text
-    assert "Reabertas: PRG-0004, PRG-0005" in unescape(r.text) and "Suspensas: PRG-0006" in r.text
+    r = nav.post(f"{base}/perguntas/PRG-0002/alterar/confirmar", {"avaliacao": token}, follow_redirects=False)
+    t, painel = concluir(nav, app, r)
+    assert t.link.endswith("/arvore?no=PRG-0002#painel") and 'aria-selected="true"' in painel
+    assert t.mensagem.startswith("Resposta de PRG-0002 alterada")
+    assert "Reabertas: PRG-0004, PRG-0005" in t.mensagem and "Suspensas: PRG-0006" in t.mensagem
     assert ws.ler_pergunta("PRG-0006").status is StatusPergunta.SUSPENSA
     assert ws.ler_pergunta("PRG-0002").historico[0].motivo == "alterada pelo usuário: Mudou o escopo."
     vencido = nav.post(f"{base}/perguntas/PRG-0002/alterar/confirmar", {"avaliacao": token})
@@ -97,7 +99,7 @@ def test_arvore_com_dag_alteracao_previa_e_confirmacao(nav: Navegador, app):
 def test_alterar_depois_de_publicada_pela_web(nav: Navegador, app):
     _projeto, base, ws = _questionamento(nav, app)
     nav.entrar("bruno")
-    _responder_tudo(nav, base)
+    _responder_tudo(nav, app, base)
     assert nav.post(f"{base}/confirmar").status_code == 200
     with ws.transacao(ANA, "teste: publicada") as w:
         e = w.ler_entrevista(base.rsplit("/", 1)[1])
@@ -108,10 +110,13 @@ def test_alterar_depois_de_publicada_pela_web(nav: Navegador, app):
     r = nav.post(
         f"{base}/perguntas/PRG-0005/alterar/avaliar",
         {"escolha-PRG-0005": "outra", "texto-PRG-0005": "Fica para a segunda entrega.", "motivo": "Prazo."},
+        follow_redirects=False,
     )
-    token = re.search(r'name="avaliacao" value="([^"]+)"', r.text).group(1)
-    assert "Nenhuma outra pergunta muda" in r.text
-    assert nav.post(f"{base}/perguntas/PRG-0005/alterar/confirmar", {"avaliacao": token}).status_code == 200
+    _, previa = concluir(nav, app, r)
+    token = re.search(r'name="avaliacao" value="([^"]+)"', previa).group(1)
+    assert "Nenhuma outra pergunta muda" in previa
+    r = nav.post(f"{base}/perguntas/PRG-0005/alterar/confirmar", {"avaliacao": token}, follow_redirects=False)
+    concluir(nav, app, r)
     assert ws.ler_entrevista(base.rsplit("/", 1)[1]).status is StatusEntrevista.EM_QUESTIONAMENTO
 
 
@@ -120,7 +125,7 @@ def test_aprovador_nao_altera_nem_rascunha(nav: Navegador, app):
     nav.entrar("carla")
     assert nav.post(f"{base}/perguntas/PRG-0002/rascunho", {"texto": "sem papel"}).status_code == 403
     nav.entrar("bruno")
-    _responder_tudo(nav, base)
+    _responder_tudo(nav, app, base)
     nav.entrar("carla")
     assert "Alterar esta resposta" not in nav.get(f"{base}/arvore?no=PRG-0002").text
     r = nav.post(

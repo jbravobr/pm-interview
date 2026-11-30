@@ -1,0 +1,84 @@
+{% from "_macros.html" import ic, selo_status, id_artefato, estado_vazio %}
+
+{% macro vazio(icone, titulo, texto) -%}
+{% call estado_vazio(icone, titulo, texto) %}{% endcall %}
+{%- endmacro %}
+
+{% macro migalhas(projeto, e, pagina=None) -%}
+<li><a href="/projetos/{{ projeto.id }}#entrevistas">Entrevistas</a></li>
+{% if pagina %}
+<li><a href="/projetos/{{ projeto.id }}/entrevistas/{{ e.id }}">{{ e.id }}</a></li>
+<li aria-current="page">{{ pagina }}</li>
+{% else %}
+<li aria-current="page">{{ e.id }}</li>
+{% endif %}
+{%- endmacro %}
+
+{% macro cabecalho(e, titulo, sobre) -%}
+<header class="cabecalho cabecalho-entrevista">
+  <div class="cabecalho-texto">
+    <p class="sobretitulo">{{ ic("messages-square") }}{{ sobre }} · {{ id_artefato(e.id) }}</p>
+    <div class="titulo-linha"><h1>{{ titulo }}</h1>{{ selo_status(e.status) }}</div>
+    <ul class="meta-linha" aria-label="Dados da entrevista">
+      <li>{{ ic("building-2") }}<span class="sr">Área: </span>{{ e.area }}</li>
+      <li>{{ ic("tag") }}<span class="sr">Produto: </span>{{ e.produto }}</li>
+      <li>{{ ic("users") }}<span class="sr">Segmento: </span>{{ rotulo(e.segmento) }}</li>
+      <li>{{ ic("calendar") }}<span class="sr">Data da entrevista: </span><time datetime="{{ e.data }}">{{ e.data[8:10] }}/{{ e.data[5:7] }}/{{ e.data[:4] }}</time></li>
+      {% if e.conduzida_por %}<li>{{ ic("user") }}<span class="sr">Conduzida por: </span>{{ e.conduzida_por }}</li>{% endif %}
+    </ul>
+  </div>
+  {% if caller is defined %}<div class="cabecalho-acoes">{{ caller() }}</div>{% endif %}
+</header>
+{%- endmacro %}
+
+{% macro aviso_tarefa(t) -%}
+{% if t %}
+<div class="aviso aviso-alerta aviso-tarefa" role="status" id="aviso-tarefa">
+  {{ ic("loader-circle", "girando") }}
+  <div>
+    <p><strong>{{ t.titulo }}</strong> está em andamento neste projeto, iniciada por {{ t.usuario }} às {{ (t.iniciada_em or t.criada_em).strftime("%H:%M") }} UTC. Até ela terminar, envios e gravações neste projeto esperam.</p>
+    <a class="botao pequeno secundario" href="/tarefas/{{ t.id }}">{{ ic("arrow-right") }}Acompanhar o progresso</a>
+  </div>
+</div>
+{% endif %}
+{%- endmacro %}
+
+{% macro chips_afeta(projeto, ids) -%}
+{% if ids %}
+<div class="afeta">
+  <span class="afeta-rotulo">{{ ic("link", "icone-sm") }}Afeta</span>
+  <ul class="chips">
+    {% for i in ids %}
+    <li>{{ id_artefato(i, "/projetos/" ~ projeto.id ~ "/" ~ ("diagramas" if i[:3] in ("PRC", "SEQ", "WFL", "JOR") else "requisitos") ~ "/" ~ i) }}</li>
+    {% endfor %}
+  </ul>
+</div>
+{% endif %}
+{%- endmacro %}
+
+{% macro opcoes(p, prefixo, escolha="", texto="", obrigatorio=False) -%}
+<div class="opcoes">
+  <label class="opcao-cartao opcao-recomendada">
+    <input type="radio" id="{{ prefixo }}-sim" name="escolha-{{ p.id }}" value="sim"{% if escolha == 'sim' %} checked{% endif %}{% if obrigatorio %} required{% endif %}>
+    <span class="opcao-corpo"><span class="opcao-titulo">{{ ic("lightbulb") }}Aceitar a recomendação</span><span class="opcao-texto">Registra a recomendação como decisão.</span></span>
+  </label>
+  {% for o in p.opcoes %}
+  <label class="opcao-cartao">
+    <input type="radio" id="{{ prefixo }}-op{{ loop.index }}" name="escolha-{{ p.id }}" value="{{ loop.index }}"{% if escolha == loop.index|string %} checked{% endif %}>
+    <span class="opcao-corpo"><span class="opcao-titulo">Opção {{ loop.index }}</span><span class="opcao-texto">{{ o }}</span></span>
+  </label>
+  {% endfor %}
+  <label class="opcao-cartao">
+    <input type="radio" id="{{ prefixo }}-outra" name="escolha-{{ p.id }}" value="outra" data-texto="{{ prefixo }}-texto"{% if escolha == 'outra' %} checked{% endif %}>
+    <span class="opcao-corpo"><span class="opcao-titulo">{{ ic("pencil") }}Outra resposta</span><span class="opcao-texto">Escreva a resposta com as suas palavras.</span></span>
+  </label>
+</div>
+<div class="campo opcao-livre">
+  <label for="{{ prefixo }}-texto">Resposta em texto livre</label>
+  <textarea id="{{ prefixo }}-texto" name="texto-{{ p.id }}" rows="2" maxlength="2000" data-escolha="{{ prefixo }}-outra">{{ texto }}</textarea>
+</div>
+{%- endmacro %}
+
+{% macro recomendacao(texto) -%}
+<p class="recomendacao">{{ ic("lightbulb") }}<span><strong>Recomendação:</strong> {{ texto }}</span></p>
+{%- endmacro %}
