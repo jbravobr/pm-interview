@@ -12,6 +12,7 @@ from estudio.connectors.fake import RastreadorFake
 from estudio.domain.models import (
     EventoAuditoria,
     Fonte,
+    NaturezaPergunta,
     Papel,
     Requisito,
     StatusEntrevista,
@@ -23,7 +24,7 @@ from estudio.domain.models import (
 from estudio.domain.states import TransicaoInvalida
 from estudio.llm import ConfiguracaoLLM
 from estudio.llm.fake import LLMFake
-from estudio.pipeline.questionamento import ConflitoAberto, SemCriterio
+from estudio.pipeline.questionamento import ConflitoAberto, SemCriterio, fronteira
 from estudio.pipeline.redact import RedatorRegexBR
 from estudio.servicos import (
     AcessoNegado,
@@ -324,6 +325,103 @@ def test_admin_que_rejeitou_requisito_da_entrevista_nao_aceita(estudio, ana, are
     assert rid not in estudio.aceitar(aprovador, projeto.id, ent.id)
 
 
+MOTIVO = "Faltou o limite por rating do sócio 836.159.274-19.\nSem isso a engenharia não estima o motor de crédito."
+
+
+def test_devolver_abre_pergunta_para_a_area_e_volta_ao_questionamento(estudio, ana, area, aprovador):
+    projeto, ent, ws = _ate_confirmar(estudio, ana, area, *CASOS[0])
+    rodada_antes = max(p.rodada or 0 for p in ws.listar_perguntas(ent.id))
+    afeta = [r.id for r in estudio.requisitos_da_entrevista(ws, ent) if r.status is StatusRequisito.RASCUNHO][
+        :2
+    ]
+    esperado = ws.proximo_id("PRG")
+    chamadas = len(estudio.llm.chamadas)
+
+    p = estudio.devolver(aprovador, projeto.id, ent.id, MOTIVO, afeta)
+
+    assert ws.ler_pergunta(p.id) == p and p.id == esperado
+    assert (p.status, p.natureza, p.rodada, p.depende_de, p.afeta) == (
+        StatusPergunta.ABERTA,
+        NaturezaPergunta.DECISAO,
+        rodada_antes + 1,
+        [],
+        afeta,
+    )
+    assert p.titulo == "Devolução da engenharia: Faltou o limite por rating do sócio [CPF]?"
+    assert "836.159.274-19" not in p.corpo and "Carla Aprovadora (`carla`)" in p.corpo
+    assert "> Sem isso a engenharia não estima o motor de crédito." in p.corpo
+    assert p.recomendacao == "Ajustar os itens conforme o motivo da devolução."
+    assert ws.ler_entrevista(ent.id).status is StatusEntrevista.EM_QUESTIONAMENTO
+    assert fronteira(ws.listar_perguntas(ent.id)) == [p]
+    assert len(estudio.llm.chamadas) == chamadas, "devolver não chama o LLM"
+    commit = ws.historico()[0]
+    assert commit.mensagem == f"devolver({ent.id}): {p.id} para a área na rodada {p.rodada}"
+    assert commit.autor == "Carla Aprovadora"
+    for caminho in (
+        f"perguntas/{p.id}.yaml",
+        f"entrevistas/{ent.id}/entrevista.yaml",
+        f"questionarios/{ent.id}-rodada-{p.rodada:02d}.md",
+        "auditoria/eventos.jsonl",
+    ):
+        assert ws.historico(caminho)[0] == commit, caminho
+    (evento,) = estudio.auditoria(projeto.id).consultar(acao="entrevista.devolver")
+    assert (evento.usuario, evento.entrevista_id) == ("carla", ent.id)
+    assert evento.detalhes == {
+        "de": "entendimento_confirmado",
+        "para": "em_questionamento",
+        "motivo": MOTIVO.replace("836.159.274-19", "[CPF]"),
+        "pergunta": p.id,
+        "afeta": afeta,
+        "rodada": p.rodada,
+    }
+    assert "carla" not in estudio.participantes_da_entrevista(ws, ws.ler_entrevista(ent.id))
+
+
+def test_aprovador_que_devolveu_aceita_depois_que_a_area_responde_e_confirma(estudio, ana, area, aprovador):
+    projeto, ent, ws = _ate_confirmar(estudio, ana, area, *CASOS[0])
+    p = estudio.devolver(aprovador, projeto.id, ent.id, "Detalhar o critério de renovação.")
+    with pytest.raises(ConfirmacaoBloqueada, match=f"{p.id} aberta"):
+        estudio.confirmar_entendimento(area, projeto.id, ent.id)
+
+    assert estudio.responder_perguntas(area, projeto.id, ent.id, {p.id: "sim"}) is None
+    decisao = ws.ler_decisao(ws.ler_pergunta(p.id).decisao_id)
+    assert decisao.decisao == "Ajustar os itens conforme o motivo da devolução."
+    estudio.confirmar_entendimento(area, projeto.id, ent.id)
+
+    assert f"| {decisao.id} | {p.id}: {p.titulo} |" in ws.ler_desfecho(ent.id)
+    assert estudio.aceitar(aprovador, projeto.id, ent.id)
+    assert ws.ler_entrevista(ent.id).status is StatusEntrevista.ACEITA
+
+
+def test_area_nao_devolve(estudio, ana, area):
+    projeto, ent, ws = _ate_confirmar(estudio, ana, area, *CASOS[0])
+    head = ws.head()
+
+    with pytest.raises(TransicaoInvalida, match="não podem disparar 'devolver'"):
+        estudio.devolver(area, projeto.id, ent.id, "Quero rever.")
+
+    assert ws.head() == head and ws.ler_entrevista(ent.id).status is StatusEntrevista.ENTENDIMENTO_CONFIRMADO
+
+
+def test_devolver_recusa_requisito_de_outra_entrevista_e_motivo_vazio(estudio, ana, area, aprovador):
+    projeto = estudio.criar_projeto(
+        ana, nome="Duas", descricao="x", segmento="PJ", produtos=["capital de giro"]
+    )
+    ws = estudio.workspace(projeto.id)
+    e1 = _confirmada(estudio, ana, area, projeto.id, CASOS[0][0])
+    e2 = _confirmada(estudio, ana, area, projeto.id, CASOS[1][0])
+    da_1 = estudio.requisitos_da_entrevista(ws, e1)[0].id
+    da_2 = estudio.requisitos_da_entrevista(ws, e2)[0].id
+    head = ws.head()
+
+    with pytest.raises(ValueError, match=f"requisitos fora da entrevista {e1.id}: {da_2}"):
+        estudio.devolver(aprovador, projeto.id, e1.id, "Motivo.", [da_1, da_2])
+    with pytest.raises(ValueError, match="informe o motivo da devolução"):
+        estudio.devolver(aprovador, projeto.id, e1.id, "  \n ", [da_1])
+
+    assert ws.head() == head and ws.ler_entrevista(e1.id).status is StatusEntrevista.ENTENDIMENTO_CONFIRMADO
+
+
 def _respondida(estudio, ana, area, projeto_id, arquivo):
     """Entrevista em questionamento com todas as perguntas respondidas: só os requisitos podem bloquear."""
     ent = estudio.criar_entrevista(
@@ -515,6 +613,7 @@ def test_participantes_da_entrevista():
         evento("sistema", "pergunta.resolver_fonte"),
         evento("aceita", "entrevista.aceitar"),
         evento("publica", "entrevista.publicar"),
+        evento("devolve", "entrevista.devolver"),
         evento("outra", "entrevista.confirmar", "ENT-0002"),
         evento("projeto", "projeto.criar", None),
         evento("transiciona", "requisito.transicionar", None),

@@ -72,6 +72,7 @@ from estudio.pipeline.questionamento import (
     fronteira,
     incorporar,
     nova_rodada,
+    pergunta_de_devolucao,
     progresso,
     questionario_md,
     resolver_fatos,
@@ -262,13 +263,13 @@ def substituidos_na_reanalise(
     return req, diag
 
 
-ACOES_DO_APROVADOR = frozenset({"entrevista.aceitar", "entrevista.publicar"})
+ACOES_DO_APROVADOR = frozenset({"entrevista.aceitar", "entrevista.publicar", "entrevista.devolver"})
 
 
 def participantes(eventos: Iterable[EventoAuditoria], entrevista_id: str) -> frozenset[str]:
     """Logins que participaram da entrevista, lidos do log de auditoria: todo evento da entrevista conta, para
-    sempre. Ficam de fora `sistema`, que responde os fatos pelas fontes, e o aceite e a publicação, que são do
-    aprovador e não o impedem de aceitar de novo depois de uma alteração."""
+    sempre. Ficam de fora `sistema`, que responde os fatos pelas fontes, e o aceite, a publicação e a devolução, que
+    são revisão do aprovador e não o impedem de aceitar depois de uma alteração ou de a área responder."""
     return frozenset(
         e.usuario
         for e in eventos
@@ -1456,6 +1457,56 @@ class Estudio:
                     w, usuario, "entrevista.reabrir", entrevista_id=entrevista_id, alvo=entrevista_id
                 )
         return entrevista
+
+    def devolver(
+        self,
+        usuario: Usuario,
+        projeto_id: str,
+        entrevista_id: str,
+        motivo: str,
+        afeta: Sequence[str] = (),
+    ) -> Pergunta:
+        """No lugar do aceite, o aprovador devolve o entendimento confirmado à área. O motivo vira uma pergunta de
+        decisão aberta numa rodada nova, e a entrevista volta ao questionamento. Sem LLM: só a resposta da área
+        incorpora o ajuste. `afeta` são requisitos da própria entrevista."""
+        motivo = self.redator.redigir(motivo).texto.strip()
+        if not motivo:
+            raise ValueError(f"{entrevista_id}: informe o motivo da devolução")
+        ws = self.workspace(projeto_id)
+        with ws.exclusivo():
+            entrevista = ws.ler_entrevista(entrevista_id)
+            novo = ENTREVISTA.disparar(entrevista.status, "devolver", usuario.papeis)
+            fora = sorted(set(afeta) - {r.id for r in self.requisitos_da_entrevista(ws, entrevista)})
+            if fora:
+                raise ValueError(f"requisitos fora da entrevista {entrevista_id}: {', '.join(fora)}")
+            pergunta = pergunta_de_devolucao(
+                Numerador(ws.proximo_id)("PRG"), entrevista_id, motivo, usuario, afeta
+            )
+            rodada, _ = nova_rodada([*ws.listar_perguntas(entrevista_id), pergunta])
+            pergunta = next(p for p in rodada.perguntas if p.id == pergunta.id)
+            entrevista = entrevista.model_copy(update={"status": novo})
+            mensagem = f"devolver({entrevista_id}): {pergunta.id} para a área na rodada {rodada.numero}"
+            with ws.transacao(usuario, mensagem) as w:
+                for p in rodada.perguntas:
+                    w.salvar_pergunta(p)
+                self._salvar_rodada(w, entrevista, rodada, usuario)
+                w.salvar_entrevista(entrevista)
+                self._registrar(
+                    w,
+                    usuario,
+                    "entrevista.devolver",
+                    entrevista_id=entrevista_id,
+                    alvo=entrevista_id,
+                    detalhes={
+                        "de": StatusEntrevista.ENTENDIMENTO_CONFIRMADO.value,
+                        "para": novo.value,
+                        "motivo": motivo,
+                        "pergunta": pergunta.id,
+                        "afeta": pergunta.afeta,
+                        "rodada": rodada.numero,
+                    },
+                )
+        return pergunta
 
     # ---------- aceite e publicação ----------
 

@@ -178,6 +178,30 @@ def bloqueios(
     ]
 
 
+LIMITE_TITULO_DEVOLUCAO = 100
+RECOMENDACAO_DEVOLUCAO = "Ajustar os itens conforme o motivo da devolução."
+
+
+def pergunta_de_devolucao(
+    pergunta_id: str, entrevista_id: str, motivo: str, por: Usuario, afeta: Sequence[str]
+) -> Pergunta:
+    """A devolução do aprovador como pergunta de decisão para a área. O título é a primeira linha do motivo; "sim"
+    aceita ajustar os itens conforme ele."""
+    linha = motivo.strip().splitlines()[0].strip().rstrip(" .:;!?")
+    if len(linha) > LIMITE_TITULO_DEVOLUCAO:
+        linha = linha[: LIMITE_TITULO_DEVOLUCAO - 1].rstrip() + "…"
+    citado = "\n".join(f"> {t}".rstrip() for t in motivo.strip().splitlines())
+    return Pergunta(
+        id=pergunta_id,
+        entrevista_id=entrevista_id,
+        titulo=f"Devolução da engenharia: {linha}?",
+        corpo=f"{por.nome} (`{por.login}`) devolveu o entendimento confirmado em vez de aceitá-lo. Motivo:\n\n{citado}",
+        recomendacao=RECOMENDACAO_DEVOLUCAO,
+        natureza=NaturezaPergunta.DECISAO,
+        afeta=list(dict.fromkeys(afeta)),
+    )
+
+
 def resolver_fatos(
     perguntas: Sequence[Pergunta],
     fontes: Sequence[FonteConhecimento],

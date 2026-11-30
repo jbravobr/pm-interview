@@ -13,10 +13,12 @@ from estudio.pipeline.questionamento import (
     PerguntaFechada,
     PerguntaPendente,
     SemCriterio,
+    aceita_recomendacao,
     bloqueios,
     fronteira,
     incorporar,
     nova_rodada,
+    pergunta_de_devolucao,
     questionario_md,
     resolver_fatos,
     responder,
@@ -187,6 +189,28 @@ def test_bloqueio_por_funcional_sem_criterio_de_aceite():
 
 def test_sem_bloqueio_o_portao_libera():
     assert bloqueios([prg("PRG-0001", status="respondida")], [req("RF-0001"), req("RF-0002")]) == []
+
+
+def test_pergunta_de_devolucao(aprovador):
+    motivo = "  Falta o critério de aceite do limite.  \n\nDetalhe: sem ele não há teste.\n"
+
+    p = pergunta_de_devolucao("PRG-0009", "ENT-0001", motivo, aprovador, ["RF-0002", "RF-0001", "RF-0002"])
+
+    assert p.titulo == "Devolução da engenharia: Falta o critério de aceite do limite?"
+    assert p.corpo == (
+        "Carla Aprovadora (`carla`) devolveu o entendimento confirmado em vez de aceitá-lo. Motivo:\n\n"
+        "> Falta o critério de aceite do limite.\n>\n> Detalhe: sem ele não há teste."
+    )
+    assert (p.status, p.natureza, p.depende_de, p.afeta, p.rodada) == (
+        StatusPergunta.ABERTA,
+        NaturezaPergunta.DECISAO,
+        [],
+        ["RF-0002", "RF-0001"],
+        None,
+    )
+    assert p.recomendacao == "Ajustar os itens conforme o motivo da devolução." and aceita_recomendacao("sim")
+    longo = pergunta_de_devolucao("PRG-0009", "ENT-0001", "x" * 150, aprovador, [])
+    assert longo.titulo == f"Devolução da engenharia: {'x' * 99}…?"
 
 
 def test_fato_com_resultado_e_resolvido_pela_fonte_e_libera_dependentes():

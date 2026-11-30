@@ -58,6 +58,7 @@ ACOES: dict[str, str] = {
     "entrevista.confirmar": "Entendimento confirmado",
     "entrevista.reabrir": "Questionamento reaberto",
     "entrevista.aceitar": "Entrevista aceita",
+    "entrevista.devolver": "Entrevista devolvida à área",
     "entrevista.requisito_revisado": "Aceite desfeito por requisito revisado",
     "entrevista.publicar": "Publicação no rastreador e na wiki",
     "transcricao.carregar": "Transcrição carregada",
@@ -244,6 +245,10 @@ def _aceitar(d: Mapping[str, object], e: EventoAuditoria) -> str:
     return aprovados + (f" · {milhar(sem_dona)} sem entrevista dona, fora do aceite" if sem_dona else "")
 
 
+def _devolver(d: Mapping[str, object], e: EventoAuditoria) -> str:
+    return f"{d.get('pergunta', '—')} aberta na rodada {d.get('rodada', '—')}: {_curto(d.get('motivo', '—'), 100)}"
+
+
 def _requisito_revisado(d: Mapping[str, object], e: EventoAuditoria) -> str:
     requisitos: list[str] = list(d.get("requisitos") or [])  # type: ignore[call-overload]
     voltou = "voltou" if len(requisitos) == 1 else "voltaram"
@@ -314,6 +319,7 @@ RESUMOS: dict[str, Callable[[Mapping[str, object], EventoAuditoria], str]] = {
     "entrevista.confirmar": _confirmar,
     "entrevista.reabrir": lambda d, e: "A entrevista volta a receber respostas",
     "entrevista.aceitar": _aceitar,
+    "entrevista.devolver": _devolver,
     "entrevista.requisito_revisado": _requisito_revisado,
     "entrevista.publicar": _publicar,
     "transcricao.carregar": _transcricao,
