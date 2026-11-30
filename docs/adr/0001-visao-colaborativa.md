@@ -1,6 +1,6 @@
 # ADR 0001: comentários e dúvidas ficam no workspace Git
 
-**Status:** proposto em 2026-11-29. A rodada atual não implementa nada deste ADR. Ela só entrega as URLs estáveis da seção [Contexto](#contexto).
+**Status:** proposto em 2026-11-29. O código não implementa nada deste ADR. Ele só entrega as URLs estáveis da seção [Contexto](#contexto) e segue as regras de [O que a interface atual precisa respeitar](#o-que-a-interface-atual-precisa-respeitar).
 
 ## Contexto
 
@@ -8,7 +8,7 @@ O Estúdio de Requisitos grava cada projeto num repositório Git em `data/worksp
 
 A visão colaborativa vem depois. Nela, desenvolvedores, PO, PM e os próprios entrevistados leem as respostas, marcam dúvidas e devolvem perguntas sobre um item ou sobre o conteúdo inteiro. Este ADR escolhe onde esses comentários vivem e o que a interface de hoje precisa respeitar para não bloquear a extensão.
 
-A rodada atual entrega estas URLs:
+O código entrega estas URLs:
 
 | Alvo | URL | Âncoras |
 | --- | --- | --- |
@@ -22,7 +22,7 @@ A rodada atual entrega estas URLs:
 Três fatos do código limitam o desenho:
 
 - `Workspace.exclusivo` é uma trava por processo, e toda gravação no projeto espera por ela. `responder_perguntas` chama o LLM fora da trava. Para gravar, ele pega a trava de novo e confere o `HEAD` do projeto. Se o `HEAD` mudou durante o LLM, ele não grava nada e levanta `ProjetoMudou`.
-- `Workspace.proximo_id` devolvia o maior número entre os arquivos que existem, mais um. Se a reanálise removia o item de maior número de um prefixo, o próximo id repetia o número removido, e a URL antiga abria outro artefato. A rodada atual corrigiu isso: `proximo_id` conta também os arquivos removidos em qualquer commit.
+- `Workspace.proximo_id` devolvia o maior número entre os arquivos que existem, mais um. Se a reanálise removia o item de maior número de um prefixo, o próximo id repetia o número removido, e a URL antiga abria outro artefato. A rodada 2 corrigiu isso: `proximo_id` conta também os arquivos removidos em qualquer commit.
 - A reanálise remove requisitos em rascunho e diagramas, e marca as perguntas abertas como `descartada`.
 
 ## Opções
@@ -108,14 +108,14 @@ A primeira versão não manda e-mail. A visão geral do projeto e a tela da entr
 
 ### O que a interface atual precisa respeitar
 
-Estas regras valem desde a rodada atual:
+Estas regras valem desde a rodada 2:
 
 - Todo elemento endereçável tem o `id` igual à âncora da tabela do Contexto. Nenhum campo de formulário usa um desses `id`, como `descricao`.
 - O `n` de `criterio-{n}` e de `fonte-{n}` é a posição na lista do front matter, a partir de 1. Ele nunca vem da ordem da tela depois de um filtro.
 - Uma âncora dentro de um `<details>`, como `TRN-0001-12`, abre o bloco quando a página carrega com o fragmento.
 - O estado que muda o que a pessoa vê fica na URL, como a pergunta selecionada na árvore e os filtros de **Requisitos**. Uma URL copiada mostra a mesma coisa a outra pessoa.
 - Toda ação manda o id de domínio, como `escolha-PRG-0001` em `questionamento.html`. Nenhuma ação manda o índice da linha ou a posição na tela.
-- Um id nunca volta a ser usado. `proximo_id` já garante isso pelo histórico do Git; um teste em `tests/core/test_workspace.py` guarda a regra.
+- Um id nunca volta a ser usado. `proximo_id` já garante isso pelo histórico do Git, e `test_id_removido_nunca_volta`, em `tests/core/test_workspace.py`, guarda a regra.
 - Cada seção endereçável tem um título próprio. O botão **Comentar** entra ao lado dele sem mudar o layout.
 
 ## Consequências

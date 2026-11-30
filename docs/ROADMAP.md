@@ -43,7 +43,7 @@ Sem `ESTUDIO_CHAVE_CONFIG` e no modo dev, `Cofre.abrir` gera a chave Fernet em `
 
 ### O logger httpx só fica em WARNING quando a app sobe por main()
 
-`main()` põe o logger `httpx` em WARNING, porque a URL de busca do Jira e do Confluence leva a pergunta na query string. Um servidor ASGI que chama `criar_app` direto pula esse ajuste. Se a configuração de log desse servidor liga INFO no logger raiz, a URL completa vai para o log. O guia de conectores ainda pede o ajuste manual.
+`main()` põe o logger `httpx` em WARNING, porque a URL de busca do Jira e do Confluence leva a pergunta na query string. Um servidor ASGI que chama `criar_app` direto pula esse ajuste. Se a configuração de log desse servidor liga INFO no logger raiz, a URL completa vai para o log. O guia de conectores mostra o ajuste manual para esse caso.
 
 - **Origem:** `src/estudio/web/app.py` (`main`) e `docs/conectores.md`, seção **Comportamento comum**.
 

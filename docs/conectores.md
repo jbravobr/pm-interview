@@ -4,11 +4,11 @@ O Estúdio fala com sistemas externos por três portas. A [seção Portas e adap
 
 | Porta | Uso | Passo do fluxo |
 | --- | --- | --- |
-| `FonteConhecimento` | Responde perguntas de fato antes que elas virem perguntas de decisão. | 5, questionamento |
+| `FonteConhecimento` | Responde perguntas de fato antes que elas virem perguntas de decisão. | 4, questionamento |
 | `RastreadorTrabalho` | Publica requisitos aprovados como itens de trabalho. | 7, publicação |
 | `Wiki` | Publica páginas Markdown. | 7, publicação |
 
-Cada porta tem uma implementação fake, em memória, e implementações reais via REST. O padrão é fake nas três portas. Trocar fake por real é só configuração.
+Cada porta tem uma implementação fake, em memória, e implementações reais via REST. O padrão é fake nas três portas. Trocar fake por real é só configuração. Os conectores reais, porém, só rodaram contra transporte simulado. Antes do primeiro uso, leia [O que não foi verificado contra serviço real](#o-que-não-foi-verificado-contra-serviço-real).
 
 | Nome | `FonteConhecimento` | `RastreadorTrabalho` | `Wiki` |
 | --- | --- | --- | --- |
@@ -317,7 +317,7 @@ O cliente respeita o cabeçalho `Retry-After`, em segundos ou em data HTTP. Se o
 
 **Logs.** O logger `estudio.connectors` registra método, host e caminho, sem cabeçalho e sem query string. A mensagem de erro traz também até 300 caracteres do corpo de erro devolvido pelo serviço. Segredos não aparecem em log nem em `repr`.
 
-O logger `httpx` registra a URL completa em INFO, com a query string. Nas buscas do Jira e do Confluence, a query string leva as palavras da pergunta. Em produção, se a pergunta puder conter dado sensível, ajuste o logger:
+O logger `httpx` registra a URL completa em INFO, com a query string. Nas buscas do Jira e do Confluence, a query string leva as palavras da pergunta. `uv run estudio` sobe pelo `main()`, que já põe esse logger em WARNING. Se um servidor ASGI chama `criar_app` direto e a pergunta pode conter dado sensível, ajuste o logger:
 
 ```python
 import logging
