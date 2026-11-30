@@ -36,3 +36,25 @@
   </tbody>
 </table>
 {% endmacro %}
+
+{% macro continuar(retomadas, com_projeto=False) %}
+{% if retomadas %}
+<section aria-labelledby="t-continuar" class="cartao">
+  <h2 id="t-continuar">Continuar de onde parou</h2>
+  {% set primeira = retomadas[0] %}
+  {% if primeira.rascunho %}
+  {% set r = primeira.rascunho %}
+  <p class="aviso aviso-alerta retomada-destaque">Seu último rascunho: <code>{{ r.id }}</code> {{ r.titulo }}{% if com_projeto %} ({{ primeira.projeto.nome }}){% endif %}, salvo em {{ r.rascunho_em.strftime("%d/%m/%Y %H:%M") }} UTC.
+    <a class="botao pequeno" href="/projetos/{{ primeira.projeto.id }}/entrevistas/{{ primeira.entrevista.id }}/questionamento#{{ r.id }}">Continuar este rascunho</a></p>
+  {% endif %}
+  <ul class="retomadas">
+    {% for t in retomadas %}
+    {% set base = "/projetos/" ~ t.projeto.id ~ "/entrevistas/" ~ t.entrevista.id %}
+    <li><a href="{{ base }}/questionamento"><code>{{ t.entrevista.id }}</code> {{ t.entrevista.titulo }}</a>{% if com_projeto %} · {{ t.projeto.nome }}{% endif %}
+      · {{ t.progresso.respondidas }} de {{ t.progresso.total }} respondidas, {{ t.progresso.suspensas }} suspensa(s){% if t.progresso.rascunhos %}, {{ t.progresso.rascunhos }} com rascunho{% endif %}
+      · <a href="{{ base }}/arvore">árvore</a></li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+{% endmacro %}

@@ -1,9 +1,11 @@
 {% extends "base.html" %}
-{% from "_macros.html" import csrf_input %}
+{% from "_macros.html" import continuar, csrf_input %}
 {% block titulo %}Projetos{% endblock %}
 {% block conteudo %}
 <h1>Projetos</h1>
 <p class="nota">Cada projeto é um repositório Git com requisitos, diagramas e decisões versionados, pronto para agentes lerem pelo <code>AGENTS.md</code>.</p>
+
+{{ continuar(retomadas, True) }}
 
 {% if projetos %}
 <table class="tabela">

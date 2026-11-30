@@ -28,6 +28,7 @@ def projetos(request: Request, usuario: UsuarioDep, estudio: EstudioDep) -> Resp
         "projetos.html",
         {
             "projetos": estudio.listar_projetos(),
+            "retomadas": estudio.retomadas(usuario),
             "pode_criar": permitido(usuario, CRIAR),
             "segmentos": list(Segmento),
             "secao": "projetos",
@@ -57,6 +58,7 @@ def projeto(request: Request, projeto_id: ProjetoId, usuario: UsuarioDep, estudi
             "projeto": ws.ler_projeto(),
             "secao": "visao",
             "entrevistas": ws.listar_entrevistas(),
+            "retomadas": estudio.retomadas(usuario, projeto_id),
             "por_status": Counter(r.status for r in requisitos),
             "por_tipo": Counter(r.tipo for r in requisitos),
             "status_requisito": list(StatusRequisito),

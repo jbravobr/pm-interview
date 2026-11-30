@@ -944,12 +944,12 @@ class Estudio:
         ids = list(decisao.afeta)
         if substituida is not None:
             ids += [r.id for r in ws.listar_requisitos() if substituida.id in r.decisoes and r.id not in ids]
-        afetados = [itens.get(i) or self._ler_item(ws, i) for i in ids]
+        afetados = [itens.get(i) or self.ler_item(ws, i) for i in ids]
         inc = incorporar(decisao, [a for a in afetados if a is not None], llm, substituida=substituida)
         itens.update({i.id: i for i in [*inc.requisitos, *inc.diagramas]})
         revisados = []
         for i in ids if revisar else []:
-            r = itens.get(i) or self._ler_item(ws, i)
+            r = itens.get(i) or self.ler_item(ws, i)
             if isinstance(r, Requisito) and r.status in REVISAR_NA_ALTERACAO:
                 novo = REQUISITO.disparar(r.status, "revisar", usuario.papeis)
                 itens[i] = r.model_copy(update={"status": novo})
@@ -1240,7 +1240,7 @@ class Estudio:
         return [*com, *(r for r in saida if not r.rascunho)]
 
     @staticmethod
-    def _ler_item(ws: Workspace, item_id: str) -> Requisito | Diagrama | None:
+    def ler_item(ws: Workspace, item_id: str) -> Requisito | Diagrama | None:
         try:
             return (
                 ws.ler_diagrama(item_id)

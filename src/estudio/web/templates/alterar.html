@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf_input, selo_status %}
+{% block titulo %}Alterar {{ p.id }}{% endblock %}
+{% macro lista_perguntas(ids, justificativas=None) %}
+<ul class="lista-links">
+  {% for pid in ids %}
+  <li><a href="{{ base }}/arvore?no={{ pid }}#painel"><code>{{ pid }}</code></a> {{ titulos.get(pid, "") }}{% if justificativas and justificativas.get(pid) %} — <em>{{ justificativas[pid] }}</em>{% endif %}</li>
+  {% endfor %}
+</ul>
+{% endmacro %}
+{% block conteudo %}
+<p class="migalha"><a href="/projetos/{{ projeto.id }}#entrevistas">Entrevistas</a> / <a href="{{ base }}">{{ e.id }}</a> / <a href="{{ base }}/arvore?no={{ p.id }}#painel">Árvore de decisão</a> / Alterar {{ p.id }}</p>
+<h1>Alterar a resposta de <code>{{ p.id }}</code></h1>
+<p class="destaque">{{ p.titulo }}</p>
+<p>Entrevista {{ selo_status(e.status) }}. Alterar uma resposta reabre o questionamento a partir deste galho, inclusive depois da confirmação ou da publicação.</p>
+
+<dl class="dados">
+  <div><dt>Resposta vigente</dt><dd>{{ p.resposta or "—" }}</dd></div>
+  <div><dt>Respondida por</dt><dd>{{ p.respondida_por or "—" }}</dd></div>
+  <div><dt>Em</dt><dd>{% if p.respondida_em %}{{ p.respondida_em.strftime("%d/%m/%Y %H:%M") }} UTC{% else %}—{% endif %}</dd></div>
+  <div><dt>Recomendação</dt><dd>{{ p.recomendacao }}</dd></div>
+</dl>
+
+{% if av %}
+<section class="cartao" aria-labelledby="t-previa">
+  <h2 id="t-previa">Impacto avaliado: confirme para aplicar</h2>
+  <p>Nova resposta: <strong>{{ av.resposta_nova }}</strong></p>
+  <p>Motivo: {{ av.motivo }}</p>
+  {% set prev = av.previsao %}
+  <p class="destaque">{{ prev.reabertas|length }} pergunta(s) serão reabertas, {{ prev.mantidas|length }} mantida(s){% if prev.suspensas %}, {{ prev.suspensas|length }} suspensa(s) até nova resposta{% endif %}{% if av.impacto.novas %}, {{ av.impacto.novas|length }} pergunta(s) nova(s){% endif %}.</p>
+  {% if prev.reabertas %}<h3>Serão reabertas</h3>{{ lista_perguntas(prev.reabertas.keys()|list, justificativas) }}{% endif %}
+  {% if prev.suspensas %}<h3>Ficam suspensas</h3><p class="nota">Têm resposta, mas dependem de uma pergunta reaberta. Voltam a valer, ou são reabertas, quando ela for respondida de novo.</p>{{ lista_perguntas(prev.suspensas, justificativas) }}{% endif %}
+  {% if prev.mantidas %}<h3>Serão mantidas</h3>{{ lista_perguntas(prev.mantidas, justificativas) }}{% endif %}
+  {% if prev.retomadas %}<h3>Voltam a valer</h3>{{ lista_perguntas(prev.retomadas, justificativas) }}{% endif %}
+  {% if av.impacto.novas %}
+  <h3>Perguntas novas</h3>
+  <ul>{% for n in av.impacto.novas %}<li>{{ n.titulo }} <span class="nota">Recomendação: {{ n.recomendacao }}</span></li>{% endfor %}</ul>
+  {% endif %}
+  {% if av.impacto.sem_veredicto %}<p class="aviso aviso-alerta">O modelo não avaliou {{ av.impacto.sem_veredicto|join(", ") }}: por segurança, elas serão reabertas.</p>{% endif %}
+  {% if av.revisar %}<h3>Requisitos que voltam a rascunho</h3><p>{{ av.revisar|join(", ") }}. Eles perdem a validação ou a aprovação e passam por revisão de novo.</p>{% endif %}
+  {% if not prev.reabertas and not prev.suspensas and not av.impacto.novas %}<p>Nenhuma outra pergunta muda. A entrevista volta ao questionamento só para confirmar o entendimento de novo.</p>{% endif %}
+  <p class="nota">A confirmação aplica exatamente esta avaliação. Ela vale por 30 minutos e só para você. Se outra resposta mudar antes, avalie de novo.</p>
+  <div class="botoes">
+    <form method="post" action="{{ base }}/perguntas/{{ p.id }}/alterar/confirmar">
+      {{ csrf_input(csrf) }}
+      <input type="hidden" name="avaliacao" value="{{ av.token }}">
+      <button class="botao" type="submit">Confirmar alteração</button>
+    </form>
+    <a class="botao secundario" href="{{ base }}/perguntas/{{ p.id }}/alterar">Mudar a resposta</a>
+    <a class="botao secundario" href="{{ base }}/arvore?no={{ p.id }}#painel">Cancelar</a>
+  </div>
+</section>
+{% elif pode_alterar %}
+<form method="post" action="{{ base }}/perguntas/{{ p.id }}/alterar/avaliar" class="cartao">
+  {{ csrf_input(csrf) }}
+  <fieldset>
+    <legend>Nova resposta</legend>
+    <div class="opcao">
+      <input type="radio" id="nova-sim" name="escolha-{{ p.id }}" value="sim" required>
+      <label for="nova-sim">Aceitar a recomendação</label>
+    </div>
+    {% for o in p.opcoes %}
+    <div class="opcao">
+      <input type="radio" id="nova-op{{ loop.index }}" name="escolha-{{ p.id }}" value="{{ loop.index }}">
+      <label for="nova-op{{ loop.index }}">Opção {{ loop.index }}: {{ o }}</label>
+    </div>
+    {% endfor %}
+    <div class="opcao">
+      <input type="radio" id="nova-outra" name="escolha-{{ p.id }}" value="outra">
+      <label for="nova-outra">Outra resposta</label>
+    </div>
+    <div class="campo">
+      <label for="nova-texto">Resposta em texto livre</label>
+      <textarea id="nova-texto" name="texto-{{ p.id }}" rows="3" maxlength="2000" data-escolha="nova-outra"></textarea>
+    </div>
+  </fieldset>
+  <div class="campo">
+    <label for="motivo">Motivo da alteração</label>
+    <textarea id="motivo" name="motivo" rows="2" maxlength="1000" required aria-describedby="motivo-ajuda"></textarea>
+    <p class="ajuda" id="motivo-ajuda">Fica no histórico da pergunta e no log de auditoria. Não escreva CPF nem contato pessoal.</p>
+  </div>
+  <p class="nota">O modelo avalia as perguntas que dependem desta antes de qualquer gravação. Você vê o impacto e então confirma.</p>
+  <button class="botao" type="submit">Avaliar impacto</button>
+  <a class="botao secundario" href="{{ base }}/arvore?no={{ p.id }}#painel">Cancelar</a>
+</form>
+{% else %}
+<p class="aviso aviso-alerta">Esta resposta não pode ser alterada agora: a pergunta precisa ter resposta vigente, e só analista ou área de negócio alteram.</p>
+{% endif %}
+{% endblock %}

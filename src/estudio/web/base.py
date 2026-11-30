@@ -24,6 +24,7 @@ EntrevistaId = Annotated[str, PathParam(pattern=r"^ENT-\d{4}$")]
 RequisitoId = Annotated[str, PathParam(pattern=r"^(RF|RNF|RN)-\d{4}$")]
 DiagramaId = Annotated[str, PathParam(pattern=r"^(PRC|SEQ|WFL|JOR)-\d{4}$")]
 DecisaoId = Annotated[str, PathParam(pattern=r"^DEC-\d{4}$")]
+PerguntaId = Annotated[str, PathParam(pattern=r"^PRG-\d{4}$")]
 Sha = Annotated[str, PathParam(pattern=r"^[0-9a-f]{7,40}$")]
 REV = r"^(HEAD|[0-9a-f]{7,40})$"
 PERGUNTA = r"^PRG-\d{4}$"
@@ -42,6 +43,7 @@ templates.env.globals.update(
     rotulo=apresentacao.rotulo,
     markdown=apresentacao.markdown,
     externo=apresentacao.externo,
+    icone=lambda status: apresentacao.ICONES_PERGUNTA.get(status, ""),
     campo_csrf=CAMPO_CSRF,
 )
 

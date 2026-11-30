@@ -4,21 +4,22 @@ import re
 from typing import Annotated
 from urllib.parse import quote
 
-from fastapi import APIRouter, Path, Request
-from fastapi.responses import Response
-from starlette.datastructures import UploadFile
+from fastapi import APIRouter, Path, Query, Request
+from fastapi.responses import JSONResponse, Response
+from starlette.datastructures import FormData, UploadFile
 
-from estudio.domain.models import StatusEntrevista, StatusPergunta, StatusRequisito
+from estudio.domain.models import Pergunta, StatusEntrevista, StatusPergunta, StatusRequisito
 from estudio.domain.states import ENTREVISTA
 from estudio.pipeline.ingest import EXTENSOES
-from estudio.pipeline.questionamento import pode_confirmar
-from estudio.servicos import RESPONDER, Arquivo, permitido
-from estudio.store.workspace import NaoEncontrado
-from estudio.web.apresentacao import EVENTOS_ENTREVISTA, evidencia_href
+from estudio.pipeline.questionamento import PENDENTES, RESPONDIDAS, pode_confirmar, progresso
+from estudio.servicos import EVENTO_ALTERAR, RESPONDER, Arquivo, AvaliacaoInvalida, permitido
+from estudio.store.workspace import NaoEncontrado, Workspace
+from estudio.web.apresentacao import EVENTOS_ENTREVISTA, arvore, escolha_do_rascunho, evidencia_href
 from estudio.web.base import (
     PERGUNTA,
     EntrevistaId,
     EstudioDep,
+    PerguntaId,
     ProjetoId,
     UsuarioDep,
     avisar,
@@ -142,6 +143,7 @@ def questionamento(
     entrevista_id: EntrevistaId,
     usuario: UsuarioDep,
     estudio: EstudioDep,
+    aba: Annotated[str, Query(pattern=r"^(atual|anteriores)$")] = "atual",
 ) -> Response:
     ws = estudio.workspace(projeto_id)
     ent = ws.ler_entrevista(entrevista_id)
@@ -149,7 +151,13 @@ def questionamento(
     atual = max((p.rodada or 0 for p in perguntas), default=0)
     na_rodada = (StatusPergunta.ABERTA, StatusPergunta.RESPONDIDA)
     da_rodada = [p for p in perguntas if atual and p.rodada == atual and p.status in na_rodada]
-    decisoes = {d.pergunta_id: d.id for d in ws.listar_decisoes()}
+    rodada_aberta = any(p.status is StatusPergunta.ABERTA for p in da_rodada)
+    anteriores: dict[int, list[Pergunta]] = {}
+    for p in sorted(perguntas, key=lambda p: (p.rodada or 0, p.id)):
+        if p.status is StatusPergunta.DESCARTADA or (rodada_aberta and p.rodada == atual):
+            continue
+        if p.rodada or p.status in RESPONDIDAS:  # sem rodada: fato resolvido antes da rodada 1
+            anteriores.setdefault(p.rodada or 0, []).append(p)
     base = _base(projeto_id, entrevista_id)
     fatos = [
         (
@@ -173,13 +181,14 @@ def questionamento(
             "atual": atual,
             "da_rodada": da_rodada,
             "abertas": [p for p in da_rodada if p.status is StatusPergunta.ABERTA],
-            "anteriores": [
-                p
-                for p in perguntas
-                if p.status is StatusPergunta.RESPONDIDA and p.rodada and p.rodada < atual
-            ],
+            "anteriores": sorted(anteriores.items(), reverse=True),
+            "aba": aba,
+            "suspensas": [p for p in perguntas if p.status is StatusPergunta.SUSPENSA],
+            "progresso": progresso(perguntas),
+            "rascunhos": {p.id: escolha_do_rascunho(p) for p in da_rodada},
             "fatos": fatos,
-            "decisoes": decisoes,
+            "respondidas": RESPONDIDAS,
+            "pode_alterar": EVENTO_ALTERAR in ENTREVISTA.eventos(ent.status, usuario.papeis),
             "pode_responder": em_questionamento and permitido(usuario, RESPONDER),
             "pode_confirmar": em_questionamento
             and "confirmar_entendimento" in ENTREVISTA.eventos(ent.status, usuario.papeis)
@@ -200,7 +209,18 @@ def responder(
     usuario: UsuarioDep,
     estudio: EstudioDep,
 ) -> Response:
-    form = request.state.form
+    respostas = _respostas(request.state.form)
+    nova = estudio.responder_perguntas(usuario, projeto_id, entrevista_id, respostas)
+    registradas = f"{len(respostas)} resposta(s) registrada(s) como decisão."
+    if nova:
+        avisar(request, f"{registradas} Rodada {nova.numero} aberta com {len(nova.perguntas)} pergunta(s).")
+    else:
+        avisar(request, registradas)
+    return ir(_base(projeto_id, entrevista_id) + "/questionamento")
+
+
+def _respostas(form: FormData) -> dict[str, str]:
+    """Campos escolha-PRG-NNNN ("sim", número da opção ou "outra") e texto-PRG-NNNN, validados."""
     respostas: dict[str, str] = {}
     for chave, escolha in form.items():
         if not chave.startswith("escolha-") or not isinstance(escolha, str):
@@ -217,13 +237,157 @@ def responder(
             respostas[pid] = escolha
         else:
             raise ValueError(f"{pid}: escolha inválida")
-    nova = estudio.responder_perguntas(usuario, projeto_id, entrevista_id, respostas)
-    registradas = f"{len(respostas)} resposta(s) registrada(s) como decisão."
-    if nova:
-        avisar(request, f"{registradas} Rodada {nova.numero} aberta com {len(nova.perguntas)} pergunta(s).")
-    else:
-        avisar(request, registradas)
-    return ir(_base(projeto_id, entrevista_id) + "/questionamento")
+    return respostas
+
+
+def _pergunta(ws: Workspace, entrevista_id: str, pergunta_id: str) -> Pergunta:
+    p = ws.ler_pergunta(pergunta_id)
+    if p.entrevista_id != entrevista_id:
+        raise NaoEncontrado(pergunta_id)
+    return p
+
+
+@router.post("/perguntas/{pergunta_id}/rascunho")
+def rascunho(
+    request: Request,
+    projeto_id: ProjetoId,
+    entrevista_id: EntrevistaId,
+    pergunta_id: PerguntaId,
+    usuario: UsuarioDep,
+    estudio: EstudioDep,
+) -> Response:
+    """Autosave da tela de questionamento, por fetch e sendBeacon. Responde JSON, sem redirecionar."""
+    _pergunta(estudio.workspace(projeto_id), entrevista_id, pergunta_id)
+    form = request.state.form
+    texto = str(form.get("texto", ""))
+    r = estudio.salvar_rascunho(usuario, projeto_id, pergunta_id, texto, forcar=form.get("forcar") == "1")
+    return JSONResponse({"gravado": r.gravado, "espera_s": r.espera_s})
+
+
+@router.get("/arvore")
+def arvore_decisao(
+    request: Request,
+    projeto_id: ProjetoId,
+    entrevista_id: EntrevistaId,
+    usuario: UsuarioDep,
+    estudio: EstudioDep,
+    no: Annotated[str | None, Query(pattern=PERGUNTA)] = None,
+) -> Response:
+    ws = estudio.workspace(projeto_id)
+    ent = ws.ler_entrevista(entrevista_id)
+    perguntas = ws.listar_perguntas(entrevista_id)
+    sel = next((p for p in perguntas if p.id == no), None)
+    if no and sel is None:
+        raise NaoEncontrado(no)
+    painel = None
+    if sel is not None:
+        status = {q.id: q.status for q in perguntas}
+        afetados = [estudio.ler_item(ws, i) for i in sel.afeta]
+        painel = {
+            "decisoes": sorted(
+                (d for d in ws.listar_decisoes() if d.pergunta_id == sel.id), key=lambda d: d.id
+            ),
+            "afetados": [a for a in afetados if a is not None],
+            "aguarda": [d for d in sel.depende_de if status.get(d) in PENDENTES],
+        }
+    return pagina(
+        request,
+        "arvore.html",
+        {
+            "projeto": ws.ler_projeto(),
+            "secao": "entrevistas",
+            "e": ent,
+            "base": _base(projeto_id, entrevista_id),
+            "grupos": arvore(perguntas),
+            "sel": sel,
+            "painel": painel,
+            "progresso": progresso(perguntas),
+            "respondidas": RESPONDIDAS,
+            "pode_alterar": EVENTO_ALTERAR in ENTREVISTA.eventos(ent.status, usuario.papeis),
+        },
+    )
+
+
+@router.get("/perguntas/{pergunta_id}/alterar")
+def alterar_tela(
+    request: Request,
+    projeto_id: ProjetoId,
+    entrevista_id: EntrevistaId,
+    pergunta_id: PerguntaId,
+    usuario: UsuarioDep,
+    estudio: EstudioDep,
+    avaliacao: Annotated[str | None, Query(pattern=r"^[A-Za-z0-9_-]{16,64}$")] = None,
+) -> Response:
+    ws = estudio.workspace(projeto_id)
+    ent = ws.ler_entrevista(entrevista_id)
+    p = _pergunta(ws, entrevista_id, pergunta_id)
+    av = estudio.avaliacao(usuario, projeto_id, avaliacao) if avaliacao else None
+    if av is not None and av.pergunta.id != p.id:
+        raise AvaliacaoInvalida("a avaliação é de outra pergunta")
+    return pagina(
+        request,
+        "alterar.html",
+        {
+            "projeto": ws.ler_projeto(),
+            "secao": "entrevistas",
+            "e": ent,
+            "base": _base(projeto_id, entrevista_id),
+            "p": p,
+            "av": av,
+            "justificativas": {v.pergunta_id: v.justificativa for v in av.impacto.veredictos} if av else {},
+            "titulos": {q.id: q.titulo for q in ws.listar_perguntas(entrevista_id)},
+            "pode_alterar": EVENTO_ALTERAR in ENTREVISTA.eventos(ent.status, usuario.papeis)
+            and p.status in RESPONDIDAS,
+        },
+    )
+
+
+@router.post("/perguntas/{pergunta_id}/alterar/avaliar")
+def alterar_avaliar(
+    request: Request,
+    projeto_id: ProjetoId,
+    entrevista_id: EntrevistaId,
+    pergunta_id: PerguntaId,
+    usuario: UsuarioDep,
+    estudio: EstudioDep,
+) -> Response:
+    _pergunta(estudio.workspace(projeto_id), entrevista_id, pergunta_id)
+    form = request.state.form
+    resposta = _respostas(form).get(pergunta_id)
+    if resposta is None:
+        raise ValueError(f"{pergunta_id}: escolha a nova resposta")
+    motivo = str(form.get("motivo", ""))[:1000]
+    av = estudio.avaliar_alteracao(usuario, projeto_id, pergunta_id, resposta, motivo)
+    return ir(f"{_base(projeto_id, entrevista_id)}/perguntas/{pergunta_id}/alterar?avaliacao={av.token}")
+
+
+@router.post("/perguntas/{pergunta_id}/alterar/confirmar")
+def alterar_confirmar(
+    request: Request,
+    projeto_id: ProjetoId,
+    entrevista_id: EntrevistaId,
+    pergunta_id: PerguntaId,
+    usuario: UsuarioDep,
+    estudio: EstudioDep,
+) -> Response:
+    token = str(request.state.form.get("avaliacao", ""))
+    av = estudio.avaliacao(usuario, projeto_id, token)
+    if av.pergunta.id != pergunta_id or av.entrevista_id != entrevista_id:
+        raise AvaliacaoInvalida("a avaliação é de outra pergunta")
+    r = estudio.confirmar_alteracao(usuario, projeto_id, token)
+    partes = [f"Resposta de {pergunta_id} alterada ({r.decisao.id})."]
+    if r.cascata.reabertas:
+        partes.append(f"Reabertas: {', '.join(r.cascata.reabertas)}.")
+    if r.cascata.suspensas:
+        partes.append(f"Suspensas: {', '.join(r.cascata.suspensas)}.")
+    if r.novas:
+        partes.append(f"Novas: {', '.join(n.id for n in r.novas)}.")
+    if r.revisados:
+        partes.append(f"Voltaram a rascunho: {', '.join(r.revisados)}.")
+    if r.rodada:
+        partes.append(f"Rodada {r.rodada.numero} aberta.")
+    avisar(request, " ".join(partes))
+    return ir(f"{_base(projeto_id, entrevista_id)}/arvore?no={pergunta_id}#painel")
 
 
 @router.get("/questionamento/rodadas/{numero}")

@@ -1,10 +1,12 @@
 {% extends "base.html" %}
-{% from "_macros.html" import csrf_input, selo_status, data %}
+{% from "_macros.html" import continuar, csrf_input, selo_status, data %}
 {% block titulo %}{{ projeto.nome }}{% endblock %}
 {% block conteudo %}
 <h1>{{ projeto.nome }}</h1>
 <p>{{ projeto.descricao }}</p>
 <p class="nota">{{ rotulo(projeto.segmento) }} · Produtos: {{ projeto.produtos|join(", ") or "—" }} · Workspace <code>{{ projeto.id }}</code></p>
+
+{{ continuar(retomadas) }}
 
 <section id="entrevistas" aria-labelledby="t-entrevistas">
   <h2 id="t-entrevistas">Entrevistas</h2>

@@ -24,7 +24,8 @@
       <button class="botao" type="submit"{% if not b.habilitado %} disabled aria-describedby="porque-desabilitado"{% endif %}>{{ b.rotulo }}</button>
     </form>
     {% endfor %}
-    {% if perguntas %}<a class="botao secundario" href="/projetos/{{ projeto.id }}/entrevistas/{{ e.id }}/questionamento">Abrir questionamento</a>{% endif %}
+    {% if perguntas %}<a class="botao secundario" href="/projetos/{{ projeto.id }}/entrevistas/{{ e.id }}/questionamento">Abrir questionamento</a>
+    <a class="botao secundario" href="/projetos/{{ projeto.id }}/entrevistas/{{ e.id }}/arvore">Árvore de decisão</a>{% endif %}
     {% if pode_publicar %}<a class="botao" href="/projetos/{{ projeto.id }}/entrevistas/{{ e.id }}/publicar">Publicar…</a>{% endif %}
   </div>
   {% if botoes|rejectattr("habilitado")|list %}

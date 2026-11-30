@@ -14,7 +14,9 @@ from markupsafe import Markup
 
 from estudio.domain.models import (
     CategoriaRNF,
+    NaturezaPergunta,
     Papel,
+    Pergunta,
     Requisito,
     Segmento,
     StatusEntrevista,
@@ -22,6 +24,7 @@ from estudio.domain.models import (
     StatusRequisito,
     TipoRequisito,
 )
+from estudio.pipeline.questionamento import PENDENTES, aceita_recomendacao
 
 # html=False: tag HTML vinda do LLM ou da transcrição sai como texto. O validador de links do markdown-it
 # já recusa javascript:, vbscript:, file: e data: fora de imagem.
@@ -71,6 +74,9 @@ ROTULOS: dict[object, str] = {
     StatusPergunta.RESPONDIDA: "Respondida",
     StatusPergunta.RESOLVIDA_POR_FONTE: "Resolvida por fonte",
     StatusPergunta.DESCARTADA: "Descartada",
+    StatusPergunta.SUSPENSA: "Suspensa",
+    NaturezaPergunta.FATO: "Fato",
+    NaturezaPergunta.DECISAO: "Decisão",
     Segmento.PF: "Pessoa física",
     Segmento.PJ: "Pessoa jurídica",
     Segmento.AMBOS: "PF e PJ",
@@ -81,6 +87,67 @@ ROTULOS: dict[object, str] = {
 
 def rotulo(valor: object) -> str:
     return ROTULOS.get(valor, str(getattr(valor, "value", valor)))
+
+
+# O status nunca depende só da cor: cada selo de pergunta leva um símbolo e o texto.
+ICONES_PERGUNTA = {
+    StatusPergunta.ABERTA: "○",
+    StatusPergunta.RESPONDIDA: "✓",
+    StatusPergunta.RESOLVIDA_POR_FONTE: "◆",
+    StatusPergunta.SUSPENSA: "⏸",
+    StatusPergunta.DESCARTADA: "✕",
+}
+
+
+@dataclass(frozen=True)
+class NoArvore:
+    pergunta: Pergunta
+    filhos: list[NoArvore]
+    outros_pais: list[str]  # dependências além do pai visual, que é a primeira
+    aguarda: list[str]  # dependências ainda pendentes
+
+
+@dataclass(frozen=True)
+class GrupoRodada:
+    rodada: int | None
+    nos: list[NoArvore]
+
+
+def arvore(perguntas: Sequence[Pergunta]) -> list[GrupoRodada]:
+    """Perguntas por rodada da raiz e por dependência. Num DAG, o pai visual é a primeira dependência viva."""
+    vivas = {p.id: p for p in perguntas if p.status is not StatusPergunta.DESCARTADA}
+    pai = {pid: next((d for d in p.depende_de if d in vivas), None) for pid, p in vivas.items()}
+    filhos: dict[str | None, list[Pergunta]] = {}
+    for p in vivas.values():
+        filhos.setdefault(pai[p.id], []).append(p)
+    for lista in filhos.values():
+        lista.sort(key=lambda p: (p.rodada or 10**6, p.id))
+
+    def no(p: Pergunta, caminho: frozenset[str]) -> NoArvore:
+        deps = [d for d in p.depende_de if d in vivas]
+        return NoArvore(
+            p,
+            [no(f, caminho | {p.id}) for f in filhos.get(p.id, []) if f.id not in caminho],
+            [d for d in deps if d != pai[p.id]],
+            [d for d in deps if vivas[d].status in PENDENTES],
+        )
+
+    grupos: dict[int | None, list[NoArvore]] = {}
+    for raiz in filhos.get(None, []):
+        grupos.setdefault(raiz.rodada, []).append(no(raiz, frozenset()))
+    return [GrupoRodada(r, nos) for r, nos in sorted(grupos.items(), key=lambda g: g[0] or 0)]
+
+
+def escolha_do_rascunho(p: Pergunta) -> tuple[str, str]:
+    """Como o rascunho volta ao formulário: ("sim" | número da opção | "outra" | "", texto livre)."""
+    texto = (p.rascunho or "").strip()
+    if not texto:
+        return "", ""
+    if aceita_recomendacao(texto):
+        return "sim", ""
+    if texto.isdigit() and 1 <= int(texto) <= len(p.opcoes):
+        return texto, ""
+    return "outra", texto
 
 
 # Botões das máquinas de estado: o evento é o que `states` oferece; aqui só o texto e a confirmação.

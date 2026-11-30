@@ -15,7 +15,7 @@ from estudio.domain.states import TransicaoInvalida
 from estudio.llm import ErroLLM
 from estudio.pipeline.ingest import ArquivoInvalido
 from estudio.pipeline.questionamento import PerguntaFechada
-from estudio.servicos import AcessoNegado, ConfirmacaoBloqueada
+from estudio.servicos import AcessoNegado, AvaliacaoInvalida, ConfirmacaoBloqueada
 from estudio.store.workspace import CaminhoInvalido, ErroWorkspace, NaoEncontrado
 from estudio.web.auth import LoginInvalido
 from estudio.web.base import NaoAutenticado, ir, mensagens_validacao, pagina
@@ -30,6 +30,7 @@ _MAPA: dict[type[BaseException], tuple[int, str, str | None]] = {
     TransicaoInvalida: (409, "Ação não permitida agora", ""),
     ConfirmacaoBloqueada: (409, "Ainda há perguntas abertas", ""),
     PerguntaFechada: (409, "Pergunta já respondida", ""),
+    AvaliacaoInvalida: (409, "Avaliação vencida ou desatualizada", ""),
     NaoEncontrado: (404, "Não encontrado", "O item pedido não existe neste projeto."),
     CaminhoInvalido: (400, "Endereço inválido", "O caminho ou a revisão pedida não é válida."),
     ArquivoInvalido: (400, "Arquivo recusado", ""),
