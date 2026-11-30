@@ -20,7 +20,7 @@ Nenhum pacote importa um pacote de uma linha abaixo dele na tabela.
 | `progresso.py` | nada | `notificar` avisa a etapa corrente a quem roda o caso de uso em segundo plano. |
 | `prompts` | `domain` | Um `.md` por tarefa do LLM, com versão no cabeçalho YAML, mais o `_comum.md`. |
 | `llm` | `domain`, `prompts` | Porta `LLM`, fábrica `criar_llm`, preços por modelo e adaptadores. Só o `fake` lê o texto dos prompts. |
-| `store` | `domain` | `workspace.py`: o repositório Git de cada projeto. `auditoria.py`: os logs de auditoria. `custos.py`: o custo de LLM somado do log. |
+| `store` | `domain` | `workspace.py`: o repositório Git de cada projeto. `auditoria.py`: os logs de auditoria. `custos.py`: o custo de LLM somado do log. `rascunhos.py`: o rascunho pendente, fora do Git. |
 | `diagrams` | `domain` | Funções puras: modelo entra, notação e explicação numerada saem. |
 | `connectors` | `domain` | Portas `FonteConhecimento`, `RastreadorTrabalho` e `Wiki`, com os adaptadores. |
 | `pipeline` | `domain`, `llm`, `prompts`, `store`, `connectors` | Ingestão, remoção de PII, análise, verificação de fontes, questionamento e impacto de uma resposta alterada. |
@@ -125,7 +125,9 @@ Uma exceção de fonte que não é `ErroConector` é defeito e sobe.
 
 As decisões, as perguntas, as novas versões e os termos de glossário entram num único commit.
 
-**Rascunho.** A tela grava o que a pessoa marca ou escreve como rascunho da pergunta, sem responder. `salvar_rascunho` passa o texto pelo redator e grava no máximo um commit por pergunta a cada 30 segundos. Quando a pessoa sai da página, ele grava na hora. O rascunho volta à tela para quem continuar a rodada.
+**Rascunho.** A tela grava o que a pessoa marca ou escreve como rascunho da pergunta, sem responder. `salvar_rascunho` passa o texto pelo redator e grava no máximo um commit por pergunta a cada 30 segundos (`INTERVALO_RASCUNHO`). O rascunho volta à tela para quem continuar a rodada.
+
+Quando a pessoa sai da página, `rascunho.js` manda o texto pendente por `sendBeacon`, com `forcar`, e o rascunho grava sem esperar os 30 segundos. Cada pessoa faz no máximo um commit forçado por pergunta a cada 5 segundos (`INTERVALO_FORCADO`). Acima disso, `Pendentes`, em `src/estudio/store/rascunhos.py`, grava o texto já redigido em `<dados>/rascunhos/<projeto>/<PRG>.json`, fora do Git, com troca atômica do arquivo. A tela do questionamento, a árvore, a página da entrevista e a retomada mostram esse pendente por cima do rascunho gravado. O próximo commit de rascunho leva o texto para a pergunta, com o autor certo, e apaga o pendente. O envio da resposta também o apaga. Assim, o excesso nunca entra no commit de outra pessoa nem some quando a transação de outra pessoa falha.
 
 **Alteração de resposta.** O analista e a área podem trocar uma resposta registrada, com a entrevista em `em_questionamento`, `entendimento_confirmado` ou `publicada`. O código do impacto fica em `src/estudio/pipeline/impacto.py`. A alteração tem duas fases:
 
@@ -156,7 +158,7 @@ A transição `publicar` do requisito só roda dentro de `Estudio.publicar`. `tr
 
 ## Tarefas em segundo plano
 
-As telas estimam cerca de 5 minutos para uma análise com o modelo real e de 1 a 4 minutos para uma rodada de respostas. Uma requisição HTTP presa esse tempo deixa a pessoa sem retorno e sem poder sair da página. Por isso, os casos de uso longos rodam numa fila do processo, e uma página acompanha o progresso. O código fica em `src/estudio/tarefas.py`, `src/estudio/progresso.py` e `src/estudio/web/rotas/tarefas.py`.
+As telas estimam cerca de 5 minutos para uma análise com o modelo real e de 1 a 4 minutos para uma rodada de respostas. Na medição com o `claude-opus-5-5`, a análise de uma transcrição levou 281 s, e as respostas da rodada 1 levaram 278 s, acima da estimativa da tela. Uma requisição HTTP presa esse tempo deixa a pessoa sem retorno e sem poder sair da página. Por isso, os casos de uso longos rodam numa fila do processo, e uma página acompanha o progresso. O código fica em `src/estudio/tarefas.py`, `src/estudio/progresso.py` e `src/estudio/web/rotas/tarefas.py`.
 
 **O que roda fora da requisição.** Estas ações submetem uma tarefa e redirecionam com 303 para `/tarefas/{id}`. As etapas previstas de cada tipo estão em `ETAPAS`, em `src/estudio/web/rotas/entrevistas.py`.
 
@@ -178,7 +180,9 @@ Os casos de uso não conhecem a web. Eles chamam `progresso.notificar(etapa)` an
 
 O `Executor` tem uma fila e 2 threads daemon. Uma thread presa numa chamada ao LLM não segura a saída do processo. Cada evento grava `<dados>/tarefas/<id>.json` num arquivo temporário, trocado por `os.replace`. As leituras vêm da memória. Se a gravação falha, o estado em memória continua valendo, e a falha vai para o log.
 
-**Página da tarefa.** `/tarefas/{id}` desenha `tarefa.html`, com a barra, as etapas, o tempo decorrido e o resultado. `?formato=json` devolve o mesmo estado, e `tarefas.js` consulta essa URL para atualizar a página sem recarregar. No fim, a página mostra a mensagem do `Resultado` e o botão **Ver o resultado**, que leva ao link do resultado. `/tarefas/ativas` devolve as tarefas da pessoa, ativas ou terminadas há até 15 minutos. Com ela, `tarefas.js` desenha o selo no topo das telas e mostra a notificação de término, mesmo depois de a pessoa trocar de página. O `sessionStorage` do navegador evita avisar duas vezes a mesma tarefa. Todo usuário logado vê uma tarefa de projeto, como vê o projeto. O teste de LLM, sem projeto, só aparece para quem o iniciou e para o `admin`.
+**Página da tarefa.** `/tarefas/{id}` desenha `tarefa.html`, com a barra, as etapas, o tempo decorrido e o resultado. `?formato=json` devolve o mesmo estado, e `tarefas.js` consulta essa URL para atualizar a página sem recarregar. No fim, a página mostra a mensagem do `Resultado` e o botão **Ver o resultado**, que leva ao link do resultado. `/tarefas/ativas` devolve as tarefas da pessoa, ativas ou terminadas há até 15 minutos. Com ela, `tarefas.js` desenha o selo no topo das telas e mostra a notificação de término, mesmo depois de a pessoa trocar de página. O `sessionStorage` do navegador evita avisar duas vezes a mesma tarefa.
+
+Todo usuário logado abre uma tarefa de projeto, como abre o projeto. Só quem a iniciou e o `admin` veem o desfecho: a mensagem, o link, a falha e o resultado. Para os outros, `_obter`, em `src/estudio/web/rotas/tarefas.py`, apaga esses campos, e a página mostra o tipo, o título, o estado e as etapas, com uma nota de que os detalhes são restritos. O teste de LLM, sem projeto, só aparece para quem o iniciou e para o `admin`.
 
 **Uma tarefa por projeto.** `Executor.submeter` recusa com `TarefaEmAndamento`, que vira 409, quando o projeto já tem uma tarefa ativa. A fase do LLM roda fora da trava do workspace. Uma segunda tarefa no mesmo projeto pagaria as chamadas ao LLM para depois esbarrar na primeira, com `ProjetoMudou` ou com uma transição que já não vale.
 
@@ -257,7 +261,7 @@ Para listar os arquivos de um workspace real, rode `git -C data/workspaces/<proj
 - `auditoria/eventos.jsonl` é o log de auditoria do projeto, só de acréscimo e encadeado por hash. Os eventos gravados fora de uma transação, como as chamadas ao LLM, entram no commit seguinte. Veja **Auditoria**, em [Segurança](#segurança).
 - `Workspace.proximo_id` nunca devolve um id removido. Ele conta os arquivos do diretório, os do HEAD e os removidos em qualquer commit. Assim, a URL de um artefato removido nunca abre outro artefato.
 
-O arquivo original de cada transcrição vai para `data/raw/<projeto>/<ENT>/<TRN>.<extensão>`. Essa pasta fica fora do Git, e o conteúdo dela não vai para o LLM.
+O arquivo original de cada transcrição vai para `data/raw/<projeto>/<ENT>/<TRN>.<extensão>`. Essa pasta fica fora do Git, e o conteúdo dela não vai para o LLM. O rascunho que passa do limite de commits forçados fica em `data/rascunhos/<projeto>/<PRG>.json`, também fora do Git. Veja **Rascunho**, em [Questionamento](#questionamento).
 
 **Transação.** `Workspace.transacao`, em `src/estudio/store/workspace.py`, abre a trava, deixa o caso de uso escrever, regenera o `AGENTS.md`, roda `git add -A` e faz o commit. Uma exceção dentro do bloco roda `git reset --hard HEAD` e `git clean -fd`. O desfazer preserva as linhas do log de auditoria gravadas antes da transação, como as chamadas ao LLM. Escrita fora de transação levanta `ErroWorkspace`.
 
@@ -283,6 +287,8 @@ O LLM produz só o modelo: `ProcessoBPMN`, `DiagramaSequencia`, `Workflow` ou `J
 `verificar_layout` só vê a geometria que o Estúdio calcula. A quebra de linha, o tamanho do texto e a posição dos rótulos saem do Mermaid e do bpmn-js, no navegador. Por isso, a prova de que um diagrama sai limpo desenha o diagrama num navegador de verdade e mede o resultado. O [README](../README.md#verificação-visual) diz como rodar a prova.
 
 **Como desenha.** `tests/visual/bateria.py` abre o Microsoft Edge headless pelo Playwright. Não há servidor nem rede. `page.route` serve uma página mínima com o CSS da aplicação, as bibliotecas vendorizadas (mermaid 12.4.0 e bpmn-js 18.33.1) e o `diagrama.js` real, com a mesma CSP da aplicação. Cada diagrama fica em tamanho natural. A bateria amplia a janela até o SVG inteiro caber, porque o hit-test só vale dentro da janela.
+
+**Sem o Edge.** A bancada levanta `EdgeAusente`, e o pytest marca como `skipped` cada teste que desenha. A suíte padrão, sem `-m visual`, nem coleta esses testes. Numa máquina sem o Edge, uma suíte verde não prova nada sobre o desenho.
 
 **O que mede.** `tests/visual/medicao.js` roda na página e mede cada texto linha a linha, por `tspan` ou por linha HTML. Ele acusa estes casos:
 
@@ -318,6 +324,7 @@ Três classes pydantic-settings leem a configuração `ESTUDIO_*` das variáveis
 
 Algumas decisões dos adaptadores explicam comportamentos que parecem estranhos:
 
+- O adaptador `claude_code` roda `claude -p` numa pasta temporária vazia, sem ferramentas, sem MCP, sem as configurações do usuário e sem gravar a sessão. O prompt do usuário vai por stdin, e o CLI valida a saída contra o schema da tarefa. O processo filho recebe só as variáveis de ambiente de `_AMBIENTE_PERMITIDO`, uma lista de nomes exatos: sistema, perfil, proxy, `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_BASE_URL`, `CLAUDE_CODE_OAUTH_TOKEN`, `CLAUDE_CONFIG_DIR` e `CLAUDE_CODE_GIT_BASH_PATH`. Nenhuma `ESTUDIO_*` chega ao filho, porque ali ficam a chave da configuração e os tokens dos conectores. Também não chegam as variáveis da sessão do Claude Code que roda o Estúdio, se houver uma. O custo vem do próprio CLI, em `total_cost_usd`.
 - O adaptador `anthropic` usa uma ferramenta com o schema da tarefa e `tool_choice` em `auto`. Os modelos Opus 5.5, Sonnet 5.5 e Fable a partir do 5.1 recusam `tool_choice` forçado com HTTP 400. A falta da chamada à ferramenta conta como erro de validação.
 - O adaptador `openai_compat` usa `json_schema` com `strict` desligado. O modo estrito exige todos os campos em `required`, e o contrato tem valores padrão.
 - Os conectores só repetem uma chamada que falhou quando a repetição não duplica nada: HTTP 429 sempre, e 5xx ou timeout só em operação idempotente.
@@ -338,7 +345,7 @@ O `admin` configura o LLM, as fontes, o rastreador, a wiki, os preços e a taxa 
 
 **Telas a partir de metadados.** `estudio.config.metadados()` descreve cada provedor de LLM e cada conexão: rótulo, descrição, link da documentação e campos, com tipo, obrigatoriedade, ajuda e exemplo. As rotas de `src/estudio/web/rotas/configuracoes.py` cruzam esses metadados com `ConfiguracaoStore.visao()` e desenham um formulário por descritor. Um descritor novo aparece na tela sem template novo.
 
-**Segredos.** O `Cofre`, em `src/estudio/config/cofre.py`, cifra cada segredo com Fernet, pela chave de `ESTUDIO_CHAVE_CONFIG`. No modo dev, sem a variável, o Estúdio gera a chave em `<dados>/config/.chave` e avisa no log. A visão nunca traz um segredo em claro, só se ele está definido e uma máscara. Por isso, o segredo nunca volta ao HTML. Um campo de variável de ambiente sai na tela sem `name`, e o formulário não o envia.
+**Segredos.** O `Cofre`, em `src/estudio/config/cofre.py`, cifra cada segredo com Fernet, pela chave de `ESTUDIO_CHAVE_CONFIG`. No modo dev, sem a variável, o Estúdio gera a chave em `<dados>/config/.chave` e avisa no log. Esse arquivo fica na mesma pasta do `conexoes.json`, então quem lê a pasta decifra os segredos. Veja [Lacunas abertas](ROADMAP.md#no-modo-dev-a-chave-dos-segredos-fica-ao-lado-deles). A visão nunca traz um segredo em claro, só se ele está definido e uma máscara. Por isso, o segredo nunca volta ao HTML. Um campo de variável de ambiente sai na tela sem `name`, e o formulário não o envia.
 
 **Trilha.** Cada mudança grava um evento `config.alterar` na auditoria global. Cada teste grava `config.testar_llm` ou `config.testar_conexao`. Os testes chamam o provedor com as credenciais salvas e podem custar, então cada usuário tem até 10 testes por minuto. `ESTUDIO_AUTH` só vem de variável de ambiente, porque trocar o login pela interface seria uma escalada de privilégio.
 
@@ -400,7 +407,9 @@ Dentro de uma entrevista, os caminhos começam em `/projetos/{projeto_id}/entrev
 | `/custo` | `custo.html` | Custo de LLM da entrevista por tarefa e por modelo, com os tokens. |
 | `/publicar` | `publicar.html` | Requisitos aprovados, pendentes e já publicados, o rastreador e a wiki em uso e o campo do projeto no rastreador. |
 
-As telas de custo mostram o valor em US$. O valor em R$ só aparece com uma taxa de câmbio, salva em **Configurações** ou em `ESTUDIO_USD_BRL`. O custo de uma chamada vem do provedor, da tabela de preços ou fica desconhecido. Só o valor do provedor é cobrado de fato. Nos outros casos, a tela marca o total como estimativa, e com uma chamada sem preço o total é um piso.
+As telas de custo mostram o valor em US$. O valor em R$ só aparece com uma taxa de câmbio, salva em **Configurações** ou em `ESTUDIO_USD_BRL`. O custo de uma chamada vem do provedor, da tabela de preços ou fica desconhecido. Só o valor do provedor é cobrado de fato. Nos outros casos, a tela marca o total como estimativa, e com uma chamada sem preço o total é um piso. O Estúdio não tem teto de custo. As telas mostram o gasto depois de cada chamada.
+
+TODO-CONFERIR: a correção em andamento põe um selo com o LLM ativo, que diz se ele é pago, e um aviso antes da análise e de cada rodada. Confira o commit e descreva aqui o selo, o aviso e as rotas que os mostram.
 
 As ações da entrevista são POST nestes caminhos:
 
@@ -442,7 +451,7 @@ Nenhuma página tem script inline. O `style-src` aceita `'unsafe-inline'` porque
 
 **Logs.** O logger `estudio.connectors` registra método, host e caminho, sem cabeçalho e sem query string. `main()` põe o logger `httpx` em WARNING, porque a URL de busca leva a pergunta na query string.
 
-**Auditoria.** Cada commit do workspace tem a pessoa como autora. O `analise.md` registra o provedor, o modelo e a versão de cada prompt. `src/estudio/store/auditoria.py` mantém dois logs só de acréscimo, em JSONL. Cada linha guarda o hash da anterior, e alterar, remover ou reordenar uma linha quebra a cadeia dali em diante.
+**Auditoria.** Cada commit do workspace tem a pessoa como autora. O `analise.md` registra o provedor, o modelo e a versão de cada prompt. `src/estudio/store/auditoria.py` mantém dois logs só de acréscimo, em JSONL. Cada linha guarda o próprio sha256 e o da linha anterior. Alterar uma linha quebra a cadeia dali em diante, e o mesmo vale para remover ou reordenar uma linha que tem outra depois. O hash não usa chave. Por isso, apagar as últimas linhas ou reescrever o arquivo inteiro com os hashes recalculados deixa a cadeia válida, e o selo de integridade continua verde. Veja [Lacunas abertas](ROADMAP.md#o-selo-de-integridade-da-auditoria-não-detecta-a-reescrita-do-arquivo).
 
 - O log do projeto, `auditoria/eventos.jsonl` no workspace, recebe os eventos de cada caso de uso e de cada chamada ao LLM, com o uso de tokens e o custo. Ele entra no Git do workspace no commit seguinte.
 - O log global, `<dados>/auditoria/app.jsonl`, fica fora do Git. Ele recebe `auth.login`, `auth.login_falhou`, `auth.logout`, `config.alterar`, `config.testar_llm` e `config.testar_conexao`.
@@ -453,7 +462,7 @@ As rotas de sessão gravam os eventos `auth.*` pelo gancho `registrar_evento` de
 
 ## Mapeamento para o banco (Azure)
 
-- **Hospedagem:** App Service ou Container Apps com VNet. A trava do workspace, a fila de tarefas, a regra de uma tarefa por projeto, as avaliações de alteração e o limite de testes de conexão vivem na memória do processo. Rode só um processo por pasta `ESTUDIO_DADOS`, num disco persistente. Um reinício marca como `falhou` a tarefa que estava rodando.
+- **Hospedagem:** App Service ou Container Apps com VNet. A trava do workspace, a fila de tarefas, a regra de uma tarefa por projeto, as avaliações de alteração, os intervalos do rascunho e o limite de testes de conexão vivem na memória do processo. Rode só um processo por pasta `ESTUDIO_DADOS`, num disco persistente. Um reinício marca como `falhou` a tarefa que estava rodando.
 - **Identidade:** Entra ID OIDC, com app roles nos valores de `Papel`. É configuração: `ESTUDIO_AUTH=entra` e as variáveis `ESTUDIO_ENTRA_*`. O guia é [Configurar o login pelo Microsoft Entra ID](entra-id.md).
 - **LLM:** Microsoft Foundry com Private Endpoint atrás do APIM, pelo adaptador `anthropic` ou `openai_compat`. É configuração, na tela **Configurações** ou em `ESTUDIO_LLM_*`.
 - **Workspace:** Azure Repos como remote `origin` de cada workspace. Nada no Estúdio cria o remote ou a credencial.
@@ -462,4 +471,4 @@ As rotas de sessão gravam os eventos `auth.*` pelo gancho `registrar_evento` de
 - **Rastreador e wiki:** Azure Boards e Azure DevOps Wiki, ou Jira e Confluence. É configuração.
 - **Fatos:** as mesmas fontes, mais Databricks com Unity Catalog. É configuração.
 
-[Lacunas abertas](ROADMAP.md) detalha o que falta em cada item.
+"É configuração" quer dizer que não falta código. Não quer dizer que a troca foi testada: o Foundry, o Azure OpenAI, o Entra ID e os conectores só rodaram contra serviço simulado. [Lacunas abertas](ROADMAP.md) detalha o que falta em cada item e o que conferir no primeiro uso.

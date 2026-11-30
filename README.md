@@ -270,6 +270,7 @@ A pasta de dados é `data/` por padrão. A variável `ESTUDIO_DADOS` muda esse c
 | `data/workspaces/<projeto>/` | Um repositório Git por projeto, com os artefatos da tabela abaixo. | Sim, no repositório do projeto. |
 | `data/raw/<projeto>/<ENT>/<TRN>.<extensão>` | O arquivo original de cada transcrição, com os dados pessoais. | Não. |
 | `data/tarefas/<id>.json` | O estado de cada tarefa em segundo plano: etapas, resultado ou falha. Ao subir, o Estúdio marca como falha a tarefa que um reinício interrompeu. | Não. |
+| `data/rascunhos/<projeto>/<PRG>.json` | O rascunho salvo na saída da página que passou do limite de um commit forçado por pessoa e pergunta a cada 5 s. O texto já vem redigido. O próximo commit de rascunho o leva para a pergunta e apaga o arquivo. | Não. |
 | `data/config/conexoes.json` | A configuração salva pela tela **Configurações**: LLM, conexões, destinos de publicação, preços e câmbio. Os segredos ficam cifrados. No modo dev, sem `ESTUDIO_CHAVE_CONFIG`, a chave da cifra fica em `data/config/.chave`, na mesma pasta. Quem lê a pasta decifra os segredos. | Não. |
 | `data/auditoria/app.jsonl` | A auditoria global: entrada, saída, login recusado, mudança de configuração e teste de conexão. | Não. |
 
@@ -348,7 +349,7 @@ As variáveis da interface estão em `ConfiguracaoWeb`, em `src/estudio/web/conf
 | `ESTUDIO_AUTH` | vazio | Login: `dev` ou `entra`. Vazio usa `dev` no modo dev e `entra` fora dele. `dev` com `ESTUDIO_MODO_DEV=false` impede a app de subir. Nenhuma tela muda este valor. O guia [Configurar o login pelo Microsoft Entra ID](docs/entra-id.md) traz as variáveis `ESTUDIO_ENTRA_*`. |
 | `ESTUDIO_SECRET_KEY` | vazio | Chave que assina o cookie de sessão. Fora do modo dev, é obrigatória e precisa de 32 caracteres ou mais. Vazia no modo dev, a app gera uma chave aleatória a cada início. |
 | `ESTUDIO_USUARIOS_DEV` | `ana=analista,bruno=area_negocio,carla=aprovador,admin=admin` | Usuários do login de desenvolvimento, no formato `login=papel[+papel],...`. Só vale no login `dev`. |
-| `ESTUDIO_DADOS` | `data` | Pasta que contém `workspaces/`, `raw/`, `tarefas/`, `config/` e `auditoria/`. |
+| `ESTUDIO_DADOS` | `data` | Pasta que contém `workspaces/`, `raw/`, `tarefas/`, `rascunhos/`, `config/` e `auditoria/`. |
 | `ESTUDIO_HOST` | `127.0.0.1` | Endereço em que o servidor escuta. |
 | `ESTUDIO_PORTA` | `8000` | Porta do servidor. |
 | `ESTUDIO_CHAVE_RASTREADOR` | `REQ` | Valor inicial do campo **Projeto no rastreador** na tela **Publicar**. No Jira, é a chave do projeto. No Azure Boards, é o nome do projeto. |
@@ -445,7 +446,7 @@ Os adaptadores do Microsoft Foundry e do Azure OpenAI, o login pelo Entra ID e o
 | `src/estudio/llm/` | Porta `LLM`, fábrica `ESTUDIO_LLM_*`, preços por modelo e adaptadores `claude_code`, `fake`, `anthropic` e `openai_compat`. |
 | `src/estudio/prompts/` | Prompts de cada tarefa do LLM, em Markdown e com versão. |
 | `src/estudio/pipeline/` | Ingestão do upload, remoção de PII, análise, verificação dos trechos citados, questionamento e impacto de uma resposta alterada. |
-| `src/estudio/store/` | `workspace.py`: repositório Git do projeto, um commit por operação, leitura e escrita dos artefatos e geração do `AGENTS.md`. `auditoria.py`: logs de auditoria encadeados por hash. `custos.py`: custo de LLM por entrevista e por projeto. |
+| `src/estudio/store/` | `workspace.py`: repositório Git do projeto, um commit por operação, leitura e escrita dos artefatos e geração do `AGENTS.md`. `auditoria.py`: logs de auditoria encadeados por hash. `custos.py`: custo de LLM por entrevista e por projeto. `rascunhos.py`: rascunho pendente, fora do Git. |
 | `src/estudio/diagrams/` | Gera BPMN 2.0 com DI e Mermaid a partir do modelo, com a explicação numerada e o verificador de sobreposição. |
 | `src/estudio/connectors/` | Portas `FonteConhecimento`, `RastreadorTrabalho` e `Wiki`, com Jira, Confluence, Azure DevOps, Databricks e fake. |
 | `src/estudio/config/` | Configuração salva pela tela **Configurações**: `store.py` lê e grava o `conexoes.json` e monta o LLM e os conectores, `metadados.py` descreve os campos de cada provedor e conexão, e `cofre.py` cifra os segredos. |
