@@ -17,6 +17,7 @@ TELAS = [
     ("projeto", "ana", "/projetos/{projeto}"),
     ("entrevista", "ana", "/projetos/{projeto}/entrevistas/{entrevista}"),
     ("questionamento", "bruno", "/projetos/{projeto}/entrevistas/{entrevista}/questionamento"),
+    ("confirmacao", "bruno", "/projetos/{projeto}/entrevistas/{entrevista}/confirmar"),
     (
         "rodadas-anteriores",
         "bruno",
@@ -31,6 +32,9 @@ TELAS = [
     ("diagramas", "ana", "/projetos/{projeto}/diagramas"),
     ("diagrama", "ana", "/projetos/{projeto}/diagramas/{diagrama}"),
     ("entrevista-aceita", "carla", "/projetos/{projeto_b}/entrevistas/{entrevista_b}"),
+    ("aceite", "carla", "/projetos/{projeto_b}/entrevistas/{entrevista_c}/aceitar"),
+    ("aceite-aceita", "carla", "/projetos/{projeto_b}/entrevistas/{entrevista_b}/aceitar"),
+    ("requisito-travado", "bruno", "/projetos/{projeto_b}/requisitos/{requisito_c}"),
     ("publicacao", "carla", "/projetos/{projeto_b}/entrevistas/{entrevista_b}/publicar"),
     ("auditoria", "ana", "/projetos/{projeto}/auditoria"),
     ("custo-projeto", "ana", "/projetos/{projeto}/custo"),

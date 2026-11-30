@@ -28,9 +28,10 @@ from urllib.parse import quote
 RAIZ = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(RAIZ / "tests"))
 
+from core.conftest import rejeitar_conflitos
 from playwright.sync_api import Page
 from playwright.sync_api import TimeoutError as Esgotado
-from web.telas import SAMPLES, axe, edge, entrar, graves, rolagem_horizontal, servidor
+from web.telas import SAMPLES, U, axe, edge, entrar, graves, rolagem_horizontal, servidor
 
 TEMPO_TAREFA_MS = 120_000
 
@@ -247,7 +248,9 @@ def fluxo(s, nav, p: Percurso) -> dict[str, str]:
     p.marcar(bruno, "arvore-depois-da-alteracao", "bruno")
     responder_tudo(bruno, ent)
 
-    bruno.goto(ent)
+    rejeitar_conflitos(s.estudio, U["bruno"], projeto, "ENT-0001")
+    bruno.goto(f"{ent}/confirmar")
+    p.marcar(bruno, "confirmacao", "bruno", agora=True)
     enviar(bruno, "form[action$='/confirmar'] button[type=submit]")
     bruno.wait_for_load_state()
     p.marcar(bruno, "entrevista-confirmada", "bruno")
@@ -263,6 +266,8 @@ def fluxo(s, nav, p: Percurso) -> dict[str, str]:
     carla = entrar(nav, base, "carla")
     carla.goto(ent)
     p.marcar(carla, "entrevista-para-aceite", "carla")
+    carla.goto(f"{ent}/aceitar")
+    p.marcar(carla, "aceite", "carla", agora=True)
     enviar(carla, "form[action$='/aceitar'] button[type=submit]")
     carla.wait_for_load_state()
     p.marcar(carla, "entrevista-aceita", "carla")

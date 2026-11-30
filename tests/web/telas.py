@@ -26,7 +26,7 @@ from fastapi import FastAPI
 from playwright.sync_api import Browser, Error, Page, sync_playwright
 
 from estudio.connectors import ConfiguracaoConectores
-from estudio.domain.models import Entrevistado, Segmento, StatusPergunta
+from estudio.domain.models import Entrevistado, Segmento, StatusPergunta, StatusRequisito
 from estudio.llm import PRECOS_PADRAO, ConfiguracaoLLM, precificar
 from estudio.pipeline.questionamento import fronteira
 from estudio.servicos import Arquivo, Estudio
@@ -76,8 +76,16 @@ def _abertas(est: Estudio, projeto: str, ent: str):
     ]
 
 
+def _responder_tudo(est: Estudio, usuario, projeto: str, ent: str) -> None:
+    for _ in range(12):
+        if not (abertas := _abertas(est, projeto, ent)):
+            return
+        est.responder_perguntas(usuario, projeto, ent, {p.id: "sim" for p in abertas})
+
+
 def montar_cenario(est: Estudio) -> dict[str, str]:
-    """Crédito PJ com ENT-0001 em questionamento (rascunho pendente) e ENT-0002 analisada; Cartões PF aceita e publicada."""
+    """Crédito PJ com ENT-0001 em questionamento (rascunho pendente) e ENT-0002 analisada; Cartões PF com ENT-0001
+    devolvida uma vez, aceita e publicada, e ENT-0002 confirmada à espera do aceite."""
     ana, bruno, carla = U["ana"], U["bruno"], U["carla"]
     a = est.criar_projeto(
         ana,
@@ -152,17 +160,41 @@ def montar_cenario(est: Estudio) -> dict[str, str]:
     est.carregar_transcricoes(ana, b.id, eb.id, _arquivos("b-contestacao-cartao-pf.vtt"))
     est.analisar_entrevista(ana, b.id, eb.id)
     est.iniciar_questionamento(ana, b.id, eb.id)
-    for _ in range(12):
-        if not (abertas := _abertas(est, b.id, eb.id)):
-            break
-        est.responder_perguntas(bruno, b.id, eb.id, {p.id: "sim" for p in abertas})
+    _responder_tudo(est, bruno, b.id, eb.id)
     wb = est.workspace(b.id)
     primeiro = est.requisitos_da_entrevista(wb, wb.ler_entrevista(eb.id))[0]
     est.transicionar_requisito(bruno, b.id, primeiro.id, "rejeitar")
     rejeitar_conflitos(est, bruno, b.id, eb.id)
     est.confirmar_entendimento(bruno, b.id, eb.id)
+    est.devolver(
+        carla, b.id, eb.id, "Detalhar o prazo da contestação.\nSem ele não há como testar o estorno."
+    )
+    _responder_tudo(est, bruno, b.id, eb.id)
+    est.confirmar_entendimento(bruno, b.id, eb.id)
     est.aceitar(carla, b.id, eb.id)
     est.publicar(carla, b.id, eb.id, chave_rastreador="CART")
+
+    ec = est.criar_entrevista(
+        ana,
+        b.id,
+        titulo="Estorno provisório",
+        area="Cartões PF",
+        entrevistados=[Entrevistado(nome="Lúcia Prado", cargo="Analista de disputas", area="Cartões")],
+        produto="cartão de crédito",
+        segmento=Segmento.PF,
+        data="2026-11-25",
+    )
+    est.carregar_transcricoes(ana, b.id, ec.id, _arquivos("c-suitability-crm-pf.txt"))
+    est.analisar_entrevista(ana, b.id, ec.id)
+    est.iniciar_questionamento(ana, b.id, ec.id)
+    _responder_tudo(est, bruno, b.id, ec.id)
+    rejeitar_conflitos(est, bruno, b.id, ec.id)
+    est.confirmar_entendimento(bruno, b.id, ec.id)
+    requisito_c = next(
+        r.id
+        for r in est.requisitos_da_entrevista(wb, wb.ler_entrevista(ec.id))
+        if r.status is StatusRequisito.RASCUNHO
+    )
     requisito = est.workspace(a.id).listar_requisitos()[0].id
     diagrama = est.workspace(a.id).listar_diagramas()[0].id
     return {
@@ -174,6 +206,8 @@ def montar_cenario(est: Estudio) -> dict[str, str]:
         "diagrama": diagrama,
         "projeto_b": b.id,
         "entrevista_b": eb.id,
+        "entrevista_c": ec.id,
+        "requisito_c": requisito_c,
     }
 
 
