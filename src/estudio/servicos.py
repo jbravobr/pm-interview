@@ -14,7 +14,8 @@ import threading
 import time
 import unicodedata
 from collections import Counter
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -92,7 +93,7 @@ from estudio.store.auditoria import (
     perguntas_e_respostas,
 )
 from estudio.store.custos import Custos, ResumoCusto
-from estudio.store.workspace import SLUG, NaoEncontrado, Workspace
+from estudio.store.workspace import SLUG, ErroWorkspace, NaoEncontrado, Workspace
 
 A, N, P = Papel.ANALISTA, Papel.AREA_NEGOCIO, Papel.APROVADOR
 EVENTO_PUBLICAR = "publicar"  # no requisito, só por `publicar`: sem ele o item não chega ao rastreador
@@ -199,6 +200,30 @@ def slug(nome: str) -> str:
 
 def _agora() -> datetime:
     return datetime.now(UTC)
+
+
+@contextmanager
+def _fase_longa(ws: Workspace) -> Iterator[Callable[[], None]]:
+    """Fase longa (LLM, rastreador, wiki) sem segurar a trava do workspace: toda leitura do projeto toma a
+    mesma trava, e a tela de progresso esperaria minutos. `travar()`, chamada logo antes de gravar, toma a
+    trava até o fim do bloco e recusa se houve commit desde o início, porque a gravação partiria de uma
+    leitura velha."""
+    inicio = ws.head()
+    trava = ws.exclusivo()
+    travada = False
+
+    def travar() -> None:
+        nonlocal travada
+        trava.acquire()
+        travada = True
+        if ws.head() != inicio:
+            raise ErroWorkspace("o projeto mudou durante a operação; nada foi gravado. Rode de novo")
+
+    try:
+        yield travar
+    finally:
+        if travada:
+            trava.release()
 
 
 def substituidos_na_reanalise(
@@ -836,7 +861,7 @@ class Estudio:
         # Texto livre do usuário: redigido uma vez, aqui, antes de virar pergunta, decisão, evento ou prompt.
         respostas = {pid: self.redator.redigir(texto).texto for pid, texto in respostas.items()}
         ws = self.workspace(projeto_id)
-        with ws.exclusivo():
+        with _fase_longa(ws) as travar:
             entrevista = ws.ler_entrevista(entrevista_id)
             if entrevista.status is not StatusEntrevista.EM_QUESTIONAMENTO:
                 raise TransicaoInvalida(
@@ -886,6 +911,7 @@ class Estudio:
                 + (f"; abre rodada {nova.numero}" if nova else "")
             )
             notificar("gravar")
+            travar()
             with ws.transacao(usuario, mensagem) as w:
                 for d in decisoes:
                     w.salvar_decisao(d)
@@ -1092,7 +1118,7 @@ class Estudio:
         """Aplica exatamente a avaliação pré-visualizada. Só chama o LLM para incorporar a decisão nova."""
         av = self.avaliacao(usuario, projeto_id, token)
         ws = self.workspace(projeto_id)
-        with ws.exclusivo():
+        with _fase_longa(ws) as travar:
             entrevista = ws.ler_entrevista(av.entrevista_id)
             novo = ENTREVISTA.disparar(entrevista.status, EVENTO_ALTERAR, usuario.papeis)
             perguntas = ws.listar_perguntas(av.entrevista_id)
@@ -1131,6 +1157,7 @@ class Estudio:
                 + (f"; abre rodada {rodada.numero}" if rodada else "")
             )
             notificar("gravar")
+            travar()
             with ws.transacao(usuario, mensagem) as w:
                 w.salvar_decisao(decisao)
                 for d in [anterior.model_copy(update={"vigente": False})] if anterior else []:
@@ -1336,7 +1363,7 @@ class Estudio:
     ) -> Publicacao:
         """Envia os requisitos aprovados ao rastreador e à wiki (portas idempotentes) e faz push, se houver remote."""
         ws = self.workspace(projeto_id)
-        with ws.exclusivo():
+        with _fase_longa(ws) as travar:
             entrevista = ws.ler_entrevista(entrevista_id)
             novo = ENTREVISTA.disparar(entrevista.status, "publicar", usuario.papeis)
             aprovados = [
@@ -1357,6 +1384,7 @@ class Estudio:
                 publicados.append(r.model_copy(update={"status": status, "publicacoes": publicacoes}))
             mensagem = f"publicar({entrevista_id}): {len(publicados)} requisitos ({', '.join(r.id for r in publicados)})"
             notificar("gravar")
+            travar()
             with ws.transacao(usuario, mensagem) as w:
                 for r in publicados:
                     w.salvar_requisito(r)

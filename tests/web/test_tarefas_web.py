@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import threading
 import time
 
@@ -10,6 +11,7 @@ from estudio.domain.models import Papel, Pergunta, Usuario
 from estudio.tarefas import Resultado
 
 from .conftest import SAMPLES, Navegador
+from .test_fluxo import _criar_ate_analisada, concluir
 
 _ANA = Usuario(login="ana", nome="Ana", papeis=frozenset({Papel.ANALISTA}))
 _PERGUNTA = Pergunta(
@@ -120,6 +122,50 @@ def test_autosave_com_tarefa_no_projeto_nao_grava_e_explica(nav: Navegador, app)
     finally:
         liberar.set()
     app.state.tarefas.aguardar(t.id, 5)
+
+
+def _rodada_pausada(nav: Navegador, app) -> tuple[str, str, str, LLMLento]:
+    """Questionamento iniciado; a área envia uma resposta e a tarefa para na incorporação, sem gravar ainda."""
+    projeto, ent = _criar_ate_analisada(nav, app)
+    base = f"/projetos/{projeto}/entrevistas/{ent}"
+    concluir(nav, app, nav.post(f"{base}/questionamento/iniciar", follow_redirects=False))
+    nav.entrar("bruno")
+    pagina = nav.get(f"{base}/questionamento").text
+    pid = re.search(r'name="escolha-(PRG-\d{4})" value="sim"', pagina).group(1)
+    lento = LLMLento(app.state.estudio.llm, 0.0, pausar_em="incorporar_resposta")
+    app.state.estudio.llm = lento
+    r = nav.post(f"{base}/questionamento/responder", {f"escolha-{pid}": "sim"}, follow_redirects=False)
+    assert lento.chegou.wait(10), "a rodada não chegou à incorporação"
+    return projeto, base, r.headers["location"], lento
+
+
+def test_rodada_em_segundo_plano_nao_prende_as_leituras_do_projeto(nav: Navegador, app):
+    _projeto, base, url, lento = _rodada_pausada(nav, app)
+    try:
+        inicio = time.monotonic()
+        assert "Agora: Incorporar resposta da área" in nav.get(url).text
+        assert nav.get(base).status_code == 200 and nav.get(f"{base}/arvore").status_code == 200
+        assert time.monotonic() - inicio < 3, "a leitura esperou a trava da tarefa"
+    finally:
+        lento.liberar.set()
+    t = app.state.tarefas.aguardar(url.rsplit("/", 1)[1], 30)
+    assert t.estado.value == "concluida", t.falha
+
+
+def test_commit_durante_a_rodada_recusa_a_gravacao_em_vez_de_sobrescrever(nav: Navegador, app):
+    projeto, _base, url, lento = _rodada_pausada(nav, app)
+    estudio = app.state.estudio
+    ws = estudio.workspace(projeto)
+    antes = {p.id: p.status for p in ws.listar_perguntas("ENT-0001")}
+    try:
+        rid = ws.listar_requisitos()[0].id
+        estudio.transicionar_requisito(_ANA, projeto, rid, "enviar_revisao")
+    finally:
+        lento.liberar.set()
+    t = app.state.tarefas.aguardar(url.rsplit("/", 1)[1], 30)
+    assert t.estado.value == "falhou" and t.falha.status == 409 and "Conflito" in t.falha.titulo
+    assert {p.id: p.status for p in ws.listar_perguntas("ENT-0001")} == antes, "nada da rodada foi gravado"
+    assert ws.ler_requisito(rid).status.value == "em_revisao", "o commit do meio continua valendo"
 
 
 def test_progresso_por_json_e_pagina_ate_concluir(nav: Navegador, app):
