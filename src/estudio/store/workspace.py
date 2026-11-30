@@ -55,6 +55,8 @@ _FRONT = re.compile(r"\A---\n(.*?)\n---\n", re.DOTALL)
 _LINHA_TRN = re.compile(r"^(\d+)\. \[(\d{2}:\d{2}:\d{2}|--:--:--)\] \*\*(.*?):\*\* (.*)$")
 _SEM_FALANTE = "—"
 AUDITORIA = "auditoria/eventos.jsonl"
+# Sequência grande vem em partes, cada uma aberta por esta linha de comentário (`estudio.diagrams.mermaid`).
+_PARTE_MERMAID = re.compile(r"^(?=%% Parte \d+ de \d+$)", re.MULTILINE)
 
 _TRAVAS: dict[Path, threading.RLock] = {}
 _TRAVAS_GUARDA = threading.Lock()
@@ -100,6 +102,11 @@ def _yaml(dado: object) -> str:
 
 def _celula(texto: object) -> str:
     return " ".join(str(texto).split()).replace("|", "\\|")
+
+
+def partes_mermaid(fonte: str) -> list[str]:
+    """A notação `.mmd` em diagramas completos, um por parte. Sem marcador de parte, a fonte inteira."""
+    return [p.rstrip() + "\n" for p in _PARTE_MERMAID.split(fonte) if p.strip()]
 
 
 def _tabela(cabecalho: Sequence[str], linhas: Sequence[Sequence[object]]) -> str:
@@ -439,7 +446,13 @@ class Workspace:
         self._escrever(f"{base}.json", modelo.model_dump_json(indent=2) + "\n")
         self._escrever(f"{base}.{extensao}", artefatos.fonte)
         if extensao == "mmd":
-            figura = f"```mermaid\n{artefatos.fonte.rstrip()}\n```"
+            # Uma cerca por parte: o GitHub e o Azure DevOps desenham um diagrama por bloco `mermaid`.
+            pedacos = partes_mermaid(artefatos.fonte)
+            figura = "\n\n".join(
+                (f"**Parte {k} de {len(pedacos)}**\n\n" if len(pedacos) > 1 else "")
+                + f"```mermaid\n{parte.rstrip()}\n```"
+                for k, parte in enumerate(pedacos, start=1)
+            )
         else:
             figura = f"Diagrama {extensao.upper()}: [{modelo.id}.{extensao}]({modelo.id}.{extensao})"
         # Objetivo e requisitos relacionados vêm da explicação; repeti-los aqui duplicava as seções.
@@ -554,7 +567,9 @@ class Workspace:
     def _agents_md(self) -> str:
         projeto = self.ler_projeto()
         requisitos = self.listar_requisitos()
-        abertas = [p for p in self.listar_perguntas() if p.status is StatusPergunta.ABERTA]
+        perguntas = self.listar_perguntas()
+        abertas = [p for p in perguntas if p.status is StatusPergunta.ABERTA]
+        suspensas = [p for p in perguntas if p.status is StatusPergunta.SUSPENSA]
         return "\n".join(
             [
                 f"# AGENTS.md — {projeto.nome}",
@@ -658,6 +673,27 @@ class Workspace:
                     [
                         [f"[{p.id}](perguntas/{p.id}.yaml)", p.natureza.value, p.rodada or "—", p.titulo]
                         for p in abertas
+                    ],
+                ),
+                "",
+                "### Perguntas suspensas",
+                "",
+                (
+                    "Têm resposta guardada, mas um pré-requisito foi reaberto. A resposta só volta a valer "
+                    "quando o pré-requisito for respondido de novo."
+                ),
+                "",
+                _tabela(
+                    ["Id", "Natureza", "Rodada", "Suspensa por", "Título"],
+                    [
+                        [
+                            f"[{p.id}](perguntas/{p.id}.yaml)",
+                            p.natureza.value,
+                            p.rodada or "—",
+                            p.reaberta_por or "—",
+                            p.titulo,
+                        ]
+                        for p in suspensas
                     ],
                 ),
                 "",

@@ -250,3 +250,60 @@ def test_md_do_diagrama_nao_repete_objetivo_nem_requisitos(ws, analista, fabrica
     assert md.count("**Objetivo:**") == 1 and md.count(modelo.objetivo[:40]) == 1
     assert md.count("Requisitos relacionados") == 1 and "## Requisitos" not in md.splitlines()
     assert md.startswith(f"# {modelo.id} — {modelo.titulo}\n")
+
+
+def test_sequencia_em_partes_vira_uma_cerca_mermaid_por_parte(ws, analista):
+    from estudio.domain.models import DiagramaSequencia, Mensagem, Participante
+    from estudio.store.workspace import partes_mermaid
+
+    d = DiagramaSequencia(
+        id="SEQ-0001",
+        titulo="Contestação longa",
+        objetivo="Mostrar a divisão em partes",
+        participantes=[
+            Participante(id="C", nome="Cliente", tipo="ator"),
+            Participante(id="S", nome="Sistema", tipo="sistema"),
+        ],
+        passos=[
+            Mensagem(
+                de="C" if k % 2 else "S", para="S" if k % 2 else "C", texto=f"passo {k}", tipo="sincrona"
+            )
+            for k in range(1, 21)
+        ],
+    )
+    artefatos = renderizar(d)
+    with ws.transacao(analista, "analisar(ENT-0001): sequência longa") as w:
+        w.salvar_diagrama(d, artefatos)
+
+    md = ws.ler_texto("sequencias/SEQ-0001.md")
+    partes = partes_mermaid(ws.ler_texto("sequencias/SEQ-0001.mmd"))
+    assert len(partes) == 2 and md.count("```mermaid\n") == 2
+    for k, parte in enumerate(partes, start=1):
+        assert f"**Parte {k} de 2**\n\n```mermaid\n%% Parte {k} de 2\n" in md
+        assert f"```mermaid\n{parte.rstrip()}\n```" in md
+    assert "".join(partes).count("sequenceDiagram") == 2
+    assert partes_mermaid("sequenceDiagram\n    A->>B: x\n") == ["sequenceDiagram\n    A->>B: x\n"]
+
+
+def test_agents_lista_perguntas_suspensas(ws, analista):
+    suspensa = Pergunta(
+        id="PRG-0002",
+        entrevista_id="ENT-0001",
+        titulo="Qual o prazo de aviso?",
+        corpo="c",
+        natureza="decisao",
+        recomendacao="60 dias",
+        status="suspensa",
+        rodada=2,
+        resposta="60 dias",
+        reaberta_por="PRG-0001",
+    )
+    with ws.transacao(analista, "alterar(PRG-0001): suspende PRG-0002") as w:
+        w.salvar_pergunta(suspensa)
+
+    agents = ws.ler_texto("AGENTS.md")
+    secao = agents.split("### Perguntas suspensas", 1)[1].split("### Decisões", 1)[0]
+    assert (
+        "| [PRG-0002](perguntas/PRG-0002.yaml) | decisao | 2 | PRG-0001 | Qual o prazo de aviso? |" in secao
+    )
+    assert "### Perguntas abertas\n\n_Nenhum._" in agents
