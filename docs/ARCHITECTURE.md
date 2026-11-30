@@ -2,13 +2,13 @@
 
 O Estúdio transforma transcrições de entrevistas com áreas de negócio do banco (PF e PJ, todos os produtos) em requisitos funcionais, requisitos não funcionais e regras de negócio. Ele também gera processos BPMN, diagramas de sequência, workflows de estados e jornadas do cliente. Cada requisito aponta para o trecho da entrevista que o sustenta ou para a decisão que o mudou. Cada projeto é um repositório Git que Claude Code e outros agentes leem direto.
 
-Este documento explica como o código em `src/estudio/` se organiza e por quê. Para rodar o sandbox, leia o [README](../README.md). Para configurar Jira, Confluence, Azure DevOps e Databricks, leia [Conectores externos](conectores.md). O que ainda falta está em [Lacunas abertas](ROADMAP.md).
+Este documento explica como o código em `src/estudio/` se organiza e por quê. Para rodar o sandbox, leia o [README](../README.md). Para configurar Jira, Confluence, Azure DevOps e Databricks, leia [Conectores externos](conectores.md). Para ligar o login pelo Entra ID, leia [Configurar o login pelo Microsoft Entra ID](entra-id.md). O que ainda falta está em [Lacunas abertas](ROADMAP.md).
 
 ## Princípio do desenho
 
 O LLM produz só dados tipados. Código determinístico faz o resto: confere as fontes, atribui os ids, desenha os diagramas, aplica as transições de estado e grava. A saída do LLM é entrada não confiável. A função `gerar_validado`, em `src/estudio/llm/porta.py`, valida cada resposta contra o modelo pydantic da tarefa. Se a validação falha, ela reenvia o pedido uma vez com a lista de erros e depois levanta `SaidaInvalida`.
 
-O sandbox roda sem Azure. Cada dependência externa fica atrás de uma porta, com uma implementação fake e pelo menos uma real. Para o LLM e os conectores, trocar do sandbox para o banco é configuração. Para a autenticação e a remoção de PII, falta código. A seção [Portas e adaptadores](#portas-e-adaptadores) mostra o estado de cada porta.
+O sandbox roda sem Azure. Cada dependência externa fica atrás de uma porta, com uma implementação fake e pelo menos uma real. Para o LLM, os conectores e a autenticação, trocar do sandbox para o banco é configuração. Para a remoção de PII, falta código. A seção [Portas e adaptadores](#portas-e-adaptadores) mostra o estado de cada porta.
 
 ## Pacotes e dependências
 
@@ -17,13 +17,16 @@ Nenhum pacote importa um pacote de uma linha abaixo dele na tabela.
 | Pacote | Importa | Papel |
 | --- | --- | --- |
 | `domain` | nada | `models.py` é o contrato de dados. `states.py` tem as máquinas de estado e os papéis de cada transição. |
+| `progresso.py` | nada | `notificar` avisa a etapa corrente a quem roda o caso de uso em segundo plano. |
 | `prompts` | `domain` | Um `.md` por tarefa do LLM, com versão no cabeçalho YAML, mais o `_comum.md`. |
-| `llm` | `prompts` | Porta `LLM`, fábrica `criar_llm` e adaptadores. Só o `fake` lê `prompts`. |
-| `store` | `domain` | `workspace.py`: o repositório Git de cada projeto. |
+| `llm` | `domain`, `prompts` | Porta `LLM`, fábrica `criar_llm`, preços por modelo e adaptadores. Só o `fake` lê o texto dos prompts. |
+| `store` | `domain` | `workspace.py`: o repositório Git de cada projeto. `auditoria.py`: os logs de auditoria. `custos.py`: o custo de LLM somado do log. |
 | `diagrams` | `domain` | Funções puras: modelo entra, notação e explicação numerada saem. |
 | `connectors` | `domain` | Portas `FonteConhecimento`, `RastreadorTrabalho` e `Wiki`, com os adaptadores. |
-| `pipeline` | `domain`, `llm`, `prompts`, `store`, `connectors` | Ingestão, remoção de PII, análise, verificação de fontes e questionamento. |
-| `servicos.py` | `domain`, `llm`, `pipeline`, `store`, `connectors` | Classe `Estudio`: um método por caso de uso, com papel, transição e commit. |
+| `pipeline` | `domain`, `llm`, `prompts`, `store`, `connectors` | Ingestão, remoção de PII, análise, verificação de fontes, questionamento e impacto de uma resposta alterada. |
+| `config` | `domain`, `llm`, `store`, `connectors` | `ConfiguracaoStore`: a configuração salva pela tela **Configurações** e a montagem do LLM e dos conectores. |
+| `servicos.py` | `domain`, `progresso.py`, `prompts`, `llm`, `store`, `connectors`, `pipeline`, `config` | Classe `Estudio`: um método por caso de uso, com papel, transição e commit. |
+| `tarefas.py` | `progresso.py` | `Executor`: fila, threads e estado em JSON das tarefas em segundo plano. |
 | `web` | todos, menos `prompts` | FastAPI e Jinja sobre `Estudio`. |
 
 `servicos.py` não importa `diagrams`. `Estudio` recebe o renderizador por injeção, tipado pelo protocolo `Renderizador` de `src/estudio/pipeline/analisar.py`. `criar_app` passa `estudio.diagrams.renderizar`.
@@ -36,21 +39,23 @@ A máquina `ENTREVISTA`, em `src/estudio/domain/states.py`, controla a ordem dos
 criada -> transcricoes_carregadas -> analisada -> em_questionamento -> entendimento_confirmado -> publicada
 ```
 
-1. O analista cria o projeto e a entrevista, com título, área, entrevistados, produto, segmento e data.
+1. O analista cria o projeto e a entrevista, com título, área, produto, segmento, data e os entrevistados. Cada entrevistado tem nome, cargo, área e contato. O nome casa com o falante dos segmentos da transcrição.
 2. O analista envia uma ou várias transcrições (`.txt`, `.md`, `.vtt` ou `.docx`). `ingest.ler` normaliza cada arquivo em segmentos numerados, com falante e horário quando existem. `redact` troca os dados pessoais por marcadores antes de qualquer gravação no Git e de qualquer chamada ao LLM.
 3. O analista dispara a análise. O Estúdio gera requisitos, diagramas, perguntas e termos de glossário, como descreve [Análise em duas fases](#análise-em-duas-fases).
 4. O analista inicia o questionamento. A área responde às perguntas em rodadas, e cada resposta vira uma decisão. Veja [Questionamento](#questionamento).
-5. Sem nenhuma pergunta aberta, a área ou o analista confirma o entendimento compartilhado.
+5. Sem pergunta aberta nem suspensa, a área ou o analista confirma o entendimento compartilhado.
 6. Cada requisito segue a máquina `REQUISITO` até `aprovado`, independente da entrevista.
 7. O aprovador publica a entrevista. Veja [Publicação](#publicação).
 
-Depois da análise e antes do questionamento, o analista pode carregar outra transcrição e analisar de novo. Veja [Reanálise](#reanálise). Com o entendimento confirmado, `reabrir` volta a entrevista a `em_questionamento`. Nesse estado nenhum caminho cria pergunta nova, porque as perguntas nascem só da análise.
+A análise, o início do questionamento, cada rodada de respostas, a alteração de resposta e a publicação rodam fora da requisição HTTP. Veja [Tarefas em segundo plano](#tarefas-em-segundo-plano).
+
+Depois da análise e antes do questionamento, o analista pode carregar outra transcrição e analisar de novo. Veja [Reanálise](#reanálise). Com o entendimento confirmado, `reabrir` volta a entrevista a `em_questionamento`. O evento `alterar_resposta` leva a entrevista a `em_questionamento` a partir de `em_questionamento`, `entendimento_confirmado` ou `publicada`. Fora da análise, só a avaliação de impacto cria pergunta nova. Ela roda na alteração de resposta e na nova resposta a uma pergunta reaberta. Veja **Alteração de resposta**, em [Questionamento](#questionamento).
 
 ## Análise em duas fases
 
-`Estudio.analisar_entrevista` chama `executar_tarefas` e depois `consolidar`, ambas em `src/estudio/pipeline/analisar.py`. A divisão existe por causa da trava do workspace. Segurar a trava durante as chamadas ao LLM bloquearia o projeto por minutos. Alocar ids fora da trava deixaria duas operações do mesmo projeto pegarem o mesmo id.
+`Estudio.analisar_entrevista` chama `executar_tarefas` e depois `consolidar`, ambas em `src/estudio/pipeline/analisar.py`. A divisão existe por causa da trava do workspace. Segurar a trava durante as chamadas ao LLM bloquearia o projeto por minutos. Alocar ids fora da trava deixaria duas operações do mesmo projeto pegarem o mesmo id. A rodada de respostas, a alteração e a publicação seguem a mesma ideia, com uma conferência a mais antes de gravar. Veja **Fase longa fora da trava**, em [Tarefas em segundo plano](#tarefas-em-segundo-plano).
 
-**Fase 1, fora da trava.** `executar_tarefas` chama o LLM por tarefa, nesta ordem: `requisitos`, `processos`, `sequencias`, `workflows`, `jornadas`, `perguntas` e `glossario`. Os itens saem com ids provisórios.
+**Fase 1, fora da trava.** `executar_tarefas` chama o LLM por tarefa, nesta ordem: `requisitos`, `processos`, `sequencias`, `workflows`, `jornadas`, `perguntas` e `glossario`. Os itens saem com ids provisórios. Cada tarefa do LLM vira uma etapa da barra de progresso.
 
 - Só a tarefa `requisitos` é obrigatória. Se ela falha a validação duas vezes, a análise para com `SaidaInvalida`. A falha de validação de qualquer outra tarefa vai para a seção **Falhas de tarefa** do relatório, e a análise segue.
 - Um `ErroProvedor` (rede, HTTP, recusa ou resposta truncada) para a análise em qualquer tarefa.
@@ -100,8 +105,8 @@ O questionamento adapta as skills `grilling`, `to-questionnaire` e `domain-model
 
 **Busca de fatos nos conectores.** O caminho entre a configuração e a resposta é este:
 
-1. `Estudio.configurado` chama `montar_conectores`, em `src/estudio/connectors/registry.py`. A função monta as fontes de `ESTUDIO_FONTES`, o rastreador de `ESTUDIO_RASTREADOR` e a wiki de `ESTUDIO_WIKI`. O padrão das três é `fake`.
-2. `iniciar_questionamento` chama `resolver_fatos` antes de abrir a rodada 1. `responder_perguntas` chama de novo quando a rodada atual fecha.
+1. `Estudio.configurado` chama `ConfiguracaoStore.montar_conectores`, em `src/estudio/config/store.py`. O método monta as fontes habilitadas, o rastreador e a wiki escolhidos na tela **Configurações**, com `ESTUDIO_FONTES`, `ESTUDIO_RASTREADOR` e `ESTUDIO_WIKI` por cima. Cada conector sai de `montar_conector`, em `src/estudio/connectors/registry.py`. Sem configuração salva, os três são `fake`. Veja [Configuração salva](#configuração-salva).
+2. `iniciar_questionamento` chama `resolver_fatos` antes de abrir a rodada 1. `responder_perguntas` chama de novo quando a rodada atual fecha. `confirmar_alteracao` chama quando a alteração reabre ou cria perguntas.
 3. Para cada pergunta de fato da fronteira, `buscar_em_todas` consulta todas as fontes em paralelo com o título da pergunta. Ela intercala os resultados e corta o total em 5.
 4. Com resultados, o LLM recebe a tarefa `resolver_fato`. A resposta só vale se `resolvida` é verdadeiro, a resposta não é vazia, e a `evidencia` é a URL ou a ref de um dos resultados. A pergunta passa a `resolvida_por_fonte`, com `respondida_por` igual a `sistema`.
 5. Sem resultado válido, a pergunta vira `decisao`. O corpo ganha o prefixo "fato não encontrado nas fontes". Se uma fonte falhou com `ErroConector`, o prefixo também diz "sem resposta de", com o nome da fonte e a causa. Assim a área sabe que a resposta pode estar numa fonte fora do ar.
@@ -120,9 +125,16 @@ Uma exceção de fonte que não é `ErroConector` é defeito e sobe.
 
 As decisões, as perguntas, as novas versões e os termos de glossário entram num único commit.
 
+**Rascunho.** A tela grava o que a pessoa marca ou escreve como rascunho da pergunta, sem responder. `salvar_rascunho` passa o texto pelo redator e grava no máximo um commit por pergunta a cada 30 segundos. Quando a pessoa sai da página, ele grava na hora. O rascunho volta à tela para quem continuar a rodada.
+
+**Alteração de resposta.** O analista e a área podem trocar uma resposta registrada, com a entrevista em `em_questionamento`, `entendimento_confirmado` ou `publicada`. O código do impacto fica em `src/estudio/pipeline/impacto.py`. A alteração tem duas fases:
+
+1. `avaliar_alteracao` pede ao LLM um veredicto, `manter` ou `reabrir`, para cada pergunta com resposta que depende da alterada. O LLM pode propor até 3 perguntas novas. Uma pergunta sem veredicto reabre, porque falhar fechado é mais seguro. A função simula a cascata sem gravar e guarda a avaliação na memória do processo por 30 minutos.
+2. `confirmar_alteracao` aplica exatamente a avaliação, se as perguntas não mudaram desde ela. A decisão nova substitui a anterior. O que o veredicto manda reabrir reabre. Uma resposta abaixo de uma pergunta pendente fica `suspensa`: ela guarda a resposta e só volta a valer quando o pré-requisito tem resposta de novo. Os requisitos validados, aprovados ou publicados ligados à decisão voltam a rascunho pela transição `revisar`. A entrevista volta a `em_questionamento`.
+
 **Questionário.** Ao abrir uma rodada com perguntas, o Estúdio grava `questionarios/<ENT>-rodada-NN.md` no workspace. A tela oferece o download para resposta assíncrona. O Estúdio não importa o arquivo respondido.
 
-**Portão de confirmação.** `confirmar_entendimento` só passa com zero perguntas abertas na entrevista. Só depois disso a entrevista pode ser publicada.
+**Portão de confirmação.** `confirmar_entendimento` só passa sem pergunta aberta nem suspensa na entrevista. Só depois disso a entrevista pode ser publicada.
 
 ## Publicação
 
@@ -136,11 +148,51 @@ Para cada requisito:
 
 O campo `publicacoes` é um `dict[str, str]` de destino para URL. A publicação grava as chaves `rastreador` e `wiki`. Com os conectores fake, as URLs começam com `memoria://`. A análise zera o campo. A incorporação e a transição `revisar` o mantêm. O corpo do `.md` do requisito mostra os links na seção **Publicações**.
 
-O Estúdio chama o rastreador e a wiki antes do commit. Se uma chamada falha no meio, o workspace não muda. Os itens já enviados ficam no destino, e a próxima tentativa os atualiza, porque as duas portas são idempotentes.
+O Estúdio chama o rastreador e a wiki antes do commit, sem segurar a trava do workspace. Se uma chamada falha no meio, o workspace não muda. Se outra operação gravou no projeto durante o envio, a publicação recusa com `ProjetoMudou` e também não grava. Nos dois casos, os itens já enviados ficam no destino, e a próxima tentativa os atualiza, porque as duas portas são idempotentes.
 
-A entrevista passa a `publicada` no mesmo commit dos requisitos. Nenhuma transição sai de `publicada`. Por fim, `Workspace.push` envia o repositório ao remote `origin`, se ele existir. Sem remote, a publicação termina só local.
+A entrevista passa a `publicada` no mesmo commit dos requisitos. De `publicada`, só `alterar_resposta` sai, de volta a `em_questionamento`. Por fim, `Workspace.push` envia o repositório ao remote `origin`, se ele existir. Sem remote, a publicação termina só local.
 
 A transição `publicar` do requisito só roda dentro de `Estudio.publicar`. `transicionar_requisito` recusa esse evento, para que nenhum requisito chegue a `publicado` sem passar pelo rastreador.
+
+## Tarefas em segundo plano
+
+As telas estimam cerca de 5 minutos para uma análise com o modelo real e de 1 a 4 minutos para uma rodada de respostas. Uma requisição HTTP presa esse tempo deixa a pessoa sem retorno e sem poder sair da página. Por isso, os casos de uso longos rodam numa fila do processo, e uma página acompanha o progresso. O código fica em `src/estudio/tarefas.py`, `src/estudio/progresso.py` e `src/estudio/web/rotas/tarefas.py`.
+
+**O que roda fora da requisição.** Estas ações submetem uma tarefa e redirecionam com 303 para `/tarefas/{id}`. As etapas previstas de cada tipo estão em `ETAPAS`, em `src/estudio/web/rotas/entrevistas.py`.
+
+| Tipo | Ação | Etapas previstas |
+| --- | --- | --- |
+| `analisar` | Analisar as transcrições. | `requisitos`, `processos`, `sequencias`, `workflows`, `jornadas`, `perguntas`, `glossario` e `gravar`. |
+| `iniciar_questionamento` | Resolver os fatos e abrir a rodada 1. | `resolver_fato` e `gravar`. |
+| `responder` | Registrar as respostas de uma rodada. | `incorporar_resposta`, `avaliar_impacto`, `resolver_fato` e `gravar`. |
+| `avaliar_alteracao` | Avaliar o impacto de uma resposta alterada, sem gravar. | `avaliar_impacto`. |
+| `confirmar_alteracao` | Aplicar a alteração avaliada. | `incorporar_resposta`, `resolver_fato` e `gravar`. |
+| `publicar` | Publicar a entrevista. | `publicar` e `gravar`. |
+| `testar_llm:<perfil>` | Testar um perfil de LLM, na tela **Configurações**. | `teste_conexao`. |
+
+O teste de uma conexão de fonte, rastreador ou wiki roda na própria requisição, porque é uma busca curta que só lê.
+
+**Estado e progresso.** Uma `Tarefa` é imutável e só muda pelo reducer `aplicar`, com os eventos `Iniciou`, `EtapaIniciou`, `PediuCancelamento`, `Concluiu`, `Falhou` e `Cancelou`. Os estados são `na_fila`, `rodando`, `concluida`, `falhou` e `cancelada`. Um evento que não vale no estado atual levanta `ValueError`.
+
+Os casos de uso não conhecem a web. Eles chamam `progresso.notificar(etapa)` antes de cada chamada ao LLM e antes de gravar. `LLMAuditado`, em `src/estudio/servicos.py`, avisa o nome da tarefa do LLM, e os casos de uso avisam `gravar` e `publicar`. O `Executor` instala um ouvinte com `progresso.ouvindo`, guardado num `ContextVar`, e traduz cada aviso num `EtapaIniciou`. Uma etapa fora da lista prevista entra no fim. O campo `chamadas` conta os avisos de cada etapa, inclusive a nova tentativa do LLM.
+
+O `Executor` tem uma fila e 2 threads daemon. Uma thread presa numa chamada ao LLM não segura a saída do processo. Cada evento grava `<dados>/tarefas/<id>.json` num arquivo temporário, trocado por `os.replace`. As leituras vêm da memória. Se a gravação falha, o estado em memória continua valendo, e a falha vai para o log.
+
+**Página da tarefa.** `/tarefas/{id}` desenha `tarefa.html`, com a barra, as etapas, o tempo decorrido e o resultado. `?formato=json` devolve o mesmo estado, e `tarefas.js` consulta essa URL para atualizar a página sem recarregar. No fim, a página mostra a mensagem do `Resultado` e o botão **Ver o resultado**, que leva ao link do resultado. `/tarefas/ativas` devolve as tarefas da pessoa, ativas ou terminadas há até 15 minutos. Com ela, `tarefas.js` desenha o selo no topo das telas e mostra a notificação de término, mesmo depois de a pessoa trocar de página. O `sessionStorage` do navegador evita avisar duas vezes a mesma tarefa. Todo usuário logado vê uma tarefa de projeto, como vê o projeto. O teste de LLM, sem projeto, só aparece para quem o iniciou e para o `admin`.
+
+**Uma tarefa por projeto.** `Executor.submeter` recusa com `TarefaEmAndamento`, que vira 409, quando o projeto já tem uma tarefa ativa. A fase do LLM roda fora da trava do workspace. Uma segunda tarefa no mesmo projeto pagaria as chamadas ao LLM para depois esbarrar na primeira, com `ProjetoMudou` ou com uma transição que já não vale.
+
+As escritas síncronas no projeto chamam `exigir_projeto_livre`, em `src/estudio/web/base.py`: upload, nova entrevista, confirmação, reabertura e transição de requisito. Em vez de esperar minutos pela trava, elas recusam com a mesma `TarefaEmAndamento`. A mensagem diz qual tarefa roda, quem a iniciou e a que horas. O rascunho automático não vira erro: a rota responde `gravado: false`, e a tela tenta de novo em 15 segundos. As telas da entrevista mostram o aviso da tarefa em andamento e desabilitam os botões de envio.
+
+**Fase longa fora da trava.** `responder_perguntas`, `confirmar_alteracao` e `publicar` fazem as chamadas ao LLM, às fontes e ao rastreador sem segurar `Workspace.exclusivo`. Toda leitura de arquivo do projeto também toma essa trava. Com a trava presa durante o LLM, a página de progresso e as telas do projeto ficariam paradas por minutos.
+
+O context manager `_fase_longa`, em `src/estudio/servicos.py`, guarda o HEAD do workspace no início. Antes de gravar, o caso de uso chama `travar_se_inalterado`, que pega a trava e compara o HEAD. Se outra operação fez commit no meio, a função levanta `ProjetoMudou`, e nada desta operação é gravado. A página da tarefa mostra "O projeto mudou durante a tarefa", com status 409. Os rascunhos continuam salvos. Sem essa conferência, a gravação escreveria perguntas e requisitos calculados sobre um estado velho.
+
+`analisar_entrevista` e `iniciar_questionamento` também chamam o LLM fora da trava. Elas não comparam o HEAD. Em vez disso, conferem a transição da entrevista de novo dentro da transação.
+
+**Cancelamento.** Só quem iniciou a tarefa ou o `admin` cancela. Na fila, a tarefa cancela na hora. Rodando, o pedido marca `cancelamento_pedido`, e o ouvinte levanta `progresso.Cancelada` no próximo aviso de etapa. Como os casos de uso avisam antes de chamar o LLM e antes de gravar, o cancelamento nunca interrompe uma gravação, e a tarefa cancelada não faz commit. As chamadas já feitas ao LLM ficam no log de auditoria e no custo. A publicação não cancela, porque o envio ao rastreador e à wiki não volta atrás. O teste de LLM também não cancela.
+
+**Falha e reinício.** Uma exceção no trabalho vira `FalhaTarefa` por `erros.descrever`, a mesma tradução das páginas de erro: status, título e detalhe, sem stack trace. Nenhuma thread sobrevive a um reinício. Ao abrir, `ArmazemTarefas` marca como `falhou` toda tarefa que ficou ativa no disco, com o título "Tarefa interrompida". A pessoa roda a operação de novo.
 
 ## Formatos de dados
 
@@ -191,21 +243,25 @@ Um workspace depois de uma entrevista publicada tem esta forma. A árvore mostra
 		DEC-0001.md
 	questionarios/
 		ENT-0001-rodada-01.md
+	auditoria/
+		eventos.jsonl
 ```
 
 Para listar os arquivos de um workspace real, rode `git -C data/workspaces/<projeto> ls-files`.
 
-- `AGENTS.md` é o índice para agentes. `transacao` o regenera em todo commit. `CLAUDE.md` tem só a linha `@AGENTS.md`.
+- `AGENTS.md` é o índice para agentes. `transacao` o regenera em todo commit. Ele lista as perguntas abertas e as suspensas. Uma pergunta suspensa tem resposta guardada, mas um pré-requisito dela foi reaberto. `CLAUDE.md` tem só a linha `@AGENTS.md`.
 - `TRN-NNNN.md` é a transcrição redigida, um segmento numerado por linha. O front matter traz os metadados.
 - `requisitos/<id>.md` guarda um requisito `RF-`, `RNF-` ou `RN-`. O front matter YAML é o dado canônico. O corpo é a versão legível, gerada a partir dele.
-- Nos diagramas, o `.json` é o modelo canônico, e o `.bpmn` ou `.mmd` é a notação gerada. O `.md` traz a figura e a seção **Explicação**. No Mermaid, a figura é um bloco cercado, que o GitHub e o Azure DevOps desenham. No BPMN, a figura é um link para o `.bpmn`. Se o verificador acusa algo, o `.md` ganha a seção **Avisos do verificador**.
+- Nos diagramas, o `.json` é o modelo canônico, e o `.bpmn` ou `.mmd` é a notação gerada. O `.md` traz a figura e a seção **Explicação**. No Mermaid, a figura é um bloco cercado `mermaid`, que o GitHub e o Azure DevOps desenham. Uma sequência longa vem em partes, e o `.md` ganha um bloco por parte, com o título **Parte k de n**, porque esses sites desenham um diagrama por bloco. `partes_mermaid` separa as partes pela linha `%% Parte k de n` do `.mmd`. No BPMN, a figura é um link para o `.bpmn`. Se o verificador acusa algo, o `.md` ganha a seção **Avisos do verificador**.
 - `decisoes/` e `questionarios/` só aparecem depois da primeira resposta e da primeira rodada.
+- `auditoria/eventos.jsonl` é o log de auditoria do projeto, só de acréscimo e encadeado por hash. Os eventos gravados fora de uma transação, como as chamadas ao LLM, entram no commit seguinte. Veja **Auditoria**, em [Segurança](#segurança).
+- `Workspace.proximo_id` nunca devolve um id removido. Ele conta os arquivos do diretório, os do HEAD e os removidos em qualquer commit. Assim, a URL de um artefato removido nunca abre outro artefato.
 
 O arquivo original de cada transcrição vai para `data/raw/<projeto>/<ENT>/<TRN>.<extensão>`. Essa pasta fica fora do Git, e o conteúdo dela não vai para o LLM.
 
-**Transação.** `Workspace.transacao`, em `src/estudio/store/workspace.py`, abre a trava, deixa o caso de uso escrever, regenera o `AGENTS.md`, roda `git add -A` e faz o commit. Uma exceção dentro do bloco roda `git reset --hard HEAD` e `git clean -fd`. Escrita fora de transação levanta `ErroWorkspace`.
+**Transação.** `Workspace.transacao`, em `src/estudio/store/workspace.py`, abre a trava, deixa o caso de uso escrever, regenera o `AGENTS.md`, roda `git add -A` e faz o commit. Uma exceção dentro do bloco roda `git reset --hard HEAD` e `git clean -fd`. O desfazer preserva as linhas do log de auditoria gravadas antes da transação, como as chamadas ao LLM. Escrita fora de transação levanta `ErroWorkspace`.
 
-**Trava.** `Workspace.exclusivo` devolve um `threading.RLock` por diretório, guardado em memória. A trava só protege dentro de um processo.
+**Trava.** `Workspace.exclusivo` devolve um `threading.RLock` por diretório, guardado em memória. A trava só protege dentro de um processo. As gravações, a alocação de ids e as leituras de arquivo do projeto tomam a trava. `responder_perguntas`, `confirmar_alteracao` e `publicar` não seguram a trava durante as chamadas externas, como descreve **Fase longa fora da trava**, em [Tarefas em segundo plano](#tarefas-em-segundo-plano).
 
 **Git.** O Estúdio chama o `git` por subprocess, com argumentos em lista e sem shell. Ele ignora a configuração global e a do sistema e desliga o prompt de credencial. Cada caminho passa por `_relativo`, que recusa caminho absoluto, `..`, `:` e a pasta `.git`. Cada revisão passa por uma expressão regular.
 
@@ -244,19 +300,21 @@ Na sequência, `conferir_partes` também exige um SVG por parte, numeração con
 
 **O que a bateria achou.** Ela pegou defeitos que a geometria não via: mensagem de sequência cortada na borda, linha de rótulo coberta pelo fundo da linha de baixo, título de lane BPMN encostado na borda da faixa e quebra de linha diferente da do bpmn-js. Cada correção mudou a origem: o renderizador, o `diagrama.js` ou o `verificar_layout`. A medição mudou duas vezes. Ela passou a medir o texto linha a linha em vez da caixa do `text` inteiro, conferido numa screenshot só. Com isso parou de acusar o ícone de tarefa BPMN, e o defeito real no mesmo ponto, a quebra no hífen, só apareceu quando as figuras pequenas entraram na medição. A jornada cortada com reticências não veio da bateria: as reticências são do gerador, e a contagem foi feita na fonte. Um teste unitário a guarda. O workflow não precisou de mudança.
 
+**Telas.** A mesma ideia vale para a interface. `tests/web/telas.py` sobe o Estúdio real numa pasta temporária, monta um cenário de demonstração com o LLM fake e mede cada tela no Edge: rolagem horizontal, erros de console, inclusive violações de CSP, `pageerror` e as violações do axe-core 4.14.0. O axe-core vem de `tests/web/vendor/axe-core/` e entra na página por `page.evaluate`, que a CSP não bloqueia. A aplicação nunca o serve. `tests/web/test_telas_navegador.py` exige zero violação grave ou crítica, zero rolagem e zero erro em 21 telas, em 1440 e 390 px. `scripts/verificar_telas.py` percorre o fluxo inteiro e fotografa cada tela em quatro larguras. O cenário precifica os tokens do fake pela tabela do `claude-opus-5-5`, então o custo das telas de demonstração é uma estimativa.
+
 ## Portas e adaptadores
 
 | Porta | Onde | Implementações | Como trocar |
 | --- | --- | --- | --- |
-| `LLM` | `src/estudio/llm/porta.py` | `fake` (determinística e offline), `anthropic` (Anthropic API ou Claude no Microsoft Foundry) e `openai_compat` (Foundry `/openai/v1`, Azure OpenAI, OpenAI e Ollama) | Configuração: `ESTUDIO_LLM_PROVEDOR`. |
-| `FonteConhecimento` | `src/estudio/connectors/base.py` | `fake`, `confluence`, `jira`, `azure_wiki`, `azure_boards` e `databricks` (Unity Catalog e SQL Statement API) | Configuração: `ESTUDIO_FONTES`, uma lista separada por vírgula. |
-| `RastreadorTrabalho` | `src/estudio/connectors/base.py` | `fake`, `jira` e `azure_boards` | Configuração: `ESTUDIO_RASTREADOR`. |
-| `Wiki` | `src/estudio/connectors/base.py` | `fake`, `confluence` e `azure_wiki` | Configuração: `ESTUDIO_WIKI`. |
-| `Autenticacao` | `src/estudio/web/auth.py` | `AutenticacaoDev`, com usuários de desenvolvimento e papéis | Falta código. Entra ID OIDC não existe. Com `ESTUDIO_MODO_DEV=false`, `criar_app` levanta `ConfiguracaoInvalida` e a app não sobe. |
+| `LLM` | `src/estudio/llm/porta.py` | `claude_code` (CLI local do Claude Code), `fake` (determinística e offline), `anthropic` (Anthropic API ou Claude no Microsoft Foundry) e `openai_compat` (Foundry `/openai/v1`, Azure OpenAI, OpenAI e Ollama) | Configuração: tela **Configurações** ou `ESTUDIO_LLM_PROVEDOR`. |
+| `FonteConhecimento` | `src/estudio/connectors/base.py` | `fake`, `confluence`, `jira`, `azure_wiki`, `azure_boards` e `databricks` (Unity Catalog e SQL Statement API) | Configuração: tela **Configurações** ou `ESTUDIO_FONTES`, uma lista separada por vírgula. |
+| `RastreadorTrabalho` | `src/estudio/connectors/base.py` | `fake`, `jira` e `azure_boards` | Configuração: tela **Configurações** ou `ESTUDIO_RASTREADOR`. |
+| `Wiki` | `src/estudio/connectors/base.py` | `fake`, `confluence` e `azure_wiki` | Configuração: tela **Configurações** ou `ESTUDIO_WIKI`. |
+| `Autenticacao` | `src/estudio/web/auth.py` | `AutenticacaoDev`, com usuários de desenvolvimento e papéis, e `AutenticacaoEntra`, em `src/estudio/web/oidc.py`, com Microsoft Entra ID por OpenID Connect | Configuração: `ESTUDIO_AUTH`. Com `ESTUDIO_MODO_DEV=false`, o padrão é `entra`, e `ESTUDIO_AUTH=dev` faz `criar_app` levantar `ConfiguracaoInvalida`. |
 | `Redator` | `src/estudio/pipeline/redact.py` | `RedatorRegexBR`, com expressões regulares para dados brasileiros | Falta código. `Estudio` usa `RedatorRegexBR` como padrão, e nenhuma variável escolhe outro redator. Azure AI Language PII não existe. |
 | `Renderizador` | `src/estudio/pipeline/analisar.py` | `estudio.diagrams.renderizar` | Não muda entre sandbox e banco. |
 
-Três classes pydantic-settings leem a configuração `ESTUDIO_*` das variáveis de ambiente e do `.env`: `ConfiguracaoWeb`, `ConfiguracaoLLM` e `ConfiguracaoConectores`. As três usam `hide_input_in_errors`, para que um erro de validação não ecoe um segredo. O [README](../README.md#variáveis-de-ambiente) traz as tabelas de variáveis.
+Três classes pydantic-settings leem a configuração `ESTUDIO_*` das variáveis de ambiente e do `.env`: `ConfiguracaoWeb`, `ConfiguracaoLLM` e `ConfiguracaoConectores`. As três usam `hide_input_in_errors`, para que um erro de validação não ecoe um segredo. A web não monta o LLM e os conectores direto dessas classes. Ela passa pela configuração salva, descrita em [Configuração salva](#configuração-salva). O [README](../README.md#variáveis-de-ambiente) traz as tabelas de variáveis.
 
 Algumas decisões dos adaptadores explicam comportamentos que parecem estranhos:
 
@@ -268,34 +326,65 @@ Algumas decisões dos adaptadores explicam comportamentos que parecem estranhos:
 
 O registro dessas decisões está em `.audit/nucleo.tsv` e `.audit/conectores.tsv`.
 
+## Configuração salva
+
+O `admin` configura o LLM, as fontes, o rastreador, a wiki, os preços e a taxa de câmbio na tela **Configurações**, sem reiniciar o servidor. `ConfiguracaoStore`, em `src/estudio/config/store.py`, guarda essa configuração em `<dados>/config/conexoes.json`, fora do Git dos workspaces.
+
+**Precedência.** Uma variável `ESTUDIO_*` vence o arquivo, campo a campo. A produção recebe os segredos do Key Vault por variável de ambiente, e a tela mostra o campo como definido por ambiente, só para leitura. As variáveis são as mesmas das classes pydantic-settings: `ESTUDIO_LLM_*` para o perfil de LLM ativo, `ESTUDIO_<SECAO>_*` para cada conexão, e `ESTUDIO_FONTES`, `ESTUDIO_RASTREADOR` e `ESTUDIO_WIKI` para as conexões em uso.
+
+**Montagem.** `criar_app` chama `Estudio.configurado(dados, renderizar)` sem `ConfiguracaoLLM` e sem `ConfiguracaoConectores`. Assim, `Estudio.configurado` monta o LLM por `ConfiguracaoStore.montar_llm` e os conectores por `ConfiguracaoStore.montar_conectores`. Os dois resolvem o arquivo com as variáveis por cima e chamam as fábricas `criar_llm` e `montar_conector`. Não há fábrica duplicada. Os testes podem passar uma configuração explícita a `criar_app`, que vence as duas fontes. Os destinos que a tela **Publicar** mostra vêm de `ConfiguracaoStore.visao()`.
+
+**Recarga.** Toda mudança na tela chama `Estudio.recarregar_configuracao`. O método monta o LLM e os conectores novos antes de trocar os dois. Se a montagem falha, a mudança fica salva, a tela avisa o motivo, e o Estúdio segue com a configuração anterior. As chamadas em curso terminam com os objetos antigos.
+
+**Telas a partir de metadados.** `estudio.config.metadados()` descreve cada provedor de LLM e cada conexão: rótulo, descrição, link da documentação e campos, com tipo, obrigatoriedade, ajuda e exemplo. As rotas de `src/estudio/web/rotas/configuracoes.py` cruzam esses metadados com `ConfiguracaoStore.visao()` e desenham um formulário por descritor. Um descritor novo aparece na tela sem template novo.
+
+**Segredos.** O `Cofre`, em `src/estudio/config/cofre.py`, cifra cada segredo com Fernet, pela chave de `ESTUDIO_CHAVE_CONFIG`. No modo dev, sem a variável, o Estúdio gera a chave em `<dados>/config/.chave` e avisa no log. A visão nunca traz um segredo em claro, só se ele está definido e uma máscara. Por isso, o segredo nunca volta ao HTML. Um campo de variável de ambiente sai na tela sem `name`, e o formulário não o envia.
+
+**Trilha.** Cada mudança grava um evento `config.alterar` na auditoria global. Cada teste grava `config.testar_llm` ou `config.testar_conexao`. Os testes chamam o provedor com as credenciais salvas e podem custar, então cada usuário tem até 10 testes por minuto. `ESTUDIO_AUTH` só vem de variável de ambiente, porque trocar o login pela interface seria uma escalada de privilégio.
+
 ## Camada web
 
-A camada web, em `src/estudio/web/`, é uma casca fina sobre `Estudio`. Uma rota POST lê o formulário já conferido pela proteção CSRF em `request.state.form`, valida os campos e chama um caso de uso. Os formulários simples usam os modelos de `formularios.py`. Depois a rota grava um aviso na sessão e redireciona com 303. Os parâmetros de caminho são validados por expressão regular em `base.py`, como `^ENT-\d{4}$`.
+A camada web, em `src/estudio/web/`, é uma casca fina sobre `Estudio`. Uma rota POST lê o formulário já conferido pela proteção CSRF em `request.state.form`, valida os campos e chama um caso de uso. Os formulários simples usam os modelos de `formularios.py`. Uma ação curta grava um aviso na sessão e redireciona com 303 para a tela. Uma ação longa submete uma tarefa e redireciona com 303 para `/tarefas/{id}`, como descreve [Tarefas em segundo plano](#tarefas-em-segundo-plano). Os parâmetros de caminho são validados por expressão regular em `base.py`, como `^ENT-\d{4}$`.
 
-`erros.py` transforma cada exceção de domínio numa página com status. Por exemplo, `AcessoNegado` vira 403, `TransicaoInvalida` vira 409, `NaoEncontrado` vira 404, e `ErroConector` e `ErroLLM` viram 502. O detalhe técnico vai só para o log. Sem sessão, a rota redireciona para `/entrar`.
+`erros.py` transforma cada exceção de domínio numa página com status. Por exemplo, `AcessoNegado` e `ConfiguracaoNegada` viram 403, `TransicaoInvalida`, `TarefaEmAndamento` e `ProjetoMudou` viram 409, `NaoEncontrado` vira 404, e `ErroConector` e `ErroLLM` viram 502. A falha de uma tarefa passa pela mesma tradução, `erros.descrever`, e aparece na página da tarefa. O detalhe técnico vai só para o log. Sem sessão, a rota redireciona para `/entrar`.
 
-As telas de entrada e a lista de projetos ficam na raiz:
+As telas de entrada, o painel e as tarefas ficam na raiz:
 
 | Caminho | Tela | Conteúdo |
 | --- | --- | --- |
-| `/entrar` | `login.html` | Escolha de um usuário de desenvolvimento. `POST /entrar` abre a sessão, e `POST /sair` fecha. |
-| `/entrar/retorno` | nenhuma | Retorno do provedor de identidade. O sandbox não usa. |
-| `/projetos` | `projetos.html` | Lista de projetos e o formulário de novo projeto. |
-| `/projetos/{projeto_id}` | `projeto.html` | Visão geral: entrevistas, requisitos por status e por tipo, diagramas, glossário, decisões e os 8 últimos commits. Também cria entrevista. |
+| `/entrar` | `login.html` | Escolha de um usuário de desenvolvimento. Com o Entra ID, redireciona ao provedor. `POST /entrar` abre a sessão, e `POST /sair` fecha. |
+| `/auth/callback` | nenhuma | Retorno do Entra ID. Com `ESTUDIO_AUTH=dev`, responde 404. |
+| `/projetos` | `projetos.html` | Painel: indicadores, entrevistas por etapa, requisitos por situação, por tipo e por projeto, custo de LLM do mês com o gráfico por dia, as entrevistas para continuar, os projetos em cartões e o formulário de novo projeto. |
+| `/projetos/{projeto_id}` | `projeto.html` | Visão geral: indicadores com o custo de LLM, entrevistas em cartões com o ciclo de vida, requisitos por situação e por tipo, diagramas, glossário, decisões e os 8 últimos commits. O formulário de nova entrevista tem uma linha por entrevistado, com nome, cargo, área e contato. `POST /projetos/{projeto_id}/entrevistas` cria a entrevista. |
+| `/tarefas/{id}` | `tarefa.html` | Progresso de uma tarefa: barra, etapas, tempo decorrido, resultado e o botão **Cancelar**. Com `formato=json`, devolve o estado que `tarefas.js` consulta. `POST /tarefas/{id}/cancelar` pede o cancelamento. |
+| `/tarefas/ativas` | nenhuma | JSON com as tarefas da pessoa, ativas ou terminadas há até 15 minutos, para o selo do topo e a notificação de término. |
+
+As telas de **Configurações** só abrem para o papel `admin`. Os outros papéis recebem 403, com `ConfiguracaoNegada`. Os caminhos começam em `/configuracoes`:
+
+| Caminho | Tela | Conteúdo |
+| --- | --- | --- |
+| `/llm` | `configuracoes_llm.html` | Um cartão por provedor de LLM, com os campos, a origem de cada valor, o modelo por tarefa e o botão **Usar este provedor**. `POST /llm/{tipo}/testar` roda o teste em segundo plano. |
+| `/conexoes` | `configuracoes_conexoes.html` | Um cartão por conexão, com os campos e o teste. A seção de publicação escolhe o rastreador e a wiki entre as conexões habilitadas. |
+| `/custos` | `configuracoes_custos.html` | Preço por modelo, com o padrão de cada um, e a taxa de câmbio de US$ para R$. |
+| `/auditoria` e `/auditoria.csv` | `auditoria.html` | Auditoria global: entradas, saídas, logins recusados, mudanças de configuração e testes. Tem o selo e a exportação da auditoria do projeto e os filtros por pessoa, ação e período. |
 
 Dentro de um projeto, os caminhos começam em `/projetos/{projeto_id}`:
 
 | Caminho | Tela | Conteúdo |
 | --- | --- | --- |
-| `/entrevistas/{entrevista_id}` | `entrevista.html` | Upload, botões dos eventos de `ENTREVISTA` que o papel pode disparar, relatório da análise, transcrições redigidas, requisitos e perguntas. |
+| `/entrevistas/{entrevista_id}` | `entrevista.html` | Próximos passos com o tempo esperado de cada um, entrevistados, indicadores, upload com arrastar e soltar, relatório da análise e transcrições redigidas. |
 | `/requisitos` | `requisitos.html` | Lista com filtro por tipo, status, segmento e produto. |
 | `/requisitos/nao-funcionais` | `nao_funcionais.html` | Requisitos não funcionais por categoria. Marca o requisito sem métrica, isto é, sem número com unidade. |
-| `/requisitos/{requisito_id}` | `requisito.html` | Detalhe, fontes com link ao segmento, decisões, conflitos, ações de `REQUISITO` e diff entre versões. |
+| `/requisitos/{requisito_id}` | `requisito.html` | Detalhe, critérios de aceite com um passo Gherkin por linha, fontes com link ao segmento, decisões, conflitos, ações de `REQUISITO`, publicações e diff entre versões. |
 | `/diagramas` | `diagramas.html` | Diagramas agrupados por tipo. |
-| `/diagramas/{diagrama_id}` | `diagrama.html` | Visor, explicação numerada e diff do `.json` entre versões. |
-| `/diagramas/{diagrama_id}/fonte` | nenhuma | Texto do `.bpmn` ou do `.mmd`. Com `baixar=true`, baixa o arquivo. |
-| `/decisoes/{decisao_id}` | `decisao.html` | Decisão, pergunta de origem e requisitos afetados. |
+| `/diagramas/{diagrama_id}` | `diagrama.html` | Visor, explicação numerada, download da fonte e diff do `.json` entre versões. Numa sequência em partes, o download oferece cada parte e o `.zip`. |
+| `/diagramas/{diagrama_id}/fonte` | nenhuma | Texto do `.bpmn` ou do `.mmd`. Com `baixar=true`, baixa o arquivo. Numa sequência em partes, `parte=k` devolve só a parte k, um diagrama completo, e `formato=zip` devolve um `.zip` com um arquivo por parte. |
+| `/perguntas/{pergunta_id}` | nenhuma | URL estável da pergunta. Redireciona à árvore de decisão da entrevista dela, com a pergunta selecionada. |
+| `/decisoes/{decisao_id}` | `decisao.html` | Decisão, pergunta de origem, requisitos afetados e a decisão que a substituiu, se houver. |
 | `/evidencias` | `evidencia.html` | Documento da fonte fake que respondeu a um fato. Só aceita URL `memoria://`. |
+| `/auditoria` | `auditoria.html` | Linha do tempo do log do projeto, com filtros por pessoa, ação, entrevista e período, contagem por tipo de ação e por pessoa, e o selo de integridade da cadeia de hash. Um log ilegível aparece no selo, não como erro 500. |
+| `/auditoria.csv` | nenhuma | Os eventos filtrados em CSV, com `;` como separador e BOM, para o Excel em pt-BR abrir com os acentos certos e já em colunas. |
+| `/custo` | `custo.html` | Custo de LLM do projeto por tarefa, por modelo e por entrevista, com os tokens. |
 | `/historico` e `/historico/{sha}` | `historico.html` e `commit.html` | Commits do workspace e os arquivos de cada commit. |
 | `/arquivo` | `arquivo.html` | Um arquivo numa revisão, ou o diff dele com `diff=true`. |
 
@@ -303,11 +392,27 @@ Dentro de uma entrevista, os caminhos começam em `/projetos/{projeto_id}/entrev
 
 | Caminho | Tela | Conteúdo |
 | --- | --- | --- |
-| `/questionamento` | `questionamento.html` | Rodada atual com recomendação e opções, fatos resolvidos por fonte com a evidência, respostas anteriores e o portão de confirmação. |
+| `/questionamento` | `questionamento.html` | Rodada atual com recomendação, opções e rascunho, perguntas suspensas, fatos resolvidos por fonte com a evidência e o portão de confirmação. Com `aba=anteriores`, as rodadas anteriores. |
 | `/questionamento/rodadas/{numero}` | nenhuma | Download do questionário Markdown da rodada. |
-| `/publicar` | `publicar.html` | Requisitos aprovados, pendentes e já publicados, destinos configurados e o campo do projeto no rastreador. |
+| `/arvore` | `arvore.html` | Árvore de decisão: cada pergunta abaixo da primeira de que depende. Com `no=PRG-NNNN`, o painel da pergunta mostra o histórico de respostas, as decisões, os itens afetados e o link para alterar a resposta. |
+| `/perguntas/{pergunta_id}/alterar` | `alterar.html` | Formulário da nova resposta e do motivo. Com `avaliacao=<token>`, a prévia do impacto, sem nada gravado, e o botão **Confirmar alteração**. |
+| `/respostas` | `respostas.html` | Perguntas e respostas reconstruídas só pelo log de auditoria: quem respondeu, quando, de onde veio a resposta e a resposta anterior de uma alteração. |
+| `/custo` | `custo.html` | Custo de LLM da entrevista por tarefa e por modelo, com os tokens. |
+| `/publicar` | `publicar.html` | Requisitos aprovados, pendentes e já publicados, o rastreador e a wiki em uso e o campo do projeto no rastreador. |
 
-As ações da entrevista são POST em `/transcricoes`, `/analisar`, `/questionamento/iniciar`, `/questionamento/responder`, `/confirmar`, `/reabrir` e `/publicar`. As do requisito são POST em `/requisitos/{requisito_id}/transicoes`. Uma exceção vira a tela `erro.html`. Todo usuário logado vê todas as telas. A tela só mostra o botão que o papel pode usar, e o caso de uso confere o papel de novo.
+As telas de custo mostram o valor em US$. O valor em R$ só aparece com uma taxa de câmbio, salva em **Configurações** ou em `ESTUDIO_USD_BRL`. O custo de uma chamada vem do provedor, da tabela de preços ou fica desconhecido. Só o valor do provedor é cobrado de fato. Nos outros casos, a tela marca o total como estimativa, e com uma chamada sem preço o total é um piso.
+
+As ações da entrevista são POST nestes caminhos:
+
+- Em segundo plano: `/analisar`, `/questionamento/iniciar`, `/questionamento/responder`, `/perguntas/{pergunta_id}/alterar/avaliar`, `/perguntas/{pergunta_id}/alterar/confirmar` e `/publicar`.
+- Na própria requisição: `/transcricoes`, `/confirmar` e `/reabrir`.
+- `/perguntas/{pergunta_id}/rascunho` grava o rascunho e responde JSON, sem redirecionar. A tela chama a rota por `fetch` e, na saída da página, por `sendBeacon`.
+
+As ações do requisito são POST em `/requisitos/{requisito_id}/transicoes`. Uma exceção vira a tela `erro.html`. Todo usuário logado vê todas as telas dos projetos. A tela só mostra o botão que o papel pode usar, e o caso de uso confere o papel de novo.
+
+**URLs estáveis.** Cada artefato tem uma URL que não muda, e cada seção endereçável tem uma âncora fixa, como `#criterio-2` num requisito e `#TRN-0001-12` num segmento de transcrição. O estado que muda o que a pessoa vê fica na URL, como a pergunta selecionada na árvore e os filtros de **Requisitos**. A tabela das âncoras e as regras que as telas respeitam estão no [ADR 0001](adr/0001-visao-colaborativa.md).
+
+**Sistema visual.** `static/css/estudio.css` define os tokens de cor, espaço e tipo e os componentes comuns. Os arquivos `telas-*.css` trazem o que é de cada grupo de telas. O tema escuro segue a preferência do sistema, por `prefers-color-scheme`. O visor de diagrama fica claro nos dois temas, porque o bpmn-js e o Mermaid desenham sobre fundo branco. Os ícones vêm do sprite local `static/vendor/lucide/icones.svg`, do Lucide 1.73.0, de licença ISC. `scripts/gerar_icones.py` gera o sprite só com os ícones da lista `ICONES`, e as telas usam `<svg><use href="...">`, sem CDN e sem script. Os ícones e as folhas de estilo vêm da própria origem, dentro da CSP descrita em [Segurança](#segurança). Sem JavaScript, cada página continua funcionando: os avisos aparecem no topo, e os formulários enviam.
 
 O visor de diagramas, em `src/estudio/web/static/js/diagrama.js`, busca a fonte na rota `/fonte` e desenha com o bpmn-js ou o Mermaid. O Mermaid roda com `securityLevel` igual a `strict`. O SVG que ele devolve é o único `innerHTML` do código. Depois de desenhar, o visor põe um retângulo opaco atrás de cada rótulo, para que nenhuma linha passe por cima do texto. Esse fundo só existe na tela. No GitHub e na wiki, só o diagrama de sequência protege os rótulos, com um halo branco na diretiva `%%{init}%%`.
 
@@ -321,7 +426,7 @@ Os controles valem no sandbox. Fora do modo dev, o cookie ganha `Secure` e as re
 
 **Saída do LLM.** O pydantic valida o schema, e `verificar_requisitos` confere os trechos. Jinja escapa o HTML de todo template, e o Markdown passa pelo markdown-it com `html=False`. Os diagramas escapam o texto no Mermaid e no XML.
 
-**Sessão.** O `SessionMiddleware` do Starlette guarda a sessão no cookie `estudio_sessao`. O cookie é assinado, não cifrado, e sai com `HttpOnly` e `SameSite=Strict`. A sessão vale `ESTUDIO_SESSAO_HORAS` horas. Sem `ESTUDIO_SECRET_KEY` no modo dev, a chave é aleatória a cada início. Fora do modo dev, a chave é obrigatória e precisa ter pelo menos 32 caracteres.
+**Sessão.** O `SessionMiddleware` do Starlette guarda a sessão no cookie `estudio_sessao`. O cookie é assinado, não cifrado, e sai com `HttpOnly` e `SameSite=Strict`. Com o login pelo Entra ID, ele sai com `SameSite=Lax`, porque o retorno do provedor é uma navegação vinda de outro site, e com `Strict` o cookie não chegaria. A sessão vale `ESTUDIO_SESSAO_HORAS` horas. Sem `ESTUDIO_SECRET_KEY` no modo dev, a chave é aleatória a cada início. Fora do modo dev, a chave é obrigatória e precisa ter pelo menos 32 caracteres.
 
 **CSRF.** A dependência global `protegida`, em `src/estudio/web/seguranca.py`, roda em todo método que não é GET, HEAD ou OPTIONS. Ela lê o formulário com limite de arquivos e de 200 campos e confere o token da sessão no campo `csrf` ou no cabeçalho `X-CSRF-Token`. O login limpa a sessão e troca o token.
 
@@ -331,21 +436,28 @@ Os controles valem no sandbox. Fora do modo dev, o cookie ganha `Secure` e as re
 default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'
 ```
 
-Nenhuma página tem script inline. O `style-src` aceita `'unsafe-inline'` porque o Mermaid e o bpmn-js gravam `<style>` e atributos `style` no SVG. O Mermaid 12.4.0 e o bpmn-js 18.33.1 ficam em `src/estudio/web/static/vendor/`, sem CDN. Os outros cabeçalhos são `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`, `X-Frame-Options: DENY`, `Permissions-Policy`, `Cross-Origin-Opener-Policy` e `Cross-Origin-Resource-Policy`. Página dinâmica sai com `Cache-Control: no-store`.
+Nenhuma página tem script inline. O `style-src` aceita `'unsafe-inline'` porque o Mermaid e o bpmn-js gravam `<style>` e atributos `style` no SVG. Com o login pelo Entra ID, `politica_csp` acrescenta a origem do provedor a `form-action`, porque o `POST /sair` responde 303 ao fim de sessão do provedor, e o navegador aplica `form-action` também a esse redirecionamento. O Mermaid 12.4.0, o bpmn-js 18.33.1 e o sprite de ícones do Lucide 1.73.0 ficam em `src/estudio/web/static/vendor/`, sem CDN. O axe-core 4.14.0 fica em `tests/web/vendor/`, só para os testes, e a aplicação não o serve. Os outros cabeçalhos são `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`, `X-Frame-Options: DENY`, `Permissions-Policy`, `Cross-Origin-Opener-Policy` e `Cross-Origin-Resource-Policy`. Página dinâmica sai com `Cache-Control: no-store`.
 
 **Erros.** Um erro inesperado vira uma página 500 genérica dentro do `CabecalhosSeguranca`, para a resposta levar a CSP. O stack trace vai só para o log. A app desliga `/docs`, `/redoc` e `/openapi.json`, e `main()` desliga o cabeçalho `Server`.
 
 **Logs.** O logger `estudio.connectors` registra método, host e caminho, sem cabeçalho e sem query string. `main()` põe o logger `httpx` em WARNING, porque a URL de busca leva a pergunta na query string.
 
-**Auditoria.** Cada commit do workspace tem a pessoa como autora. O `analise.md` registra o provedor, o modelo e a versão de cada prompt.
+**Auditoria.** Cada commit do workspace tem a pessoa como autora. O `analise.md` registra o provedor, o modelo e a versão de cada prompt. `src/estudio/store/auditoria.py` mantém dois logs só de acréscimo, em JSONL. Cada linha guarda o hash da anterior, e alterar, remover ou reordenar uma linha quebra a cadeia dali em diante.
+
+- O log do projeto, `auditoria/eventos.jsonl` no workspace, recebe os eventos de cada caso de uso e de cada chamada ao LLM, com o uso de tokens e o custo. Ele entra no Git do workspace no commit seguinte.
+- O log global, `<dados>/auditoria/app.jsonl`, fica fora do Git. Ele recebe `auth.login`, `auth.login_falhou`, `auth.logout`, `config.alterar`, `config.testar_llm` e `config.testar_conexao`.
+
+As rotas de sessão gravam os eventos `auth.*` pelo gancho `registrar_evento` de `criar_app`. Sem outro gancho, `criar_app` grava na auditoria global. Uma falha ao gravar um evento de sessão vai para o log da aplicação e não derruba o login nem a saída. Os detalhes de um evento levam contagens, ids e textos curtos, nunca segredo nem a transcrição.
+
+**Configuração.** Só o papel `admin` vê e muda a configuração e a auditoria global. Os segredos ficam cifrados em repouso e nunca voltam ao HTML. Veja [Configuração salva](#configuração-salva).
 
 ## Mapeamento para o banco (Azure)
 
-- **Hospedagem:** App Service ou Container Apps com VNet. A trava do workspace vive na memória do processo. Rode só um processo por pasta `ESTUDIO_DADOS`, num disco persistente.
-- **Identidade:** Entra ID OIDC, com app roles nos valores de `Papel`. Falta código.
-- **LLM:** Microsoft Foundry com Private Endpoint atrás do APIM, pelo adaptador `anthropic` ou `openai_compat`. É configuração.
+- **Hospedagem:** App Service ou Container Apps com VNet. A trava do workspace, a fila de tarefas, a regra de uma tarefa por projeto, as avaliações de alteração e o limite de testes de conexão vivem na memória do processo. Rode só um processo por pasta `ESTUDIO_DADOS`, num disco persistente. Um reinício marca como `falhou` a tarefa que estava rodando.
+- **Identidade:** Entra ID OIDC, com app roles nos valores de `Papel`. É configuração: `ESTUDIO_AUTH=entra` e as variáveis `ESTUDIO_ENTRA_*`. O guia é [Configurar o login pelo Microsoft Entra ID](entra-id.md).
+- **LLM:** Microsoft Foundry com Private Endpoint atrás do APIM, pelo adaptador `anthropic` ou `openai_compat`. É configuração, na tela **Configurações** ou em `ESTUDIO_LLM_*`.
 - **Workspace:** Azure Repos como remote `origin` de cada workspace. Nada no Estúdio cria o remote ou a credencial.
-- **Segredos:** o Estúdio lê só variáveis de ambiente e o `.env`. No Azure, o Key Vault precisa chegar como variável de ambiente.
+- **Segredos:** o Estúdio lê variáveis de ambiente, o `.env` e o `conexoes.json`, que guarda os segredos da tela **Configurações** cifrados com `ESTUDIO_CHAVE_CONFIG`. No Azure, o Key Vault precisa chegar como variável de ambiente, inclusive a `ESTUDIO_CHAVE_CONFIG`.
 - **PII:** Azure AI Language PII. Falta código.
 - **Rastreador e wiki:** Azure Boards e Azure DevOps Wiki, ou Jira e Confluence. É configuração.
 - **Fatos:** as mesmas fontes, mais Databricks com Unity Catalog. É configuração.
