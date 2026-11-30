@@ -394,6 +394,36 @@ def test_resposta_que_nao_muda_requisito_aprovado_o_mantem_aprovado(estudio, llm
     assert not estudio.auditoria(projeto).consultar(acao="requisito.revisado")
 
 
+def test_analise_descarta_requisito_sustentado_so_por_decisao_de_outra_entrevista(estudio, llm, ana, area):
+    projeto, ent1, ws = _arvore(estudio, ana)
+    _responder_tudo(estudio, area, projeto, ent1, ws)
+    decisao_da_ent1 = ws.ler_pergunta(P6).decisao_id
+    antes = {r.id for r in ws.listar_requisitos()}
+    ent2 = _ent2(estudio, ana, projeto)
+    titulo = "Exigência sustentada só pela decisão da ENT-1"
+
+    def com_requisito_da_ent1(dados):
+        base = next(r for r in dados["requisitos"] if r["tipo"] == "funcional")
+        extra = {
+            **base,
+            "id": "RF-0999",
+            "titulo": titulo,
+            "descricao": "Nada na transcrição da ENT-2 sustenta esta exigência.",
+            "fontes": [],
+            "decisoes": [decisao_da_ent1],
+        }
+        return {**dados, "requisitos": [*dados["requisitos"], extra]}
+
+    llm.trocar["requisitos"] = com_requisito_da_ent1
+
+    analise = estudio.analisar_entrevista(ana, projeto, ent2)
+
+    novos = {r.id for r in ws.listar_requisitos()} - antes
+    assert novos == {r.id for r in estudio.requisitos_da_entrevista(ws, ws.ler_entrevista(ent2))}
+    assert titulo not in {r.titulo for r in ws.listar_requisitos()}
+    assert f"{titulo}: nenhum trecho citado" in analise.relatorio_md
+
+
 def test_decisao_de_outra_entrevista_devolve_a_dona_aceita_ao_entendimento_confirmado(
     estudio, ana, area, aprovador
 ):

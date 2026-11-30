@@ -822,12 +822,14 @@ class Estudio:
         ws = self.workspace(projeto_id)
         entrevista = ws.ler_entrevista(entrevista_id)
         ENTREVISTA.disparar(entrevista.status, "analisar", usuario.papeis)
+        # Só decisão de pergunta desta entrevista sustenta requisito sem fonte: todo requisito novo é dela.
+        perguntas = {p.id for p in ws.listar_perguntas(entrevista_id)}
         bruto = executar_tarefas(
             entrevista,
             ws.listar_transcricoes(entrevista_id),
             self._llm_auditado(usuario, ws, entrevista_id),
             dominio=self.dominio,
-            decisoes_validas=frozenset(d.id for d in ws.listar_decisoes()),
+            decisoes_validas=frozenset(d.id for d in ws.listar_decisoes() if d.pergunta_id in perguntas),
         )
         notificar("gravar")
         with ws.exclusivo():
