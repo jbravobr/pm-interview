@@ -7,7 +7,6 @@ from fastapi.responses import Response
 
 from estudio.domain.models import CategoriaRNF, Segmento, StatusRequisito, TipoRequisito
 from estudio.domain.states import REQUISITO
-from estudio.servicos import EVENTO_PUBLICAR
 from estudio.store.workspace import NaoEncontrado, Workspace
 from estudio.web import painel
 from estudio.web.apresentacao import EVENTOS_REQUISITO, linhas_diff, metrica, passos_gherkin, rotulo
@@ -125,7 +124,7 @@ def detalhe(
         except NaoEncontrado:
             continue
     existentes = {q.id for q in ws.listar_requisitos()}
-    eventos = [ev for ev in REQUISITO.eventos(r.status, usuario.papeis) if ev != EVENTO_PUBLICAR]
+    eventos = [ev for ev in REQUISITO.eventos(r.status, usuario.papeis) if ev in EVENTOS_REQUISITO]
     return pagina(
         request,
         "requisito.html",
@@ -138,7 +137,7 @@ def detalhe(
             "passos": passos_gherkin,
             "decisoes": decisoes,
             "conflitos": [(c, c in existentes) for c in r.conflitos],
-            "eventos": [(ev, EVENTOS_REQUISITO.get(ev, ev)) for ev in eventos],
+            "eventos": [(ev, EVENTOS_REQUISITO[ev]) for ev in eventos],
             "historico": historico,
             "a": a,
             "b": b,

@@ -58,18 +58,9 @@ ENTREVISTA = Maquina[StatusEntrevista](
 
 REQUISITO = Maquina[StatusRequisito](
     {
-        (R.RASCUNHO, "enviar_revisao"): (R.EM_REVISAO, frozenset({A})),
-        (R.EM_REVISAO, "validar"): (R.VALIDADO, frozenset({A})),
-        (R.EM_REVISAO, "devolver"): (R.RASCUNHO, frozenset({A})),
-        (R.VALIDADO, "aprovar"): (R.APROVADO, frozenset({P})),
-        (R.VALIDADO, "devolver"): (R.RASCUNHO, frozenset({P})),
-        (R.APROVADO, "publicar"): (R.PUBLICADO, frozenset({P})),
-        (R.RASCUNHO, "rejeitar"): (R.REJEITADO, frozenset({A, P})),
-        (R.EM_REVISAO, "rejeitar"): (R.REJEITADO, frozenset({A, P})),
-        # decisão alterada que muda o requisito o devolve a rascunho; a área também altera resposta
-        (R.PUBLICADO, "revisar"): (R.RASCUNHO, frozenset({A})),
-        (R.EM_REVISAO, "revisar"): (R.RASCUNHO, frozenset({A})),
-        (R.VALIDADO, "revisar"): (R.RASCUNHO, frozenset({A})),
+        (R.RASCUNHO, "rejeitar"): (R.REJEITADO, frozenset({A})),
+        (R.RASCUNHO, "aprovar"): (R.APROVADO, frozenset({P})),
+        # decisão alterada que muda o requisito o devolve a rascunho
         (R.APROVADO, "revisar"): (R.RASCUNHO, frozenset({A})),
     }
 )

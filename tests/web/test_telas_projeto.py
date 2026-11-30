@@ -141,7 +141,7 @@ def test_escrita_no_projeto_com_tarefa_ativa_e_recusada(nav: Navegador, app):
     try:
         r = nav.post(f"/projetos/{pid}/entrevistas", {**ENTREVISTA, "entrevistados-1-nome": "Fábio"})
         assert r.status_code == 409 and "Já há uma tarefa em andamento" in r.text
-        r = nav.post(f"/projetos/{pid}/requisitos/RF-0001/transicoes", {"evento": "enviar_revisao"})
+        r = nav.post(f"/projetos/{pid}/requisitos/RF-0001/transicoes", {"evento": "rejeitar"})
         assert r.status_code == 409 and "Já há uma tarefa em andamento" in r.text
     finally:
         liberar.set()

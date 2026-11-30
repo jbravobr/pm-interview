@@ -262,7 +262,7 @@ def test_status_e_publicacoes_vindos_do_llm_sao_ignorados():
             resposta = super().gerar_json(tarefa, sistema, usuario, schema)
             if tarefa == "requisitos":
                 for r in resposta.dados["requisitos"]:
-                    r.update(status="publicado", publicacoes={"rastreador": "https://falso/1"})
+                    r.update(status="aprovado", publicacoes={"rastreador": "https://falso/1"})
             return resposta
 
     e, t = _entrevista_e_transcricao()

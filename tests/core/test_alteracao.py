@@ -253,10 +253,9 @@ def test_alterar_depois_de_publicada_volta_requisito_a_rascunho(estudio, ana, ar
     _responder_tudo(estudio, area, projeto, ent, ws)
     estudio.confirmar_entendimento(area, projeto, ent)
     rid = ws.ler_pergunta(P6).afeta[0]
-    for usuario, evento in [(ana, "enviar_revisao"), (area, "validar"), (aprovador, "aprovar")]:
-        estudio.transicionar_requisito(usuario, projeto, rid, evento)
+    estudio.transicionar_requisito(aprovador, projeto, rid, "aprovar")
     estudio.publicar(aprovador, projeto, ent, chave_rastreador="CRED")
-    assert ws.ler_requisito(rid).status is StatusRequisito.PUBLICADO
+    assert ws.ler_requisito(rid).status is StatusRequisito.APROVADO
 
     with pytest.raises(TransicaoInvalida):
         estudio.alterar_resposta(aprovador, projeto, P6, "2", "Aprovador não altera resposta.")
@@ -268,15 +267,14 @@ def test_alterar_depois_de_publicada_volta_requisito_a_rascunho(estudio, ana, ar
     assert r.decisao.id in req.decisoes and r.decisao.substitui in req.decisoes
     assert ws.ler_entrevista(ent).status is StatusEntrevista.EM_QUESTIONAMENTO
     (evento,) = estudio.auditoria(projeto).consultar(acao="requisito.revisado")
-    assert evento.alvo == rid and evento.detalhes["de"] == "publicado"
+    assert evento.alvo == rid and evento.detalhes["de"] == "aprovado"
 
 
 def test_requisito_aprovado_volta_a_rascunho(estudio, ana, area, aprovador):
     projeto, ent, ws = _arvore(estudio, ana)
     _responder_tudo(estudio, area, projeto, ent, ws)
     rid = ws.ler_pergunta(P1).afeta[0]
-    for usuario, evento in [(ana, "enviar_revisao"), (area, "validar"), (aprovador, "aprovar")]:
-        estudio.transicionar_requisito(usuario, projeto, rid, evento)
+    estudio.transicionar_requisito(aprovador, projeto, rid, "aprovar")
 
     av = estudio.avaliar_alteracao(ana, projeto, P1, "2", "Alçada nova.")
     assert av.revisar == [rid], "a pré-visualização mostra o requisito que perde a aprovação"

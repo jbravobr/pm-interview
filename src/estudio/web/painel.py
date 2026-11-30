@@ -33,10 +33,7 @@ SERIE_ENTREVISTA: dict[StatusEntrevista, str] = {
 }
 SERIE_REQUISITO: dict[StatusRequisito, str] = {
     StatusRequisito.RASCUNHO: "serie-ciclo-1",
-    StatusRequisito.EM_REVISAO: "serie-ciclo-2",
-    StatusRequisito.VALIDADO: "serie-ciclo-3",
     StatusRequisito.APROVADO: "serie-ciclo-4",
-    StatusRequisito.PUBLICADO: "serie-ciclo-6",
     StatusRequisito.REJEITADO: "serie-negativa",
 }
 SERIE_TIPO: dict[TipoRequisito, str] = {

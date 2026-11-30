@@ -135,22 +135,15 @@ def test_fluxo_completo_ate_publicar(nav: Navegador, app):
 
     rid = next(r.id for r in ws.listar_requisitos() if r.decisoes)
     url = f"/projetos/{projeto}/requisitos/{rid}"
-    pagina = nav.get(url).text
     r = nav.post(f"{url}/transicoes", {"evento": "validar"})
     assert r.status_code == 409 and "Ação não permitida agora" in r.text and "Traceback" not in r.text
-
-    nav.entrar("ana")
-    assert nav.post(f"{url}/transicoes", {"evento": "enviar_revisao"}).status_code == 200
-    nav.entrar("bruno")
-    assert "Validar" in nav.get(url).text
-    assert nav.post(f"{url}/transicoes", {"evento": "validar"}).status_code == 200
     r = nav.post(f"{url}/transicoes", {"evento": "aprovar"})
     assert r.status_code == 409 and "não podem disparar" in r.text
     nav.entrar("carla")
     r = nav.post(f"{url}/transicoes", {"evento": "aprovar"})
     assert r.status_code == 200 and "agora está aprovado" in r.text
-    r = nav.post(f"{url}/transicoes", {"evento": "publicar"})
-    assert r.status_code == 409 and "publicação da entrevista" in r.text
+    r = nav.post(f"{url}/transicoes", {"evento": "revisar"})
+    assert r.status_code == 409 and "alteração de uma resposta" in r.text
     assert ws.ler_requisito(rid).status is StatusRequisito.APROVADO
 
     tela = nav.get(f"{base}/publicar").text
@@ -163,7 +156,7 @@ def test_fluxo_completo_ate_publicar(nav: Navegador, app):
         and f"memoria://wiki/{projeto}/requisitos/{rid}" in pagina
     )
     publicado = ws.ler_requisito(rid)
-    assert publicado.status is StatusRequisito.PUBLICADO
+    assert publicado.status is StatusRequisito.APROVADO
     assert publicado.publicacoes == {
         "rastreador": "memoria://rastreador/CRED/CRED-1",
         "wiki": f"memoria://wiki/{projeto}/requisitos/{rid}",

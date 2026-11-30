@@ -151,11 +151,12 @@ class Prioridade(StrEnum):
 
 class StatusRequisito(StrEnum):
     RASCUNHO = "rascunho"
-    EM_REVISAO = "em_revisao"
-    VALIDADO = "validado"
     APROVADO = "aprovado"
-    PUBLICADO = "publicado"
     REJEITADO = "rejeitado"
+
+
+# Status gravados antes do aceite por entrevista. O link de um requisito publicado continua em `publicacoes`.
+_STATUS_REQUISITO_ANTIGO = {"em_revisao": "rascunho", "validado": "rascunho", "publicado": "aprovado"}
 
 
 class Requisito(Modelo):
@@ -177,6 +178,11 @@ class Requisito(Modelo):
     decisoes: list[Id] = []  # DEC-0001
     conflitos: list[Id] = []
     publicacoes: dict[str, str] = {}  # destino (rastreador, wiki) -> URL externa
+
+    @field_validator("status", mode="before")
+    @classmethod
+    def _aceita_status_legado(cls, v: object) -> object:
+        return _STATUS_REQUISITO_ANTIGO.get(v, v) if isinstance(v, str) else v
 
     @model_validator(mode="after")
     def _coerente(self) -> Requisito:

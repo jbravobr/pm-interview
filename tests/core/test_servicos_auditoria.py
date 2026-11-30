@@ -77,8 +77,6 @@ def _ate_publicar(estudio, ana, area, aprovador):
         rodada = estudio.responder_perguntas(area, projeto.id, ent.id, respostas)
     estudio.confirmar_entendimento(area, projeto.id, ent.id)
     rid = estudio.workspace(projeto.id).listar_requisitos()[0].id
-    estudio.transicionar_requisito(ana, projeto.id, rid, "enviar_revisao")
-    estudio.transicionar_requisito(area, projeto.id, rid, "validar")
     estudio.transicionar_requisito(aprovador, projeto.id, rid, "aprovar")
     estudio.publicar(aprovador, projeto.id, ent.id, chave_rastreador="CRED")
     return projeto, ent
@@ -96,7 +94,7 @@ def test_um_evento_por_caso_de_uso_e_cadeia_integra_no_git(estudio, llm, ana, ar
         "questionamento.iniciar",
         "pergunta.resolver_fonte",
     ]
-    assert acoes[-5:] == ["entrevista.confirmar", *["requisito.transicionar"] * 3, "entrevista.publicar"]
+    assert acoes[-3:] == ["entrevista.confirmar", "requisito.transicionar", "entrevista.publicar"]
     assert {"questionamento.rodada", "pergunta.responder"} <= set(acoes)
     assert log.verificar_integridade().ok
 

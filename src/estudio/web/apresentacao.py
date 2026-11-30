@@ -62,10 +62,7 @@ ROTULOS: dict[object, str] = {
     TipoRequisito.NAO_FUNCIONAL: "Não funcional",
     TipoRequisito.REGRA_NEGOCIO: "Regra de negócio",
     StatusRequisito.RASCUNHO: "Rascunho",
-    StatusRequisito.EM_REVISAO: "Em revisão",
-    StatusRequisito.VALIDADO: "Validado",
     StatusRequisito.APROVADO: "Aprovado",
-    StatusRequisito.PUBLICADO: "Publicado",
     StatusRequisito.REJEITADO: "Rejeitado",
     StatusEntrevista.CRIADA: "Criada",
     StatusEntrevista.TRANSCRICOES_CARREGADAS: "Transcrições carregadas",
@@ -111,10 +108,7 @@ ICONES: dict[object, str] = {
     StatusEntrevista.ENTENDIMENTO_CONFIRMADO: "badge-check",
     StatusEntrevista.PUBLICADA: "rocket",
     StatusRequisito.RASCUNHO: "pencil",
-    StatusRequisito.EM_REVISAO: "eye",
-    StatusRequisito.VALIDADO: "circle-check",
     StatusRequisito.APROVADO: "badge-check",
-    StatusRequisito.PUBLICADO: "rocket",
     StatusRequisito.REJEITADO: "ban",
     StatusPergunta.ABERTA: "circle-dashed",
     StatusPergunta.RESPONDIDA: "circle-check",
@@ -216,12 +210,8 @@ def escolha_do_rascunho(p: Pergunta) -> tuple[str, str]:
 
 # Botões das máquinas de estado: o evento é o que `states` oferece; aqui só o texto e a confirmação.
 EVENTOS_REQUISITO = {
-    "enviar_revisao": "Enviar para revisão",
-    "validar": "Validar",
     "aprovar": "Aprovar",
-    "devolver": "Devolver para rascunho",
     "rejeitar": "Rejeitar",
-    "revisar": "Reabrir para revisão",
 }
 EVENTOS_ENTREVISTA = {
     "analisar": ("Analisar transcrições", "analisar"),

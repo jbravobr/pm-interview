@@ -156,13 +156,13 @@ def test_commit_durante_a_rodada_recusa_a_gravacao_em_vez_de_sobrescrever(nav: N
     antes = {p.id: p.status for p in ws.listar_perguntas("ENT-0001")}
     try:
         rid = ws.listar_requisitos()[0].id
-        estudio.transicionar_requisito(_ANA, projeto, rid, "enviar_revisao")
+        estudio.transicionar_requisito(_ANA, projeto, rid, "rejeitar")
     finally:
         lento.liberar.set()
     t = app.state.tarefas.aguardar(url.rsplit("/", 1)[1], 30)
     assert t.estado.value == "falhou" and t.falha.status == 409 and "O projeto mudou" in t.falha.titulo
     assert {p.id: p.status for p in ws.listar_perguntas("ENT-0001")} == antes, "nada da rodada foi gravado"
-    assert ws.ler_requisito(rid).status.value == "em_revisao", "o commit do meio continua valendo"
+    assert ws.ler_requisito(rid).status.value == "rejeitado", "o commit do meio continua valendo"
 
 
 def test_progresso_por_json_e_pagina_ate_concluir(nav: Navegador, app):

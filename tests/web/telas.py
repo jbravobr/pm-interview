@@ -158,8 +158,6 @@ def montar_cenario(est: Estudio) -> dict[str, str]:
     est.confirmar_entendimento(bruno, b.id, eb.id)
     wb = est.workspace(b.id)
     for r in est.requisitos_da_entrevista(wb, wb.ler_entrevista(eb.id))[:4]:
-        est.transicionar_requisito(ana, b.id, r.id, "enviar_revisao")
-        est.transicionar_requisito(bruno, b.id, r.id, "validar")
         est.transicionar_requisito(carla, b.id, r.id, "aprovar")
     est.publicar(carla, b.id, eb.id, chave_rastreador="CART")
     requisito = est.workspace(a.id).listar_requisitos()[0].id

@@ -191,22 +191,20 @@ def test_aprovacao_e_publicacao(estudio, wiki, ana, area, aprovador):
     assert reaberta.status is StatusEntrevista.EM_QUESTIONAMENTO
     estudio.confirmar_entendimento(area, projeto.id, ent.id)
     rid = ws.listar_requisitos()[0].id
-    estudio.transicionar_requisito(ana, projeto.id, rid, "enviar_revisao")
     with pytest.raises(TransicaoInvalida):
         estudio.transicionar_requisito(area, projeto.id, rid, "aprovar")
-    estudio.transicionar_requisito(area, projeto.id, rid, "validar")
     with pytest.raises(TransicaoInvalida):
         estudio.publicar(area, projeto.id, ent.id, chave_rastreador="CRED")
     estudio.transicionar_requisito(aprovador, projeto.id, rid, "aprovar")
-    with pytest.raises(TransicaoInvalida, match="publicação da entrevista"):
-        estudio.transicionar_requisito(aprovador, projeto.id, rid, "publicar")
+    with pytest.raises(TransicaoInvalida, match="alteração de uma resposta"):
+        estudio.transicionar_requisito(area, projeto.id, rid, "revisar")
 
     pub = estudio.publicar(aprovador, projeto.id, ent.id, chave_rastreador="CRED")
     assert (pub.requisitos, pub.itens, pub.push) == ([rid], [f"https://jira/CRED/{rid}"], False)
     titulo, markdown = wiki.paginas[f"{projeto.id}/requisitos/{rid}"]
     assert titulo.startswith(rid) and markdown.startswith(f"# {rid} — ") and "front" not in markdown[:5]
     publicado = ws.ler_requisito(rid)
-    assert publicado.status is StatusRequisito.PUBLICADO
+    assert publicado.status is StatusRequisito.APROVADO, "publicar não muda a situação do requisito"
     assert publicado.publicacoes == {
         "rastreador": f"https://jira/CRED/{rid}",
         "wiki": f"https://wiki/{projeto.id}/requisitos/{rid}",
@@ -287,7 +285,7 @@ def test_reanalise_substitui_rascunhos_da_entrevista_e_preserva_o_resto(estudio,
     diagramas_da_outra = {d.id: d for d in ws.listar_diagramas()}
     ent = analisada(CASOS[0][0])
     primeira = [r for r in ws.listar_requisitos() if r.id not in da_outra]
-    revisado = estudio.transicionar_requisito(ana, projeto.id, primeira[-1].id, "enviar_revisao")
+    rejeitado = estudio.transicionar_requisito(ana, projeto.id, primeira[-1].id, "rejeitar")
     rascunhos = {r.id for r in primeira[:-1]}
     so_de_rascunhos = {
         d.id
@@ -304,9 +302,9 @@ def test_reanalise_substitui_rascunhos_da_entrevista_e_preserva_o_resto(estudio,
 
     depois = {r.id: r for r in ws.listar_requisitos()}
     assert all(depois[i] == r for i, r in da_outra.items())
-    assert depois[revisado.id] == revisado
+    assert depois[rejeitado.id] == rejeitado
     assert not rascunhos & set(depois)
-    novos = Counter(r.titulo for r in depois.values() if r.id not in da_outra and r.id != revisado.id)
+    novos = Counter(r.titulo for r in depois.values() if r.id not in da_outra and r.id != rejeitado.id)
     assert all(novos[r.titulo] == 1 for r in primeira), "rascunho regenerado aparece uma vez só"
     assert any("cinco dias antes do vencimento" in r.descricao for r in depois.values())
     diagramas = {d.id: d for d in ws.listar_diagramas()}

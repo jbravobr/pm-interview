@@ -97,15 +97,14 @@ from estudio.store.rascunhos import Pendentes, RascunhoPendente
 from estudio.store.workspace import SLUG, ErroWorkspace, NaoEncontrado, Workspace
 
 A = Papel.AREA
-EVENTO_PUBLICAR = "publicar"  # no requisito, só por `publicar`: sem ele o item não chega ao rastreador
+# Eventos do requisito que só rodam dentro de outro caso de uso, nunca por `transicionar_requisito`.
+SO_NO_CASO_DE_USO = {"revisar": "um requisito aprovado só volta a rascunho pela alteração de uma resposta"}
 EVENTO_ALTERAR = "alterar_resposta"  # na entrevista: quem pode alterar, e de qual estado
 VALIDADE_AVALIACAO = timedelta(minutes=30)
 INTERVALO_RASCUNHO = timedelta(seconds=30)  # no máximo um commit de rascunho por pergunta nesse intervalo
 INTERVALO_FORCADO = timedelta(seconds=5)  # no máximo um commit forçado por usuário e pergunta nesse intervalo
 # Requisito cuja decisão mudou perde a aprovação: estes voltam a rascunho pelo evento `revisar`.
-REVISAR_NA_ALTERACAO = frozenset(
-    {StatusRequisito.VALIDADO, StatusRequisito.APROVADO, StatusRequisito.PUBLICADO}
-)
+REVISAR_NA_ALTERACAO = frozenset({StatusRequisito.APROVADO})
 
 
 class AcessoNegado(PermissionError):
@@ -997,8 +996,8 @@ class Estudio:
         revisar: bool,
     ) -> tuple[list[TermoGlossario], list[tuple[str, str, str, str]]]:
         """Novas versões dos itens da decisão, acumuladas em `itens`. Com `revisar`, a resposta trocou outra:
-        os requisitos ligados à decisão anterior também entram, e os validados, aprovados ou publicados voltam
-        a rascunho pelo evento `revisar`. Devolve os termos e (requisito, de, para, decisão) de cada revisado."""
+        os requisitos ligados à decisão anterior também entram, e os aprovados voltam a rascunho pelo evento
+        `revisar`. Devolve os termos e (requisito, de, para, decisão) de cada revisado."""
         ids = list(decisao.afeta)
         if substituida is not None:
             ids += [r.id for r in ws.listar_requisitos() if substituida.id in r.decisoes and r.id not in ids]
@@ -1374,8 +1373,8 @@ class Estudio:
     def transicionar_requisito(
         self, usuario: Usuario, projeto_id: str, requisito_id: str, evento: str
     ) -> Requisito:
-        if evento == EVENTO_PUBLICAR:
-            raise TransicaoInvalida("um requisito só é publicado pela publicação da entrevista")
+        if evento in SO_NO_CASO_DE_USO:
+            raise TransicaoInvalida(SO_NO_CASO_DE_USO[evento])
         ws = self.workspace(projeto_id)
         with ws.exclusivo():
             r = ws.ler_requisito(requisito_id)
@@ -1431,8 +1430,7 @@ class Estudio:
                     f"{projeto_id}/requisitos/{r.id}", f"{r.id} — {r.titulo}", markdown
                 )
                 publicacoes = {**r.publicacoes, "rastreador": item.url, "wiki": pagina.url}
-                status = REQUISITO.disparar(r.status, "publicar", usuario.papeis)
-                publicados.append(r.model_copy(update={"status": status, "publicacoes": publicacoes}))
+                publicados.append(r.model_copy(update={"publicacoes": publicacoes}))
             mensagem = f"publicar({entrevista_id}): {len(publicados)} requisitos ({', '.join(r.id for r in publicados)})"
             notificar("gravar")
             travar_se_inalterado()

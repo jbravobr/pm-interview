@@ -644,12 +644,7 @@ def publicar_tela(
             "pode_publicar": "publicar" in ENTREVISTA.eventos(ent.status, usuario.papeis),
             "aprovados": [r for r in requisitos if r.status is StatusRequisito.APROVADO],
             "publicados": [r for r in requisitos if r.publicacoes],
-            "pendentes": [
-                r
-                for r in requisitos
-                if r.status
-                not in (StatusRequisito.APROVADO, StatusRequisito.PUBLICADO, StatusRequisito.REJEITADO)
-            ],
+            "pendentes": [r for r in requisitos if r.status is StatusRequisito.RASCUNHO],
             "chave": request.app.state.cfg_web.chave_rastreador,
             "destinos": destinos_publicacao(estudio),
             "tarefa_ativa": request.app.state.tarefas.ativa(projeto_id),

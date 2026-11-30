@@ -220,13 +220,13 @@ def test_lista_longa_mostra_200_e_mostrar_mais(nav: Navegador, app, projeto):
     log = log_do_projeto(ws, lambda: datetime(2026, 11, 23, 8, 0, tzinfo=UTC))
     for n in range(200):
         log.registrar("ana", "requisito.transicionar", projeto=PROJETO, alvo=f"RF-{n + 1:04d}",
-                      detalhes={"evento": "enviar_revisao", "de": "rascunho", "para": "em_revisao"})  # fmt: skip
+                      detalhes={"evento": "rejeitar", "de": "rascunho", "para": "rejeitado"})  # fmt: skip
     nav.entrar("ana")
     html = nav.get(BASE).text
     assert len(_linhas(html)) == 200 and max(_linhas(html)) == TOTAL + 200
     assert f"{TOTAL + 200} de {TOTAL + 200} eventos" in html
     assert "Mostrando os 200 eventos mais recentes de 206" in html and f'href="{BASE}?limite=400"' in html
-    assert "De Rascunho para Em revisão" in html
+    assert "De Rascunho para Rejeitado" in html
     assert len(_linhas(nav.get(BASE + "?limite=400").text)) == TOTAL + 200
 
 
