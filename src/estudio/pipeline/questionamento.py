@@ -24,7 +24,9 @@ from estudio.domain.models import (
     Requisito,
     RespostaRegistrada,
     StatusPergunta,
+    StatusRequisito,
     TermoGlossario,
+    TipoRequisito,
     Usuario,
     Workflow,
 )
@@ -116,9 +118,59 @@ def nova_rodada(perguntas: Sequence[Pergunta]) -> tuple[Rodada, list[Pergunta]]:
     return Rodada(numero, [p for p in atualizadas if p.id in na_rodada]), atualizadas
 
 
+@dataclass(frozen=True)
+class PerguntaPendente:
+    """Aberta, ou suspensa à espera de um pré-requisito reaberto: falta a resposta da área."""
+
+    pergunta: str
+    status: StatusPergunta
+
+
+@dataclass(frozen=True)
+class ConflitoAberto:
+    """Dois requisitos vivos marcados em conflito: a área rejeita um deles."""
+
+    requisito: str
+    com: str
+
+
+@dataclass(frozen=True)
+class SemCriterio:
+    """Requisito funcional vivo sem critério de aceite: nada diz quando a entrega está pronta."""
+
+    requisito: str
+
+
+Bloqueio = PerguntaPendente | ConflitoAberto | SemCriterio
+
+
+def bloqueios(
+    perguntas: Sequence[Pergunta], requisitos: Sequence[Requisito], projeto: Sequence[Requisito] = ()
+) -> list[Bloqueio]:
+    """Portão de confirmação: o que impede a área de confirmar o entendimento. `requisitos` são os da entrevista;
+    `projeto`, os do projeto todo, só para saber se o outro lado de um conflito continua vivo. Conflito com
+    requisito que não existe mais não bloqueia."""
+    situacao = {r.id: r.status for r in [*projeto, *requisitos]}
+    vivos = {i for i, s in situacao.items() if s is not StatusRequisito.REJEITADO}
+    da_entrevista = sorted((r for r in requisitos if r.id in vivos), key=lambda r: r.id)
+    conflitos: dict[frozenset[str], Bloqueio] = {}
+    for r in da_entrevista:
+        for outro in r.conflitos:
+            if outro in vivos and outro != r.id:
+                conflitos.setdefault(frozenset((r.id, outro)), ConflitoAberto(r.id, outro))
+    return [
+        *(PerguntaPendente(p.id, p.status) for p in perguntas if p.status in PENDENTES),
+        *conflitos.values(),
+        *(
+            SemCriterio(r.id)
+            for r in da_entrevista
+            if r.tipo is TipoRequisito.FUNCIONAL and not any(c.strip() for c in r.criterios_aceite)
+        ),
+    ]
+
+
 def pode_confirmar(perguntas: Sequence[Pergunta]) -> bool:
-    """Portão de confirmação: nenhuma pergunta aberta nem suspensa."""
-    return all(p.status not in PENDENTES for p in perguntas)
+    return not bloqueios(perguntas, ())
 
 
 def resolver_fatos(

@@ -9,7 +9,11 @@ from estudio.llm import RespostaLLM
 from estudio.llm.fake import LLMFake
 from estudio.pipeline.questionamento import (
     MARCA_FATO_NAO_ENCONTRADO,
+    ConflitoAberto,
     PerguntaFechada,
+    PerguntaPendente,
+    SemCriterio,
+    bloqueios,
     fronteira,
     incorporar,
     nova_rodada,
@@ -132,6 +136,58 @@ def test_portao_de_confirmacao():
     )
     assert not pode_confirmar([prg("PRG-0001", status="respondida"), prg("PRG-0002")])
     assert not pode_confirmar([prg("PRG-0001", ["PRG-0002"]), prg("PRG-0002", ["PRG-0001"])])
+
+
+def test_bloqueio_por_pergunta_aberta_ou_suspensa():
+    perguntas = [
+        prg("PRG-0001", status="respondida"),
+        prg("PRG-0002"),
+        prg("PRG-0003", status="suspensa"),
+        prg("PRG-0004", status="descartada"),
+        prg("PRG-0005", status="resolvida_por_fonte"),
+    ]
+    assert bloqueios(perguntas, []) == [
+        PerguntaPendente("PRG-0002", StatusPergunta.ABERTA),
+        PerguntaPendente("PRG-0003", StatusPergunta.SUSPENSA),
+    ]
+
+
+def test_bloqueio_por_conflito_entre_requisitos_vivos():
+    requisitos = [
+        req("RF-0001", conflitos=["RF-0002"]),
+        req("RF-0002", conflitos=["RF-0001"]),
+        req("RF-0003", conflitos=["RF-0004"], status="rejeitado"),
+        req("RF-0004", conflitos=["RF-0003"]),
+        req("RF-0005", conflitos=["RF-0404"]),
+    ]
+    assert bloqueios([], requisitos) == [ConflitoAberto("RF-0001", "RF-0002")], (
+        "um bloqueio por par; o par com um rejeitado e o conflito com requisito que não existe não bloqueiam"
+    )
+
+
+def test_conflito_com_requisito_de_outra_entrevista_olha_a_situacao_dele():
+    da_entrevista = [req("RF-0005", conflitos=["RF-0001"])]
+    vivo, rejeitado = req("RF-0001"), req("RF-0001", status="rejeitado")
+    assert bloqueios([], da_entrevista, [vivo, *da_entrevista]) == [ConflitoAberto("RF-0005", "RF-0001")]
+    assert bloqueios([], da_entrevista, [rejeitado, *da_entrevista]) == []
+
+
+def test_bloqueio_por_funcional_sem_criterio_de_aceite():
+    def com(criterios, *args, **kw):
+        return req(*args, **kw).model_copy(update={"criterios_aceite": criterios})
+
+    requisitos = [
+        com([], "RF-0001"),
+        com(["  "], "RF-0002"),
+        com([], "RF-0003", status="rejeitado"),
+        com([], "RN-0001", tipo="regra_negocio"),
+        req("RF-0004"),
+    ]
+    assert bloqueios([], requisitos) == [SemCriterio("RF-0001"), SemCriterio("RF-0002")]
+
+
+def test_sem_bloqueio_o_portao_libera():
+    assert bloqueios([prg("PRG-0001", status="respondida")], [req("RF-0001"), req("RF-0002")]) == []
 
 
 def test_fato_com_resultado_e_resolvido_pela_fonte_e_libera_dependentes():
