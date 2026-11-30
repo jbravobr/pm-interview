@@ -75,6 +75,7 @@ from estudio.pipeline.questionamento import (
     validar_alteracao,
 )
 from estudio.pipeline.redact import Redator, RedatorRegexBR, redigir_segmentos
+from estudio.progresso import notificar
 from estudio.prompts import TAREFAS, carregar
 from estudio.store.auditoria import (
     ACAO_ALTERAR,
@@ -254,6 +255,7 @@ class LLMAuditado:
         self._registrar = registrar
 
     def gerar_json(self, tarefa: str, sistema: str, usuario: str, schema: dict) -> RespostaLLM:
+        notificar(tarefa)
         inicio = time.monotonic()
         try:
             resposta = self._llm.gerar_json(tarefa, sistema, usuario, schema)
@@ -705,6 +707,7 @@ class Estudio:
             self._llm_auditado(usuario, ws, entrevista_id),
             decisoes_validas=frozenset(d.id for d in ws.listar_decisoes()),
         )
+        notificar("gravar")
         with ws.exclusivo():
             existentes = ws.listar_requisitos()
             velhos_req, velhos_diag = substituidos_na_reanalise(entrevista, existentes, ws.listar_diagramas())
@@ -881,6 +884,7 @@ class Estudio:
                 + (f"; reabre {', '.join(cascata.reabertas)}" if cascata.reabertas else "")
                 + (f"; abre rodada {nova.numero}" if nova else "")
             )
+            notificar("gravar")
             with ws.transacao(usuario, mensagem) as w:
                 for d in decisoes:
                     w.salvar_decisao(d)
@@ -1125,6 +1129,7 @@ class Estudio:
                 + f"; reabre {len(cascata.reabertas)}, suspende {len(cascata.suspensas)}, {len(novas)} nova(s)"
                 + (f"; abre rodada {rodada.numero}" if rodada else "")
             )
+            notificar("gravar")
             with ws.transacao(usuario, mensagem) as w:
                 w.salvar_decisao(decisao)
                 for d in [anterior.model_copy(update={"vigente": False})] if anterior else []:
@@ -1339,6 +1344,7 @@ class Estudio:
                 if r.status is StatusRequisito.APROVADO
             ]
             publicados: list[Requisito] = []
+            notificar("publicar")
             for r in aprovados:
                 item = self.conectores.rastreador.publicar_requisito(r, chave_rastreador)
                 markdown = _sem_front_matter(ws.ler_texto(f"requisitos/{r.id}.md"))
@@ -1349,6 +1355,7 @@ class Estudio:
                 status = REQUISITO.disparar(r.status, "publicar", usuario.papeis)
                 publicados.append(r.model_copy(update={"status": status, "publicacoes": publicacoes}))
             mensagem = f"publicar({entrevista_id}): {len(publicados)} requisitos ({', '.join(r.id for r in publicados)})"
+            notificar("gravar")
             with ws.transacao(usuario, mensagem) as w:
                 for r in publicados:
                     w.salvar_requisito(r)
