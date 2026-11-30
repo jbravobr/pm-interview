@@ -434,6 +434,10 @@ def test_rascunho_agrupado_retomado_por_outro_login_e_progresso(estudio, relogio
         estudio.salvar_rascunho(aprovador, projeto, P6, "aprovador não rascunha")
 
 
+def _visto(estudio, projeto, ws, pid):
+    return estudio.com_rascunhos(projeto, [ws.ler_pergunta(pid)])[0]
+
+
 def test_rascunho_forcado_faz_no_maximo_um_commit_a_cada_5_s_por_usuario_e_pergunta(
     estudio, relogio, analista, area
 ):
@@ -442,8 +446,9 @@ def test_rascunho_forcado_faz_no_maximo_um_commit_a_cada_5_s_por_usuario_e_pergu
 
     assert estudio.salvar_rascunho(analista, projeto, P1, "beacon 1", forcar=True).gravado
     assert estudio.salvar_rascunho(analista, projeto, P1, "beacon 2", forcar=True).gravado
-    assert ws.ler_pergunta(P1).rascunho == "beacon 2", "o excesso grava o arquivo"
     assert len(ws.historico()) == commits + 1, "o excesso não faz commit"
+    assert ws.ler_pergunta(P1).rascunho == "beacon 1", "o excesso não toca a cópia de trabalho"
+    assert _visto(estudio, projeto, ws, P1).rascunho == "beacon 2"
 
     assert estudio.salvar_rascunho(area, projeto, P1, "outra pessoa", forcar=True).gravado
     assert estudio.salvar_rascunho(analista, projeto, P2, "outra pergunta", forcar=True).gravado
@@ -453,6 +458,50 @@ def test_rascunho_forcado_faz_no_maximo_um_commit_a_cada_5_s_por_usuario_e_pergu
     assert estudio.salvar_rascunho(analista, projeto, P1, "beacon 3", forcar=True).gravado
     assert len(ws.historico()) == commits + 4
     assert ws.ler_em(f"perguntas/{P1}.yaml", "HEAD").count("beacon 3") == 1
+    assert estudio.pendentes.ler(projeto, P1) is None, "o commit apaga o pendente"
+
+
+def _pendente_de_ana(estudio, analista, projeto):
+    assert estudio.salvar_rascunho(analista, projeto, P1, "primeiro", forcar=True).gravado
+    assert estudio.salvar_rascunho(analista, projeto, P1, "pendente de ana", forcar=True).gravado
+    assert estudio.pendentes.ler(projeto, P1).texto == "pendente de ana"
+
+
+def test_rascunho_pendente_de_a_nao_entra_no_commit_de_b(estudio, analista, area):
+    projeto, _, ws = _arvore(estudio, analista)
+    _pendente_de_ana(estudio, analista, projeto)
+    assert estudio.salvar_rascunho(area, projeto, P2, "texto do bruno", forcar=True).gravado
+
+    (ultimo, *_) = ws.historico()
+    mudados = [caminho for _, caminho in ws.alteracoes(ultimo.sha)]
+    assert ultimo.autor == "Bruno Negócio" and f"perguntas/{P2}.yaml" in mudados
+    assert f"perguntas/{P1}.yaml" not in mudados
+    assert "pendente de ana" not in ws.ler_em(f"perguntas/{P1}.yaml", "HEAD")
+    assert not ws._git("status", "--porcelain").strip(), "nada pendente na cópia de trabalho"
+
+
+def test_falha_na_transacao_de_b_nao_apaga_o_rascunho_pendente_de_a(estudio, analista, area):
+    projeto, _, ws = _arvore(estudio, analista)
+    _pendente_de_ana(estudio, analista, projeto)
+    with pytest.raises(RuntimeError), ws.transacao(area, "operação que falha"):
+        ws.salvar_pergunta(ws.ler_pergunta(P2).model_copy(update={"titulo": "vai ser desfeito"}))
+        raise RuntimeError("falha de B")
+    assert estudio.pendentes.ler(projeto, P1).texto == "pendente de ana"
+    assert _visto(estudio, projeto, ws, P1).rascunho == "pendente de ana"
+
+
+def test_retomada_le_o_rascunho_pendente_e_o_envio_o_apaga(estudio, analista, area):
+    projeto, ent, _ = _arvore(estudio, analista)
+    _pendente_de_ana(estudio, analista, projeto)
+    (minha,) = estudio.retomadas(analista, projeto)
+    assert (minha.rascunho.id, minha.rascunho.rascunho, minha.rascunho.rascunho_por) == (
+        P1, "pendente de ana", "ana"
+    )  # fmt: skip
+
+    estudio.responder_perguntas(area, projeto, ent, {P1: "pendente de ana"})
+    assert estudio.pendentes.ler(projeto, P1) is None
+    fases = [e.detalhes["fase"] for e in estudio.auditoria(projeto).consultar(acao="pergunta.rascunho")]
+    assert fases == ["primeiro", "enviado"]
 
 
 def test_progresso_conta_suspensas(estudio, analista, area):

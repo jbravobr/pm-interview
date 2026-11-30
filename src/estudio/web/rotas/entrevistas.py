@@ -143,7 +143,7 @@ def entrevista(
     ws = estudio.workspace(projeto_id)
     ent = ws.ler_entrevista(entrevista_id)
     eventos = ENTREVISTA.eventos(ent.status, usuario.papeis)
-    perguntas = ws.listar_perguntas(entrevista_id)
+    perguntas = estudio.com_rascunhos(projeto_id, ws.listar_perguntas(entrevista_id))
     try:
         relatorio = ws.ler_texto(f"entrevistas/{entrevista_id}/analise.md")
     except NaoEncontrado:
@@ -268,7 +268,7 @@ def questionamento(
 ) -> Response:
     ws = estudio.workspace(projeto_id)
     ent = ws.ler_entrevista(entrevista_id)
-    perguntas = ws.listar_perguntas(entrevista_id)
+    perguntas = estudio.com_rascunhos(projeto_id, ws.listar_perguntas(entrevista_id))
     atual = max((p.rodada or 0 for p in perguntas), default=0)
     na_rodada = (StatusPergunta.ABERTA, StatusPergunta.RESPONDIDA)
     da_rodada = [p for p in perguntas if atual and p.rodada == atual and p.status in na_rodada]
@@ -421,7 +421,7 @@ def arvore_decisao(
 ) -> Response:
     ws = estudio.workspace(projeto_id)
     ent = ws.ler_entrevista(entrevista_id)
-    perguntas = ws.listar_perguntas(entrevista_id)
+    perguntas = estudio.com_rascunhos(projeto_id, ws.listar_perguntas(entrevista_id))
     sel = next((p for p in perguntas if p.id == no), None)
     if no and sel is None:
         raise NaoEncontrado(no)

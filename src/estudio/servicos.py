@@ -14,7 +14,7 @@ import threading
 import time
 import unicodedata
 from collections import Counter
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -93,6 +93,7 @@ from estudio.store.auditoria import (
     perguntas_e_respostas,
 )
 from estudio.store.custos import Custos, ResumoCusto
+from estudio.store.rascunhos import Pendentes, RascunhoPendente
 from estudio.store.workspace import SLUG, ErroWorkspace, NaoEncontrado, Workspace
 
 A, N, P = Papel.ANALISTA, Papel.AREA_NEGOCIO, Papel.APROVADOR
@@ -586,6 +587,10 @@ class Estudio:
         nomes = sorted(p.name for p in raiz.iterdir() if (p / ".git").is_dir()) if raiz.is_dir() else []
         return [Workspace(raiz, n).ler_projeto() for n in nomes if SLUG.match(n)]
 
+    @property
+    def pendentes(self) -> Pendentes:
+        return Pendentes(self.raiz / "rascunhos")
+
     def workspace(self, projeto_id: str) -> Workspace:
         ws = Workspace(self.raiz / "workspaces", projeto_id)
         if not ws.existe():
@@ -881,7 +886,8 @@ class Estudio:
             itens: dict[str, Requisito | Diagrama] = {}
             termos: list[TermoGlossario] = []
             revisados: list[tuple[str, str, str, str]] = []
-            com_rascunho = {pid: perguntas[pid].rascunho for pid in respostas if perguntas[pid].rascunho}
+            vistas = {pid: self.pendentes.aplicar(projeto_id, perguntas[pid]) for pid in respostas}
+            com_rascunho = {pid: p.rascunho for pid, p in vistas.items() if p.rascunho}
             reabertas_antes = [pid for pid in respostas if perguntas[pid].historico]
             for pid, texto in respostas.items():
                 pergunta, decisao = responder(
@@ -957,6 +963,8 @@ class Estudio:
                 self._registrar_resolvidas(w, usuario, entrevista_id, antes, lista)
                 if nova:
                     self._registrar_rodada(w, usuario, entrevista_id, nova)
+            for pid in respostas:
+                self.pendentes.apagar(projeto_id, pid)
         return nova
 
     # ---------- alteração de resposta e cascata ----------
@@ -1221,7 +1229,8 @@ class Estudio:
     ) -> Rascunho:
         """Grava a resposta em edição sem responder. No máximo um commit por pergunta a cada 30 s;
         `forcar` (saída da página) grava já, com no máximo um commit por usuário e pergunta a cada 5 s.
-        O excesso de `forcar` grava só o arquivo, que entra no próximo commit. Texto vazio apaga o rascunho."""
+        O excesso de `forcar` fica pendente fora do Git, até o próximo commit de rascunho ou o envio da
+        resposta. Texto vazio apaga o rascunho."""
         _exigir(usuario, RESPONDER)
         texto = self.redator.redigir(texto).texto.strip()[:2000]
         ws = self.workspace(projeto_id)
@@ -1231,14 +1240,18 @@ class Estudio:
             p = ws.ler_pergunta(pergunta_id)
             if p.status is not StatusPergunta.ABERTA:
                 raise PerguntaFechada(f"{p.id} não está aberta ({p.status.value})")
-            if (p.rascunho or "") == texto:
+            if (self.pendentes.aplicar(projeto_id, p).rascunho or "") == texto:
                 return Rascunho(True)
             agora = self.relogio()
             ultimo = self._rascunhos.get(chave)
             if not forcar and ultimo is not None and agora - ultimo < INTERVALO_RASCUNHO:
                 return Rascunho(False, int((INTERVALO_RASCUNHO - (agora - ultimo)).total_seconds()) + 1)
             forcado = self._forcados.get(chave_forcada)
-            commit = not forcar or forcado is None or agora - forcado >= INTERVALO_FORCADO
+            if forcar and forcado is not None and agora - forcado < INTERVALO_FORCADO:
+                self.pendentes.gravar(
+                    projeto_id, p.id, RascunhoPendente(texto=texto, autor=usuario.login, ts=agora)
+                )
+                return Rascunho(True)
             novo = p.model_copy(
                 update={
                     "rascunho": texto or None,
@@ -1247,16 +1260,21 @@ class Estudio:
                 }
             )
             acao = "salvo" if texto else "apagado"
-            mensagem = f"rascunho({p.entrevista_id}/{p.id}): {acao} por {usuario.login}"
-            with ws.transacao(usuario, mensagem) if commit else ws.sem_commit() as w:
+            with ws.transacao(
+                usuario, f"rascunho({p.entrevista_id}/{p.id}): {acao} por {usuario.login}"
+            ) as w:
                 w.salvar_pergunta(novo)
                 if texto and p.rascunho is None:
                     self._registrar_rascunho(w, usuario, novo, "primeiro", len(texto))
-            if commit:
-                self._rascunhos[chave] = agora
-                if forcar:
-                    self._forcados[chave_forcada] = agora
+            self.pendentes.apagar(projeto_id, p.id)
+            self._rascunhos[chave] = agora
+            if forcar:
+                self._forcados[chave_forcada] = agora
         return Rascunho(True)
+
+    def com_rascunhos(self, projeto_id: str, perguntas: Iterable[Pergunta]) -> list[Pergunta]:
+        """As perguntas com o rascunho pendente por cima do gravado, como a tela e a retomada mostram."""
+        return [self.pendentes.aplicar(projeto_id, p) for p in perguntas]
 
     def retomadas(self, usuario: Usuario, projeto_id: str | None = None) -> list[Retomada]:
         """Entrevistas em questionamento, com o progresso. As com rascunho do usuário vêm antes, do mais recente."""
@@ -1268,7 +1286,7 @@ class Estudio:
             for e in ws.listar_entrevistas():
                 if e.status is not StatusEntrevista.EM_QUESTIONAMENTO:
                     continue
-                perguntas = ws.listar_perguntas(e.id)
+                perguntas = self.com_rascunhos(projeto.id, ws.listar_perguntas(e.id))
                 meus = [
                     p
                     for p in perguntas

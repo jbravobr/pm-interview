@@ -265,18 +265,6 @@ class Workspace:
             finally:
                 self._dono = None
 
-    @contextmanager
-    def sem_commit(self) -> Iterator[Workspace]:
-        """Grava arquivos sem commit. Ficam na cópia de trabalho e entram no commit da próxima transação."""
-        with self._trava:
-            if self._dono is not None:
-                raise ErroWorkspace("transação aninhada")
-            self._dono = threading.get_ident()
-            try:
-                yield self
-            finally:
-                self._dono = None
-
     def proximo_id(self, prefixo: str) -> str:
         if not _PREFIXO.match(prefixo):
             raise ValueError(f"prefixo inválido: {prefixo!r}")
