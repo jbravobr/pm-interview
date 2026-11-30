@@ -307,3 +307,17 @@ def test_agents_lista_perguntas_suspensas(ws, analista):
         "| [PRG-0002](perguntas/PRG-0002.yaml) | decisao | 2 | PRG-0001 | Qual o prazo de aviso? |" in secao
     )
     assert "### Perguntas abertas\n\n_Nenhum._" in agents
+
+
+def test_id_removido_nunca_volta(ws, analista):
+    """URL estável: um id removido não é reusado, senão o link antigo abriria outro artefato."""
+    with ws.transacao(analista, "analisar(ENT-0001): dois workflows") as w:
+        w.salvar_diagrama(workflow(), renderizar(workflow()))
+        w.salvar_diagrama(workflow().model_copy(update={"id": "WFL-0002"}), renderizar(workflow()))
+    assert ws.proximo_id("WFL") == "WFL-0003"
+    with ws.transacao(analista, "analisar(ENT-0001): substitui WFL-0002") as w:
+        w.remover_diagrama("WFL-0002")
+        assert w.proximo_id("WFL") == "WFL-0003", "remoção ainda sem commit"
+    with ws.transacao(analista, "analisar(ENT-0001): substitui WFL-0001") as w:
+        w.remover_diagrama("WFL-0001")
+    assert ws.proximo_id("WFL") == "WFL-0003"

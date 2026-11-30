@@ -270,11 +270,16 @@ class Workspace:
             raise ValueError(f"prefixo inválido: {prefixo!r}")
         padrao = re.compile(rf"^{prefixo}-(\d{{4}})")
         with self._trava:
-            numeros = [
-                int(m.group(1))
-                for p in self.dir.rglob("*")
-                if ".git" not in p.relative_to(self.dir).parts and (m := padrao.match(p.name))
-            ]
+            nomes = [p.name for p in self.dir.rglob("*") if ".git" not in p.relative_to(self.dir).parts]
+            # Um id removido nunca volta: o link antigo abriria outro artefato. Contam também os arquivos do
+            # HEAD (remoção ainda sem commit) e os já removidos em qualquer commit.
+            try:
+                rastreados = self._git("ls-tree", "-r", "--name-only", "HEAD").splitlines()
+                removidos = self._git("log", "--diff-filter=D", "--name-only", "--format=").splitlines()
+            except ErroWorkspace:  # repositório sem nenhum commit ainda
+                rastreados, removidos = [], []
+            nomes += [PurePosixPath(c).name for c in (*rastreados, *removidos) if c]
+            numeros = [int(m.group(1)) for nome in nomes if (m := padrao.match(nome))]
         return f"{prefixo}-{max(numeros, default=0) + 1:04d}"
 
     # ---------- histórico ----------
