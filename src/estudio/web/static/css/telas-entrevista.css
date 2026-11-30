@@ -120,8 +120,14 @@ details.carregar > summary .nota { margin: 0; font-weight: 400; }
 
 /* ---------- visão geral: relatório e transcrições ---------- */
 .relatorio-completo .markdown { max-height: 34rem; overflow: auto; padding-right: var(--e-2); }
-.transcricao summary { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--e-1) var(--e-3); align-items: center;
+.transcricao summary { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: var(--e-1) var(--e-3); align-items: center;
   list-style: none; }
+.transcricao summary::after, .pendentes > summary::before { content: ""; width: .55rem; height: .55rem; flex: none;
+  border-right: 2px solid var(--cor-texto-3); border-bottom: 2px solid var(--cor-texto-3); transform: rotate(-45deg);
+  transition: transform var(--duracao); }
+.transcricao summary::after { grid-column: 4; grid-row: 1 / span 2; margin: 0 var(--e-2); }
+.transcricao[open] summary::after, .pendentes[open] > summary::before { transform: rotate(45deg); }
+.pendentes > summary::-webkit-details-marker { display: none; }
 .transcricao summary::-webkit-details-marker { display: none; }
 .transcricao summary:hover .transcricao-nome strong { color: var(--cor-marca); }
 .transcricao-icone { grid-row: span 2; width: 2.5rem; height: 2.5rem; border-radius: var(--raio-1); display: grid; place-items: center;
@@ -132,8 +138,9 @@ details.carregar > summary .nota { margin: 0; font-weight: 400; }
 .transcricao[open] summary { padding-bottom: var(--e-3); border-bottom: 1px solid var(--cor-borda); }
 .segmentos .falante { font-weight: 620; color: var(--cor-texto); }
 @media (max-width: 40rem) {
-  .transcricao summary { grid-template-columns: auto minmax(0, 1fr); }
+  .transcricao summary { grid-template-columns: auto minmax(0, 1fr) auto; }
   .transcricao summary > .selo { grid-column: 2; grid-row: auto; justify-self: start; white-space: normal; }
+  .transcricao summary::after { grid-column: 3; grid-row: 1 / span 2; }
 }
 
 /* ---------- questionamento ---------- */
@@ -332,7 +339,7 @@ fieldset.sem-borda { border: 0; padding: 0; margin: 0; background: none; }
 .destino-nome { font-family: var(--fonte-titulo); font-weight: 650; font-size: var(--t-lg); }
 .destino-seta { align-self: center; color: var(--cor-texto-3); }
 .pendentes { margin-top: var(--e-4); border-top: 1px solid var(--cor-borda); padding-top: var(--e-3); }
-.pendentes > summary { cursor: pointer; display: flex; align-items: center; gap: var(--e-2); font-weight: 600; color: var(--cor-texto-2); }
+.pendentes > summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: var(--e-2); font-weight: 600; color: var(--cor-texto-2); }
 .pendentes[open] > summary { margin-bottom: var(--e-3); }
 .link-externo a { display: inline-flex; align-items: flex-start; gap: .3rem; word-break: break-all; }
 .link-externo .icone { margin-top: .2rem; }
