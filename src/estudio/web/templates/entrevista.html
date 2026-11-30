@@ -35,6 +35,7 @@
   <section class="cartao passos" aria-labelledby="t-passos">
     <div class="cartao-cabeca"><h2 id="t-passos">{{ ic("route") }}Próximos passos</h2></div>
     {% if motivo_aceite %}<div class="aviso aviso-alerta" role="status">{{ ic("lock") }}<p>{{ motivo_aceite }}</p></div>{% endif %}
+    {% if sem_dona %}<div class="aviso aviso-alerta" role="status">{{ ic("triangle-alert") }}<p>{{ sem_dona|length }} requisito(s) em rascunho sem entrevista dona: as fontes, ou as decisões, vêm desta e de outra entrevista. Nenhum aceite os aprova: {% for r in sem_dona %}<a href="/projetos/{{ projeto.id }}/requisitos/{{ r.id }}">{{ r.id }}</a>{% if not loop.last %}, {% endif %}{% endfor %}.</p></div>{% endif %}
     {% set habilitados = passos|selectattr("habilitado")|list %}
     {% set principal = habilitados[0] if habilitados else None %}
     {% if principal %}

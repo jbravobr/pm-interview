@@ -154,6 +154,7 @@ def entrevista(
     )
     requisitos = estudio.requisitos_da_entrevista(ws, ent)
     questionando = ent.status is StatusEntrevista.EM_QUESTIONAMENTO
+    sem_dona = estudio.requisitos_sem_dona(ws, ent) if "aceitar" in eventos else []
     participou = "aceitar" in eventos and usuario.login in estudio.participantes_da_entrevista(ws, ent)
     if participou:
         eventos.remove("aceitar")
@@ -167,6 +168,7 @@ def entrevista(
             "base": _base(projeto_id, entrevista_id),
             "passos": passos_entrevista(eventos, questionando, pode_confirmar(perguntas)),
             "motivo_aceite": PARTICIPOU if participou else "",
+            "sem_dona": sem_dona,
             "pode_carregar": "carregar_transcricao" in eventos,
             "aceitos": ",".join(f".{x}" for x in sorted(EXTENSOES)),
             "limite_mb": estudio.limite_upload // (1024 * 1024),

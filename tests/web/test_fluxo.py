@@ -236,6 +236,59 @@ def test_quem_participou_ve_o_motivo_e_nao_aceita(tmp_path):
     assert "Entrevista aceita" in nav.post(f"{base}/aceitar").text
 
 
+def test_aprovador_ve_aviso_de_requisito_sem_dona_e_o_aceite_nao_o_aprova(tmp_path):
+    cfg = ConfiguracaoWeb(
+        _env_file=None, dados=tmp_path, modo_dev=True, usuarios_dev="ana=area,carla=aprovador"
+    )
+    app = criar_app(
+        cfg,
+        llm=ConfiguracaoLLM(provedor="fake"),
+        conectores=ConfiguracaoConectores(_env_file=None, fontes=["fake"], rastreador="fake", wiki="fake"),
+    )
+    estudio = app.state.estudio
+    ana = usuarios_dev(cfg.usuarios_dev)["ana"]
+    projeto = estudio.criar_projeto(ana, nome="Sem dona", descricao="x", segmento="PJ", produtos=["giro"])
+
+    def entrevista(titulo):
+        ent = estudio.criar_entrevista(
+            ana,
+            projeto.id,
+            titulo=titulo,
+            area="Crédito PJ",
+            entrevistados=["Fábio"],
+            produto="giro",
+            segmento="PJ",
+            data="2026-11-20",
+        )
+        conteudo = (SAMPLES / ARQUIVOS[0]).read_bytes()
+        (trn,) = estudio.carregar_transcricoes(ana, projeto.id, ent.id, [Arquivo(ARQUIVOS[0], conteudo)])
+        return ent, trn
+
+    ent, _ = entrevista("Giro")
+    estudio.analisar_entrevista(ana, projeto.id, ent.id)
+    rodada = estudio.iniciar_questionamento(ana, projeto.id, ent.id)
+    while rodada:
+        rodada = estudio.responder_perguntas(ana, projeto.id, ent.id, {p.id: "sim" for p in rodada.perguntas})
+    estudio.confirmar_entendimento(ana, projeto.id, ent.id)
+    _, da_outra = entrevista("Outra")
+    ws = estudio.workspace(projeto.id)
+    r = ws.listar_requisitos()[0]
+    fonte = r.fontes[0].model_copy(update={"transcricao_id": da_outra.id})
+    with ws.transacao(ana, "teste: fonte também na outra entrevista") as w:
+        w.salvar_requisito(r.model_copy(update={"fontes": [*r.fontes, fonte]}))
+    nav = Navegador(TestClient(app))
+    base = f"/projetos/{projeto.id}/entrevistas/{ent.id}"
+
+    nav.entrar("ana")
+    assert "sem entrevista dona" not in nav.get(base).text, "o aviso é para quem aceita"
+    nav.entrar("carla")
+    pagina = nav.get(base).text
+    assert "1 requisito(s) em rascunho sem entrevista dona" in pagina
+    assert f'href="/projetos/{projeto.id}/requisitos/{r.id}">{r.id}</a>' in pagina
+    assert "Entrevista aceita" in nav.post(f"{base}/aceitar").text
+    assert ws.ler_requisito(r.id).status is StatusRequisito.RASCUNHO
+
+
 def test_telas_de_leitura(nav: Navegador, app):
     projeto, ent = _criar_ate_analisada(nav, app)
     ws = app.state.estudio.workspace(projeto)
