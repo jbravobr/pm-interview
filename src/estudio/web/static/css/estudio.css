@@ -247,6 +247,7 @@ main { padding: var(--e-5) var(--e-6) var(--e-7); width: 100%; max-width: var(--
 }
 @media (max-width: 40rem) {
   .migalhas li:not(:nth-last-child(-n+2)) { display: none; }
+  .migalhas li:nth-last-child(2)::before { content: none; }
   .migalhas li { overflow: hidden; text-overflow: ellipsis; display: block; min-width: 0; max-width: 55%; flex: 0 1 auto; }
   .migalhas li a { white-space: nowrap; }
   h1 { font-size: 1.45rem; }
