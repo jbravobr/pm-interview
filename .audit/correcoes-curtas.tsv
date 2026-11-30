@@ -1,0 +1,3 @@
+ts	phase	decision	why	evidence	result
+2026-11-30T03:01:12Z	allowlist-env	Troquei os prefixos ANTHROPIC_/CLAUDE_ por 6 nomes exatos e apaguei a lista _SESSAO_PAI, que ficou redundante	Com nome exato, CLAUDE_CODE_CHILD_NOTES_DIR, CLAUDE_CODE_EXECPATH e qualquer variável nova da sessão pai deixam de vazar; menos código que manter a lista de exclusões	src/estudio/llm/claude_code.py:33	teste falhou antes e passa depois; 19 passed
+2026-11-30T03:01:12Z	allowlist-env	Chamada real mínima pelo ClaudeCodeLLM com a allowlist nova	Provar que o CLI ainda autentica: o login por assinatura vem do arquivo de credenciais no perfil, não de variável	claude-opus-5-5 custo_usd=0.010056 origem=provedor (script no scratchpad da sessão)	ok=true; filho sem nenhuma CLAUDE_*/ANTHROPIC_*

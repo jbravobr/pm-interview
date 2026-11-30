@@ -244,6 +244,8 @@ def test_ambiente_do_filho_so_leva_a_allowlist(monkeypatch):
         "OUTRA_QUALQUER": "y",
         "CLAUDECODE": "1",
         "CLAUDE_CODE_MESSAGING_TOKEN": "sessao-pai",
+        "CLAUDE_CODE_QUALQUER_COISA": "z",
+        "ANTHROPIC_QUALQUER": "w",
     }
     for nome, valor in variaveis.items():
         monkeypatch.setenv(nome, valor)
@@ -253,7 +255,8 @@ def test_ambiente_do_filho_so_leva_a_allowlist(monkeypatch):
     assert not [k for k in env if k.startswith("ESTUDIO_")]
     assert env["ANTHROPIC_API_KEY"] == "sk-ant-conta" and env["CLAUDE_CONFIG_DIR"] == "C:/conf"
     assert env["HTTPS_PROXY"] == "http://proxy:8080" and "PATH" in env
-    assert {"OUTRA_QUALQUER", "CLAUDECODE", "CLAUDE_CODE_MESSAGING_TOKEN"}.isdisjoint(env)
+    fora = {"OUTRA_QUALQUER", "CLAUDECODE", "CLAUDE_CODE_MESSAGING_TOKEN"}
+    assert {*fora, "CLAUDE_CODE_QUALQUER_COISA", "ANTHROPIC_QUALQUER"}.isdisjoint(env)
 
 
 def test_schema_vai_ao_cli_sem_palavras_fora_do_json_schema():

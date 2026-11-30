@@ -31,28 +31,19 @@ EXECUTAVEIS = ("claude", "claude.cmd")
 VARIAVEL_EXECUTAVEL = "ESTUDIO_CLAUDE_CODE_EXECUTAVEL"
 # O Windows corta a linha de comando em 32.767 caracteres.
 LIMITE_LINHA_COMANDO = 32_000
-# Variáveis que ligariam o processo filho à sessão do Claude Code que roda o Estúdio, se houver uma.
-_SESSAO_PAI = (
-    "CLAUDECODE",
-    "CLAUDE_CODE_ENTRYPOINT",
-    "CLAUDE_CODE_SESSION_ID",
-    "CLAUDE_CODE_CHILD_SESSION",
-    "CLAUDE_CODE_MESSAGING_SOCKET",
-    "CLAUDE_CODE_MESSAGING_TOKEN",
-    "CLAUDE_EFFORT",
-    "CLAUDE_PID",
-)
-# O filho recebe só o que o CLI precisa para achar a conta, a rede e as pastas do usuário. Nada de
-# `ESTUDIO_*`: ali ficam a chave da configuração e os tokens dos conectores.
+# O filho recebe só o que o CLI precisa para achar a conta, a rede e as pastas do usuário, por nome
+# exato. Nada de `ESTUDIO_*`, onde ficam a chave da configuração e os tokens dos conectores, nem das
+# variáveis `CLAUDE_CODE_*` que ligariam o filho à sessão do Claude Code que roda o Estúdio, se houver.
 _AMBIENTE_PERMITIDO = frozenset(
     {
         "PATH", "PATHEXT", "SYSTEMROOT", "SYSTEMDRIVE", "WINDIR", "COMSPEC",
         "USERPROFILE", "HOME", "HOMEDRIVE", "HOMEPATH", "APPDATA", "LOCALAPPDATA", "PROGRAMDATA",
         "TEMP", "TMP", "TMPDIR", "USER", "USERNAME", "LOGNAME", "LANG", "LC_ALL", "XDG_CONFIG_HOME",
         "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "NODE_EXTRA_CA_CERTS", "SSL_CERT_FILE", "SSL_CERT_DIR",
+        "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL",
+        "CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CONFIG_DIR", "CLAUDE_CODE_GIT_BASH_PATH",
     }
 )  # fmt: skip
-_PREFIXOS_PERMITIDOS = ("ANTHROPIC_", "CLAUDE_")
 _FORA_DO_JSON_SCHEMA = frozenset({"discriminator"})
 
 Executar = Callable[..., subprocess.CompletedProcess[str]]
@@ -228,12 +219,7 @@ class ClaudeCodeLLM:
 
 
 def _ambiente() -> dict[str, str]:
-    return {
-        k: v
-        for k, v in os.environ.items()
-        if (k.upper() in _AMBIENTE_PERMITIDO or k.upper().startswith(_PREFIXOS_PERMITIDOS))
-        and k.upper() not in _SESSAO_PAI
-    }
+    return {k: v for k, v in os.environ.items() if k.upper() in _AMBIENTE_PERMITIDO}
 
 
 def _resultado(r: subprocess.CompletedProcess[str]) -> dict:
