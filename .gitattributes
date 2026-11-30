@@ -1,3 +1,5 @@
 * text=auto eol=lf
 decisions.tsv text eol=lf merge=union
 .audit/*.tsv text eol=lf merge=union
+docs/video/*.mp4 filter=lfs diff=lfs merge=lfs -text
+docs/manual/img/*.png filter=lfs diff=lfs merge=lfs -text
