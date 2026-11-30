@@ -801,6 +801,7 @@ class Estudio:
             f"questionar({entrevista_id}): rodada {rodada.numero} com {len(rodada.perguntas)} perguntas, "
             f"{por_fonte} fatos resolvidos por fonte"
         )
+        notificar("gravar")
         with ws.transacao(usuario, mensagem) as w:
             entrevista = w.ler_entrevista(entrevista_id)
             novo = ENTREVISTA.disparar(entrevista.status, "iniciar_questionamento", usuario.papeis)

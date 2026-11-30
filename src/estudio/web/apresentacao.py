@@ -12,6 +12,7 @@ from markdown_it.token import Token
 from markdown_it.utils import EnvType, OptionsDict
 from markupsafe import Markup
 
+from estudio.config import TAREFAS_LLM
 from estudio.domain.models import (
     CategoriaRNF,
     NaturezaPergunta,
@@ -24,7 +25,9 @@ from estudio.domain.models import (
     StatusRequisito,
     TipoRequisito,
 )
+from estudio.llm import TAREFA_TESTE
 from estudio.pipeline.questionamento import PENDENTES, aceita_recomendacao
+from estudio.tarefas import EstadoEtapa, EstadoTarefa
 
 # html=False: tag HTML vinda do LLM ou da transcrição sai como texto. O validador de links do markdown-it
 # já recusa javascript:, vbscript:, file: e data: fora de imagem.
@@ -77,6 +80,16 @@ ROTULOS: dict[object, str] = {
     StatusPergunta.SUSPENSA: "Suspensa",
     NaturezaPergunta.FATO: "Fato",
     NaturezaPergunta.DECISAO: "Decisão",
+    EstadoTarefa.NA_FILA: "Na fila",
+    EstadoTarefa.RODANDO: "Em andamento",
+    EstadoTarefa.CONCLUIDA: "Concluída",
+    EstadoTarefa.FALHOU: "Falhou",
+    EstadoTarefa.CANCELADA: "Cancelada",
+    EstadoEtapa.PENDENTE: "A fazer",
+    EstadoEtapa.RODANDO: "Em andamento",
+    EstadoEtapa.FEITA: "Feita",
+    EstadoEtapa.FALHOU: "Falhou",
+    EstadoEtapa.PULADA: "Não foi preciso",
     Segmento.PF: "Pessoa física",
     Segmento.PJ: "Pessoa jurídica",
     Segmento.AMBOS: "PF e PJ",
@@ -113,6 +126,24 @@ ICONES: dict[object, str] = {
     TipoRequisito.REGRA_NEGOCIO: "scale",
     NaturezaPergunta.FATO: "database",
     NaturezaPergunta.DECISAO: "scale",
+    EstadoTarefa.NA_FILA: "hourglass",
+    EstadoTarefa.RODANDO: "loader-circle",
+    EstadoTarefa.CONCLUIDA: "circle-check",
+    EstadoTarefa.FALHOU: "circle-x",
+    EstadoTarefa.CANCELADA: "circle-stop",
+    EstadoEtapa.PENDENTE: "circle-dashed",
+    EstadoEtapa.RODANDO: "loader-circle",
+    EstadoEtapa.FEITA: "circle-check",
+    EstadoEtapa.FALHOU: "circle-x",
+    EstadoEtapa.PULADA: "circle-dot",
+}
+
+# Etapa de uma tarefa em segundo plano: as tarefas do LLM mais os passos que gravam.
+ROTULOS_ETAPAS: dict[str, str] = {
+    **TAREFAS_LLM,
+    "gravar": "Gravar no repositório do projeto",
+    "publicar": "Enviar ao rastreador e à wiki",
+    TAREFA_TESTE: "Chamada de teste ao modelo",
 }
 
 

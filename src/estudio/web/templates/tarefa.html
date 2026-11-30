@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% from "_macros.html" import ic, csrf_input, selo_status %}
+{% block titulo %}{{ t.titulo }}{% endblock %}
+{% block migalhas %}
+{% if t.entrevista_id and projeto %}<li><a href="/projetos/{{ projeto.id }}/entrevistas/{{ t.entrevista_id }}">{{ t.entrevista_id }}</a></li>{% elif not projeto %}<li><a href="/configuracoes">Configurações</a></li>{% endif %}
+<li aria-current="page">Tarefa</li>
+{% endblock %}
+{% block conteudo %}
+<div class="cabecalho">
+  <div class="cabecalho-texto">
+    <p class="sobretitulo">{{ ic("timer") }}Tarefa em segundo plano · iniciada por {{ t.usuario }} às {{ t.criada_em.strftime("%H:%M") }} UTC</p>
+    <div class="titulo-linha"><h1>{{ t.titulo }}</h1><span data-tarefa-selo>{{ selo_status(t.estado) }}</span></div>
+  </div>
+</div>
+
+<section class="cartao tarefa" aria-labelledby="t-progresso" data-tarefa="/tarefas/{{ t.id }}?formato=json" data-estado="{{ t.estado.value }}">
+  <div class="cartao-cabeca">
+    <h2 id="t-progresso">{{ ic("list-tree") }}Progresso</h2>
+    <p class="nota tarefa-tempo" aria-live="off"><span data-tarefa-decorrido>{{ dados.decorrido_s // 60 }} min {{ dados.decorrido_s % 60 }} s</span> decorridos</p>
+  </div>
+  <div class="barra{% if t.estado.value == 'falhou' %} erro{% elif t.estado.value == 'concluida' %} sucesso{% endif %}" role="progressbar"
+    aria-label="Progresso da tarefa" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ (dados.fracao * 100)|round|int }}" data-tarefa-barra>
+    <span style="--fracao: {{ (dados.fracao * 100)|round(1) }}%"></span>
+  </div>
+  <p class="tarefa-atual" data-tarefa-atual aria-live="polite">{% if t.etapa_atual %}Agora: {{ t.etapa_atual.rotulo }}{% elif t.estado.value == 'na_fila' %}Na fila: começa assim que um trabalhador ficar livre.{% endif %}</p>
+  <ol class="tarefa-etapas" data-tarefa-etapas>
+    {% for e in t.etapas %}
+    <li class="tarefa-etapa etapa-{{ e.estado.value }}">{{ ic(icone_de(e.estado), "girando" if e.estado.value == "rodando" else "") }}<span>{{ e.rotulo }}{% if e.chamadas > 1 %} <span class="nota">· {{ e.chamadas }} chamadas</span>{% endif %}</span><span class="sr">: {{ rotulo(e.estado) }}</span></li>
+    {% endfor %}
+  </ol>
+
+  <div data-tarefa-resultado aria-live="polite">
+    {% if t.estado.value == "concluida" %}
+    <div class="aviso aviso-sucesso">{{ ic("circle-check") }}<div><p>{{ t.mensagem }}</p>{% if t.link %}<a class="botao" href="{{ t.link }}">{{ ic("arrow-right") }}Ver o resultado</a>{% endif %}</div></div>
+    {% elif t.estado.value == "falhou" %}
+    <div class="aviso aviso-erro">{{ ic("circle-x") }}<div><p><strong>{{ t.falha.titulo }}</strong></p><p>{{ t.falha.detalhe }}</p></div></div>
+    {% elif t.estado.value == "cancelada" %}
+    <div class="aviso aviso-alerta">{{ ic("circle-stop") }}<div><p>Tarefa cancelada. Nada foi gravado no repositório do projeto; as chamadas ao modelo feitas até o cancelamento ficam no custo.</p></div></div>
+    {% endif %}
+  </div>
+
+  <div class="botoes tarefa-acoes">
+    {% if dados.cancelavel %}
+    <form method="post" action="/tarefas/{{ t.id }}/cancelar" data-tarefa-cancelar>
+      {{ csrf_input(csrf) }}
+      <button class="botao secundario" type="submit" data-confirmar="A tarefa para na próxima etapa e nada é gravado no repositório. O custo das chamadas já feitas continua." data-confirmar-titulo="Cancelar a tarefa?" data-confirmar-acao="Cancelar a tarefa" data-perigo{% if t.cancelamento_pedido %} disabled{% endif %}>{{ ic("circle-stop") }}{% if t.cancelamento_pedido %}Cancelamento pedido{% else %}Cancelar{% endif %}</button>
+    </form>
+    {% endif %}
+    {% if t.entrevista_id and projeto %}<a class="botao fantasma" href="/projetos/{{ projeto.id }}/entrevistas/{{ t.entrevista_id }}">{{ ic("arrow-left") }}Voltar à entrevista</a>{% endif %}
+  </div>
+  {% if not terminada %}<p class="nota" data-tarefa-dica>{{ ic("info", "icone-sm") }} Pode sair desta página: a tarefa continua, e um aviso aparece quando ela terminar.</p>{% endif %}
+</section>
+{% endblock %}

@@ -16,6 +16,7 @@ from starlette.datastructures import FormData
 from estudio.config import DESCRITORES_CONEXAO
 from estudio.domain.models import Usuario
 from estudio.servicos import Estudio
+from estudio.tarefas import Executor, TarefaEmAndamento
 from estudio.web import apresentacao
 from estudio.web.auth import token_csrf, usuario_da_sessao
 from estudio.web.seguranca import CAMPO_CSRF
@@ -68,8 +69,24 @@ def usuario_atual(request: Request) -> Usuario:
     return usuario
 
 
+def tarefas(request: Request) -> Executor:
+    return request.app.state.tarefas
+
+
 EstudioDep = Annotated[Estudio, Depends(estudio)]
 UsuarioDep = Annotated[Usuario, Depends(usuario_atual)]
+TarefasDep = Annotated[Executor, Depends(tarefas)]
+
+
+def exigir_projeto_livre(request: Request, projeto_id: str) -> None:
+    """Escrita síncrona num projeto com tarefa em andamento esperaria minutos pela trava do workspace.
+    Em vez de prender a requisição, recusa com a mensagem de quem está rodando e desde quando."""
+    if (outra := request.app.state.tarefas.ativa(projeto_id)) is not None:
+        raise TarefaEmAndamento(outra)
+
+
+def url_tarefa(tarefa_id: str) -> str:
+    return f"/tarefas/{tarefa_id}"
 
 
 def campos(request: Request, modelo: type[BaseModel]) -> Any:

@@ -18,6 +18,7 @@ from estudio.pipeline.ingest import ArquivoInvalido
 from estudio.pipeline.questionamento import PerguntaFechada
 from estudio.servicos import AcessoNegado, AvaliacaoInvalida, ConfirmacaoBloqueada
 from estudio.store.workspace import CaminhoInvalido, ErroWorkspace, NaoEncontrado
+from estudio.tarefas import TarefaEmAndamento
 from estudio.web.auth import LoginInvalido
 from estudio.web.base import NaoAutenticado, ir, mensagens_validacao, pagina
 from estudio.web.seguranca import CorpoGrande, CsrfInvalido
@@ -34,6 +35,7 @@ _MAPA: dict[type[BaseException], tuple[int, str, str | None]] = {
         "Só o papel admin vê e muda o LLM, as conexões e os preços. Peça a mudança a quem administra o Estúdio.",
     ),
     ErroConfiguracao: (400, "Configuração inválida", ""),
+    TarefaEmAndamento: (409, "Já há uma tarefa em andamento neste projeto", ""),
     TransicaoInvalida: (409, "Ação não permitida agora", ""),
     ConfirmacaoBloqueada: (409, "Ainda há perguntas abertas", ""),
     PerguntaFechada: (409, "Pergunta já respondida", ""),
@@ -46,6 +48,7 @@ _MAPA: dict[type[BaseException], tuple[int, str, str | None]] = {
     ErroConector: (502, "Serviço externo indisponível", ""),
     ErroLLM: (502, "Falha no modelo de linguagem", "Tente de novo em instantes."),
     ErroWorkspace: (409, "Conflito no repositório do projeto", "Recarregue a página e tente de novo."),
+    PermissionError: (403, "Acesso negado", ""),
     ValidationError: (400, "Dados inválidos", ""),
     ValueError: (400, "Dados inválidos", ""),
 }

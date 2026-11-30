@@ -17,11 +17,13 @@ from estudio.connectors import ConfiguracaoConectores
 from estudio.diagrams import renderizar
 from estudio.llm import ConfiguracaoLLM
 from estudio.servicos import Estudio
+from estudio.tarefas import ArmazemTarefas, Executor, FalhaTarefa
 from estudio.web import erros
+from estudio.web.apresentacao import ROTULOS_ETAPAS
 from estudio.web.auth import Autenticacao, AutenticacaoDev, LoginInvalido, RegistrarEvento
 from estudio.web.config import ConfiguracaoInvalida, ConfiguracaoWeb, ModoAuth, usuarios_dev
 from estudio.web.oidc import AutenticacaoEntra, config_entra
-from estudio.web.rotas import diagramas, entrevistas, historico, projetos, requisitos, sessao
+from estudio.web.rotas import diagramas, entrevistas, historico, projetos, requisitos, sessao, tarefas
 from estudio.web.seguranca import CabecalhosSeguranca, LimiteCorpo, politica_csp, protegida
 
 log = logging.getLogger("estudio.web")
@@ -37,6 +39,11 @@ def _autenticacao(cfg: ConfiguracaoWeb, cliente_idp: httpx.Client | None) -> Aut
             "(ESTUDIO_AUTH=entra)"
         )
     return AutenticacaoDev(usuarios_dev(cfg.usuarios_dev))
+
+
+def _falha(e: BaseException) -> FalhaTarefa:
+    status, titulo, detalhe = erros.descrever(e)
+    return FalhaTarefa(status=status, titulo=titulo, detalhe=detalhe)
 
 
 def _na_auditoria_global(estudio: Estudio) -> RegistrarEvento:
@@ -79,8 +86,12 @@ def criar_app(
     app.state.autenticacao = autenticacao
     app.state.registrar_evento = registrar_evento or _na_auditoria_global(estudio)
     app.state.cfg_web = cfg
+    # Análise, rodada de respostas, alteração, publicação e teste de LLM rodam aqui, fora da requisição.
+    app.state.tarefas = Executor(
+        ArmazemTarefas(cfg.dados / "tarefas"), trabalhadores=2, rotulos=ROTULOS_ETAPAS, descrever=_falha
+    )
 
-    for modulo in (sessao, projetos, entrevistas, requisitos, diagramas, historico):
+    for modulo in (sessao, projetos, entrevistas, requisitos, diagramas, historico, tarefas):
         app.include_router(modulo.router)
     app.mount("/static", StaticFiles(directory=_ESTATICOS), name="static")
     erros.registrar(app)
