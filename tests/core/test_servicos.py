@@ -8,7 +8,7 @@ import pytest
 
 from estudio.connectors import Conectores, ConfiguracaoConectores
 from estudio.connectors.fake import RastreadorFake
-from estudio.domain.models import StatusEntrevista, StatusPergunta, StatusRequisito
+from estudio.domain.models import Papel, StatusEntrevista, StatusPergunta, StatusRequisito, Usuario
 from estudio.domain.states import TransicaoInvalida
 from estudio.llm import ConfiguracaoLLM
 from estudio.llm.fake import LLMFake
@@ -18,6 +18,7 @@ from estudio.servicos import AcessoNegado, Arquivo, ConfirmacaoBloqueada, Estudi
 from .conftest import renderizar_falso
 
 SAMPLES = Path(__file__).parents[2] / "samples" / "transcricoes"
+CARLA = Usuario(login="carla", nome="Carla Aprovadora", papeis=frozenset({Papel.APROVADOR}))
 CASOS = [
     ("a-capital-giro-pj.txt", "Crédito PJ", "capital de giro", "PJ", 7, "836.159.274-19"),
     ("b-contestacao-cartao-pf.vtt", "Cartões PF", "cartão de crédito", "PF", 5, "4111 1111 1111 1111"),
@@ -87,20 +88,20 @@ def estudio(tmp_path, wiki):
     )
 
 
-def _ate_confirmar(estudio, analista, area, arquivo, area_negocio, produto, segmento, pii, literal):
+def _ate_confirmar(estudio, ana, area, arquivo, nome_area, produto, segmento, pii, literal):
     projeto = estudio.criar_projeto(
-        analista,
-        nome=f"Estúdio {area_negocio}",
+        ana,
+        nome=f"Estúdio {nome_area}",
         descricao="Entrevistas da área.",
         segmento=segmento,
         produtos=[produto],
     )
     ws = estudio.workspace(projeto.id)
     ent = estudio.criar_entrevista(
-        analista,
+        ana,
         projeto.id,
-        titulo=f"Entrevista {area_negocio}",
-        area=area_negocio,
+        titulo=f"Entrevista {nome_area}",
+        area=nome_area,
         entrevistados=["Área"],
         produto=produto,
         segmento=segmento,
@@ -108,10 +109,10 @@ def _ate_confirmar(estudio, analista, area, arquivo, area_negocio, produto, segm
     )
     original = (SAMPLES / arquivo).read_bytes()
     with pytest.raises(TransicaoInvalida):
-        estudio.carregar_transcricoes(area, projeto.id, ent.id, [Arquivo(arquivo, original)])
+        estudio.carregar_transcricoes(CARLA, projeto.id, ent.id, [Arquivo(arquivo, original)])
 
     (trn,) = estudio.carregar_transcricoes(
-        analista, projeto.id, ent.id, [Arquivo(f"C:\\Users\\x\\{arquivo}", original)]
+        ana, projeto.id, ent.id, [Arquivo(f"C:\\Users\\x\\{arquivo}", original)]
     )
     assert trn.pii_removidas == pii and trn.nome_arquivo == arquivo
     gravada = ws.ler_texto(f"entrevistas/{ent.id}/{trn.id}.md")
@@ -119,7 +120,7 @@ def _ate_confirmar(estudio, analista, area, arquivo, area_negocio, produto, segm
     bruto = estudio.raiz / "raw" / projeto.id / ent.id / f"{trn.id}.{trn.formato}"
     assert bruto.read_bytes() == original and not bruto.is_relative_to(ws.dir)
 
-    analise = estudio.analisar_entrevista(analista, projeto.id, ent.id)
+    analise = estudio.analisar_entrevista(ana, projeto.id, ent.id)
     r = analise.resultado
     assert len(r.requisitos) >= 10 and analise.conflitos, "os samples têm conflitos plantados"
     assert any(q.conflitos for q in r.requisitos)
@@ -132,7 +133,7 @@ def _ate_confirmar(estudio, analista, area, arquivo, area_negocio, produto, segm
     relatorio = ws.ler_texto(f"entrevistas/{ent.id}/analise.md")
     assert "**Provedor:** fake" in relatorio and "## Candidatos a conflito" in relatorio
 
-    rodada = estudio.iniciar_questionamento(analista, projeto.id, ent.id)
+    rodada = estudio.iniciar_questionamento(ana, projeto.id, ent.id)
     perguntas = {p.id: p for p in ws.listar_perguntas(ent.id)}
     fato = next(p for p in perguntas.values() if "política" in p.titulo)
     assert (fato.status, fato.evidencia) == (StatusPergunta.RESOLVIDA_POR_FONTE, "https://wiki/pol")
@@ -163,34 +164,34 @@ def _ate_confirmar(estudio, analista, area, arquivo, area_negocio, produto, segm
     return projeto, ent, ws
 
 
-@pytest.mark.parametrize(("arquivo", "area_negocio", "produto", "segmento", "pii", "literal"), CASOS)
+@pytest.mark.parametrize(("arquivo", "nome_area", "produto", "segmento", "pii", "literal"), CASOS)
 def test_ponta_a_ponta_com_llm_fake(
-    estudio, analista, area, arquivo, area_negocio, produto, segmento, pii, literal
+    estudio, ana, area, arquivo, nome_area, produto, segmento, pii, literal
 ):
-    *_, ws = _ate_confirmar(estudio, analista, area, arquivo, area_negocio, produto, segmento, pii, literal)
+    *_, ws = _ate_confirmar(estudio, ana, area, arquivo, nome_area, produto, segmento, pii, literal)
     historico = [(c.autor, c.mensagem.split(":")[0]) for c in reversed(ws.historico())]
     assert historico == [
-        ("Ana Analista", "projeto"),
-        ("Ana Analista", "entrevista(ENT-0001)"),
-        ("Ana Analista", "transcricoes(ENT-0001)"),
-        ("Ana Analista", "analisar(ENT-0001)"),
-        ("Ana Analista", "questionar(ENT-0001)"),
-        ("Bruno Negócio", "responder(ENT-0001)"),
-        ("Bruno Negócio", "responder(ENT-0001)"),
-        ("Bruno Negócio", "confirmar(ENT-0001)"),
+        ("Ana Souza", "projeto"),
+        ("Ana Souza", "entrevista(ENT-0001)"),
+        ("Ana Souza", "transcricoes(ENT-0001)"),
+        ("Ana Souza", "analisar(ENT-0001)"),
+        ("Ana Souza", "questionar(ENT-0001)"),
+        ("Bruno Lima", "responder(ENT-0001)"),
+        ("Bruno Lima", "responder(ENT-0001)"),
+        ("Bruno Lima", "confirmar(ENT-0001)"),
     ]
     agents = ws.ler_texto("AGENTS.md")
     assert "| entendimento_confirmado |" in agents and "### Perguntas abertas\n\n_Nenhum._" in agents
     assert ws.ler_texto("CLAUDE.md") == "@AGENTS.md\n"
 
 
-def test_aprovacao_e_publicacao(estudio, wiki, analista, area, aprovador):
-    projeto, ent, ws = _ate_confirmar(estudio, analista, area, *CASOS[0])
+def test_aprovacao_e_publicacao(estudio, wiki, ana, area, aprovador):
+    projeto, ent, ws = _ate_confirmar(estudio, ana, area, *CASOS[0])
     reaberta = estudio.reabrir_questionamento(area, projeto.id, ent.id)
     assert reaberta.status is StatusEntrevista.EM_QUESTIONAMENTO
     estudio.confirmar_entendimento(area, projeto.id, ent.id)
     rid = ws.listar_requisitos()[0].id
-    estudio.transicionar_requisito(analista, projeto.id, rid, "enviar_revisao")
+    estudio.transicionar_requisito(ana, projeto.id, rid, "enviar_revisao")
     with pytest.raises(TransicaoInvalida):
         estudio.transicionar_requisito(area, projeto.id, rid, "aprovar")
     estudio.transicionar_requisito(area, projeto.id, rid, "validar")
@@ -217,13 +218,13 @@ def test_aprovacao_e_publicacao(estudio, wiki, analista, area, aprovador):
     assert ws.historico()[0].autor == "Carla Aprovadora"
 
 
-def test_papeis_sem_permissao_sao_recusados(estudio, analista, area):
+def test_papeis_sem_permissao_sao_recusados(estudio, ana, area, aprovador):
     with pytest.raises(AcessoNegado):
-        estudio.criar_projeto(area, nome="Proibido", descricao="x", segmento="PF", produtos=[])
-    projeto = estudio.criar_projeto(analista, nome="Permitido", descricao="x", segmento="PF", produtos=[])
+        estudio.criar_projeto(aprovador, nome="Proibido", descricao="x", segmento="PF", produtos=[])
+    projeto = estudio.criar_projeto(ana, nome="Permitido", descricao="x", segmento="PF", produtos=[])
     with pytest.raises(AcessoNegado):
         estudio.criar_entrevista(
-            area,
+            aprovador,
             projeto.id,
             titulo="t",
             area="a",
@@ -233,7 +234,7 @@ def test_papeis_sem_permissao_sao_recusados(estudio, analista, area):
             data="2026-11-20",
         )
     ent = estudio.criar_entrevista(
-        analista,
+        ana,
         projeto.id,
         titulo="t",
         area="a",
@@ -259,15 +260,15 @@ def test_configurado_monta_llm_e_conectores_pela_configuracao(tmp_path):
     assert [f.nome for f in estudio.conectores.fontes] == ["fake"]
 
 
-def test_reanalise_substitui_rascunhos_da_entrevista_e_preserva_o_resto(estudio, analista):
+def test_reanalise_substitui_rascunhos_da_entrevista_e_preserva_o_resto(estudio, ana):
     projeto = estudio.criar_projeto(
-        analista, nome="Reanálise", descricao="x", segmento="PJ", produtos=["capital de giro"]
+        ana, nome="Reanálise", descricao="x", segmento="PJ", produtos=["capital de giro"]
     )
     ws = estudio.workspace(projeto.id)
 
     def analisada(arquivo):
         ent = estudio.criar_entrevista(
-            analista,
+            ana,
             projeto.id,
             titulo=arquivo,
             area="Área",
@@ -277,8 +278,8 @@ def test_reanalise_substitui_rascunhos_da_entrevista_e_preserva_o_resto(estudio,
             data="2026-11-20",
         )
         conteudo = (SAMPLES / arquivo).read_bytes()
-        estudio.carregar_transcricoes(analista, projeto.id, ent.id, [Arquivo(arquivo, conteudo)])
-        estudio.analisar_entrevista(analista, projeto.id, ent.id)
+        estudio.carregar_transcricoes(ana, projeto.id, ent.id, [Arquivo(arquivo, conteudo)])
+        estudio.analisar_entrevista(ana, projeto.id, ent.id)
         return ent
 
     analisada(CASOS[1][0])
@@ -286,7 +287,7 @@ def test_reanalise_substitui_rascunhos_da_entrevista_e_preserva_o_resto(estudio,
     diagramas_da_outra = {d.id: d for d in ws.listar_diagramas()}
     ent = analisada(CASOS[0][0])
     primeira = [r for r in ws.listar_requisitos() if r.id not in da_outra]
-    revisado = estudio.transicionar_requisito(analista, projeto.id, primeira[-1].id, "enviar_revisao")
+    revisado = estudio.transicionar_requisito(ana, projeto.id, primeira[-1].id, "enviar_revisao")
     rascunhos = {r.id for r in primeira[:-1]}
     so_de_rascunhos = {
         d.id
@@ -297,9 +298,9 @@ def test_reanalise_substitui_rascunhos_da_entrevista_e_preserva_o_resto(estudio,
 
     complemento = "Fábio (Crédito PJ): O sistema precisa avisar o gerente cinco dias antes do vencimento."
     estudio.carregar_transcricoes(
-        analista, projeto.id, ent.id, [Arquivo("complemento.txt", complemento.encode())]
+        ana, projeto.id, ent.id, [Arquivo("complemento.txt", complemento.encode())]
     )
-    estudio.analisar_entrevista(analista, projeto.id, ent.id)
+    estudio.analisar_entrevista(ana, projeto.id, ent.id)
 
     depois = {r.id: r for r in ws.listar_requisitos()}
     assert all(depois[i] == r for i, r in da_outra.items())
@@ -315,9 +316,9 @@ def test_reanalise_substitui_rascunhos_da_entrevista_e_preserva_o_resto(estudio,
     assert "; substitui " in ws.historico()[0].mensagem
 
 
-def test_listar_projetos_le_cada_workspace(estudio, analista):
+def test_listar_projetos_le_cada_workspace(estudio, ana):
     assert estudio.listar_projetos() == []
-    b = estudio.criar_projeto(analista, nome="Beta", descricao="x", segmento="PF", produtos=[])
-    a = estudio.criar_projeto(analista, nome="Alfa", descricao="x", segmento="PJ", produtos=["giro"])
+    b = estudio.criar_projeto(ana, nome="Beta", descricao="x", segmento="PF", produtos=[])
+    a = estudio.criar_projeto(ana, nome="Alfa", descricao="x", segmento="PJ", produtos=["giro"])
     (estudio.raiz / "workspaces" / "Nao_Slug").mkdir()
     assert estudio.listar_projetos() == [a, b]

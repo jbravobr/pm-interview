@@ -55,8 +55,7 @@ def markdown(texto: str) -> Markup:
 
 
 ROTULOS: dict[object, str] = {
-    Papel.ANALISTA: "Analista",
-    Papel.AREA_NEGOCIO: "Área de negócio",
+    Papel.AREA: "Área de negócio",
     Papel.APROVADOR: "Aprovador",
     Papel.ADMIN: "Admin",
     TipoRequisito.FUNCIONAL: "Funcional",

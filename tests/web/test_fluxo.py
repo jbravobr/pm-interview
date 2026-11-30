@@ -136,7 +136,6 @@ def test_fluxo_completo_ate_publicar(nav: Navegador, app):
     rid = next(r.id for r in ws.listar_requisitos() if r.decisoes)
     url = f"/projetos/{projeto}/requisitos/{rid}"
     pagina = nav.get(url).text
-    assert "Enviar para revisão" not in pagina, "área de negócio não envia para revisão"
     r = nav.post(f"{url}/transicoes", {"evento": "validar"})
     assert r.status_code == 409 and "Ação não permitida agora" in r.text and "Traceback" not in r.text
 
@@ -175,14 +174,14 @@ def test_fluxo_completo_ate_publicar(nav: Navegador, app):
 
     autores = [(c.autor, c.mensagem.split("(")[0]) for c in reversed(ws.historico())]
     assert autores[:5] == [
-        ("Ana Analista", "projeto: cria Atendimento Integrado"),
-        ("Ana Analista", "entrevista"),
-        ("Ana Analista", "transcricoes"),
-        ("Ana Analista", "analisar"),
-        ("Ana Analista", "questionar"),
+        ("Ana Souza", "projeto: cria Atendimento Integrado"),
+        ("Ana Souza", "entrevista"),
+        ("Ana Souza", "transcricoes"),
+        ("Ana Souza", "analisar"),
+        ("Ana Souza", "questionar"),
     ]
     assert autores[-1] == ("Carla Aprovadora", "publicar")
-    assert {a for a, _ in autores} == {"Ana Analista", "Bruno Negócio", "Carla Aprovadora"}
+    assert {a for a, _ in autores} == {"Ana Souza", "Bruno Lima", "Carla Aprovadora"}
 
 
 def test_telas_de_leitura(nav: Navegador, app):

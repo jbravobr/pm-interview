@@ -22,13 +22,13 @@ def renderizar_falso(modelo) -> ArtefatosFalsos:
 
 
 @pytest.fixture
-def analista() -> Usuario:
-    return Usuario(login="ana", nome="Ana Analista", papeis=frozenset({Papel.ANALISTA}))
+def ana() -> Usuario:
+    return Usuario(login="ana", nome="Ana Souza", papeis=frozenset({Papel.AREA}))
 
 
 @pytest.fixture
 def area() -> Usuario:
-    return Usuario(login="bruno", nome="Bruno Negócio", papeis=frozenset({Papel.AREA_NEGOCIO}))
+    return Usuario(login="bruno", nome="Bruno Lima", papeis=frozenset({Papel.AREA}))
 
 
 @pytest.fixture

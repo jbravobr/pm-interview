@@ -64,7 +64,7 @@
 {% else %}
 
 {% if not atual %}
-{% call estado_vazio("message-circle-question", "O questionamento ainda não começou", "Depois da análise, a analista inicia o questionamento: os fatos que as fontes de conhecimento respondem saem da lista, e o resto vira a rodada 1 para a área.") %}
+{% call estado_vazio("message-circle-question", "O questionamento ainda não começou", "Depois da análise, a área inicia o questionamento: os fatos que as fontes de conhecimento respondem saem da lista, e o resto vira a rodada 1 para a área.") %}
 <a class="botao secundario" href="{{ base }}">{{ ic("arrow-left") }}Voltar à entrevista</a>
 {% endcall %}
 {% else %}
@@ -127,7 +127,7 @@
     </li>
     {% endfor %}
   </ol>
-  <p class="nota">{{ ic("lock", "icone-sm") }} Só analista e área de negócio respondem às perguntas.</p>
+  <p class="nota">{{ ic("lock", "icone-sm") }} Só a área de negócio responde às perguntas.</p>
   {% elif fronteira_vazia %}
   <div class="aviso aviso-sucesso">{{ ic("circle-check") }}<p>Fronteira vazia: não há pergunta aberta nem suspensa. A área pode confirmar o entendimento compartilhado.</p></div>
   {% else %}
@@ -158,7 +158,7 @@
     <p class="nota" id="confirmar-ajuda">
       {% if pode_confirmar %}Todas as perguntas foram respondidas ou resolvidas pelas fontes. Confirmar fecha o questionamento e libera os requisitos para aprovação.
       {% elif not em_questionamento %}Disponível só durante o questionamento.
-      {% else %}Libera quando nenhuma pergunta estiver aberta ou suspensa, para analista ou área de negócio.{% endif %}
+      {% else %}Libera quando nenhuma pergunta estiver aberta ou suspensa, para a área de negócio.{% endif %}
     </p>
   </div>
   <form method="post" action="{{ base }}/confirmar">

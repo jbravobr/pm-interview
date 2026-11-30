@@ -33,6 +33,7 @@ from estudio.web.oidc import (
     config_entra,
     guardar_transacao,
     login_de,
+    regras_papel,
     retirar_transacao,
 )
 
@@ -42,13 +43,13 @@ TENANT = "72f988bf-86f1-41af-91ab-2d7cd011db47"
 CLIENTE = "0b1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c4d"
 SEGREDO = "segredo-do-cliente-xyz"
 OID = "a1b2c3d4-e5f6-4789-8abc-def012345678"
-GRUPO_ANALISTA = "5a5a5a5a-1111-4222-8333-444444444444"
+GRUPO_AREA = "5a5a5a5a-1111-4222-8333-444444444444"
 EMISSOR = f"https://login.microsoftonline.com/{TENANT}/v2.0"
 BASE = f"https://login.microsoftonline.com/{TENANT}"
 TOKEN_URL = f"{BASE}/oauth2/v2.0/token"
 SAIDA_URL = f"{BASE}/oauth2/v2.0/logout"
 RETORNO = "https://estudio.exemplo/auth/callback"
-PAPEIS = f"analista={GRUPO_ANALISTA},aprovador=Estudio.Aprovador,admin=Estudio.Admin"
+PAPEIS = f"area={GRUPO_AREA},aprovador=Estudio.Aprovador,admin=Estudio.Admin"
 SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{1,62}$")
 
 
@@ -67,7 +68,7 @@ class IdpFalso:
         self.chaves = {"k1": _rsa()}
         self.publicadas = {"k1"}
         self.kid = "k1"
-        self.claims: dict = {"groups": [GRUPO_ANALISTA], "roles": ["Estudio.Aprovador"]}
+        self.claims: dict = {"groups": [GRUPO_AREA], "roles": ["Estudio.Aprovador"]}
         self.forjar: Callable[[dict], str] | None = None
         self.certificado: x509.Certificate | None = None
         self.codigos: dict[str, dict[str, str]] = {}
@@ -234,10 +235,10 @@ def test_fluxo_feliz_pkce_sessao_e_evento(cliente: TestClient, idp: IdpFalso, ev
     assert (r.status_code, r.headers["location"]) == (303, "/projetos")
     sessao = _sessao(cliente)
     assert "oidc" not in sessao and sessao["usuario"]["login"] == "maria-silva-a1b2c3d4"
-    assert sorted(sessao["usuario"]["papeis"]) == ["analista", "aprovador"]
+    assert sorted(sessao["usuario"]["papeis"]) == ["aprovador", "area"]
     assert abs(sessao["expira"] - (time.time() + 8 * 3600)) < 60
     assert eventos == [
-        ("auth.login", "maria-silva-a1b2c3d4", {"papeis": ["analista", "aprovador"], "sessao": sessao["sid"]})
+        ("auth.login", "maria-silva-a1b2c3d4", {"papeis": ["aprovador", "area"], "sessao": sessao["sid"]})
     ]
     pagina = cliente.get("/projetos")
     assert pagina.status_code == 200 and "Maria Silva" in pagina.text
@@ -344,9 +345,9 @@ def test_kid_desconhecido_recarrega_o_jwks_uma_vez(cliente: TestClient, idp: Idp
 @pytest.mark.parametrize(
     ("claims", "papeis"),
     [
-        ({"groups": [GRUPO_ANALISTA.upper()], "roles": []}, ["analista"]),
+        ({"groups": [GRUPO_AREA.upper()], "roles": []}, ["area"]),
         ({"groups": [], "roles": ["Estudio.Aprovador", "Estudio.Admin"]}, ["admin", "aprovador"]),
-        ({"groups": [GRUPO_ANALISTA], "roles": ["Outro.Role"]}, ["analista"]),
+        ({"groups": [GRUPO_AREA], "roles": ["Outro.Role"]}, ["area"]),
     ],
     ids=["grupo", "app-roles", "role-sem-mapa-ignorado"],
 )
@@ -361,7 +362,7 @@ def test_grupos_e_app_roles_viram_papeis(cliente, idp, claims, papeis):
     [
         {},
         {"groups": ["Estudio.Admin"]},
-        {"roles": [GRUPO_ANALISTA]},
+        {"roles": [GRUPO_AREA]},
     ],
     ids=["sem-claims", "grupo-com-nome-de-role", "role-com-guid-de-grupo"],
 )
@@ -456,6 +457,15 @@ def test_retorno_do_provedor_nao_existe_no_login_dev(nav):
     assert nav.get("/projetos", follow_redirects=False).status_code == 303
 
 
+def test_papeis_antigos_no_mapa_do_entra_viram_area():
+    regras = regras_papel(f"analista={GRUPO_AREA},area_negocio=Estudio.Negocio,aprovador=Estudio.Aprovador")
+    assert [(r.claim, r.papel) for r in regras] == [
+        ("groups", Papel.AREA),
+        ("roles", Papel.AREA),
+        ("roles", Papel.APROVADOR),
+    ]
+
+
 @pytest.mark.parametrize(
     ("extra", "trecho"),
     [
@@ -466,7 +476,7 @@ def test_retorno_do_provedor_nao_existe_no_login_dev(nav):
         ({"entra_redirect_uri": "http://estudio.exemplo/auth/callback"}, "http só em localhost"),
         ({"entra_redirect_uri": "https://estudio.exemplo/entrar"}, "/auth/callback"),
         ({"entra_papeis": "chefe=Estudio.Chefe"}, "papel 'chefe' não existe"),
-        ({"entra_papeis": "analista="}, "sem grupo nem app role"),
+        ({"entra_papeis": "area="}, "sem grupo nem app role"),
     ],
 )
 def test_configuracao_entra_invalida_nao_sobe_e_nao_ecoa_segredo(tmp_path, extra, trecho):
@@ -493,7 +503,7 @@ def test_login_e_slug_deterministico_sem_colisao_entre_homonimos():
 
 def test_sessao_expira_no_tempo_maximo_mesmo_com_cookie_renovado():
     sessao: dict = {}
-    usuario = Usuario(login="ana", nome="Ana", papeis=frozenset({Papel.ANALISTA}))
+    usuario = Usuario(login="ana", nome="Ana", papeis=frozenset({Papel.AREA}))
     abrir_sessao(sessao, usuario, dt.timedelta(hours=1))
     assert usuario_da_sessao(sessao) == usuario
     sessao["expira"] = int(time.time()) - 1

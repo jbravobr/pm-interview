@@ -104,13 +104,13 @@ def estudio(tmp_path, llm, relogio):
     )
 
 
-def _arvore(estudio, analista):
+def _arvore(estudio, ana):
     """Entrevista analisada com as perguntas trocadas pela árvore dos testes, já em questionamento."""
     projeto = estudio.criar_projeto(
-        analista, nome="Crédito PJ", descricao="Testes.", segmento="PJ", produtos=["capital de giro"]
+        ana, nome="Crédito PJ", descricao="Testes.", segmento="PJ", produtos=["capital de giro"]
     )
     ent = estudio.criar_entrevista(
-        analista,
+        ana,
         projeto.id,
         titulo="Renovação",
         area="Crédito PJ",
@@ -120,11 +120,11 @@ def _arvore(estudio, analista):
         data="2026-11-20",
     )
     conteudo = (SAMPLES / "a-capital-giro-pj.txt").read_bytes()
-    estudio.carregar_transcricoes(analista, projeto.id, ent.id, [Arquivo("a.txt", conteudo)])
-    estudio.analisar_entrevista(analista, projeto.id, ent.id)
+    estudio.carregar_transcricoes(ana, projeto.id, ent.id, [Arquivo("a.txt", conteudo)])
+    estudio.analisar_entrevista(ana, projeto.id, ent.id)
     ws = estudio.workspace(projeto.id)
     requisitos = [r.id for r in ws.listar_requisitos()]
-    with ws.transacao(analista, "teste: árvore de perguntas") as w:
+    with ws.transacao(ana, "teste: árvore de perguntas") as w:
         for p in w.listar_perguntas(ent.id):
             w.salvar_pergunta(p.model_copy(update={"status": StatusPergunta.DESCARTADA}))
         for n, (pid, deps) in enumerate(ARVORE.items()):
@@ -141,7 +141,7 @@ def _arvore(estudio, analista):
                     afeta=[requisitos[n]],
                 )
             )
-    estudio.iniciar_questionamento(analista, projeto.id, ent.id)
+    estudio.iniciar_questionamento(ana, projeto.id, ent.id)
     return projeto.id, ent.id, ws
 
 
@@ -154,8 +154,8 @@ def _status(ws, ent):
     return {p.id: p.status for p in ws.listar_perguntas(ent) if p.status is not StatusPergunta.DESCARTADA}
 
 
-def test_rodadas_da_arvore(estudio, analista, area):
-    projeto, ent, ws = _arvore(estudio, analista)
+def test_rodadas_da_arvore(estudio, ana, area):
+    projeto, ent, ws = _arvore(estudio, ana)
     assert {p.id: p.rodada for p in fronteira(ws.listar_perguntas(ent))} == {P1: 1, P6: 1}
     _responder_tudo(estudio, area, projeto, ent, ws)
     rodadas = {p.id: p.rodada for p in ws.listar_perguntas(ent) if p.id in ARVORE}
@@ -163,8 +163,8 @@ def test_rodadas_da_arvore(estudio, analista, area):
     assert all(p.decisao_id for p in ws.listar_perguntas(ent) if p.id in ARVORE)
 
 
-def test_alterar_folha_nao_reabre_nada_e_substitui_a_decisao(estudio, llm, analista, area):
-    projeto, ent, ws = _arvore(estudio, analista)
+def test_alterar_folha_nao_reabre_nada_e_substitui_a_decisao(estudio, llm, ana, area):
+    projeto, ent, ws = _arvore(estudio, ana)
     _responder_tudo(estudio, area, projeto, ent, ws)
     estudio.confirmar_entendimento(area, projeto, ent)
     antes = ws.ler_pergunta(P6)
@@ -185,8 +185,8 @@ def test_alterar_folha_nao_reabre_nada_e_substitui_a_decisao(estudio, llm, anali
     assert llm.chamadas.count("avaliar_impacto") == 1
 
 
-def test_alterar_raiz_reabre_filhos_e_suspende_netos(estudio, llm, analista, area):
-    projeto, ent, ws = _arvore(estudio, analista)
+def test_alterar_raiz_reabre_filhos_e_suspende_netos(estudio, llm, ana, area):
+    projeto, ent, ws = _arvore(estudio, ana)
     _responder_tudo(estudio, area, projeto, ent, ws)
 
     av = estudio.avaliar_alteracao(area, projeto, P1, "Opção B, com exceção para rating A", "Mudou a alçada.")
@@ -223,8 +223,8 @@ def test_alterar_raiz_reabre_filhos_e_suspende_netos(estudio, llm, analista, are
 
 
 @pytest.mark.parametrize(("acao", "esperado"), [("manter", "respondida"), ("reabrir", "aberta")])
-def test_responder_o_filho_reavalia_o_neto(estudio, llm, analista, area, acao, esperado):
-    projeto, ent, ws = _arvore(estudio, analista)
+def test_responder_o_filho_reavalia_o_neto(estudio, llm, ana, area, acao, esperado):
+    projeto, ent, ws = _arvore(estudio, ana)
     _responder_tudo(estudio, area, projeto, ent, ws)
     estudio.alterar_resposta(area, projeto, P1, "2", "Mudou a alçada.")
     resposta_p3 = ws.ler_pergunta(P3).resposta
@@ -248,12 +248,12 @@ def test_responder_o_filho_reavalia_o_neto(estudio, llm, analista, area, acao, e
     assert ws.ler_pergunta(P5).status is StatusPergunta.RESPONDIDA
 
 
-def test_alterar_depois_de_publicada_volta_requisito_a_rascunho(estudio, analista, area, aprovador):
-    projeto, ent, ws = _arvore(estudio, analista)
+def test_alterar_depois_de_publicada_volta_requisito_a_rascunho(estudio, ana, area, aprovador):
+    projeto, ent, ws = _arvore(estudio, ana)
     _responder_tudo(estudio, area, projeto, ent, ws)
     estudio.confirmar_entendimento(area, projeto, ent)
     rid = ws.ler_pergunta(P6).afeta[0]
-    for usuario, evento in [(analista, "enviar_revisao"), (area, "validar"), (aprovador, "aprovar")]:
+    for usuario, evento in [(ana, "enviar_revisao"), (area, "validar"), (aprovador, "aprovar")]:
         estudio.transicionar_requisito(usuario, projeto, rid, evento)
     estudio.publicar(aprovador, projeto, ent, chave_rastreador="CRED")
     assert ws.ler_requisito(rid).status is StatusRequisito.PUBLICADO
@@ -271,22 +271,22 @@ def test_alterar_depois_de_publicada_volta_requisito_a_rascunho(estudio, analist
     assert evento.alvo == rid and evento.detalhes["de"] == "publicado"
 
 
-def test_requisito_aprovado_volta_a_rascunho(estudio, analista, area, aprovador):
-    projeto, ent, ws = _arvore(estudio, analista)
+def test_requisito_aprovado_volta_a_rascunho(estudio, ana, area, aprovador):
+    projeto, ent, ws = _arvore(estudio, ana)
     _responder_tudo(estudio, area, projeto, ent, ws)
     rid = ws.ler_pergunta(P1).afeta[0]
-    for usuario, evento in [(analista, "enviar_revisao"), (area, "validar"), (aprovador, "aprovar")]:
+    for usuario, evento in [(ana, "enviar_revisao"), (area, "validar"), (aprovador, "aprovar")]:
         estudio.transicionar_requisito(usuario, projeto, rid, evento)
 
-    av = estudio.avaliar_alteracao(analista, projeto, P1, "2", "Alçada nova.")
+    av = estudio.avaliar_alteracao(ana, projeto, P1, "2", "Alçada nova.")
     assert av.revisar == [rid], "a pré-visualização mostra o requisito que perde a aprovação"
-    estudio.confirmar_alteracao(analista, projeto, av.token)
+    estudio.confirmar_alteracao(ana, projeto, av.token)
 
     assert ws.ler_requisito(rid).status is StatusRequisito.RASCUNHO
 
 
-def test_descendente_sem_veredicto_reabre_e_veredicto_estranho_e_ignorado(estudio, llm, analista, area):
-    projeto, ent, ws = _arvore(estudio, analista)
+def test_descendente_sem_veredicto_reabre_e_veredicto_estranho_e_ignorado(estudio, llm, ana, area):
+    projeto, ent, ws = _arvore(estudio, ana)
     _responder_tudo(estudio, area, projeto, ent, ws)
     llm.saida_impacto = {
         "veredictos": [
@@ -308,13 +308,13 @@ def test_descendente_sem_veredicto_reabre_e_veredicto_estranho_e_ignorado(estudi
     assert _status(ws, ent)[P6] is StatusPergunta.RESPONDIDA
 
 
-def test_confirmacao_recusa_token_vencido_de_outro_ou_de_arvore_que_mudou(estudio, relogio, analista, area):
-    projeto, ent, ws = _arvore(estudio, analista)
+def test_confirmacao_recusa_token_vencido_de_outro_ou_de_arvore_que_mudou(estudio, relogio, ana, area):
+    projeto, ent, ws = _arvore(estudio, ana)
     _responder_tudo(estudio, area, projeto, ent, ws)
 
     av = estudio.avaliar_alteracao(area, projeto, P6, "2", "Motivo.")
     with pytest.raises(AcessoNegado):
-        estudio.confirmar_alteracao(analista, projeto, av.token)
+        estudio.confirmar_alteracao(ana, projeto, av.token)
     with pytest.raises(AvaliacaoInvalida):
         estudio.confirmar_alteracao(area, projeto, "token-inventado")
     relogio.avancar(minutes=31)
@@ -322,7 +322,7 @@ def test_confirmacao_recusa_token_vencido_de_outro_ou_de_arvore_que_mudou(estudi
         estudio.confirmar_alteracao(area, projeto, av.token)
 
     av = estudio.avaliar_alteracao(area, projeto, P6, "2", "Motivo.")
-    estudio.alterar_resposta(analista, projeto, P1, "2", "Outra pessoa alterou antes.")
+    estudio.alterar_resposta(ana, projeto, P1, "2", "Outra pessoa alterou antes.")
     with pytest.raises(AvaliacaoInvalida, match="mudaram"):
         estudio.confirmar_alteracao(area, projeto, av.token)
     assert len(ws.ler_pergunta(P6).historico) == 0
@@ -333,8 +333,8 @@ def test_confirmacao_recusa_token_vencido_de_outro_ou_de_arvore_que_mudou(estudi
         estudio.confirmar_alteracao(area, projeto, av.token)
 
 
-def test_alteracao_recusa_pergunta_sem_resposta_resposta_igual_e_motivo_vazio(estudio, analista, area):
-    projeto, ent, _ws = _arvore(estudio, analista)
+def test_alteracao_recusa_pergunta_sem_resposta_resposta_igual_e_motivo_vazio(estudio, ana, area):
+    projeto, ent, _ws = _arvore(estudio, ana)
     with pytest.raises(ValueError, match="não tem resposta vigente"):
         estudio.alterar_resposta(area, projeto, P1, "2", "Motivo.")
     estudio.responder_perguntas(area, projeto, ent, {P1: "1"})
@@ -344,9 +344,9 @@ def test_alteracao_recusa_pergunta_sem_resposta_resposta_igual_e_motivo_vazio(es
         estudio.alterar_resposta(area, projeto, P1, "2", "   ")
 
 
-def test_pergunta_resolvida_por_fonte_alterada_vira_decisao_humana(estudio, analista, area):
-    projeto, _ent, ws = _arvore(estudio, analista)
-    with ws.transacao(analista, "teste: fato resolvido") as w:
+def test_pergunta_resolvida_por_fonte_alterada_vira_decisao_humana(estudio, ana, area):
+    projeto, _ent, ws = _arvore(estudio, ana)
+    with ws.transacao(ana, "teste: fato resolvido") as w:
         p = w.ler_pergunta(P6)
         w.salvar_pergunta(
             p.model_copy(
@@ -366,16 +366,16 @@ def test_pergunta_resolvida_por_fonte_alterada_vira_decisao_humana(estudio, anal
     assert p.historico[0].respondida_por == "sistema" and r.decisao.substitui is None
 
 
-def test_motivo_e_resposta_passam_pelo_redator(estudio, analista, area):
-    projeto, ent, ws = _arvore(estudio, analista)
+def test_motivo_e_resposta_passam_pelo_redator(estudio, ana, area):
+    projeto, ent, ws = _arvore(estudio, ana)
     _responder_tudo(estudio, area, projeto, ent, ws)
     estudio.alterar_resposta(area, projeto, P6, "Ligar para 836.159.274-19", "Pedido do CPF 836.159.274-19")
     texto = ws.arquivo_auditoria.read_text(encoding="utf-8") + ws.ler_texto(f"perguntas/{P6}.yaml")
     assert "836.159.274-19" not in texto and "[CPF]" in texto
 
 
-def test_auditoria_da_alteracao_e_qa_reconstruido_com_historico(estudio, analista, area):
-    projeto, ent, ws = _arvore(estudio, analista)
+def test_auditoria_da_alteracao_e_qa_reconstruido_com_historico(estudio, ana, area):
+    projeto, ent, ws = _arvore(estudio, ana)
     _responder_tudo(estudio, area, projeto, ent, ws)
     av = estudio.avaliar_alteracao(area, projeto, P1, "2", "Alçada nova.")
     estudio.confirmar_alteracao(area, projeto, av.token)
@@ -407,24 +407,24 @@ def test_auditoria_da_alteracao_e_qa_reconstruido_com_historico(estudio, analist
     assert (alteracao.anterior, alteracao.motivo) == (alterar.detalhes["antes"], "Alçada nova.")
 
 
-def test_rascunho_agrupado_retomado_por_outro_login_e_progresso(estudio, relogio, analista, area, aprovador):
-    projeto, ent, ws = _arvore(estudio, analista)
+def test_rascunho_agrupado_retomado_por_outro_login_e_progresso(estudio, relogio, ana, area, aprovador):
+    projeto, ent, ws = _arvore(estudio, ana)
     commits = len(ws.historico())
 
-    assert estudio.salvar_rascunho(analista, projeto, P1, "Opção B, pens").gravado
-    adiado = estudio.salvar_rascunho(analista, projeto, P1, "Opção B, pensando melhor")
+    assert estudio.salvar_rascunho(ana, projeto, P1, "Opção B, pens").gravado
+    adiado = estudio.salvar_rascunho(ana, projeto, P1, "Opção B, pensando melhor")
     assert not adiado.gravado and 0 < adiado.espera_s <= 30
     assert ws.ler_pergunta(P1).rascunho == "Opção B, pens" and len(ws.historico()) == commits + 1
-    assert estudio.salvar_rascunho(analista, projeto, P1, "Opção B, pensando melhor", forcar=True).gravado
+    assert estudio.salvar_rascunho(ana, projeto, P1, "Opção B, pensando melhor", forcar=True).gravado
     relogio.avancar(seconds=31)
-    assert estudio.salvar_rascunho(analista, projeto, P1, "Opção B, decidido").gravado
+    assert estudio.salvar_rascunho(ana, projeto, P1, "Opção B, decidido").gravado
     assert len(ws.historico()) == commits + 3
 
     p = ws.ler_pergunta(P1)
     assert (p.rascunho, p.rascunho_por, p.status) == ("Opção B, decidido", "ana", StatusPergunta.ABERTA)
     (retomada,) = estudio.retomadas(area)
     assert retomada.rascunho is None and retomada.progresso.rascunhos == 1, "o rascunho é de outra pessoa"
-    (minha,) = estudio.retomadas(analista, projeto)
+    (minha,) = estudio.retomadas(ana, projeto)
     assert minha.rascunho.id == P1 and minha.progresso == progresso(ws.listar_perguntas(ent))
     assert (minha.progresso.total, minha.progresso.respondidas, minha.progresso.abertas) == (6, 0, 6)
 
@@ -434,7 +434,7 @@ def test_rascunho_agrupado_retomado_por_outro_login_e_progresso(estudio, relogio
     fases = [e.detalhes["fase"] for e in estudio.auditoria(projeto).consultar(acao="pergunta.rascunho")]
     assert fases == ["primeiro", "enviado"]
     with pytest.raises(PerguntaFechada):
-        estudio.salvar_rascunho(analista, projeto, P1, "tarde demais")
+        estudio.salvar_rascunho(ana, projeto, P1, "tarde demais")
     with pytest.raises(AcessoNegado):
         estudio.salvar_rascunho(aprovador, projeto, P6, "aprovador não rascunha")
 
@@ -444,50 +444,50 @@ def _visto(estudio, projeto, ws, pid):
 
 
 def test_rascunho_forcado_faz_no_maximo_um_commit_a_cada_5_s_por_usuario_e_pergunta(
-    estudio, relogio, analista, area
+    estudio, relogio, ana, area
 ):
-    projeto, _, ws = _arvore(estudio, analista)
+    projeto, _, ws = _arvore(estudio, ana)
     commits = len(ws.historico())
 
-    assert estudio.salvar_rascunho(analista, projeto, P1, "beacon 1", forcar=True).gravado
-    assert estudio.salvar_rascunho(analista, projeto, P1, "beacon 2", forcar=True).gravado
+    assert estudio.salvar_rascunho(ana, projeto, P1, "beacon 1", forcar=True).gravado
+    assert estudio.salvar_rascunho(ana, projeto, P1, "beacon 2", forcar=True).gravado
     assert len(ws.historico()) == commits + 1, "o excesso não faz commit"
     assert ws.ler_pergunta(P1).rascunho == "beacon 1", "o excesso não toca a cópia de trabalho"
     assert _visto(estudio, projeto, ws, P1).rascunho == "beacon 2"
 
     assert estudio.salvar_rascunho(area, projeto, P1, "outra pessoa", forcar=True).gravado
-    assert estudio.salvar_rascunho(analista, projeto, P2, "outra pergunta", forcar=True).gravado
+    assert estudio.salvar_rascunho(ana, projeto, P2, "outra pergunta", forcar=True).gravado
     assert len(ws.historico()) == commits + 3
 
     relogio.avancar(seconds=5)
-    assert estudio.salvar_rascunho(analista, projeto, P1, "beacon 3", forcar=True).gravado
+    assert estudio.salvar_rascunho(ana, projeto, P1, "beacon 3", forcar=True).gravado
     assert len(ws.historico()) == commits + 4
     assert ws.ler_em(f"perguntas/{P1}.yaml", "HEAD").count("beacon 3") == 1
     assert estudio.pendentes.ler(projeto, P1) is None, "o commit apaga o pendente"
 
 
-def _pendente_de_ana(estudio, analista, projeto):
-    assert estudio.salvar_rascunho(analista, projeto, P1, "primeiro", forcar=True).gravado
-    assert estudio.salvar_rascunho(analista, projeto, P1, "pendente de ana", forcar=True).gravado
+def _pendente_de_ana(estudio, ana, projeto):
+    assert estudio.salvar_rascunho(ana, projeto, P1, "primeiro", forcar=True).gravado
+    assert estudio.salvar_rascunho(ana, projeto, P1, "pendente de ana", forcar=True).gravado
     assert estudio.pendentes.ler(projeto, P1).texto == "pendente de ana"
 
 
-def test_rascunho_pendente_de_a_nao_entra_no_commit_de_b(estudio, analista, area):
-    projeto, _, ws = _arvore(estudio, analista)
-    _pendente_de_ana(estudio, analista, projeto)
+def test_rascunho_pendente_de_a_nao_entra_no_commit_de_b(estudio, ana, area):
+    projeto, _, ws = _arvore(estudio, ana)
+    _pendente_de_ana(estudio, ana, projeto)
     assert estudio.salvar_rascunho(area, projeto, P2, "texto do bruno", forcar=True).gravado
 
     (ultimo, *_) = ws.historico()
     mudados = [caminho for _, caminho in ws.alteracoes(ultimo.sha)]
-    assert ultimo.autor == "Bruno Negócio" and f"perguntas/{P2}.yaml" in mudados
+    assert ultimo.autor == "Bruno Lima" and f"perguntas/{P2}.yaml" in mudados
     assert f"perguntas/{P1}.yaml" not in mudados
     assert "pendente de ana" not in ws.ler_em(f"perguntas/{P1}.yaml", "HEAD")
     assert not ws._git("status", "--porcelain").strip(), "nada pendente na cópia de trabalho"
 
 
-def test_falha_na_transacao_de_b_nao_apaga_o_rascunho_pendente_de_a(estudio, analista, area):
-    projeto, _, ws = _arvore(estudio, analista)
-    _pendente_de_ana(estudio, analista, projeto)
+def test_falha_na_transacao_de_b_nao_apaga_o_rascunho_pendente_de_a(estudio, ana, area):
+    projeto, _, ws = _arvore(estudio, ana)
+    _pendente_de_ana(estudio, ana, projeto)
     with pytest.raises(RuntimeError), ws.transacao(area, "operação que falha"):
         ws.salvar_pergunta(ws.ler_pergunta(P2).model_copy(update={"titulo": "vai ser desfeito"}))
         raise RuntimeError("falha de B")
@@ -495,10 +495,10 @@ def test_falha_na_transacao_de_b_nao_apaga_o_rascunho_pendente_de_a(estudio, ana
     assert _visto(estudio, projeto, ws, P1).rascunho == "pendente de ana"
 
 
-def test_retomada_le_o_rascunho_pendente_e_o_envio_o_apaga(estudio, analista, area):
-    projeto, ent, _ = _arvore(estudio, analista)
-    _pendente_de_ana(estudio, analista, projeto)
-    (minha,) = estudio.retomadas(analista, projeto)
+def test_retomada_le_o_rascunho_pendente_e_o_envio_o_apaga(estudio, ana, area):
+    projeto, ent, _ = _arvore(estudio, ana)
+    _pendente_de_ana(estudio, ana, projeto)
+    (minha,) = estudio.retomadas(ana, projeto)
     assert (minha.rascunho.id, minha.rascunho.rascunho, minha.rascunho.rascunho_por) == (
         P1, "pendente de ana", "ana"
     )  # fmt: skip
@@ -509,8 +509,8 @@ def test_retomada_le_o_rascunho_pendente_e_o_envio_o_apaga(estudio, analista, ar
     assert fases == ["primeiro", "enviado"]
 
 
-def test_progresso_conta_suspensas(estudio, analista, area):
-    projeto, ent, ws = _arvore(estudio, analista)
+def test_progresso_conta_suspensas(estudio, ana, area):
+    projeto, ent, ws = _arvore(estudio, ana)
     _responder_tudo(estudio, area, projeto, ent, ws)
     estudio.alterar_resposta(area, projeto, P1, "2", "Alçada nova.")
     prog = progresso(ws.listar_perguntas(ent))

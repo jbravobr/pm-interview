@@ -88,12 +88,11 @@ def test_post_sem_csrf_ou_com_csrf_errado_e_recusado(nav: Navegador, projeto: st
 
 
 def test_papel_errado_recebe_4xx_amigavel(nav: Navegador, projeto: str, entrevista: str):
-    nav.entrar("bruno")
-    r = nav.post("/projetos", {"nome": "Da área", "segmento": "PF"})
+    nav.entrar("carla")
+    r = nav.post("/projetos", {"nome": "Da engenharia", "segmento": "PF"})
     assert r.status_code == 403 and "Acesso negado" in r.text and "Traceback" not in r.text
     r = nav.post(f"/projetos/{projeto}/entrevistas/{entrevista}/analisar")
     assert r.status_code == 409 and "Ação não permitida agora" in r.text
-    nav.entrar("carla")
     arquivos = [("arquivos", ("a.txt", (SAMPLES / "a-capital-giro-pj.txt").read_bytes(), "text/plain"))]
     r = nav.post(f"/projetos/{projeto}/entrevistas/{entrevista}/transcricoes", files=arquivos)
     assert r.status_code == 409 and "não podem disparar" in r.text
@@ -184,10 +183,13 @@ def test_segredo_obrigatorio_fora_do_modo_dev(tmp_path, monkeypatch):
 
 
 def test_usuarios_dev_configuraveis():
-    usuarios = usuarios_dev("ana=analista+aprovador, dora=area_negocio")
-    assert {p.value for p in usuarios["ana"].papeis} == {"analista", "aprovador"}
+    usuarios = usuarios_dev("ana=area+aprovador, dora=admin")
+    assert {p.value for p in usuarios["ana"].papeis} == {"area", "aprovador"}
     assert usuarios["dora"].nome == "Dora"
-    for ruim in ("ana=chefe", "ana=", "Ana Maria=analista", ""):
+    antigos = usuarios_dev("ana=analista,bruno=area_negocio+aprovador")
+    assert {p.value for p in antigos["ana"].papeis} == {"area"}
+    assert {p.value for p in antigos["bruno"].papeis} == {"area", "aprovador"}
+    for ruim in ("ana=chefe", "ana=", "Ana Maria=area", ""):
         with pytest.raises(ConfiguracaoInvalida):
             usuarios_dev(ruim)
 

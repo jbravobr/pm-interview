@@ -84,7 +84,7 @@ def test_fronteira_respeita_dependencias():
     assert ids(fronteira(perguntas)) == ["PRG-0001", "PRG-0003"]
 
 
-def test_rodadas_numeradas_seguem_a_arvore(analista, area):
+def test_rodadas_numeradas_seguem_a_arvore(ana, area):
     perguntas = [prg("PRG-0001"), prg("PRG-0002", ["PRG-0001"]), prg("PRG-0003", ["PRG-0002"])]
     r1, perguntas = nova_rodada(perguntas)
     assert (r1.numero, ids(r1.perguntas)) == (1, ["PRG-0001"])
@@ -242,7 +242,7 @@ def test_questionario_no_formato_to_questionnaire():
         prg("PRG-0003"),
     ]
     rodada, _ = nova_rodada(perguntas)
-    md = questionario_md(rodada, entrevista, de="Ana Analista", para="Crédito PJ")
+    md = questionario_md(rodada, entrevista, de="Ana Souza", para="Crédito PJ")
     secoes = [linha for linha in md.splitlines() if linha.startswith("## ")]
     assert secoes == [
         "## Propósito",
@@ -256,4 +256,4 @@ def test_questionario_no_formato_to_questionnaire():
     ]
     assert "### 1. Qual a regra PRG-0001? (`PRG-0001`)" in md and "### 3. Qual a regra PRG-0003?" in md
     assert md.count("\n> ") == 4 and "1. 2 dias\n2. 5 dias" in md
-    assert "- **De:** Ana Analista" in md and "rodada 01" in md
+    assert "- **De:** Ana Souza" in md and "rodada 01" in md

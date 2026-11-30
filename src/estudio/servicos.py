@@ -96,7 +96,7 @@ from estudio.store.custos import Custos, MediaAnalise, ResumoCusto, media_por_an
 from estudio.store.rascunhos import Pendentes, RascunhoPendente
 from estudio.store.workspace import SLUG, ErroWorkspace, NaoEncontrado, Workspace
 
-A, N, P = Papel.ANALISTA, Papel.AREA_NEGOCIO, Papel.APROVADOR
+A = Papel.AREA
 EVENTO_PUBLICAR = "publicar"  # no requisito, só por `publicar`: sem ele o item não chega ao rastreador
 EVENTO_ALTERAR = "alterar_resposta"  # na entrevista: quem pode alterar, e de qual estado
 VALIDADE_AVALIACAO = timedelta(minutes=30)
@@ -187,7 +187,7 @@ class Retomada:
 
 
 CRIAR = frozenset({A})  # projeto e entrevista
-RESPONDER = frozenset({A, N})  # perguntas da rodada
+RESPONDER = frozenset({A})  # perguntas da rodada
 
 
 def permitido(usuario: Usuario, permitidos: frozenset[Papel]) -> bool:

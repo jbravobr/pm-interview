@@ -23,9 +23,9 @@ AGORA = datetime(2026, 11, 29, 12, 0, tzinfo=UTC)
 
 
 @pytest.fixture
-def ws(tmp_path, projeto, analista):
+def ws(tmp_path, projeto, ana):
     w = Workspace(tmp_path, projeto.id)
-    w.criar(projeto, analista)
+    w.criar(projeto, ana)
     return w
 
 
@@ -95,12 +95,12 @@ def test_criar_inicia_repo_com_agents_e_claude(ws, projeto):
     assert ws.ler_texto("CLAUDE.md") == "@AGENTS.md\n"
     assert "# AGENTS.md — Crédito PJ" in ws.ler_texto("AGENTS.md")
     (c,) = ws.historico()
-    assert (c.autor, c.email, c.mensagem) == ("Ana Analista", "ana@estudio.local", "projeto: cria Crédito PJ")
+    assert (c.autor, c.email, c.mensagem) == ("Ana Souza", "ana@estudio.local", "projeto: cria Crédito PJ")
     with pytest.raises(ErroWorkspace, match="já existe"):
         ws.criar(projeto, None)
 
 
-def test_cada_transacao_e_um_commit_e_ida_e_volta_dos_modelos(ws, analista, area):
+def test_cada_transacao_e_um_commit_e_ida_e_volta_dos_modelos(ws, ana, area):
     pergunta = Pergunta(
         id="PRG-0001",
         entrevista_id="ENT-0001",
@@ -121,7 +121,7 @@ def test_cada_transacao_e_um_commit_e_ida_e_volta_dos_modelos(ws, analista, area
         decidido_em=AGORA,
         afeta=["RF-0001"],
     )
-    with ws.transacao(analista, "analisar(ENT-0001): 1 requisito") as w:
+    with ws.transacao(ana, "analisar(ENT-0001): 1 requisito") as w:
         w.salvar_entrevista(entrevista())
         w.salvar_transcricao(transcricao())
         w.salvar_requisito(requisito())
@@ -151,8 +151,8 @@ def test_cada_transacao_e_um_commit_e_ida_e_volta_dos_modelos(ws, analista, area
 
     hist = ws.historico("requisitos/RF-0001.md")
     assert [(c.autor, c.mensagem) for c in hist] == [
-        ("Bruno Negócio", "responder(ENT-0001): PRG-0001"),
-        ("Ana Analista", "analisar(ENT-0001): 1 requisito"),
+        ("Bruno Lima", "responder(ENT-0001): PRG-0001"),
+        ("Ana Souza", "analisar(ENT-0001): 1 requisito"),
     ]
     assert "titulo: Avisar o gerente do vencimento" in ws.ler_em("requisitos/RF-0001.md", hist[1].sha)
     diff = ws.diff("requisitos/RF-0001.md", hist[1].sha, hist[0].sha)
@@ -173,8 +173,8 @@ def test_cada_transacao_e_um_commit_e_ida_e_volta_dos_modelos(ws, analista, area
     assert "[TRN-0001 #1](../entrevistas/ENT-0001/TRN-0001.md): “O sistema precisa avisar.”" in corpo_req
 
 
-def test_excecao_desfaz_a_transacao_e_nao_commita(ws, analista):
-    with pytest.raises(RuntimeError), ws.transacao(analista, "falha") as w:
+def test_excecao_desfaz_a_transacao_e_nao_commita(ws, ana):
+    with pytest.raises(RuntimeError), ws.transacao(ana, "falha") as w:
         w.salvar_requisito(requisito())
         raise RuntimeError("boom")
     assert ws.listar_requisitos() == [] and len(ws.historico()) == 1
@@ -209,9 +209,9 @@ def test_ids_slug_e_revisao_invalidos(ws, tmp_path):
         Workspace(tmp_path, "../fora")
 
 
-def test_proximo_id_considera_o_que_existe(ws, analista):
+def test_proximo_id_considera_o_que_existe(ws, ana):
     assert ws.proximo_id("RF") == "RF-0001"
-    with ws.transacao(analista, "x") as w:
+    with ws.transacao(ana, "x") as w:
         w.salvar_requisito(requisito())
         w.salvar_entrevista(entrevista())
         assert w.proximo_id("RF") == "RF-0002"
@@ -220,14 +220,14 @@ def test_proximo_id_considera_o_que_existe(ws, analista):
         ws.proximo_id("../x")
 
 
-def test_trava_serializa_transacoes_concorrentes(tmp_path, projeto, analista):
-    Workspace(tmp_path, projeto.id).criar(projeto, analista)
+def test_trava_serializa_transacoes_concorrentes(tmp_path, projeto, ana):
+    Workspace(tmp_path, projeto.id).criar(projeto, ana)
     erros = []
 
     def gravar(i):
         try:
             w = Workspace(tmp_path, projeto.id)
-            with w.transacao(analista, f"t{i}") as tx:
+            with w.transacao(ana, f"t{i}") as tx:
                 tx.salvar_entrevista(entrevista(id=f"ENT-{i:04d}"))
         except Exception as e:  # noqa: BLE001
             erros.append(e)
@@ -242,9 +242,9 @@ def test_trava_serializa_transacoes_concorrentes(tmp_path, projeto, analista):
 
 
 @pytest.mark.parametrize("fabrica", exemplos.TODOS)
-def test_md_do_diagrama_nao_repete_objetivo_nem_requisitos(ws, analista, fabrica):
+def test_md_do_diagrama_nao_repete_objetivo_nem_requisitos(ws, ana, fabrica):
     modelo = fabrica()
-    with ws.transacao(analista, f"diagrama({modelo.id})") as w:
+    with ws.transacao(ana, f"diagrama({modelo.id})") as w:
         w.salvar_diagrama(modelo, renderizar(modelo))
     md = ws.ler_texto(f"{DIAGRAMAS[modelo.id[:3]][0]}/{modelo.id}.md")
     assert md.count("**Objetivo:**") == 1 and md.count(modelo.objetivo[:40]) == 1
@@ -252,7 +252,7 @@ def test_md_do_diagrama_nao_repete_objetivo_nem_requisitos(ws, analista, fabrica
     assert md.startswith(f"# {modelo.id} — {modelo.titulo}\n")
 
 
-def test_sequencia_em_partes_vira_uma_cerca_mermaid_por_parte(ws, analista):
+def test_sequencia_em_partes_vira_uma_cerca_mermaid_por_parte(ws, ana):
     from estudio.domain.models import DiagramaSequencia, Mensagem, Participante
     from estudio.store.workspace import partes_mermaid
 
@@ -272,7 +272,7 @@ def test_sequencia_em_partes_vira_uma_cerca_mermaid_por_parte(ws, analista):
         ],
     )
     artefatos = renderizar(d)
-    with ws.transacao(analista, "analisar(ENT-0001): sequência longa") as w:
+    with ws.transacao(ana, "analisar(ENT-0001): sequência longa") as w:
         w.salvar_diagrama(d, artefatos)
 
     md = ws.ler_texto("sequencias/SEQ-0001.md")
@@ -285,7 +285,7 @@ def test_sequencia_em_partes_vira_uma_cerca_mermaid_por_parte(ws, analista):
     assert partes_mermaid("sequenceDiagram\n    A->>B: x\n") == ["sequenceDiagram\n    A->>B: x\n"]
 
 
-def test_agents_lista_perguntas_suspensas(ws, analista):
+def test_agents_lista_perguntas_suspensas(ws, ana):
     suspensa = Pergunta(
         id="PRG-0002",
         entrevista_id="ENT-0001",
@@ -298,7 +298,7 @@ def test_agents_lista_perguntas_suspensas(ws, analista):
         resposta="60 dias",
         reaberta_por="PRG-0001",
     )
-    with ws.transacao(analista, "alterar(PRG-0001): suspende PRG-0002") as w:
+    with ws.transacao(ana, "alterar(PRG-0001): suspende PRG-0002") as w:
         w.salvar_pergunta(suspensa)
 
     agents = ws.ler_texto("AGENTS.md")
@@ -309,15 +309,15 @@ def test_agents_lista_perguntas_suspensas(ws, analista):
     assert "### Perguntas abertas\n\n_Nenhum._" in agents
 
 
-def test_id_removido_nunca_volta(ws, analista):
+def test_id_removido_nunca_volta(ws, ana):
     """URL estável: um id removido não é reusado, senão o link antigo abriria outro artefato."""
-    with ws.transacao(analista, "analisar(ENT-0001): dois workflows") as w:
+    with ws.transacao(ana, "analisar(ENT-0001): dois workflows") as w:
         w.salvar_diagrama(workflow(), renderizar(workflow()))
         w.salvar_diagrama(workflow().model_copy(update={"id": "WFL-0002"}), renderizar(workflow()))
     assert ws.proximo_id("WFL") == "WFL-0003"
-    with ws.transacao(analista, "analisar(ENT-0001): substitui WFL-0002") as w:
+    with ws.transacao(ana, "analisar(ENT-0001): substitui WFL-0002") as w:
         w.remover_diagrama("WFL-0002")
         assert w.proximo_id("WFL") == "WFL-0003", "remoção ainda sem commit"
-    with ws.transacao(analista, "analisar(ENT-0001): substitui WFL-0001") as w:
+    with ws.transacao(ana, "analisar(ENT-0001): substitui WFL-0001") as w:
         w.remover_diagrama("WFL-0001")
     assert ws.proximo_id("WFL") == "WFL-0003"

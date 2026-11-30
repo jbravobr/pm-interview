@@ -59,7 +59,7 @@
     {% endfor %}
   </ul>
   {% elif not pode_criar %}
-  {% call estado_vazio("messages-square", "Nenhuma entrevista ainda", "As entrevistas deste projeto aparecem aqui quando um analista criar a primeira e carregar as transcrições.") %}
+  {% call estado_vazio("messages-square", "Nenhuma entrevista ainda", "As entrevistas deste projeto aparecem aqui quando a área de negócio criar a primeira e carregar as transcrições.") %}
   <a class="botao secundario" href="{{ raiz }}/historico">{{ ic("history") }}Ver o histórico do projeto</a>
   {% endcall %}
   {% endif %}

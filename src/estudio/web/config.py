@@ -10,10 +10,10 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from estudio.domain.models import Papel, Usuario
 
-USUARIOS_DEV_PADRAO = "ana=analista,bruno=area_negocio,carla=aprovador,admin=admin"
+USUARIOS_DEV_PADRAO = "ana=area,bruno=area,carla=aprovador,admin=admin"
 _NOMES = {
-    "ana": "Ana Analista",
-    "bruno": "Bruno Negócio",
+    "ana": "Ana Souza",
+    "bruno": "Bruno Lima",
     "carla": "Carla Aprovadora",
     "admin": "Administração",
 }

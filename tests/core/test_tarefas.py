@@ -220,7 +220,7 @@ class LLMLento:
         return self.llm.gerar_json(tarefa, sistema, usuario, schema)
 
 
-def _montar(raiz: Path, llm, analista):
+def _montar(raiz: Path, llm, ana):
     """Estúdio com a amostra A carregada: entrevista em `transcricoes_carregadas`."""
     estudio = Estudio(
         raiz,
@@ -231,10 +231,10 @@ def _montar(raiz: Path, llm, analista):
         relogio=lambda: T0,
     )
     projeto = estudio.criar_projeto(
-        analista, nome="Crédito PJ", descricao="Capital de giro.", segmento="PJ", produtos=["capital de giro"]
+        ana, nome="Crédito PJ", descricao="Capital de giro.", segmento="PJ", produtos=["capital de giro"]
     )
     ent = estudio.criar_entrevista(
-        analista,
+        ana,
         projeto.id,
         titulo="Renovação de capital de giro",
         area="Crédito PJ",
@@ -245,7 +245,7 @@ def _montar(raiz: Path, llm, analista):
     )
     nome = "a-capital-giro-pj.txt"
     estudio.carregar_transcricoes(
-        analista, projeto.id, ent.id, [Arquivo(nome, (SAMPLES / nome).read_bytes())]
+        ana, projeto.id, ent.id, [Arquivo(nome, (SAMPLES / nome).read_bytes())]
     )
     return estudio, projeto, ent
 
@@ -266,15 +266,15 @@ def executor(tmp_path):
 
 
 @pytest.fixture
-def lento(tmp_path, analista):
+def lento(tmp_path, ana):
     llm = LLMLento(LLMFake(), 0.02, pausar_em="sequencias")
-    yield llm, *_montar(tmp_path / "estudio", llm, analista)
+    yield llm, *_montar(tmp_path / "estudio", llm, ana)
     llm.liberar.set()
 
 
-def _submeter_analise(executor, estudio, analista, projeto, ent) -> Tarefa:
+def _submeter_analise(executor, estudio, ana, projeto, ent) -> Tarefa:
     def trabalho() -> Resultado:
-        analise = estudio.analisar_entrevista(analista, projeto.id, ent.id)
+        analise = estudio.analisar_entrevista(ana, projeto.id, ent.id)
         return Resultado(
             f"{ent.id} analisada",
             link=f"/projetos/{projeto.id}/entrevistas/{ent.id}",
@@ -284,7 +284,7 @@ def _submeter_analise(executor, estudio, analista, projeto, ent) -> Tarefa:
     return executor.submeter(
         tipo="analise",
         titulo=f"Análise de {ent.id}",
-        usuario=analista.login,
+        usuario=ana.login,
         projeto_id=projeto.id,
         entrevista_id=ent.id,
         etapas=ETAPAS_ANALISE,
@@ -292,9 +292,9 @@ def _submeter_analise(executor, estudio, analista, projeto, ent) -> Tarefa:
     )
 
 
-def test_analise_em_segundo_plano_mostra_progresso_e_persiste(executor, lento, analista, tmp_path):
+def test_analise_em_segundo_plano_mostra_progresso_e_persiste(executor, lento, ana, tmp_path):
     llm, estudio, projeto, ent = lento
-    tarefa = _submeter_analise(executor, estudio, analista, projeto, ent)
+    tarefa = _submeter_analise(executor, estudio, ana, projeto, ent)
     assert tarefa.estado is EstadoTarefa.NA_FILA and executor.ativa(projeto.id).id == tarefa.id
 
     assert llm.chegou.wait(2)
@@ -364,11 +364,11 @@ def test_uma_tarefa_ativa_por_projeto(executor):
     )
 
 
-def test_cancelar_no_meio_da_analise_nao_muda_o_workspace(executor, lento, analista):
+def test_cancelar_no_meio_da_analise_nao_muda_o_workspace(executor, lento, ana):
     llm, estudio, projeto, ent = lento
     ws = estudio.workspace(projeto.id)
     head = ws.head()
-    tarefa = _submeter_analise(executor, estudio, analista, projeto, ent)
+    tarefa = _submeter_analise(executor, estudio, ana, projeto, ent)
     assert llm.chegou.wait(2)
 
     with pytest.raises(PermissionError, match="Só quem iniciou a tarefa"):
@@ -461,17 +461,17 @@ def test_reinicio_marca_tarefa_ativa_como_interrompida(tmp_path):
 # ---------- ganchos nos casos de uso ----------
 
 
-def test_casos_de_uso_avisam_as_etapas_e_cancelar_antes_de_gravar_nao_grava(tmp_path, analista):
+def test_casos_de_uso_avisam_as_etapas_e_cancelar_antes_de_gravar_nao_grava(tmp_path, ana):
     llm = LLMFake()
-    estudio, projeto, ent = _montar(tmp_path, llm, analista)
+    estudio, projeto, ent = _montar(tmp_path, llm, ana)
     ws = estudio.workspace(projeto.id)
 
     vistas: list[str] = []
     with progresso.ouvindo(vistas.append):
-        estudio.analisar_entrevista(analista, projeto.id, ent.id)
+        estudio.analisar_entrevista(ana, projeto.id, ent.id)
     assert vistas == [chave for chave, _ in ETAPAS_ANALISE]
 
-    rodada = estudio.iniciar_questionamento(analista, projeto.id, ent.id)
+    rodada = estudio.iniciar_questionamento(ana, projeto.id, ent.id)
     head = ws.head()
 
     def cancelar_ao_gravar(etapa: str) -> None:
@@ -481,7 +481,7 @@ def test_casos_de_uso_avisam_as_etapas_e_cancelar_antes_de_gravar_nao_grava(tmp_
 
     vistas.clear()
     with progresso.ouvindo(cancelar_ao_gravar), pytest.raises(progresso.Cancelada):
-        estudio.responder_perguntas(analista, projeto.id, ent.id, {p.id: "sim" for p in rodada.perguntas})
+        estudio.responder_perguntas(ana, projeto.id, ent.id, {p.id: "sim" for p in rodada.perguntas})
     assert "incorporar_resposta" in vistas and vistas[-1] == "gravar"
     assert ws.head() == head
     assert all(ws.ler_pergunta(p.id).status is StatusPergunta.ABERTA for p in rodada.perguntas)

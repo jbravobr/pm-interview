@@ -16,8 +16,8 @@ from estudio.store.auditoria import log_do_projeto
 
 from .conftest import SAMPLES, Navegador
 
-ANA = Usuario(login="ana", nome="Ana Analista", papeis=frozenset({Papel.ANALISTA}))
-BRUNO = Usuario(login="bruno", nome="Bruno Negócio", papeis=frozenset({Papel.AREA_NEGOCIO}))
+ANA = Usuario(login="ana", nome="Ana Souza", papeis=frozenset({Papel.AREA}))
+BRUNO = Usuario(login="bruno", nome="Bruno Lima", papeis=frozenset({Papel.AREA}))
 PROJETO = "credito-pj"
 BASE = f"/projetos/{PROJETO}/auditoria"
 TOTAL = 6

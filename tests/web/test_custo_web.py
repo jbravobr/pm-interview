@@ -11,7 +11,7 @@ from estudio.store.auditoria import log_do_projeto
 
 from .conftest import Navegador
 
-ANA = Usuario(login="ana", nome="Ana Analista", papeis=frozenset({Papel.ANALISTA}))
+ANA = Usuario(login="ana", nome="Ana Souza", papeis=frozenset({Papel.AREA}))
 ADMIN = Usuario(login="admin", nome="Administração", papeis=frozenset({Papel.ADMIN}))
 QUANDO = datetime(2026, 11, 24, 13, 0, tzinfo=UTC)
 

@@ -11,7 +11,7 @@ from estudio.web.apresentacao import arvore
 from .conftest import Navegador
 from .test_fluxo import _criar_ate_analisada, concluir
 
-ANA = Usuario(login="ana", nome="Ana", papeis=frozenset({Papel.ANALISTA}))
+ANA = Usuario(login="ana", nome="Ana", papeis=frozenset({Papel.AREA}))
 
 
 def _questionamento(nav: Navegador, app) -> tuple[str, str, object]:

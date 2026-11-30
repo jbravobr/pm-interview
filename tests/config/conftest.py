@@ -6,7 +6,7 @@ from estudio.config import ConfiguracaoStore
 from estudio.domain.models import Papel, Usuario
 
 ADMIN = Usuario(login="admin", nome="Administração", papeis=frozenset({Papel.ADMIN}))
-ANALISTA = Usuario(login="ana", nome="Ana Analista", papeis=frozenset({Papel.ANALISTA}))
+AREA = Usuario(login="ana", nome="Ana Souza", papeis=frozenset({Papel.AREA}))
 
 
 @pytest.fixture(autouse=True)

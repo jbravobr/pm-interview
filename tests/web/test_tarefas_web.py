@@ -13,7 +13,7 @@ from estudio.tarefas import Resultado
 from .conftest import SAMPLES, Navegador
 from .test_fluxo import _criar_ate_analisada, concluir
 
-_ANA = Usuario(login="ana", nome="Ana", papeis=frozenset({Papel.ANALISTA}))
+_ANA = Usuario(login="ana", nome="Ana", papeis=frozenset({Papel.AREA}))
 _PERGUNTA = Pergunta(
     id="PRG-0001", entrevista_id="ENT-0001", titulo="Qual o prazo?", corpo="Prazo de análise.",
     recomendacao="Dois dias úteis.", natureza="decisao", rodada=1, status="aberta",

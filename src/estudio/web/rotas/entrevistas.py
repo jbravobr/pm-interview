@@ -336,7 +336,7 @@ def responder(
 ) -> Response:
     exigir_projeto_livre(request, projeto_id)
     if not permitido(usuario, RESPONDER):
-        raise AcessoNegado("só analista e área de negócio respondem às perguntas")
+        raise AcessoNegado("só a área de negócio responde às perguntas")
     respostas = _respostas(request.state.form)
     if not respostas:
         raise ValueError("escolha a resposta de pelo menos uma pergunta antes de enviar")

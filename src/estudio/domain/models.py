@@ -28,10 +28,14 @@ class Segmento(StrEnum):
 
 
 class Papel(StrEnum):
-    ANALISTA = "analista"
-    AREA_NEGOCIO = "area_negocio"
+    AREA = "area"
     APROVADOR = "aprovador"
     ADMIN = "admin"
+
+    @classmethod
+    def _missing_(cls, valor: object) -> Papel | None:
+        """Os papéis antigos `analista` e `area_negocio` viram `area` em toda leitura de texto externo."""
+        return cls.AREA if valor in ("analista", "area_negocio") else None
 
 
 class Usuario(Modelo):
@@ -73,7 +77,7 @@ class Entrevista(Modelo):
     titulo: str
     area: str
     entrevistados: list[Entrevistado]
-    conduzida_por: str = ""  # login do analista que conduziu
+    conduzida_por: str = ""  # login de quem conduziu
     criada_por: str = ""
     criada_em: datetime | None = None
     produto: str

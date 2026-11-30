@@ -45,12 +45,12 @@ def estudio(tmp_path, llm):
     )
 
 
-def _analisada(estudio, analista):
+def _analisada(estudio, ana):
     projeto = estudio.criar_projeto(
-        analista, nome="Crédito PJ", descricao="Entrevistas.", segmento="PJ", produtos=["capital de giro"]
+        ana, nome="Crédito PJ", descricao="Entrevistas.", segmento="PJ", produtos=["capital de giro"]
     )
     ent = estudio.criar_entrevista(
-        analista,
+        ana,
         projeto.id,
         titulo="Renovação",
         area="Crédito PJ",
@@ -60,14 +60,14 @@ def _analisada(estudio, analista):
         data="2026-11-20",
     )
     conteudo = (SAMPLES / "a-capital-giro-pj.txt").read_bytes()
-    estudio.carregar_transcricoes(analista, projeto.id, ent.id, [Arquivo("a-capital-giro-pj.txt", conteudo)])
-    estudio.analisar_entrevista(analista, projeto.id, ent.id)
+    estudio.carregar_transcricoes(ana, projeto.id, ent.id, [Arquivo("a-capital-giro-pj.txt", conteudo)])
+    estudio.analisar_entrevista(ana, projeto.id, ent.id)
     return projeto, ent
 
 
-def _ate_publicar(estudio, analista, area, aprovador):
-    projeto, ent = _analisada(estudio, analista)
-    rodada = estudio.iniciar_questionamento(analista, projeto.id, ent.id)
+def _ate_publicar(estudio, ana, area, aprovador):
+    projeto, ent = _analisada(estudio, ana)
+    rodada = estudio.iniciar_questionamento(ana, projeto.id, ent.id)
     primeira = True
     while rodada:
         respostas = {p.id: "sim" for p in rodada.perguntas}
@@ -77,15 +77,15 @@ def _ate_publicar(estudio, analista, area, aprovador):
         rodada = estudio.responder_perguntas(area, projeto.id, ent.id, respostas)
     estudio.confirmar_entendimento(area, projeto.id, ent.id)
     rid = estudio.workspace(projeto.id).listar_requisitos()[0].id
-    estudio.transicionar_requisito(analista, projeto.id, rid, "enviar_revisao")
+    estudio.transicionar_requisito(ana, projeto.id, rid, "enviar_revisao")
     estudio.transicionar_requisito(area, projeto.id, rid, "validar")
     estudio.transicionar_requisito(aprovador, projeto.id, rid, "aprovar")
     estudio.publicar(aprovador, projeto.id, ent.id, chave_rastreador="CRED")
     return projeto, ent
 
 
-def test_um_evento_por_caso_de_uso_e_cadeia_integra_no_git(estudio, llm, analista, area, aprovador):
-    projeto, _ = _ate_publicar(estudio, analista, area, aprovador)
+def test_um_evento_por_caso_de_uso_e_cadeia_integra_no_git(estudio, llm, ana, area, aprovador):
+    projeto, _ = _ate_publicar(estudio, ana, area, aprovador)
     log = estudio.auditoria(projeto.id)
     acoes = [e.acao for e in log.eventos() if e.acao != ACAO_LLM]
     assert acoes[:6] == [
@@ -111,8 +111,8 @@ def test_um_evento_por_caso_de_uso_e_cadeia_integra_no_git(estudio, llm, analist
     assert pub.usuario == "carla" and len(pub.detalhes["requisitos"]) == 1
 
 
-def test_cada_chamada_de_llm_vira_evento_com_uso(estudio, llm, analista, area, aprovador):
-    projeto, ent = _ate_publicar(estudio, analista, area, aprovador)
+def test_cada_chamada_de_llm_vira_evento_com_uso(estudio, llm, ana, area, aprovador):
+    projeto, ent = _ate_publicar(estudio, ana, area, aprovador)
     chamadas = estudio.auditoria(projeto.id).consultar(acao=ACAO_LLM)
     assert [e.uso_llm.tarefa for e in chamadas] == llm.chamadas
     for e in chamadas:
@@ -122,8 +122,8 @@ def test_cada_chamada_de_llm_vira_evento_com_uso(estudio, llm, analista, area, a
     assert {e.usuario for e in chamadas} == {"ana", "bruno"}
 
 
-def test_perguntas_e_respostas_reconstruidas_so_pelo_log(estudio, analista, area, aprovador):
-    projeto, ent = _ate_publicar(estudio, analista, area, aprovador)
+def test_perguntas_e_respostas_reconstruidas_so_pelo_log(estudio, ana, area, aprovador):
+    projeto, ent = _ate_publicar(estudio, ana, area, aprovador)
     qa = estudio.perguntas_e_respostas(projeto.id, ent.id)
     perguntas = {
         p.id: p
@@ -145,8 +145,8 @@ def test_perguntas_e_respostas_reconstruidas_so_pelo_log(estudio, analista, area
     assert [r.respondida_em for r in qa] == sorted(r.respondida_em for r in qa)
 
 
-def test_detalhes_nao_levam_a_transcricao(estudio, analista):
-    projeto, ent = _analisada(estudio, analista)
+def test_detalhes_nao_levam_a_transcricao(estudio, ana):
+    projeto, ent = _analisada(estudio, ana)
     ws = estudio.workspace(projeto.id)
     texto = ws.arquivo_auditoria.read_text(encoding="utf-8")
     (trn,) = ws.listar_transcricoes(ent.id)
@@ -154,13 +154,13 @@ def test_detalhes_nao_levam_a_transcricao(estudio, analista):
     assert longos and not [t for t in longos if t in texto]
 
 
-def test_falha_do_llm_fica_no_log_e_a_analise_nao(estudio, analista, monkeypatch):
+def test_falha_do_llm_fica_no_log_e_a_analise_nao(estudio, ana, monkeypatch):
     def quebra(tarefa, sistema, usuario, schema):
         raise ErroProvedor("anthropic: HTTP 503: indisponível", status=503)
 
     monkeypatch.setattr(estudio.llm, "gerar_json", quebra)
     with pytest.raises(ErroProvedor):
-        _analisada(estudio, analista)
+        _analisada(estudio, ana)
     log = estudio.auditoria("credito-pj")
     (falha,) = log.consultar(acao=ACAO_LLM)
     assert falha.detalhes == {"tarefa": "requisitos", "sucesso": False, "erro": "ErroProvedor", "status": 503}
@@ -168,8 +168,8 @@ def test_falha_do_llm_fica_no_log_e_a_analise_nao(estudio, analista, monkeypatch
     assert log.verificar_integridade().ok
 
 
-def test_custo_da_entrevista_e_do_projeto(estudio, llm, analista):
-    projeto, ent = _analisada(estudio, analista)
+def test_custo_da_entrevista_e_do_projeto(estudio, llm, ana):
+    projeto, ent = _analisada(estudio, ana)
     estudio.configuracao.definir_taxa_usd_brl(ADMIN, 5.0)
     resumo = estudio.custo_entrevista(projeto.id, ent.id)
     assert resumo.total.chamadas == len(llm.chamadas) and resumo.total.tokens_entrada > 0
@@ -224,7 +224,7 @@ class FonteComPII:
         ]
 
 
-def test_cpf_digitado_na_resposta_e_na_evidencia_nao_sai_da_fronteira(tmp_path, analista, area):
+def test_cpf_digitado_na_resposta_e_na_evidencia_nao_sai_da_fronteira(tmp_path, ana, area):
     llm = LLMQueGuardaPrompts()
     estudio = Estudio(
         tmp_path,
@@ -234,8 +234,8 @@ def test_cpf_digitado_na_resposta_e_na_evidencia_nao_sai_da_fronteira(tmp_path, 
         dominio="bancario",
         relogio=_relogio(),
     )
-    projeto, ent = _analisada(estudio, analista)
-    rodada = estudio.iniciar_questionamento(analista, projeto.id, ent.id)
+    projeto, ent = _analisada(estudio, ana)
+    rodada = estudio.iniciar_questionamento(ana, projeto.id, ent.id)
     alvo = next(p for p in rodada.perguntas if p.afeta)
     estudio.responder_perguntas(
         area, projeto.id, ent.id, {alvo.id: f"Usar o CPF {CPF} do sócio como avalista."}
@@ -253,9 +253,9 @@ def test_cpf_digitado_na_resposta_e_na_evidencia_nao_sai_da_fronteira(tmp_path, 
     assert CPF not in resolvida.evidencia and CPF not in resolvida.resposta
 
 
-def test_texto_longo_no_evento_e_truncado(estudio, analista, area):
-    projeto, ent = _analisada(estudio, analista)
-    rodada = estudio.iniciar_questionamento(analista, projeto.id, ent.id)
+def test_texto_longo_no_evento_e_truncado(estudio, ana, area):
+    projeto, ent = _analisada(estudio, ana)
+    rodada = estudio.iniciar_questionamento(ana, projeto.id, ent.id)
     longa = "detalhe " * 1000
     estudio.responder_perguntas(area, projeto.id, ent.id, {rodada.perguntas[0].id: longa})
     (evento,) = estudio.auditoria(projeto.id).consultar(acao="pergunta.responder")
