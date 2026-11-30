@@ -91,6 +91,8 @@ Os testes ficam em `tests/auditoria`, `tests/config`, `tests/connectors`, `tests
 
 ## Documentação
 
+Estas páginas cobrem o que este README não cobre:
+
 - [Arquitetura do Estúdio](docs/ARCHITECTURE.md): como o código se organiza e por quê. Cobre o fluxo, os formatos de dados, o workspace, as tarefas em segundo plano, a configuração, a camada web, a segurança e o mapeamento para o Azure.
 - [Lacunas abertas](docs/ROADMAP.md): o que falta e os riscos que o código aceita hoje.
 - [Conectores externos](docs/conectores.md): configuração e operação de Jira, Confluence, Azure DevOps e Databricks.
@@ -98,62 +100,6 @@ Os testes ficam em `tests/auditoria`, `tests/config`, `tests/connectors`, `tests
 - [ADR 0001: comentários e dúvidas ficam no workspace Git](docs/adr/0001-visao-colaborativa.md): a proposta da visão colaborativa, ainda sem código.
 
 O manual de uso, com as telas, vai ficar em `docs/manual/MANUAL.md`. O vídeo de demonstração vai ficar em `docs/video/`. Os dois ainda não existem.
-
-## Verificação visual
-
-A verificação visual abre o Microsoft Edge e mede o que a pessoa vê: os diagramas desenhados e as telas da interface. Ela precisa do Edge instalado. O Playwright, das dependências de dev, usa o Edge da máquina e não baixa navegador.
-
-Sem o Edge, o pytest marca como `skipped` cada teste que desenha, com o motivo, e não acusa falha. Numa máquina sem o Edge, uma execução verde não verificou nada no navegador.
-
-A suíte normal pula a verificação visual. Na raiz do repositório, rode:
-
-```
-uv run pytest -m visual
-```
-
-O comando roda 95 testes, em cerca de 4 minutos:
-
-- Os 86 casos da bateria de diagramas, 5 controles do detector e um teste de cobertura, em `tests/visual/`.
-- Três testes de tela, em `tests/web/test_telas_navegador.py`. Eles abrem 21 telas principais em 1440 e 390 px, e a tela **Entrar** em 390 px. Cada tela precisa passar sem violação grave ou crítica do axe-core, sem rolagem horizontal e sem erro de console.
-
-Para recontar os testes, rode `uv run pytest -m visual --collect-only -q`.
-
-O axe-core 4.14.0 fica em `tests/web/vendor/axe-core/`, só para os testes. A bancada injeta o script na página pelo Playwright, e a aplicação nunca o serve.
-
-### Diagramas
-
-A bateria desenha cada diagrama no Edge, como a tela do Estúdio desenha, e mede se figuras, textos e setas se sobrepõem. Para rodar só a bateria, com o relatório por tipo, use o script:
-
-```
-uv run python scripts/verificar_visual.py
-```
-
-O script roda os mesmos 86 casos do pytest. `--tipo` limita a um tipo: `sequencia`, `workflow`, `jornada` ou `bpmn`. O script imprime, por tipo, o total, os aprovados, as falhas e o maior SVG. Nos BPMN, ele também diz se `verificar_layout` concorda com o navegador. Ele sai com 0 se tudo passa, com 1 se algum caso falha e com 2 sem o Edge.
-
-As saídas ficam em `data/visual/`, fora do Git:
-
-- `data/visual/<tipo>/<caso>.png`: a screenshot do visor de cada caso que falhou. A mensagem da falha cita o caminho. Com `--todas`, o script guarda a screenshot de todos os casos.
-- `data/visual/relatorio.json`: o relatório completo do script, com as violações de cada caso.
-
-O desenho da prova está em [Verificação visual, na arquitetura](docs/ARCHITECTURE.md#verificação-visual).
-
-### Telas
-
-Para percorrer a interface inteira e fotografar cada tela, rode:
-
-```
-uv run python scripts/verificar_telas.py
-```
-
-O script sobe o Estúdio numa pasta temporária, com o LLM fake e 0,25 s de latência por chamada. No Edge, ele percorre o fluxo do login à publicação, com rascunho, árvore de decisão e alteração de resposta. Depois, passa pela auditoria, pelo custo e pelas configurações. Por fim, fotografa cada tela visitada em 1440, 1024, 768 e 390 px. Algumas telas também saem no tema escuro, em 1440 px. A execução leva cerca de 3 minutos.
-
-Em cada tela e largura, o script mede a rolagem horizontal e os erros de console, inclusive os de CSP. Em 1440 e 390 px, ele também roda o axe-core e conta as violações graves e críticas. Ele sai com 1 se alguma medição falha.
-
-As opções são `--saida`, com a pasta das saídas, `--atraso`, com os segundos por chamada ao LLM fake, e `--larguras`, com a lista separada por vírgula. As saídas ficam em `data/telas/`, fora do Git:
-
-- `data/telas/fluxo/<NN>-<tela>.png`: a screenshot de cada tela no momento do fluxo, em 1440 px.
-- `data/telas/<tela>-<largura>.png`: a screenshot de cada tela em cada largura. No tema escuro, o nome termina em `-escuro`.
-- `data/telas/medicao.json`: as telas visitadas, cada medição e o resumo.
 
 ## Usuários de desenvolvimento e papéis
 
@@ -328,6 +274,62 @@ O agente deve seguir as convenções do `AGENTS.md`. Entre elas, a mudança de s
 Se um agente editar arquivos do workspace, faça commit das mudanças antes da próxima operação na interface. Cada operação roda `git add -A` e leva junto o que estiver sem commit, com a pessoa logada como autora. Se a operação falhar, o Estúdio roda `git reset --hard HEAD` e `git clean -fd`, e as mudanças sem commit se perdem.
 
 Não faça commit enquanto uma tarefa de respostas, de alteração ou de publicação roda no projeto. Essas tarefas conferem o último commit antes de gravar. Se ele mudou, a tarefa falha com "O projeto mudou durante a tarefa" e não grava nada. Rode a operação de novo.
+
+## Verificação visual
+
+A verificação visual abre o Microsoft Edge e mede o que a pessoa vê: os diagramas desenhados e as telas da interface. Ela precisa do Edge instalado. O Playwright, das dependências de dev, usa o Edge da máquina e não baixa navegador.
+
+Sem o Edge, o pytest marca como `skipped` cada teste que desenha, com o motivo, e não acusa falha. Numa máquina sem o Edge, uma execução verde não verificou nada no navegador.
+
+A suíte normal pula a verificação visual. Na raiz do repositório, rode:
+
+```
+uv run pytest -m visual
+```
+
+O comando roda 95 testes, em cerca de 4 minutos:
+
+- Os 86 casos da bateria de diagramas, 5 controles do detector e um teste de cobertura, em `tests/visual/`.
+- Três testes de tela, em `tests/web/test_telas_navegador.py`. Eles abrem 21 telas principais em 1440 e 390 px, e a tela **Entrar** em 390 px. Cada tela precisa passar sem violação grave ou crítica do axe-core, sem rolagem horizontal e sem erro de console.
+
+Para recontar os testes, rode `uv run pytest -m visual --collect-only -q`.
+
+O axe-core 4.14.0 fica em `tests/web/vendor/axe-core/`, só para os testes. A bancada injeta o script na página pelo Playwright, e a aplicação nunca o serve.
+
+### Diagramas
+
+A bateria desenha cada diagrama no Edge, como a tela do Estúdio desenha, e mede se figuras, textos e setas se sobrepõem. Para rodar só a bateria, com o relatório por tipo, use o script:
+
+```
+uv run python scripts/verificar_visual.py
+```
+
+O script roda os mesmos 86 casos do pytest. `--tipo` limita a um tipo: `sequencia`, `workflow`, `jornada` ou `bpmn`. O script imprime, por tipo, o total, os aprovados, as falhas e o maior SVG. Nos BPMN, ele também diz se `verificar_layout` concorda com o navegador. Ele sai com 0 se tudo passa, com 1 se algum caso falha e com 2 sem o Edge.
+
+As saídas ficam em `data/visual/`, fora do Git:
+
+- `data/visual/<tipo>/<caso>.png`: a screenshot do visor de cada caso que falhou. A mensagem da falha cita o caminho. Com `--todas`, o script guarda a screenshot de todos os casos.
+- `data/visual/relatorio.json`: o relatório completo do script, com as violações de cada caso.
+
+O desenho da prova está em [Verificação visual, na arquitetura](docs/ARCHITECTURE.md#verificação-visual).
+
+### Telas
+
+Para percorrer a interface inteira e fotografar cada tela, rode:
+
+```
+uv run python scripts/verificar_telas.py
+```
+
+O script sobe o Estúdio numa pasta temporária, com o LLM fake e 0,25 s de latência por chamada. No Edge, ele percorre o fluxo do login à publicação, com rascunho, árvore de decisão e alteração de resposta. Depois, passa pela auditoria, pelo custo e pelas configurações. Por fim, fotografa cada tela visitada em 1440, 1024, 768 e 390 px. Algumas telas também saem no tema escuro, em 1440 px. A execução leva cerca de 3 minutos.
+
+Em cada tela e largura, o script mede a rolagem horizontal e os erros de console, inclusive os de CSP. Em 1440 e 390 px, ele também roda o axe-core e conta as violações graves e críticas. Ele sai com 1 se alguma medição falha.
+
+As opções são `--saida`, com a pasta das saídas, `--atraso`, com os segundos por chamada ao LLM fake, e `--larguras`, com a lista separada por vírgula. As saídas ficam em `data/telas/`, fora do Git:
+
+- `data/telas/fluxo/<NN>-<tela>.png`: a screenshot de cada tela no momento do fluxo, em 1440 px.
+- `data/telas/<tela>-<largura>.png`: a screenshot de cada tela em cada largura. No tema escuro, o nome termina em `-escuro`.
+- `data/telas/medicao.json`: as telas visitadas, cada medição e o resumo.
 
 ## Variáveis de ambiente
 
