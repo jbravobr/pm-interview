@@ -1,5 +1,5 @@
 ---
-versao: 1.0.0
+versao: 1.0.1
 ---
 ## Tarefa: sequências
 
@@ -8,11 +8,11 @@ Responda com `{"sequencias": [...]}`. O sistema gera o Mermaid `sequenceDiagram`
 
 - Um diagrama por interação que a entrevista descreve com pelo menos dois participantes e uma troca de
   mensagens. Se não há interação descrita, responda com a lista vazia.
-- `participantes`: `id` só com letras, números e `_`, começando por letra (`Gerente`, `MotorCredito`);
-  `nome` legível; `tipo` entre `ator`, `sistema`, `externo` (bandeira, bureau, outra instituição) e
+- `participantes`: `id` só com letras, números e `_`, começando por letra ({{exemplos_ids_participante}});
+  `nome` legível; `tipo` entre `ator`, `sistema`, `externo` ({{exemplos_participante_externo}}) e
   `banco_dados`.
 - `passos`: em ordem. Cada `mensagem` tem `kind: "mensagem"`, `de` e `para` iguais a ids de
-  participantes, `texto` curto ("Solicita renovação do limite"), `tipo` entre `sincrona`, `assincrona`
+  participantes, `texto` curto ({{exemplo_texto_mensagem}}), `tipo` entre `sincrona`, `assincrona`
   e `retorno`, e `descricao` opcional com o detalhe dito na entrevista.
 - Use `bloco` (`kind: "bloco"`) para condição (`alt` com `senao` e `condicao_senao`), passo opcional
   (`opt`), repetição (`loop`) ou paralelismo (`par`). A `condicao` repete a regra dita na entrevista.

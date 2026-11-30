@@ -14,6 +14,20 @@ def test_dominio_sem_perfil_falha():
         carregar("requisitos", "inexistente")
 
 
+def test_marcador_sem_trecho_no_perfil_falha():
+    bancario = ler_perfil("bancario")
+    falta = replace(bancario, trechos={c: t for c, t in bancario.trechos.items() if c != "persona"})
+    with pytest.raises(DominioInvalido, match="persona"):
+        compor("requisitos", falta)
+
+
+def test_trecho_com_marcador_falha():
+    bancario = ler_perfil("bancario")
+    aninhado = replace(bancario, trechos={**bancario.trechos, "persona": "{{persona}}"})
+    with pytest.raises(DominioInvalido, match="requisitos"):
+        compor("requisitos", aninhado)
+
+
 def test_trecho_que_nenhum_prompt_usa_falha():
     bancario = ler_perfil("bancario")
     sobra = replace(bancario, trechos={**bancario.trechos, "sobra": "texto"})
@@ -30,6 +44,7 @@ def test_perfil_em_outro_diretorio_compoe_todas_as_tarefas(tmp_path):
         p = compor(tarefa, perfil)
         assert "{{" not in p.texto
         assert p.versao.endswith("+dominio:teste@0.1.0")
+    assert compor("requisitos", perfil).texto.startswith("Trecho de persona. Você lê transcrições")
 
 
 def test_secao_repetida_falha(tmp_path):

@@ -1,5 +1,5 @@
 ---
-versao: 1.0.0
+versao: 1.0.1
 ---
 ## Tarefa: perguntas para a área
 
@@ -17,7 +17,7 @@ só as que têm as dependências resolvidas.
   requisito ou o fluxo.
 - `opcoes`: de 2 a 4 alternativas concretas quando a resposta é uma escolha. Vazio se for aberta.
 - **`recomendacao`: redigida como proposta afirmativa, de forma que responder "sim" a aceite**
-  ("Adotar alçada de 1 milhão de reais para o comitê, conforme a fala da área de Crédito."). Nunca
+  ({{exemplo_recomendacao}}). Nunca
   escreva a recomendação como pergunta nem com "depende".
 - `natureza`: `fato` quando a resposta já existe em política, documentação, sistema ou base de dados e
   pode ser consultada (o sistema tenta resolver sozinho nas fontes de conhecimento); `decisao` quando só
