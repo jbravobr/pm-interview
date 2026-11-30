@@ -21,7 +21,7 @@ A rodada atual entrega estas URLs:
 
 Três fatos do código limitam o desenho:
 
-- `Workspace.exclusivo` é uma trava por processo, e toda gravação no projeto espera por ela. `responder_perguntas` segura essa trava durante as chamadas ao LLM.
+- `Workspace.exclusivo` é uma trava por processo, e toda gravação no projeto espera por ela. `responder_perguntas` chama o LLM fora da trava. Para gravar, ele pega a trava de novo e confere o `HEAD` do projeto. Se o `HEAD` mudou durante o LLM, ele não grava nada e levanta `ProjetoMudou`.
 - `Workspace.proximo_id` devolvia o maior número entre os arquivos que existem, mais um. Se a reanálise removia o item de maior número de um prefixo, o próximo id repetia o número removido, e a URL antiga abria outro artefato. A rodada atual corrigiu isso: `proximo_id` conta também os arquivos removidos em qualquer commit.
 - A reanálise remove requisitos em rascunho e diagramas, e marca as perguntas abertas como `descartada`.
 
@@ -122,4 +122,4 @@ Estas regras valem desde a rodada atual:
 
 - O contrato em `src/estudio/domain/models.py` ganha `Comentario`, o campo `origem` em `Pergunta` e os papéis `colaborador` e `entrevistado` em `Papel`. A máquina `DUVIDA` e o evento `incluir_pergunta` de `ENTREVISTA` entram em `states.py`.
 - O papel `entrevistado` traz autorização por objeto. Hoje todo usuário logado vê todas as telas.
-- A trava presa durante o LLM em `responder_perguntas` passa a atrasar quem comenta. A gravação em duas fases, já usada em `analisar_entrevista`, precisa chegar antes da visão colaborativa.
+- Quem comenta não espera o LLM de `responder_perguntas`, porque a chamada roda fora da trava. Mas cada comentário é um commit e muda o `HEAD`. Um comentário gravado durante o LLM faz a resposta falhar com `ProjetoMudou`, e a pessoa precisa enviar de novo.

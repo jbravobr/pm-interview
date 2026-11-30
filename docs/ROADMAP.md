@@ -6,12 +6,6 @@ A revisão da arquitetura acrescentou dois itens achados no código. O texto de 
 
 ## Segurança e dados pessoais
 
-### O login Entra ID OIDC não existe
-
-Fora do modo dev, `_autenticacao` levanta `ConfiguracaoInvalida`, e a app não sobe. O único login é `AutenticacaoDev`, que lista usuários sem senha. A docstring de `src/estudio/web/auth.py` descreve a implementação esperada: `state`, `nonce` e PKCE na sessão, validação do `id_token` pelo JWKS e o claim `roles` mapeado para `Papel`. A rota `GET /entrar/retorno` já existe.
-
-- **Origem:** `src/estudio/web/app.py` (`_autenticacao`) e `src/estudio/web/auth.py`.
-
 ### A remoção de PII usa só expressões regulares
 
 `RedatorRegexBR` reconhece e-mail, CNPJ, CPF, cartão, telefone, agência e conta. Nomes de pessoa e de empresa passam. Na amostra `samples/transcricoes/a-capital-giro-pj.txt`, o nome do sócio e o da empresa ficam no texto que vai ao LLM e ao Git. A porta `Redator` existe, mas `Estudio` sempre usa `RedatorRegexBR`, e nenhuma variável escolhe outro redator. O Azure AI Language PII precisa de uma implementação da porta e de uma variável que a escolha.
@@ -32,12 +26,6 @@ Cada rodada gera `questionarios/<ENT>-rodada-NN.md` para resposta assíncrona. N
 
 - **Origem:** `src/estudio/pipeline/questionamento.py` (`questionario_md`) e `src/estudio/web/rotas/entrevistas.py`.
 
-### responder_perguntas segura a trava do projeto durante o LLM
-
-`Estudio.responder_perguntas` roda inteiro dentro de `ws.exclusivo()`. Nesse bloco ele chama `incorporar`, que faz uma chamada ao LLM por resposta. Quando a rodada fecha, ele também chama `resolver_fatos`, com busca nas fontes e mais chamadas ao LLM. Com um LLM real, cada chamada pode levar até 600 s por tentativa, e qualquer outra gravação no mesmo projeto espera. `analisar_entrevista` já evita o problema com duas fases: LLM fora da trava, gravação dentro. `Estudio.publicar` tem o mesmo padrão, com as chamadas ao rastreador e à wiki dentro da trava.
-
-- **Origem:** `src/estudio/servicos.py`. A decisão das duas fases está em `.audit/nucleo.tsv`, linha de `2026-11-29T19:52:32Z`.
-
 ### A reanálise não substitui diagrama sem requisitos ligados
 
 `substituidos_na_reanalise` só substitui um diagrama quando ele tem requisitos ligados e todos eles foram substituídos. Um diagrama da análise anterior com `requisitos` vazio fica no workspace, e a nova análise grava outro ao lado.
@@ -52,11 +40,11 @@ A revisão da arquitetura achou este item. `renderizar` devolve `fonte` vazia e 
 
 ## Publicação e workspace
 
-### Nenhuma transição tira a entrevista de publicada
+### A entrevista publicada não aceita transcrição nova
 
-A máquina `ENTREVISTA` não tem evento a partir de `publicada`. Um requisito reaberto com `revisar` volta a `rascunho` e pode chegar a `aprovado` de novo. Mesmo assim, ele não volta ao rastreador nem à wiki pela entrevista de origem. `Estudio.publicar` exige a entrevista em `entendimento_confirmado`, e `transicionar_requisito` recusa o evento `publicar`. A entrevista publicada também não aceita transcrição nova.
+A máquina `ENTREVISTA` tem um só evento a partir de `publicada`: `alterar_resposta`, que volta a entrevista a `em_questionamento`. O evento `carregar_transcricao` não parte de `publicada`.
 
-- **Origem:** `src/estudio/domain/states.py` (`ENTREVISTA`) e `src/estudio/servicos.py` (`publicar` e `transicionar_requisito`).
+- **Origem:** `src/estudio/domain/states.py` (`ENTREVISTA`).
 
 ### O push do workspace para o Azure Repos não está montado
 
@@ -110,8 +98,8 @@ A barra da fase web foi pytest verde, ruff limpo, screenshots conferidas e fluxo
 
 - **Origem:** `.audit/web.tsv`, linha `revisao` de `2026-11-29T21:08:51Z`.
 
-### 13 arquivos não seguem o ruff format
+### 16 arquivos não seguem o ruff format
 
-`uv run ruff format --check .` acusa 13 arquivos. O problema é anterior à camada web. `uv run ruff check .` passa.
+`uv run ruff format --check .` acusa 16 arquivos. O registro anotou 13, anteriores à camada web. `uv run ruff check .` passa.
 
 - **Origem:** `.audit/web.tsv`, linha `entrega` de `2026-11-29T21:21:01Z`.

@@ -349,9 +349,9 @@ O servidor do Estúdio chama três endereços em `login.microsoftonline.com`, to
 
 Uma falha em `GET /entrar`, antes de a pessoa ir à Microsoft, não gera evento.
 
-Hoje o padrão é `sem_registro`, em `src/estudio/web/auth.py`, que não grava nada. `main()` não passa outra função, então `uv run estudio` não registra esses eventos. Outro trabalho vai ligar o gancho ao log de auditoria. Uma exceção dentro da função derruba o login.
+Sem outra função, `criar_app` grava os três eventos na auditoria global, `Estudio.auditoria_global()`. O arquivo é `<dados>/auditoria/app.jsonl`. `main()` não passa outra função, então `uv run estudio` usa esse padrão. Se a gravação falha, o logger `estudio.web` registra `evento <acao> de <usuario> não foi gravado na auditoria`, e o login segue.
 
-Enquanto o gancho não grava, o logger `estudio.web` registra cada página de erro de login no nível INFO, como `GET /auth/callback -> 403 SemAcesso: <mensagem>`. A linha não traz o login da pessoa. Um login aceito não aparece no log.
+O logger `estudio.web` também registra cada página de erro de login no nível INFO, como `GET /auth/callback -> 403 SemAcesso: <mensagem>`. A linha não traz o login da pessoa. Um login aceito não aparece no log.
 
 ## Diagnosticar falhas de login
 

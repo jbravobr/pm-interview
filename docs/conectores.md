@@ -23,7 +23,13 @@ A função `montar_conectores()`, em `src/estudio/connectors/registry.py`, lê a
 
 ## Trocar fake por real
 
-Guarde segredos só em variável de ambiente ou no Key Vault. Nunca faça commit deles. O `.env` já está no `.gitignore`.
+Você configura os conectores pela tela ou por variáveis de ambiente.
+
+**Pela tela.** Com o papel admin, abra **Configurações › Fontes e publicação**, em `/configuracoes/conexoes`. Nela você configura, testa e habilita cada conector. Os conectores habilitados viram as fontes de fatos. Na mesma tela, você escolhe o rastreador e a wiki da publicação. A tela grava em `<dados>/config/conexoes.json`, com os segredos cifrados pela chave de `ESTUDIO_CHAVE_CONFIG`.
+
+Uma variável de ambiente vence o arquivo, campo a campo. A tela mostra esse campo só para leitura.
+
+**Por variáveis de ambiente.** Siga estes passos. Guarde segredos só em variável de ambiente, no Key Vault ou na tela. Nunca faça commit deles. O `.env` já está no `.gitignore`.
 
 1. Escolha o rastreador em `ESTUDIO_RASTREADOR`: `jira`, `azure_boards` ou `fake`.
 2. Escolha a wiki em `ESTUDIO_WIKI`: `confluence`, `azure_wiki` ou `fake`.
@@ -35,7 +41,7 @@ Guarde segredos só em variável de ambiente ou no Key Vault. Nunca faça commit
 	uv run python -c "from estudio.connectors import montar_conectores; print(montar_conectores())"
 	```
 
-	A saída lista um objeto por conector, como `JiraConector` e `ConfluenceConector`. Com uma variável ausente, o erro termina em `ConfiguracaoInvalida: faltam variáveis: ESTUDIO_JIRA_URL, ESTUDIO_JIRA_TOKEN`.
+	A saída lista um objeto por conector, como `JiraConector` e `ConfluenceConector`. Com uma variável ausente, o erro termina em `ConfiguracaoInvalida: faltam variáveis: ESTUDIO_JIRA_URL, ESTUDIO_JIRA_TOKEN`. O comando lê só o ambiente e o `.env`. Ele não lê o `conexoes.json`.
 
 O Estúdio lê a configuração com estas regras:
 
