@@ -27,6 +27,7 @@ from estudio.servicos import (
     AcessoNegado,
     Arquivo,
     AvaliacaoInvalida,
+    Estudio,
     permitido,
 )
 from estudio.store.workspace import NaoEncontrado, Workspace
@@ -55,7 +56,7 @@ from estudio.web.base import (
     pagina,
     url_tarefa,
 )
-from estudio.web.formularios import Publicar
+from estudio.web.formularios import Devolver, Publicar
 
 router = APIRouter(prefix="/projetos/{projeto_id}/entrevistas/{entrevista_id}")
 _PERGUNTA = re.compile(PERGUNTA)
@@ -102,6 +103,21 @@ class ResumoAnalise(BaseModel):
 
 def _base(projeto_id: str, entrevista_id: str) -> str:
     return f"/projetos/{projeto_id}/entrevistas/{entrevista_id}"
+
+
+def _portao(
+    estudio: Estudio, ws: Workspace, ent: Entrevista, usuario: Usuario, base: str
+) -> dict[str, object]:
+    """O portão de confirmação como as telas do questionamento e da confirmação o mostram."""
+    em_questionamento = ent.status is StatusEntrevista.EM_QUESTIONAMENTO
+    bloqueios = estudio.bloqueios(ws, ent) if em_questionamento else []
+    return {
+        "em_questionamento": em_questionamento,
+        "bloqueios": itens_bloqueio(bloqueios, ws.slug, base),
+        "pode_confirmar": em_questionamento
+        and "confirmar_entendimento" in ENTREVISTA.eventos(ent.status, usuario.papeis)
+        and not bloqueios,
+    }
 
 
 def _exigir_evento(ws: Workspace, entrevista_id: str, evento: str, usuario: Usuario) -> Entrevista:
@@ -302,7 +318,6 @@ def questionamento(
         if p.status is StatusPergunta.RESOLVIDA_POR_FONTE
     ]
     em_questionamento = ent.status is StatusEntrevista.EM_QUESTIONAMENTO
-    bloqueios = estudio.bloqueios(ws, ent) if em_questionamento else []
     return pagina(
         request,
         "questionamento.html",
@@ -324,12 +339,8 @@ def questionamento(
             "respondidas": RESPONDIDAS,
             "pode_alterar": EVENTO_ALTERAR in ENTREVISTA.eventos(ent.status, usuario.papeis),
             "pode_responder": em_questionamento and permitido(usuario, RESPONDER),
-            "pode_confirmar": em_questionamento
-            and "confirmar_entendimento" in ENTREVISTA.eventos(ent.status, usuario.papeis)
-            and not bloqueios,
-            "bloqueios": itens_bloqueio(bloqueios, projeto_id, base),
+            **_portao(estudio, ws, ent, usuario, base),
             "fronteira_vazia": em_questionamento and not any(p.status in PENDENTES for p in perguntas),
-            "em_questionamento": em_questionamento,
             "tem_questionario": atual > 0
             and f"questionarios/{entrevista_id}-rodada-{atual:02d}.md" in ws.arquivos(),
             "tarefa_ativa": request.app.state.tarefas.ativa(projeto_id),
@@ -606,6 +617,32 @@ def questionario(
     )
 
 
+@router.get("/confirmar")
+def confirmar_tela(
+    request: Request,
+    projeto_id: ProjetoId,
+    entrevista_id: EntrevistaId,
+    usuario: UsuarioDep,
+    estudio: EstudioDep,
+) -> Response:
+    ws = estudio.workspace(projeto_id)
+    ent = ws.ler_entrevista(entrevista_id)
+    base = _base(projeto_id, entrevista_id)
+    return pagina(
+        request,
+        "confirmar.html",
+        {
+            "projeto": ws.ler_projeto(),
+            "secao": "entrevistas",
+            "e": ent,
+            "base": base,
+            "desfecho": estudio.desfecho(ws, ent),
+            **_portao(estudio, ws, ent, usuario, base),
+            "tarefa_ativa": request.app.state.tarefas.ativa(projeto_id),
+        },
+    )
+
+
 @router.post("/confirmar")
 def confirmar(
     request: Request,
@@ -632,6 +669,68 @@ def reabrir(
     estudio.reabrir_questionamento(usuario, projeto_id, entrevista_id)
     avisar(request, "Questionamento reaberto.")
     return ir(_base(projeto_id, entrevista_id) + "/questionamento")
+
+
+@router.get("/aceitar")
+def aceitar_tela(
+    request: Request,
+    projeto_id: ProjetoId,
+    entrevista_id: EntrevistaId,
+    usuario: UsuarioDep,
+    estudio: EstudioDep,
+) -> Response:
+    ws = estudio.workspace(projeto_id)
+    ent = ws.ler_entrevista(entrevista_id)
+    eventos = ENTREVISTA.eventos(ent.status, usuario.papeis)
+    participou = "aceitar" in eventos and usuario.login in estudio.participantes_da_entrevista(ws, ent)
+    try:
+        desfecho, gravado = ws.ler_desfecho(entrevista_id), True
+    except NaoEncontrado:
+        desfecho, gravado = estudio.desfecho(ws, ent), False
+    return pagina(
+        request,
+        "aceitar.html",
+        {
+            "projeto": ws.ler_projeto(),
+            "secao": "entrevistas",
+            "e": ent,
+            "base": _base(projeto_id, entrevista_id),
+            "desfecho": desfecho,
+            "gravado": gravado,
+            "pode_aceitar": "aceitar" in eventos and not participou,
+            "motivo_aceite": PARTICIPOU if participou else "",
+            "pode_devolver": "devolver" in eventos,
+            "sem_dona": estudio.requisitos_sem_dona(ws, ent) if "aceitar" in eventos else [],
+            "requisitos": [
+                r
+                for r in estudio.requisitos_da_entrevista(ws, ent)
+                if r.status is not StatusRequisito.REJEITADO
+            ],
+            "tarefa_ativa": request.app.state.tarefas.ativa(projeto_id),
+        },
+    )
+
+
+@router.post("/devolver")
+def devolver(
+    request: Request,
+    projeto_id: ProjetoId,
+    entrevista_id: EntrevistaId,
+    usuario: UsuarioDep,
+    estudio: EstudioDep,
+) -> Response:
+    exigir_projeto_livre(request, projeto_id)
+    form = request.state.form
+    f = Devolver.model_validate(
+        {"motivo": form.get("motivo", ""), "afeta": [v for v in form.getlist("afeta") if isinstance(v, str)]}
+    )
+    p = estudio.devolver(usuario, projeto_id, entrevista_id, f.motivo, f.afeta)
+    avisar(
+        request,
+        f"Entrevista devolvida à área: a pergunta {p.id} abriu a rodada {p.rodada} do questionamento. "
+        "O aceite volta quando a área responder e confirmar de novo.",
+    )
+    return ir(_base(projeto_id, entrevista_id))
 
 
 @router.post("/aceitar")

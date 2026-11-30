@@ -101,7 +101,11 @@ def test_fluxo_completo_ate_publicar(nav: Navegador, app):
     t, pagina = concluir(nav, app, nav.post(f"{base}/questionamento/iniciar", follow_redirects=False))
     assert t.mensagem.startswith("Rodada 1 aberta") and "Rodada 1" in pagina
     assert "Fatos resolvidos pelas fontes" in pagina
-    assert "disabled" in _botao(pagina, "Confirmar entendimento compartilhado")
+    assert f'href="{base}/arvore?no=PRG-' in pagina.split('id="t-confirmar"', 1)[1], (
+        "bloqueio leva à pergunta"
+    )
+    tela = nav.get(f"{base}/confirmar").text
+    assert "disabled" in _botao(tela, "Confirmar entendimento compartilhado")
     exportado = nav.get(f"{base}/questionamento/rodadas/1")
     assert exportado.status_code == 200 and exportado.headers["content-type"].startswith("text/markdown")
     assert "attachment" in exportado.headers["content-disposition"] and "## Como responder" in exportado.text
@@ -127,7 +131,8 @@ def test_fluxo_completo_ate_publicar(nav: Navegador, app):
         assert t.titulo == f"Respostas da rodada {rodadas} de {ent}"
     assert rodadas >= 1
     assert "Fronteira vazia" in pagina
-    assert "disabled" in _botao(pagina, "Confirmar entendimento compartilhado"), "os samples têm conflitos"
+    tela = nav.get(f"{base}/confirmar").text
+    assert "disabled" in _botao(tela, "Confirmar entendimento compartilhado"), "os samples têm conflitos"
     while conflito := next(
         (b for b in estudio.bloqueios(ws, ws.ler_entrevista(ent)) if isinstance(b, ConflitoAberto)), None
     ):
@@ -135,7 +140,16 @@ def test_fluxo_completo_ate_publicar(nav: Navegador, app):
         r = nav.post(f"/projetos/{projeto}/requisitos/{conflito.com}/transicoes", {"evento": "rejeitar"})
         assert r.status_code == 200 and f"{conflito.com} agora está rejeitado" in r.text
         pagina = nav.get(f"{base}/questionamento").text
-    assert "disabled" not in _botao(pagina, "Confirmar entendimento compartilhado")
+    assert f'href="{base}/confirmar">' in pagina and "Revisar o desfecho e confirmar" in pagina
+    tela = nav.get(f"{base}/confirmar").text
+    assert "disabled" not in _botao(tela, "Confirmar entendimento compartilhado")
+    assert (
+        f"Desfecho da entrevista {ent}" in tela
+        and "Confirmar o entendimento compartilhado é concordar" in tela
+    )
+    assert tela.index("Desfecho da entrevista") < tela.index(f'action="{base}/confirmar"'), (
+        "desfecho antes do botão"
+    )
     decisoes = ws.listar_decisoes()
     assert decisoes and all(d.decidido_por == "bruno" for d in decisoes)
     assert any(d.decisao == "Prazo de 5 dias úteis, conforme a área." for d in decisoes)
@@ -149,6 +163,7 @@ def test_fluxo_completo_ate_publicar(nav: Navegador, app):
     r = nav.post(f"{base}/confirmar")
     assert r.status_code == 200 and "Entendimento compartilhado confirmado" in r.text
     assert ws.ler_entrevista(ent).status is StatusEntrevista.ENTENDIMENTO_CONFIRMADO
+    assert ws.ler_desfecho(ent) == estudio.desfecho(ws, ws.ler_entrevista(ent))
 
     assert f'action="{base}/aceitar"' not in r.text, "a área não aceita"
     rid = next(r.id for r in ws.listar_requisitos() if r.decisoes)
@@ -165,7 +180,10 @@ def test_fluxo_completo_ate_publicar(nav: Navegador, app):
     assert r.status_code == 409 and "aceite da entrevista" in r.text
     assert "Publicar exige o papel de aprovador e a entrevista aceita" in nav.get(f"{base}/publicar").text
     pagina = nav.get(base).text
-    assert "disabled" not in _botao(pagina, "Aceitar entrevista") and "quem participou" not in pagina
+    assert f'href="{base}/aceitar"' in pagina and "quem participou" not in pagina
+    tela = nav.get(f"{base}/aceitar").text
+    assert "disabled" not in _botao(tela, "Aceitar entrevista") and f'action="{base}/devolver"' in tela
+    assert f"Desfecho da entrevista {ent}" in tela and f"entrevistas/{ent}/desfecho.md" in tela
     aprovados = [
         q.id
         for q in estudio.requisitos_da_entrevista(ws, ws.ler_entrevista(ent))
@@ -241,7 +259,9 @@ def test_quem_participou_ve_o_motivo_e_nao_aceita(tmp_path):
 
     nav.entrar("ana")
     pagina = nav.get(base).text
-    assert "quem participou não pode aceitá-la" in pagina and f'action="{base}/aceitar"' not in pagina
+    assert "quem participou não pode aceitá-la" in pagina and f'href="{base}/aceitar"' not in pagina
+    tela = nav.get(f"{base}/aceitar").text
+    assert "quem participou não pode aceitá-la" in tela and f'action="{base}/aceitar"' not in tela
     r = nav.post(f"{base}/aceitar")
     assert r.status_code == 403 and "quem participou da entrevista não pode aceitá-la" in r.text
     assert (
@@ -250,8 +270,68 @@ def test_quem_participou_ve_o_motivo_e_nao_aceita(tmp_path):
     )
 
     nav.entrar("carla")
-    assert f'action="{base}/aceitar"' in nav.get(base).text
+    assert f'action="{base}/aceitar"' in nav.get(f"{base}/aceitar").text
     assert "Entrevista aceita" in nav.post(f"{base}/aceitar").text
+
+
+def test_aprovador_devolve_pela_tela_de_aceite_e_a_area_nao(tmp_path):
+    cfg = ConfiguracaoWeb(
+        _env_file=None, dados=tmp_path, modo_dev=True, usuarios_dev="ana=area,carla=aprovador"
+    )
+    app = criar_app(
+        cfg,
+        llm=ConfiguracaoLLM(provedor="fake"),
+        conectores=ConfiguracaoConectores(_env_file=None, fontes=["fake"], rastreador="fake", wiki="fake"),
+    )
+    estudio = app.state.estudio
+    ana = usuarios_dev(cfg.usuarios_dev)["ana"]
+    projeto = estudio.criar_projeto(ana, nome="Devolução", descricao="x", segmento="PJ", produtos=["giro"])
+    ent = estudio.criar_entrevista(
+        ana,
+        projeto.id,
+        titulo="Giro",
+        area="Crédito PJ",
+        entrevistados=["Fábio"],
+        produto="giro",
+        segmento="PJ",
+        data="2026-11-20",
+    )
+    estudio.carregar_transcricoes(
+        ana, projeto.id, ent.id, [Arquivo(ARQUIVOS[0], (SAMPLES / ARQUIVOS[0]).read_bytes())]
+    )
+    estudio.analisar_entrevista(ana, projeto.id, ent.id)
+    rodada = estudio.iniciar_questionamento(ana, projeto.id, ent.id)
+    while rodada:
+        rodada = estudio.responder_perguntas(ana, projeto.id, ent.id, {p.id: "sim" for p in rodada.perguntas})
+    rejeitar_conflitos(estudio, ana, projeto.id, ent.id)
+    estudio.confirmar_entendimento(ana, projeto.id, ent.id)
+    ws = estudio.workspace(projeto.id)
+    nav = Navegador(TestClient(app))
+    base = f"/projetos/{projeto.id}/entrevistas/{ent.id}"
+
+    nav.entrar("ana")
+    assert f'action="{base}/devolver"' not in nav.get(f"{base}/aceitar").text
+    r = nav.post(f"{base}/devolver", {"motivo": "Quero rever."})
+    assert r.status_code == 409 and "não podem disparar 'devolver'" in unescape(r.text)
+
+    nav.entrar("carla")
+    tela = nav.get(f"{base}/aceitar").text
+    assert f'action="{base}/devolver"' in tela and 'name="afeta" value="RF-0001"' in tela
+    assert 'name="afeta" value="RF-0009"' not in tela, "rejeitado não entra na lista"
+    r = nav.post(f"{base}/devolver", {"motivo": "Detalhar o limite.", "afeta": ["RF-0001", "RF-0404"]})
+    assert r.status_code == 400 and "fora da entrevista" in r.text
+    assert nav.post(f"{base}/devolver", {"motivo": "   "}).status_code == 400
+
+    r = nav.post(
+        f"{base}/devolver", {"motivo": "Detalhar o limite.", "afeta": ["RF-0001"]}, follow_redirects=False
+    )
+
+    assert (r.status_code, r.headers["location"]) == (303, base)
+    assert "Entrevista devolvida à área" in nav.get(base).text
+    assert ws.ler_entrevista(ent.id).status is StatusEntrevista.EM_QUESTIONAMENTO
+    (aberta,) = [p for p in ws.listar_perguntas(ent.id) if p.status.value == "aberta"]
+    assert aberta.titulo == "Devolução da engenharia: Detalhar o limite?" and aberta.afeta == ["RF-0001"]
+    assert "Entrevista devolvida à área" in nav.get(f"/projetos/{projeto.id}/auditoria").text
 
 
 def test_aprovador_ve_aviso_de_requisito_sem_dona_e_o_aceite_nao_o_aprova(tmp_path):

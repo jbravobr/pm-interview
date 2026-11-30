@@ -389,11 +389,12 @@ _PASSOS_POR_PRIORIDADE: dict[str, Passo] = {
     ),
     "confirmar_entendimento": Passo(
         "Confirmar entendimento compartilhado",
-        "Fecha o questionamento e libera a entrevista para o aceite de engenharia ou arquitetura.",
+        "Revise o desfecho e confirme: confirmar é concordar com ele. Fecha o questionamento e libera a entrevista "
+        "para o aceite de engenharia ou arquitetura.",
         "Na hora.",
         "badge-check",
         "/confirmar",
-        post=True,
+        post=False,
     ),
     "responder": Passo(
         "Abrir o questionamento",
@@ -405,12 +406,12 @@ _PASSOS_POR_PRIORIDADE: dict[str, Passo] = {
     ),
     "aceitar": Passo(
         "Aceitar entrevista",
-        "Aceite formal de engenharia ou arquitetura. Aprova de uma vez os requisitos em rascunho desta entrevista; "
-        "os rejeitados ficam como estão.",
+        "Aceite formal de engenharia ou arquitetura, sobre o desfecho que a área confirmou. Aprova de uma vez os "
+        "requisitos em rascunho desta entrevista; os rejeitados ficam como estão. Ou devolva à área com um motivo.",
         "Na hora.",
         "file-check",
         "/aceitar",
-        post=True,
+        post=False,
     ),
     "publicar": Passo(
         "Publicar",

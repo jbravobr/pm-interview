@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% from "_macros.html" import ic, csrf_input, id_artefato, selo %}
+{% from "_abas.html" import abas_entrevista %}
+{% import "_entrevista.html" as ent %}
+{% block titulo %}Aceitar {{ e.id }}{% endblock %}
+{% block migalhas %}{{ ent.migalhas(projeto, e, "Aceite") }}{% endblock %}
+{% block conteudo %}
+{{ ent.cabecalho(e, "Aceite da entrevista", e.titulo) }}
+{{ abas_entrevista(projeto, e, "visao") }}
+{{ ent.aviso_tarefa(tarefa_ativa) }}
+
+{% if gravado %}
+<div class="aviso aviso-info">{{ ic("info") }}<p>Este é o desfecho com que a área concordou ao confirmar o entendimento, como está em <code>entrevistas/{{ e.id }}/desfecho.md</code>. Aceitar aprova de uma vez os requisitos em rascunho listados nele; devolver leva o motivo à área como uma pergunta nova.</p></div>
+{% else %}
+<div class="aviso aviso-alerta" role="status">{{ ic("triangle-alert") }}<p>O entendimento foi confirmado antes de o Estúdio gravar o desfecho. Abaixo, o desfecho montado agora a partir dos requisitos, decisões e fatos da entrevista.</p></div>
+{% endif %}
+{% if motivo_aceite %}<div class="aviso aviso-alerta" role="status">{{ ic("lock") }}<p>{{ motivo_aceite }}</p></div>{% endif %}
+{% if sem_dona %}<div class="aviso aviso-alerta" role="status">{{ ic("triangle-alert") }}<p>{{ sem_dona|length }} requisito(s) em rascunho sem entrevista dona: as fontes, ou as decisões, vêm desta e de outra entrevista. Nenhum aceite os aprova: {% for r in sem_dona %}<a href="/projetos/{{ projeto.id }}/requisitos/{{ r.id }}">{{ r.id }}</a>{% if not loop.last %}, {% endif %}{% endfor %}.</p></div>{% endif %}
+
+<section class="cartao desfecho" aria-labelledby="t-desfecho">
+  <div class="cartao-cabeca"><h2 id="t-desfecho">{{ ic("file-check") }}Desfecho</h2></div>
+  <div class="markdown">{{ markdown(desfecho) }}</div>
+</section>
+
+{% if pode_aceitar or pode_devolver %}
+<div class="grade-lateral aceite-acoes">
+  {% if pode_aceitar %}
+  <section class="cartao destacado" aria-labelledby="t-aceitar">
+    <div class="cartao-cabeca"><h2 id="t-aceitar">{{ ic("file-check") }}Aceitar</h2></div>
+    <p class="nota">Aprova de uma vez os requisitos em rascunho do desfecho. Os rejeitados ficam como estão. Publicar no rastreador e na wiki é opcional, depois.</p>
+    <form method="post" action="{{ base }}/aceitar">
+      {{ csrf_input(csrf) }}
+      <button class="botao grande" type="submit"{% if tarefa_ativa %} disabled aria-describedby="aviso-tarefa"{% endif %}>{{ ic("file-check") }}Aceitar entrevista</button>
+    </form>
+  </section>
+  {% endif %}
+  {% if pode_devolver %}
+  <section class="cartao" aria-labelledby="t-devolver">
+    <div class="cartao-cabeca"><h2 id="t-devolver">{{ ic("undo-2") }}Devolver à área</h2></div>
+    <form method="post" action="{{ base }}/devolver">
+      {{ csrf_input(csrf) }}
+      <div class="campo">
+        <label for="motivo">Motivo da devolução</label>
+        <textarea id="motivo" name="motivo" rows="4" maxlength="2000" required aria-describedby="motivo-ajuda"></textarea>
+        <p class="ajuda" id="motivo-ajuda">Vira uma pergunta nova para a área, na próxima rodada do questionamento. A primeira linha dá o título da pergunta.</p>
+      </div>
+      {% if requisitos %}
+      <details class="devolver-afeta">
+        <summary>Requisitos afetados (opcional)</summary>
+        <fieldset>
+          <legend class="sr">Requisitos que a devolução afeta</legend>
+          <ul class="lista-marcaveis">
+            {% for r in requisitos %}
+            <li><label><input type="checkbox" name="afeta" value="{{ r.id }}"> <code>{{ r.id }}</code> {{ r.titulo }}</label></li>
+            {% endfor %}
+          </ul>
+        </fieldset>
+      </details>
+      {% endif %}
+      <button class="botao secundario" type="submit"{% if tarefa_ativa %} disabled aria-describedby="aviso-tarefa"{% endif %}>{{ ic("undo-2") }}Devolver à área</button>
+    </form>
+  </section>
+  {% endif %}
+</div>
+{% elif e.status.value != "aceita" %}
+<div class="aviso aviso-alerta" role="status">{{ ic("lock") }}<p>Aceitar ou devolver exige o papel de aprovador e o entendimento confirmado pela área.</p></div>
+{% endif %}
+{% endblock %}

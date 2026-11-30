@@ -208,6 +208,12 @@ details.carregar > summary .nota { margin: 0; font-weight: 400; }
 .portao h2 { margin: 0 0 var(--e-1); font-size: var(--t-lg); }
 .portao .nota { margin: 0; }
 .portao form { margin: 0; }
+.desfecho .markdown { min-width: 0; }
+.aceite-acoes { margin-top: var(--e-4); }
+.devolver-afeta { margin: 0 0 var(--e-3); }
+.devolver-afeta fieldset { border: 0; margin: var(--e-2) 0 0; padding: 0; }
+.lista-marcaveis { list-style: none; margin: 0; padding: 0; max-height: 18rem; overflow-y: auto; }
+.lista-marcaveis li { padding: var(--e-1) 0; overflow-wrap: anywhere; }
 .portao .bloqueios { margin-top: var(--e-3); }
 .bloqueios > li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e-2); }
 .portao-icone { width: 3rem; height: 3rem; border-radius: 50%; display: grid; place-items: center;

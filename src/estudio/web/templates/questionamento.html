@@ -156,7 +156,7 @@
   <div class="portao-texto">
     <h2 id="t-confirmar">Portão de confirmação</h2>
     <p class="nota" id="confirmar-ajuda">
-      {% if pode_confirmar %}Todas as perguntas foram respondidas ou resolvidas pelas fontes, sem conflito em aberto e com critério de aceite em cada requisito funcional. Confirmar fecha o questionamento e libera os requisitos para aprovação.
+      {% if pode_confirmar %}Todas as perguntas foram respondidas ou resolvidas pelas fontes, sem conflito em aberto e com critério de aceite em cada requisito funcional. Confirmar é concordar com o desfecho: fecha o questionamento e libera os requisitos para aprovação.
       {% elif not em_questionamento %}Disponível só durante o questionamento.
       {% elif bloqueios %}Libera para a área de negócio quando {{ bloqueios|length }} bloqueio(s) abaixo forem resolvidos.
       {% else %}Libera quando não houver pergunta aberta ou suspensa, conflito em aberto nem requisito funcional sem critério de aceite, para a área de negócio.{% endif %}
@@ -169,10 +169,11 @@
     </ul>
     {% endif %}
   </div>
-  <form method="post" action="{{ base }}/confirmar">
-    {{ csrf_input(csrf) }}
-    <button class="botao" type="submit"{% if not pode_confirmar %} disabled aria-describedby="confirmar-ajuda"{% elif tarefa_ativa %} disabled aria-describedby="aviso-tarefa"{% endif %}>{{ ic("badge-check") }}Confirmar entendimento compartilhado</button>
-  </form>
+  {% if pode_confirmar %}
+  <a class="botao" href="{{ base }}/confirmar">{{ ic("badge-check") }}Revisar o desfecho e confirmar</a>
+  {% elif em_questionamento %}
+  <a class="botao secundario" href="{{ base }}/confirmar">{{ ic("file-check") }}Ver o desfecho</a>
+  {% endif %}
 </section>
 
 <section class="cartao" aria-labelledby="t-fatos">
