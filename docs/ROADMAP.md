@@ -29,9 +29,9 @@ Cada linha dos logs de auditoria guarda o próprio sha256 e o da linha anterior.
 - Apagar as últimas linhas do arquivo.
 - Reescrever o arquivo inteiro, com os hashes recalculados.
 
-Nos dois casos, o selo continua verde. Uma medição de 2026-11-30 sobre `LogAuditoria` confirmou os três comportamentos.
+Nos dois casos, o selo continua verde. Para reproduzir, grave três eventos com `LogAuditoria.registrar`, apague a última linha do arquivo e chame `verificar_integridade`. O resultado é `ok=True`, com `linhas=2`.
 
-O log do projeto, `auditoria/eventos.jsonl`, entra no Git do workspace a cada commit. Uma reescrita aparece em `git log -p -- auditoria/eventos.jsonl`, a menos que o histórico do Git também seja reescrito. O log global, `<dados>/auditoria/app.jsonl`, fica fora do Git e não tem essa segunda prova. Um HMAC com a chave fora do disco, ou o último hash guardado em outro sistema, fecharia a lacuna.
+O log do projeto, `auditoria/eventos.jsonl`, entra no Git do workspace a cada commit. Uma reescrita aparece em `git diff` antes do próximo commit e em `git log -p -- auditoria/eventos.jsonl` depois dele, a menos que o histórico do Git também seja reescrito. O log global, `<dados>/auditoria/app.jsonl`, fica fora do Git e não tem essa segunda prova. Um HMAC com a chave fora do disco, ou o último hash guardado em outro sistema, fecharia a lacuna.
 
 - **Origem:** `src/estudio/store/auditoria.py` (`calcular_hash` e `verificar_integridade`).
 
