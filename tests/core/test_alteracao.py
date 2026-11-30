@@ -290,7 +290,7 @@ def test_aprovador_que_aceitou_e_publicou_aceita_de_novo_depois_da_alteracao(est
     estudio.confirmar_entendimento(dora, projeto, ent)
 
     revisado = ws.ler_pergunta(P6).afeta[0]
-    assert revisado in estudio.aceitar(aprovador, projeto, ent)
+    assert revisado in estudio.aceitar(aprovador, projeto, ent).aprovados
     assert ws.ler_entrevista(ent).status is StatusEntrevista.ACEITA
 
 
@@ -302,7 +302,7 @@ def test_alterar_resposta_na_entrevista_aceita_volta_requisito_e_entrevista(estu
     with pytest.raises(ParticipouDaEntrevista):
         estudio.aceitar(admin, projeto, ent)
     carla = Usuario(login="carla", nome="Carla", papeis=frozenset({Papel.APROVADOR}))
-    aprovados = estudio.aceitar(carla, projeto, ent)
+    aprovados = estudio.aceitar(carla, projeto, ent).aprovados
     rid = ws.ler_pergunta(P1).afeta[0]
     assert rid in aprovados and ws.ler_entrevista(ent).status is StatusEntrevista.ACEITA
 
@@ -400,7 +400,7 @@ def test_alteracao_revisa_aprovado_que_cita_a_decisao_substituida_mesmo_sem_o_ll
 ):
     projeto, ent1, ent2, sobre_rid, rid, ws = _ent2_sobre_requisito_aceito(estudio, ana, area, aprovador)
     _responder_tudo(estudio, area, projeto, ent2, ws)
-    assert estudio.aceitar(aprovador, projeto, ent1) == [rid]
+    assert estudio.aceitar(aprovador, projeto, ent1).aprovados == [rid]
     aprovado = ws.ler_requisito(rid)
     assert ws.ler_pergunta(sobre_rid).decisao_id in aprovado.decisoes
     llm.trocar["incorporar_resposta"] = lambda dados: {**dados, "requisitos": []}
@@ -451,7 +451,7 @@ def test_decisao_de_outra_entrevista_devolve_a_dona_aceita_ao_entendimento_confi
 ):
     projeto, ent1, ent2, sobre_rid, rid, ws = _ent2_sobre_requisito_aceito(estudio, ana, area, aprovador)
     _responder_tudo(estudio, area, projeto, ent2, ws)
-    assert estudio.aceitar(aprovador, projeto, ent1) == [rid], "a primeira resposta já pediu um novo aceite"
+    assert estudio.aceitar(aprovador, projeto, ent1).aprovados == [rid], "a primeira resposta já pediu um novo aceite"
     assert ws.ler_entrevista(ent1).status is StatusEntrevista.ACEITA
     assert ws.ler_requisito(rid).status is StatusRequisito.APROVADO
     dora = Usuario(login="dora", nome="Dora", papeis=frozenset({Papel.AREA}))
@@ -474,7 +474,7 @@ def test_decisao_de_outra_entrevista_devolve_a_dona_aceita_ao_entendimento_confi
     }
     assert "dora" in estudio.participantes_da_entrevista(ws, ws.ler_entrevista(ent1))
 
-    assert estudio.aceitar(aprovador, projeto, ent1) == [rid]
+    assert estudio.aceitar(aprovador, projeto, ent1).aprovados == [rid]
     assert ws.ler_requisito(rid).status is StatusRequisito.APROVADO
     assert ws.ler_entrevista(ent1).status is StatusEntrevista.ACEITA
 

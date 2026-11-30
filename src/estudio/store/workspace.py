@@ -22,6 +22,7 @@ from pydantic import BaseModel
 
 from estudio.domain.models import (
     TAG_ACEITE,
+    Aceite,
     Decisao,
     DiagramaSequencia,
     Entrevista,
@@ -383,6 +384,15 @@ class Workspace:
 
     def ler_desfecho(self, entrevista_id: str) -> str:
         return self.ler_texto(f"entrevistas/{self._id(entrevista_id)}/desfecho.md")
+
+    def salvar_aceite(self, aceite: Aceite) -> None:
+        self._salvar_yaml(f"entrevistas/{aceite.entrevista_id}/aceite.yaml", aceite)
+
+    def ler_aceite(self, entrevista_id: str) -> Aceite:
+        return self._ler_yaml(f"entrevistas/{self._id(entrevista_id)}/aceite.yaml", Aceite)
+
+    def listar_aceites(self) -> list[Aceite]:
+        return [self.ler_aceite(p.parent.name) for p in self._listar("entrevistas/*/aceite.yaml")]
 
     @staticmethod
     def _id(id_: str) -> str:

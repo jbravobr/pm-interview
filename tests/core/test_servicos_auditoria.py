@@ -119,7 +119,7 @@ def test_cada_chamada_de_llm_vira_evento_com_uso(estudio, llm, ana, area, aprova
         assert e.entrevista_id == ent.id and e.alvo == e.uso_llm.tarefa and e.detalhes["sucesso"]
         assert e.uso_llm.prompt_versao.startswith(f"{e.uso_llm.tarefa}@")
         assert e.uso_llm.tokens_entrada > 0 and e.uso_llm.custo_origem == "provedor"
-    assert {e.usuario for e in chamadas} == {"ana", "bruno"}
+    assert {e.usuario for e in chamadas} == {"ana", "bruno", "carla"}, "carla gera os diagramas do aceite"
 
 
 def test_perguntas_e_respostas_reconstruidas_so_pelo_log(estudio, ana, area, aprovador):

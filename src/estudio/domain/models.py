@@ -102,6 +102,19 @@ class Entrevista(Modelo):
         return "aceita" if v == "publicada" else v
 
 
+class Aceite(Modelo):
+    """O aceite de uma entrevista, em `entrevistas/<ENT>/aceite.yaml`, no commit que a tag marca. O próximo aceite
+    da mesma entrevista grava outro, com outra tag."""
+
+    entrevista_id: Id
+    tag: str = Field(pattern=TAG_ACEITE)
+    aceito_por: str
+    aceito_em: datetime
+    desfecho_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    requisitos: list[Id]  # os aprovados da entrevista: o insumo de desenvolvimento
+    diagramas: list[Id]  # os definitivos, gerados do desfecho no aceite
+
+
 class SegmentoTranscricao(Modelo):
     n: int = Field(ge=1)
     falante: str | None

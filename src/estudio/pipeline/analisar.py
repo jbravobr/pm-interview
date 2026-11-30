@@ -84,7 +84,7 @@ class Analise:
     relatorio_md: str
 
 
-def _contexto(entrevista: Entrevista, transcricoes: Sequence[Transcricao]) -> dict:
+def contexto_entrevista(entrevista: Entrevista, transcricoes: Sequence[Transcricao]) -> dict:
     return {
         "entrevista_id": entrevista.id,
         "titulo": entrevista.titulo,
@@ -122,7 +122,7 @@ def executar_tarefas(
             falhas.append(Falha(nome, e.erros))
             return None
 
-    ctx = _contexto(entrevista, transcricoes)
+    ctx = contexto_entrevista(entrevista, transcricoes)
     saida = tarefa("requisitos", SaidaRequisitos, ctx, obrigatoria=True)
     candidatos = [
         r.model_copy(update={"status": StatusRequisito.RASCUNHO, "publicacoes": {}}) for r in saida.requisitos

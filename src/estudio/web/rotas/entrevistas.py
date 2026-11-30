@@ -740,7 +740,7 @@ def aceitar(
     estudio: EstudioDep,
 ) -> Response:
     exigir_projeto_livre(request, projeto_id)
-    aprovados = estudio.aceitar(usuario, projeto_id, entrevista_id)
+    aprovados = estudio.aceitar(usuario, projeto_id, entrevista_id).aprovados
     avisar(
         request,
         f"Entrevista aceita: {len(aprovados)} requisito(s) aprovado(s). "

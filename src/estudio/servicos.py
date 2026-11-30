@@ -29,6 +29,7 @@ from estudio.connectors import (
     montar_conectores,
 )
 from estudio.domain.models import (
+    Aceite,
     Decisao,
     Entrevista,
     Entrevistado,
@@ -48,8 +49,9 @@ from estudio.domain.models import (
 )
 from estudio.domain.states import ENTREVISTA, REQUISITO, TransicaoInvalida
 from estudio.llm import LLM, ConfiguracaoLLM, ErroLLM, ErroProvedor, RespostaLLM, criar_llm
+from estudio.pipeline import definitivos
 from estudio.pipeline.analisar import Analise, Diagrama, Numerador, Renderizador, consolidar, executar_tarefas
-from estudio.pipeline.desfecho import desfecho_md
+from estudio.pipeline.desfecho import Desfecho, escrever, selecionar
 from estudio.pipeline.impacto import (
     Alteracao,
     Cascata,
@@ -81,7 +83,7 @@ from estudio.pipeline.questionamento import (
 )
 from estudio.pipeline.redact import Redator, RedatorRegexBR, redigir_segmentos
 from estudio.progresso import notificar
-from estudio.prompts import TAREFAS, carregar
+from estudio.prompts import ACEITE, TAREFAS, carregar
 from estudio.store.auditoria import (
     ACAO_ALTERAR,
     ACAO_IMPACTO,
@@ -152,6 +154,12 @@ class Publicacao:
     itens: list[str]
     paginas: list[str]
     push: bool
+
+
+@dataclass(frozen=True)
+class ResultadoAceite:
+    aceite: Aceite
+    aprovados: list[str]  # os que estavam em rascunho e o aceite aprovou
 
 
 @dataclass(frozen=True)
@@ -268,14 +276,19 @@ def substituidos_na_reanalise(
 ACOES_DO_APROVADOR = frozenset({"entrevista.aceitar", "entrevista.publicar", "entrevista.devolver"})
 
 
+def _do_aprovador(e: EventoAuditoria) -> bool:
+    return e.acao in ACOES_DO_APROVADOR or (e.acao == ACAO_LLM and e.alvo in ACEITE)
+
+
 def participantes(eventos: Iterable[EventoAuditoria], entrevista_id: str) -> frozenset[str]:
     """Logins que participaram da entrevista, lidos do log de auditoria: todo evento da entrevista conta, para
-    sempre. Ficam de fora `sistema`, que responde os fatos pelas fontes, e o aceite, a publicação e a devolução, que
-    são revisão do aprovador e não o impedem de aceitar depois de uma alteração ou de a área responder."""
+    sempre. Ficam de fora `sistema`, que responde os fatos pelas fontes, e o trabalho do aprovador (o aceite, as
+    chamadas ao modelo que geram os diagramas dele, a publicação e a devolução), que é revisão e não o impede de
+    aceitar de novo depois de uma alteração ou de a área responder."""
     return frozenset(
         e.usuario
         for e in eventos
-        if e.entrevista_id == entrevista_id and e.usuario != "sistema" and e.acao not in ACOES_DO_APROVADOR
+        if e.entrevista_id == entrevista_id and e.usuario != "sistema" and not _do_aprovador(e)
     )
 
 
@@ -1567,27 +1580,85 @@ class Estudio:
     def participantes_da_entrevista(ws: Workspace, entrevista: Entrevista) -> frozenset[str]:
         return participantes(log_do_projeto(ws).consultar(entrevista_id=entrevista.id), entrevista.id)
 
-    def aceitar(self, usuario: Usuario, projeto_id: str, entrevista_id: str) -> list[str]:
-        """Aceite formal da entrevista: aprova de uma vez os requisitos dela em rascunho. Devolve os ids aprovados."""
+    def _verificar_aceite(
+        self, ws: Workspace, usuario: Usuario, entrevista: Entrevista
+    ) -> tuple[StatusEntrevista, str, bool]:
+        """O que recusa o aceite, checado antes do modelo e de novo sob a trava, antes de gravar: o estado e o papel,
+        a separação de funções e o desfecho. Devolve o estado novo, o desfecho aceito e se ele já estava gravado."""
+        novo = ENTREVISTA.disparar(entrevista.status, "aceitar", usuario.papeis)
+        if usuario.login in self.participantes_da_entrevista(ws, entrevista):
+            raise ParticipouDaEntrevista(
+                f"{usuario.login} participou de {entrevista.id}: quem participou da entrevista não pode aceitá-la"
+            )
+        try:
+            return novo, ws.ler_desfecho(entrevista.id), True
+        except NaoEncontrado:
+            return novo, self.desfecho(ws, entrevista), False
+
+    def _base_do_aceite(self, ws: Workspace, entrevista: Entrevista) -> tuple[Desfecho, list[Diagrama]]:
+        """O desfecho e, como ilustração, os diagramas que já apontam para os requisitos dele."""
+        d = self._desfecho(ws, entrevista)
+        ids = {r.id for r in d.requisitos}
+        return d, [x for x in ws.listar_diagramas() if set(x.requisitos) & ids]
+
+    def aceitar(self, usuario: Usuario, projeto_id: str, entrevista_id: str) -> ResultadoAceite:
+        """Aceite formal da entrevista. O modelo gera os diagramas definitivos do desfecho, fora da trava; depois,
+        num só commit marcado pela tag `aceite/<ENT>`, os requisitos em rascunho são aprovados e entram os
+        diagramas, o `aceite.yaml` e o evento. O que recusa o aceite é checado antes do modelo e de novo depois
+        dele, sob a trava. Se a geração falha, nada é aceito."""
         ws = self.workspace(projeto_id)
         with ws.exclusivo():
             entrevista = ws.ler_entrevista(entrevista_id)
-            novo = ENTREVISTA.disparar(entrevista.status, "aceitar", usuario.papeis)
-            if usuario.login in self.participantes_da_entrevista(ws, entrevista):
-                raise ParticipouDaEntrevista(
-                    f"{usuario.login} participou de {entrevista_id}: quem participou da entrevista não pode aceitá-la"
+            self._verificar_aceite(ws, usuario, entrevista)
+            base = self._base_do_aceite(ws, entrevista)
+        desfecho, ilustracoes = base
+        llm = self._llm_auditado(usuario, ws, entrevista_id)
+        gerados = definitivos.gerar(desfecho, ilustracoes, llm, dominio=self.dominio)
+        notificar("gravar")
+        with ws.exclusivo():
+            entrevista = ws.ler_entrevista(entrevista_id)
+            novo, texto, gravado = self._verificar_aceite(ws, usuario, entrevista)
+            if self._base_do_aceite(ws, entrevista) != base:
+                raise ProjetoMudou(
+                    f"{entrevista_id}: os requisitos, as decisões ou os diagramas da entrevista mudaram enquanto o "
+                    "modelo gerava os diagramas definitivos; nada foi aceito. Aceite de novo"
                 )
+            diagramas = definitivos.numerar(gerados, (r.id for r in desfecho.requisitos), Numerador(ws.proximo_id))
+            artefatos = {d.id: self.renderizar(d) for d in diagramas}
             aprovados = [
                 r.model_copy(update={"status": REQUISITO.disparar(r.status, "aprovar", usuario.papeis)})
-                for r in self.requisitos_da_entrevista(ws, entrevista)
+                for r in desfecho.requisitos
                 if r.status is StatusRequisito.RASCUNHO
             ]
+            try:
+                anteriores = ws.ler_aceite(entrevista_id).diagramas
+            except NaoEncontrado:
+                anteriores = []
+            aceite = Aceite(
+                entrevista_id=entrevista_id,
+                tag=ws.proxima_tag_aceite(entrevista_id),
+                aceito_por=usuario.login,
+                aceito_em=self.relogio(),
+                desfecho_sha256=hashlib.sha256(texto.encode()).hexdigest(),
+                requisitos=[r.id for r in desfecho.requisitos],
+                diagramas=[d.id for d in diagramas],
+            )
             ids = [r.id for r in aprovados]
             sem_dona = [r.id for r in self.requisitos_sem_dona(ws, entrevista)]
-            mensagem = f"aceitar({entrevista_id}): {len(ids)} requisitos aprovados ({', '.join(ids)})"
-            with ws.transacao(usuario, mensagem) as w:
+            mensagem = (
+                f"aceitar({entrevista_id}): {len(ids)} requisitos aprovados ({', '.join(ids)}); "
+                f"{len(diagramas)} diagramas definitivos ({', '.join(aceite.diagramas)}); tag {aceite.tag}"
+            )
+            with ws.transacao(usuario, mensagem, tag=aceite.tag) as w:
                 for r in aprovados:
                     w.salvar_requisito(r)
+                for velho in anteriores:
+                    w.remover_diagrama(velho)
+                for d in diagramas:
+                    w.salvar_diagrama(d, artefatos[d.id])
+                if not gravado:
+                    w.salvar_desfecho(entrevista_id, texto)
+                w.salvar_aceite(aceite)
                 w.salvar_entrevista(entrevista.model_copy(update={"status": novo}))
                 self._registrar(
                     w,
@@ -1595,19 +1666,28 @@ class Estudio:
                     "entrevista.aceitar",
                     entrevista_id=entrevista_id,
                     alvo=entrevista_id,
-                    detalhes={"aprovados": ids, "sem_dona": sem_dona},
+                    detalhes={
+                        "aprovados": ids,
+                        "sem_dona": sem_dona,
+                        "diagramas": aceite.diagramas,
+                        "desfecho_sha256": aceite.desfecho_sha256,
+                        "tag": aceite.tag,
+                    },
                 )
-        return ids
+        return ResultadoAceite(aceite, ids)
 
-    def desfecho(self, ws: Workspace, entrevista: Entrevista) -> str:
-        """O desfecho de agora, byte a byte o que a confirmação gravaria."""
-        return desfecho_md(
+    def _desfecho(self, ws: Workspace, entrevista: Entrevista) -> Desfecho:
+        return selecionar(
             entrevista,
             self.requisitos_da_entrevista(ws, entrevista),
             ws.listar_perguntas(entrevista.id),
             ws.listar_decisoes(),
             ws.ler_glossario(),
         )
+
+    def desfecho(self, ws: Workspace, entrevista: Entrevista) -> str:
+        """O desfecho de agora, byte a byte o que a confirmação gravaria."""
+        return escrever(self._desfecho(ws, entrevista))
 
     def bloqueios(self, ws: Workspace, entrevista: Entrevista) -> list[Bloqueio]:
         """O que hoje impede a área de confirmar o entendimento da entrevista (`questionamento.bloqueios`)."""

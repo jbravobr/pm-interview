@@ -1,12 +1,14 @@
 """Desfecho da entrevista: o que a área concorda ao confirmar o entendimento e o que o aprovador aceita.
 
 Determinístico, sem LLM: os mesmos artefatos dão o mesmo texto, byte a byte. Por isso o sha256 do texto no evento
-`entrevista.confirmar` identifica o que foi concordado.
+`entrevista.confirmar` identifica o que foi concordado. A mesma seleção (`selecionar`) é a base dos diagramas
+definitivos do aceite.
 """
 
 from __future__ import annotations
 
 from collections.abc import Sequence
+from dataclasses import dataclass
 
 from estudio.domain.models import (
     Decisao,
@@ -27,6 +29,41 @@ _TIPOS = {
 }
 
 
+@dataclass(frozen=True)
+class Desfecho:
+    """O que o desfecho lista, já ordenado: os requisitos vivos e os rejeitados da entrevista, as decisões vigentes
+    das perguntas dela, os fatos resolvidos pelas fontes e os termos que a entrevista ou as decisões dela definem."""
+
+    entrevista: Entrevista
+    requisitos: list[Requisito]
+    rejeitados: list[Requisito]
+    decisoes: list[Decisao]
+    fatos: list[Pergunta]
+    glossario: list[TermoGlossario]
+
+
+def selecionar(
+    entrevista: Entrevista,
+    requisitos: Sequence[Requisito],
+    perguntas: Sequence[Pergunta],
+    decisoes: Sequence[Decisao],
+    glossario: Sequence[TermoGlossario],
+) -> Desfecho:
+    """`requisitos` e `perguntas` são os da entrevista; `decisoes` e `glossario`, os do projeto, filtrados aqui
+    pelas perguntas da entrevista."""
+    da_entrevista = {p.id for p in perguntas}
+    fontes = {entrevista.id} | {d.id for d in decisoes if d.pergunta_id in da_entrevista}
+    ordenados = sorted(requisitos, key=lambda r: r.id)
+    return Desfecho(
+        entrevista,
+        [r for r in ordenados if r.status is not StatusRequisito.REJEITADO],
+        [r for r in ordenados if r.status is StatusRequisito.REJEITADO],
+        sorted((d for d in decisoes if d.vigente and d.pergunta_id in da_entrevista), key=lambda d: d.id),
+        [p for p in sorted(perguntas, key=lambda p: p.id) if p.status is StatusPergunta.RESOLVIDA_POR_FONTE],
+        [t for t in sorted(glossario, key=lambda t: t.termo.casefold()) if t.fonte in fontes],
+    )
+
+
 def desfecho_md(
     entrevista: Entrevista,
     requisitos: Sequence[Requisito],
@@ -34,15 +71,11 @@ def desfecho_md(
     decisoes: Sequence[Decisao],
     glossario: Sequence[TermoGlossario],
 ) -> str:
-    """`requisitos` e `perguntas` são os da entrevista; `decisoes` e `glossario`, os do projeto, filtrados aqui
-    pelas perguntas da entrevista."""
-    da_entrevista = {p.id for p in perguntas}
-    vigentes = sorted(
-        (d for d in decisoes if d.vigente and d.pergunta_id in da_entrevista), key=lambda d: d.id
-    )
-    fontes = {entrevista.id} | {d.id for d in decisoes if d.pergunta_id in da_entrevista}
-    ordenados = sorted(requisitos, key=lambda r: r.id)
-    vivos = [r for r in ordenados if r.status is not StatusRequisito.REJEITADO]
+    return escrever(selecionar(entrevista, requisitos, perguntas, decisoes, glossario))
+
+
+def escrever(d: Desfecho) -> str:
+    entrevista = d.entrevista
     pessoas = ", ".join(e.nome for e in entrevista.entrevistados) or "a área"
     linhas = [
         f"# Desfecho da entrevista {entrevista.id} — {entrevista.titulo}",
@@ -69,7 +102,7 @@ def desfecho_md(
                 ["Id", "Título", "Prioridade", "Critérios de aceite"],
                 [
                     [r.id, r.titulo, r.prioridade.value, sum(1 for c in r.criterios_aceite if c.strip())]
-                    for r in vivos
+                    for r in d.requisitos
                     if r.tipo is tipo
                 ],
             ),
@@ -80,36 +113,28 @@ def desfecho_md(
         "",
         tabela(
             ["Id", "Tipo", "Título"],
-            [[r.id, _TIPOS[r.tipo][1], r.titulo] for r in ordenados if r.status is StatusRequisito.REJEITADO],
+            [[r.id, _TIPOS[r.tipo][1], r.titulo] for r in d.rejeitados],
         ),
         "",
         "## Decisões vigentes",
         "",
         tabela(
             ["Id", "Pergunta", "Decisão"],
-            [[d.id, f"{d.pergunta_id}: {d.titulo}", d.decisao] for d in vigentes],
+            [[x.id, f"{x.pergunta_id}: {x.titulo}", x.decisao] for x in d.decisoes],
         ),
         "",
         "## Fatos resolvidos pelas fontes",
         "",
         tabela(
             ["Pergunta", "Resposta", "Evidência"],
-            [
-                [f"{p.id}: {p.titulo}", p.resposta or "", p.evidencia or ""]
-                for p in sorted(perguntas, key=lambda p: p.id)
-                if p.status is StatusPergunta.RESOLVIDA_POR_FONTE
-            ],
+            [[f"{p.id}: {p.titulo}", p.resposta or "", p.evidencia or ""] for p in d.fatos],
         ),
         "",
         "## Glossário",
         "",
         tabela(
             ["Termo", "Definição", "Fonte"],
-            [
-                [t.termo, t.definicao, t.fonte]
-                for t in sorted(glossario, key=lambda t: t.termo.casefold())
-                if t.fonte in fontes
-            ],
+            [[t.termo, t.definicao, t.fonte] for t in d.glossario],
         ),
     ]
     return "\n".join(linhas) + "\n"

@@ -227,7 +227,7 @@ def test_aceite_aprova_em_lote_os_rascunhos_da_entrevista(estudio, ana, area, ap
         if r.status is StatusRequisito.RASCUNHO
     ]
 
-    aprovados = estudio.aceitar(aprovador, projeto.id, ent.id)
+    aprovados = estudio.aceitar(aprovador, projeto.id, ent.id).aprovados
 
     assert aprovados == rascunhos
     assert ws.ler_requisito(rejeitado.id) == rejeitado, "o aceite não toca no rejeitado"
@@ -238,7 +238,7 @@ def test_aceite_aprova_em_lote_os_rascunhos_da_entrevista(estudio, ana, area, ap
     assert commit.autor == "Carla Aprovadora"
     (evento,) = estudio.auditoria(projeto.id).consultar(acao="entrevista.aceitar")
     assert (evento.usuario, evento.alvo) == ("carla", ent.id)
-    assert evento.detalhes == {"aprovados": aprovados, "sem_dona": []}
+    assert (evento.detalhes["aprovados"], evento.detalhes["sem_dona"]) == (aprovados, [])
     with pytest.raises(TransicaoInvalida, match="inválido no estado 'aceita'"):
         estudio.aceitar(aprovador, projeto.id, ent.id)
     with pytest.raises(TransicaoInvalida, match="o muda ou revoga a decisão que o sustenta"):
@@ -249,7 +249,7 @@ def test_publicar_exige_entrevista_aceita_nao_muda_estado_e_pode_repetir(estudio
     projeto, ent, ws = _ate_confirmar(estudio, ana, area, *CASOS[0])
     with pytest.raises(TransicaoInvalida, match="inválido no estado 'entendimento_confirmado'"):
         estudio.publicar(aprovador, projeto.id, ent.id, chave_rastreador="CRED")
-    aprovados = estudio.aceitar(aprovador, projeto.id, ent.id)
+    aprovados = estudio.aceitar(aprovador, projeto.id, ent.id).aprovados
     with pytest.raises(TransicaoInvalida, match="não podem disparar"):
         estudio.publicar(area, projeto.id, ent.id, chave_rastreador="CRED")
 
@@ -345,7 +345,7 @@ def test_admin_que_rejeitou_requisito_da_entrevista_nao_aceita(estudio, ana, are
     assert (evento.usuario, evento.entrevista_id, evento.alvo) == ("admin", ent.id, rid)
     with pytest.raises(ParticipouDaEntrevista, match="admin participou de ENT-0001"):
         estudio.aceitar(ADMIN, projeto.id, ent.id)
-    assert rid not in estudio.aceitar(aprovador, projeto.id, ent.id)
+    assert rid not in estudio.aceitar(aprovador, projeto.id, ent.id).aprovados
 
 
 MOTIVO = "Faltou o limite por rating do sócio 836.159.274-19.\nSem isso a engenharia não estima o motor de crédito."
@@ -574,10 +574,10 @@ def test_aceite_e_publicacao_valem_so_para_os_requisitos_da_entrevista_dona(estu
 
     for ent, donos in ((e1, donos_1), (e2, donos_2)):
         rascunhos = {i for i in donos if ws.ler_requisito(i).status is StatusRequisito.RASCUNHO}
-        aprovados = estudio.aceitar(aprovador, projeto.id, ent.id)
+        aprovados = estudio.aceitar(aprovador, projeto.id, ent.id).aprovados
         assert set(aprovados) == rascunhos
         evento = estudio.auditoria(projeto.id).consultar(acao="entrevista.aceitar", entrevista_id=ent.id)[-1]
-        assert evento.detalhes == {"aprovados": aprovados, "sem_dona": [dividido.id]}
+        assert (evento.detalhes["aprovados"], evento.detalhes["sem_dona"]) == (aprovados, [dividido.id])
         assert (
             set(estudio.publicar(aprovador, projeto.id, ent.id, chave_rastreador="CRED").requisitos)
             == rascunhos

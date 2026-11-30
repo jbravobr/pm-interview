@@ -1,0 +1,256 @@
+"""Aceite da entrevista: diagramas definitivos do desfecho, tag no mesmo commit e falha fechada."""
+
+import hashlib
+import subprocess
+from collections.abc import Callable
+from datetime import UTC, datetime
+
+import pytest
+
+from estudio.connectors import Conectores
+from estudio.domain.models import (
+    Papel,
+    StatusEntrevista,
+    StatusPergunta,
+    StatusRequisito,
+    Usuario,
+)
+from estudio.domain.states import TransicaoInvalida
+from estudio.llm import ErroProvedor
+from estudio.llm.fake import LLMFake
+from estudio.prompts import ler_usuario
+from estudio.servicos import Estudio, ParticipouDaEntrevista, ProjetoMudou
+
+from .conftest import renderizar_falso
+from .test_servicos import CASOS, FonteDocs, Rastreador, WikiFalsa, _ate_confirmar
+
+T0 = datetime(2026, 11, 30, 9, 0, tzinfo=UTC)
+PREFIXO = {
+    "aceite_processos": "PRC",
+    "aceite_sequencias": "SEQ",
+    "aceite_workflows": "WFL",
+    "aceite_jornadas": "JOR",
+}
+ACEITE = list(PREFIXO)
+DORA = Usuario(login="dora", nome="Dora Arquiteta", papeis=frozenset({Papel.APROVADOR}))
+
+
+class LLMQueGuarda(LLMFake):
+    """Guarda o que cada chamada recebeu. Falha na tarefa `falhar`; `durante` roda uma vez, na primeira chamada do
+    aceite, como outra pessoa mexendo no projeto enquanto o modelo gera os diagramas."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.recebido: list[tuple[str, str, str]] = []
+        self.falhar = ""
+        self.durante: Callable[[], object] | None = None
+
+    def gerar_json(self, tarefa, sistema, usuario, schema):
+        self.recebido.append((tarefa, sistema, usuario))
+        if tarefa == self.falhar:
+            raise ErroProvedor("anthropic: HTTP 529: sobrecarregado", status=529)
+        if self.durante is not None and tarefa.startswith("aceite_"):
+            acao, self.durante = self.durante, None
+            acao()
+        return super().gerar_json(tarefa, sistema, usuario, schema)
+
+
+@pytest.fixture
+def llm():
+    return LLMQueGuarda()
+
+
+@pytest.fixture
+def estudio(tmp_path, llm):
+    return Estudio(
+        tmp_path,
+        llm,
+        renderizar_falso,
+        Conectores([FonteDocs()], Rastreador(), WikiFalsa()),
+        dominio="bancario",
+        relogio=lambda: T0,
+    )
+
+
+@pytest.fixture
+def confirmada(estudio, ana, area):
+    return _ate_confirmar(estudio, ana, area, *CASOS[0])
+
+
+def _git(diretorio, *args: str) -> str:
+    r = subprocess.run(["git", "-C", str(diretorio), *args], capture_output=True, text=True, check=True)
+    return r.stdout.strip()
+
+
+def _vivos(estudio, ws, ent_id):
+    return [
+        r
+        for r in estudio.requisitos_da_entrevista(ws, ws.ler_entrevista(ent_id))
+        if r.status is not StatusRequisito.REJEITADO
+    ]
+
+
+def test_aceite_gera_os_diagramas_do_desfecho_e_marca_a_tag_no_mesmo_commit(
+    estudio, llm, confirmada, aprovador
+):
+    projeto, ent, ws = confirmada
+    vivos = _vivos(estudio, ws, ent.id)
+    rascunhos = [r.id for r in vivos if r.status is StatusRequisito.RASCUNHO]
+    perguntas = {p.id for p in ws.listar_perguntas(ent.id)}
+    vigentes = {d.id for d in ws.listar_decisoes() if d.vigente and d.pergunta_id in perguntas}
+    da_analise = {d.id for d in ws.listar_diagramas()}
+    desfecho = ws.ler_desfecho(ent.id)
+    antes = len(llm.recebido)
+
+    r = estudio.aceitar(aprovador, projeto.id, ent.id)
+
+    chamadas = llm.recebido[antes:]
+    assert [tarefa for tarefa, _, _ in chamadas] == ACEITE
+    for tarefa, sistema, usuario in chamadas:
+        assert "# Transcrição" not in usuario, f"{tarefa}: a base é o desfecho, não a transcrição"
+        assert "Variante do aceite" in sistema
+        ctx, _ = ler_usuario(usuario)
+        assert [q["id"] for q in ctx["requisitos"]] == [q.id for q in vivos]
+        assert all("fontes" not in q for q in ctx["requisitos"])
+        assert {d["id"] for d in ctx["decisoes"]} == vigentes and vigentes
+        ilustracoes = {i["id"] for i in ctx["ilustracoes"]}
+        assert ilustracoes and ilustracoes <= da_analise, "os diagramas da análise entram como contexto"
+        assert {i[:3] for i in ilustracoes} == {PREFIXO[tarefa]}, "cada tarefa vê só os do seu tipo"
+
+    aceite = r.aceite
+    assert r.aprovados == rascunhos
+    assert aceite.tag == "aceite/ENT-0001" and aceite.aceito_por == "carla" and aceite.aceito_em == T0
+    assert aceite.requisitos == [q.id for q in vivos]
+    assert [d[:3] for d in aceite.diagramas] == ["PRC", "SEQ", "WFL", "JOR"]
+    assert not set(aceite.diagramas) & da_analise, "ids novos, ao lado dos diagramas da análise"
+    for did in aceite.diagramas:
+        assert set(ws.ler_diagrama(did).requisitos) <= set(aceite.requisitos)
+    assert aceite.desfecho_sha256 == hashlib.sha256(desfecho.encode()).hexdigest()
+    assert ws.ler_aceite(ent.id) == aceite
+
+    head = ws.head()
+    assert _git(ws.dir, "rev-parse", f"{aceite.tag}^{{commit}}") == head
+    commit = ws.historico()[0]
+    assert commit.autor == "Carla Aprovadora"
+    assert commit.mensagem.startswith(f"aceitar(ENT-0001): {len(rascunhos)} requisitos aprovados")
+    mudou = {caminho for _, caminho in ws.alteracoes(head)}
+    pastas = {"PRC": "processos", "SEQ": "sequencias", "WFL": "workflows", "JOR": "jornadas"}
+    assert {
+        f"entrevistas/{ent.id}/aceite.yaml",
+        f"entrevistas/{ent.id}/entrevista.yaml",
+        "auditoria/eventos.jsonl",
+        *(f"requisitos/{i}.md" for i in rascunhos),
+        *(f"{pastas[d[:3]]}/{d}.json" for d in aceite.diagramas),
+    } <= mudou
+    assert {f"{pastas[d[:3]]}/{d}.md" for d in aceite.diagramas} <= set(ws.arquivos(aceite.tag))
+    (evento,) = estudio.auditoria(projeto.id).consultar(acao="entrevista.aceitar")
+    assert evento.detalhes == {
+        "aprovados": rascunhos,
+        "sem_dona": [],
+        "diagramas": aceite.diagramas,
+        "desfecho_sha256": aceite.desfecho_sha256,
+        "tag": aceite.tag,
+    }
+    assert ws.ler_entrevista(ent.id).status is StatusEntrevista.ACEITA
+    assert {ws.ler_requisito(i).status for i in aceite.requisitos} == {StatusRequisito.APROVADO}
+
+
+@pytest.mark.parametrize("onde", ["modelo", "renderizacao"])
+def test_falha_na_geracao_nao_aceita_nada(estudio, llm, confirmada, aprovador, monkeypatch, onde):
+    projeto, ent, ws = confirmada
+    head, diagramas = ws.head(), ws.listar_diagramas()
+    if onde == "modelo":
+        llm.falhar = "aceite_workflows"
+        erro = ErroProvedor
+    else:
+        existentes = {d.id for d in diagramas}
+
+        def renderizar(modelo):
+            if modelo.id not in existentes and modelo.id.startswith("SEQ"):
+                raise RuntimeError("layout impossível")
+            return renderizar_falso(modelo)
+
+        monkeypatch.setattr(estudio, "renderizar", renderizar)
+        erro = RuntimeError
+
+    with pytest.raises(erro):
+        estudio.aceitar(aprovador, projeto.id, ent.id)
+
+    assert ws.head() == head and ws.listar_diagramas() == diagramas
+    assert ws.ler_entrevista(ent.id).status is StatusEntrevista.ENTENDIMENTO_CONFIRMADO
+    assert StatusRequisito.APROVADO not in {r.status for r in ws.listar_requisitos()}
+    assert _git(ws.dir, "tag", "--list") == ""
+    assert not estudio.auditoria(projeto.id).consultar(acao="entrevista.aceitar")
+    assert estudio.auditoria(projeto.id).verificar_integridade().ok
+
+
+def test_papel_e_separacao_de_funcoes_recusam_antes_do_modelo(estudio, llm, confirmada, area):
+    projeto, ent, _ = confirmada
+    aprovador_que_respondeu = Usuario(login="bruno", nome="Bruno", papeis=frozenset({Papel.APROVADOR}))
+    antes = len(llm.chamadas)
+
+    with pytest.raises(TransicaoInvalida, match="não podem disparar 'aceitar'"):
+        estudio.aceitar(area, projeto.id, ent.id)
+    with pytest.raises(ParticipouDaEntrevista):
+        estudio.aceitar(aprovador_que_respondeu, projeto.id, ent.id)
+
+    assert llm.chamadas[antes:] == [], "nada chega ao modelo"
+
+
+def test_devolvida_durante_a_geracao_nada_e_aceito(estudio, llm, confirmada, aprovador):
+    projeto, ent, ws = confirmada
+    llm.durante = lambda: estudio.devolver(DORA, projeto.id, ent.id, "Falta o prazo de renovação.")
+
+    with pytest.raises(TransicaoInvalida, match="'aceitar' inválido no estado 'em_questionamento'"):
+        estudio.aceitar(aprovador, projeto.id, ent.id)
+
+    assert ws.historico()[0].mensagem.startswith(f"devolver({ent.id})")
+    assert ws.ler_entrevista(ent.id).status is StatusEntrevista.EM_QUESTIONAMENTO
+    assert _git(ws.dir, "tag", "--list") == ""
+    assert not estudio.auditoria(projeto.id).consultar(acao="entrevista.aceitar")
+
+
+def test_requisito_que_muda_durante_a_geracao_impede_o_aceite(estudio, llm, confirmada, aprovador, ana):
+    projeto, ent, ws = confirmada
+    alvo = _vivos(estudio, ws, ent.id)[0]
+
+    def outra_pessoa_muda_a_descricao():
+        with ws.transacao(ana, "teste: descrição muda durante o aceite") as w:
+            w.salvar_requisito(alvo.model_copy(update={"descricao": "Descrição nova, fora do desfecho."}))
+
+    llm.durante = outra_pessoa_muda_a_descricao
+
+    with pytest.raises(ProjetoMudou, match="nada foi aceito"):
+        estudio.aceitar(aprovador, projeto.id, ent.id)
+
+    assert ws.ler_entrevista(ent.id).status is StatusEntrevista.ENTENDIMENTO_CONFIRMADO
+    assert _git(ws.dir, "tag", "--list") == ""
+
+
+def test_reaceite_cria_tag_nova_sem_mover_a_anterior(estudio, llm, confirmada, aprovador, area):
+    projeto, ent, ws = confirmada
+    primeiro = estudio.aceitar(aprovador, projeto.id, ent.id).aceite
+    marcado = ws.head()
+    p = next(
+        q for q in ws.listar_perguntas(ent.id) if q.status is StatusPergunta.RESPONDIDA and len(q.opcoes) >= 2
+    )
+    estudio.alterar_resposta(area, projeto.id, p.id, "2", "A área mudou de ideia.")
+    for _ in range(5):
+        abertas = [q for q in ws.listar_perguntas(ent.id) if q.status is StatusPergunta.ABERTA]
+        if not abertas:
+            break
+        estudio.responder_perguntas(area, projeto.id, ent.id, {q.id: "sim" for q in abertas})
+    estudio.confirmar_entendimento(area, projeto.id, ent.id)
+
+    segundo = estudio.aceitar(aprovador, projeto.id, ent.id).aceite
+
+    assert segundo.tag == "aceite/ENT-0001-2", (
+        "o mesmo aprovador aceita de novo: o modelo do aceite não é participação"
+    )
+    assert _git(ws.dir, "rev-parse", "aceite/ENT-0001^{commit}") == marcado
+    assert _git(ws.dir, "rev-parse", "aceite/ENT-0001-2^{commit}") == ws.head()
+    assert ws.ler_aceite(ent.id) == segundo
+    assert not set(primeiro.diagramas) & set(segundo.diagramas)
+    atuais = {d.id for d in ws.listar_diagramas()}
+    assert set(segundo.diagramas) <= atuais and not set(primeiro.diagramas) & atuais
+    assert ws.ler_em(f"entrevistas/{ent.id}/aceite.yaml", "aceite/ENT-0001").count(primeiro.tag) == 1
