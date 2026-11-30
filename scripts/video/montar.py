@@ -1,0 +1,420 @@
+"""Monta o vídeo do tour: quadros da gravação, narração por cena, legenda pt-BR e capítulos.
+
+Lê a linha do tempo do gravar.py e a narração do narrar.py. Os trechos acelerados encolhem pelo `Relogio` da
+linha.py e ganham o rótulo "acelerado Nx". Cada cena ganha o título no começo, e a fala de cada cena entra no
+instante real em que a cena começou na gravação, sem invadir a cena seguinte. As cenas do celular entram numa
+moldura de aparelho, no centro do quadro.
+
+Uso:
+    uv run --no-project --with numpy --with pillow --with pyyaml python scripts/video/montar.py
+
+Saída: docs/video/estudio-de-requisitos-tour.mp4 (1920x1080, H.264 e AAC, legenda mov_text e capítulos),
+docs/video/estudio-de-requisitos-tour.srt e docs/video/README.md. Os intermediários ficam em data/video/montagem/,
+com o cenas.json que o asr.py usa na verificação final.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import subprocess
+import sys
+import textwrap
+import wave
+from dataclasses import dataclass
+from functools import cache
+from pathlib import Path
+
+import numpy as np
+import yaml
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
+
+sys.path.insert(0, str(Path(__file__).parent))
+from linha import ATRASO_FALA, Linha, Relogio
+
+RAIZ = Path(__file__).resolve().parents[2]
+ROTEIRO = Path(__file__).with_name("roteiro.yaml")
+LARGURA, ALTURA, FPS = 1920, 1080, 30
+NOME = "estudio-de-requisitos-tour"
+FONTES = Path("C:/Windows/Fonts")
+ANTES_S, DEPOIS_S = 0.6, 1.2  # respiro antes da primeira cena e depois da última
+TITULO_S = 3.4
+
+
+@dataclass(frozen=True)
+class Sobreposicao:
+    """Um rótulo desenhado sobre os quadros num intervalo do vídeo."""
+
+    inicio: float
+    fim: float
+    tipo: str  # "titulo", "acelerado" ou "nota"
+    texto: str
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Desenho: rótulos e a moldura do celular.
+# ---------------------------------------------------------------------------------------------------------------
+
+
+@cache
+def fonte(peso: str, tamanho: int) -> ImageFont.FreeTypeFont:
+    arquivo = {"normal": "segoeui.ttf", "negrito": "segoeuib.ttf", "semi": "seguisb.ttf"}[peso]
+    caminho = FONTES / arquivo
+    if not caminho.exists():
+        caminho = FONTES / "segoeuib.ttf" if peso != "normal" else FONTES / "segoeui.ttf"
+    return ImageFont.truetype(str(caminho), tamanho)
+
+
+def pilula(img: Image.Image, texto: str, xy: tuple[int, int], ancora: str, *, fonte_: ImageFont.FreeTypeFont,
+           fundo: tuple[int, int, int, int], cor: tuple[int, int, int], prefixo: str = "",
+           pad: tuple[int, int] = (26, 14)) -> None:  # fmt: skip
+    """Rótulo arredondado com sombra. `ancora`: "centro", "esquerda" ou "direita" do ponto `xy` (topo)."""
+    desenho = ImageDraw.Draw(img)
+    pad_x, pad_y = pad
+    caixa = desenho.textbbox((0, 0), prefixo + texto, font=fonte_)
+    largura, altura = caixa[2] - caixa[0] + 2 * pad_x, caixa[3] - caixa[1] + 2 * pad_y
+    x, y = xy
+    if ancora == "centro":
+        x -= largura // 2
+    elif ancora == "direita":
+        x -= largura
+    camada = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    sombra = ImageDraw.Draw(camada)
+    sombra.rounded_rectangle(
+        (x + 2, y + 6, x + largura + 2, y + altura + 6), radius=altura // 2, fill=(0, 0, 0, 90)
+    )
+    camada = camada.filter(ImageFilter.GaussianBlur(8))
+    ImageDraw.Draw(camada).rounded_rectangle((x, y, x + largura, y + altura), radius=altura // 2, fill=fundo)
+    img.alpha_composite(camada)
+    ImageDraw.Draw(img).text(
+        (x + pad_x - caixa[0], y + pad_y - caixa[1]), prefixo + texto, font=fonte_, fill=cor
+    )
+
+
+def desenhar(base: Image.Image, sobre: tuple[Sobreposicao, ...]) -> Image.Image:
+    img = base.convert("RGBA")
+    notas = 0
+    for s in sobre:
+        # O título vai na faixa vazia da barra do topo, entre as migalhas e a conta; o acelerado, embaixo, no
+        # centro; as notas, embaixo, à esquerda. Nenhum dos três cobre o título da página.
+        if s.tipo == "titulo":
+            pilula(img, s.texto, (LARGURA - 300, 7), "direita", fonte_=fonte("semi", 25),
+                   fundo=(15, 23, 42, 235), cor=(255, 255, 255), pad=(22, 10))  # fmt: skip
+        elif s.tipo == "acelerado":
+            pilula(img, s.texto, (LARGURA // 2 + 130, ALTURA - 118), "centro", fonte_=fonte("negrito", 32),
+                   fundo=(180, 83, 9, 240), cor=(255, 255, 255), prefixo="» ")  # fmt: skip
+        else:
+            pilula(img, s.texto, (300, ALTURA - 118 - 74 * notas), "esquerda", fonte_=fonte("semi", 28),
+                   fundo=(30, 41, 59, 236), cor=(255, 255, 255))  # fmt: skip
+            notas += 1
+    return img.convert("RGB")
+
+
+@cache
+def fundo_celular() -> Image.Image:
+    """Fundo escuro com a legenda "No celular" à esquerda; o aparelho entra no centro."""
+    img = Image.new("RGB", (LARGURA, ALTURA), (15, 23, 42))
+    gradiente = np.linspace(0, 1, ALTURA)[:, None] * np.ones((1, LARGURA))
+    cor = np.array([15, 23, 42]) * (1 - gradiente[..., None]) + np.array([30, 58, 138]) * gradiente[..., None]
+    img = Image.fromarray(cor.astype(np.uint8))
+    d = ImageDraw.Draw(img)
+    d.text((150, 430), "No celular", font=fonte("negrito", 64), fill=(255, 255, 255))
+    d.text((150, 520), "390 px de largura, toque e gaveta", font=fonte("normal", 34), fill=(191, 219, 254))
+    d.text((150, 568), "a mesma aplicação, em uma coluna", font=fonte("normal", 34), fill=(191, 219, 254))
+    return img
+
+
+def no_celular(quadro: Image.Image) -> Image.Image:
+    img = fundo_celular().copy().convert("RGBA")
+    tela = quadro.convert("RGB")
+    escala = 960 / tela.height
+    tela = tela.resize((round(tela.width * escala), 960), Image.LANCZOS)
+    borda = 16
+    largura, altura = tela.width + 2 * borda, tela.height + 2 * borda
+    x, y = (LARGURA - largura) // 2 + 180, (ALTURA - altura) // 2
+    sombra = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    ImageDraw.Draw(sombra).rounded_rectangle(
+        (x + 8, y + 18, x + largura + 8, y + altura + 18), 64, fill=(0, 0, 0, 140)
+    )
+    img.alpha_composite(sombra.filter(ImageFilter.GaussianBlur(18)))
+    d = ImageDraw.Draw(img)
+    d.rounded_rectangle(
+        (x, y, x + largura, y + altura), 62, fill=(17, 24, 39), outline=(71, 85, 105), width=3
+    )
+    mascara = Image.new("L", tela.size, 0)
+    ImageDraw.Draw(mascara).rounded_rectangle((0, 0, tela.width - 1, tela.height - 1), 48, fill=255)
+    img.paste(tela, (x + borda, y + borda), mascara)
+    return img.convert("RGB")
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# Montagem.
+# ---------------------------------------------------------------------------------------------------------------
+
+
+def tempo_srt(s: float) -> str:
+    ms = round(s * 1000)
+    return f"{ms // 3_600_000:02d}:{ms // 60_000 % 60:02d}:{ms // 1000 % 60:02d},{ms % 1000:03d}"
+
+
+def tempo_curto(s: float) -> str:
+    s = round(s)
+    return f"{s // 60:02d}:{s % 60:02d}"
+
+
+def pedacos(frase: str, limite: int = 84) -> list[str]:
+    """Legenda de no máximo duas linhas de 42 caracteres; frase maior vira mais de uma legenda, cortada em vírgula
+    ou dois-pontos quando dá."""
+    if len(frase) <= limite:
+        return [frase]
+    partes, atual = [], ""
+    for trecho in frase.replace(": ", ":| ").replace(", ", ",| ").replace("; ", ";| ").split("| "):
+        if atual and len(atual) + 1 + len(trecho) > limite:
+            partes.append(atual)
+            atual = trecho
+        else:
+            atual = f"{atual} {trecho}".strip()
+    partes.append(atual)
+    saida = []
+    for p in partes:
+        saida += textwrap.wrap(p, limite) if len(p) > limite else [p]
+    return saida
+
+
+def legenda(texto: str) -> str:
+    return "\n".join(textwrap.wrap(texto, 42)) if len(texto) > 42 else texto
+
+
+def montar(gravacao: Path, narr_dir: Path, saida: Path, docs: Path) -> int:
+    roteiro = yaml.safe_load(ROTEIRO.read_text(encoding="utf-8"))
+    narracao = {
+        c["id"]: c for c in json.loads((narr_dir / "narracao.json").read_text(encoding="utf-8"))["cenas"]
+    }
+    linha = Linha.ler(gravacao / "linha.json")
+    if not linha.cenas or not linha.quadros:
+        raise SystemExit("linha.json sem cenas ou sem quadros")
+    origem = linha.cenas[0].inicio - ANTES_S
+    rel = Relogio(origem, linha.acelerados)
+    fim_video = (
+        rel.saida(linha.cenas[-1].fim or max(q.t for q in linha.quadros)) + DEPOIS_S
+    )  # gravação interrompida: até o último quadro
+
+    # cenas no tempo do vídeo
+    cenas = []
+    for k, c in enumerate(linha.cenas):
+        inicio = rel.saida(c.inicio)
+        fim = rel.saida(linha.cenas[k + 1].inicio) if k + 1 < len(linha.cenas) else fim_video
+        n = narracao[c.id]
+        cenas.append({"id": c.id, "titulo": n["titulo"], "inicio": round(inicio, 3), "fim": round(fim, 3),
+                      "fala_inicio": round(inicio + ATRASO_FALA, 3),
+                      "fala_fim": round(inicio + ATRASO_FALA + n["duracao"], 3),
+                      "texto": " ".join(f["texto"] for f in n["frases"])})  # fmt: skip
+    sobreposicoes = [
+        Sobreposicao(c["inicio"], c["inicio"] + TITULO_S, "titulo", f"{k + 1} · {c['titulo']}")
+        for k, c in enumerate(cenas)
+    ]
+    for a in linha.acelerados:
+        if a.fator > 1:
+            sobreposicoes.append(
+                Sobreposicao(rel.saida(a.inicio), rel.saida(a.fim), "acelerado", f"acelerado {a.fator}x")
+            )
+    for n in linha.notas:
+        ini = rel.saida(n.inicio)
+        sobreposicoes.append(Sobreposicao(ini, ini + n.duracao, "nota", n.texto))
+
+    # quadros no tempo do vídeo, cortados nas bordas das sobreposições
+    quadros = sorted(linha.quadros, key=lambda q: q.t)
+    pontos = sorted({0.0, fim_video, *(s.inicio for s in sobreposicoes), *(s.fim for s in sobreposicoes)})
+    tempos = [max(0.0, rel.saida(q.t)) for q in quadros]
+    eventos = sorted([(t, "q", i) for i, t in enumerate(tempos)] + [(p, "p", -1) for p in pontos])
+    compostos = saida / "compostos"
+    compostos.mkdir(parents=True, exist_ok=True)
+    trechos: list[tuple[Path, float]] = []
+    atual = -1
+    marca = 0.0
+    feitos: dict[tuple[int, tuple[Sobreposicao, ...]], Path] = {}
+
+    def imagem(i: int, ativas: tuple[Sobreposicao, ...]) -> Path:
+        q = quadros[i]
+        original = gravacao / "quadros" / q.arquivo
+        if not ativas and q.fonte == "tela":
+            return original
+        chave = (i, ativas)
+        if chave not in feitos:
+            base = Image.open(original)
+            if q.fonte == "celular":
+                base = no_celular(base)
+            elif base.size != (LARGURA, ALTURA):
+                base = base.resize((LARGURA, ALTURA), Image.LANCZOS)
+            destino = compostos / f"{len(feitos):06d}.jpg"
+            desenhar(base, ativas).save(destino, quality=94)
+            feitos[chave] = destino
+        return feitos[chave]
+
+    for t, tipo, i in eventos:
+        t = min(t, fim_video)
+        if atual >= 0 and t > marca:
+            ativas = tuple(s for s in sobreposicoes if s.inicio <= marca < s.fim)
+            trechos.append((imagem(atual, ativas), t - marca))
+            marca = t
+        if tipo == "q":
+            if atual < 0:
+                marca = t if t > 0 else 0.0
+            atual = i
+    lista = saida / "lista.txt"
+    with lista.open("w", encoding="utf-8") as f:
+        f.write("ffconcat version 1.0\n")
+        for caminho, duracao in trechos:
+            if duracao > 0.0005:
+                f.write(f"file '{caminho.resolve().as_posix()}'\nduration {duracao:.4f}\n")
+        f.write(f"file '{trechos[-1][0].resolve().as_posix()}'\n")
+    print(f"Quadros: {len(trechos)} trechos, {len(feitos)} compostos, vídeo de {fim_video / 60:.1f} min")
+
+    # narração: cada cena no seu início, sem invadir a seguinte
+    taxa = 22050
+    audio = np.zeros(int((fim_video + 1) * taxa), dtype=np.int16)
+    for k, c in enumerate(cenas):
+        with wave.open(str(narr_dir / narracao[c["id"]]["arquivo"]), "rb") as w:
+            taxa = w.getframerate()
+            pcm = np.frombuffer(w.readframes(w.getnframes()), np.int16)
+        inicio = int(c["fala_inicio"] * taxa)
+        if c["fala_fim"] > c["fim"] + 0.05:
+            print(f"AVISO: a fala de {c['id']} passa {c['fala_fim'] - c['fim']:.1f} s do fim da cena")
+        audio[inicio : inicio + len(pcm)] = pcm[: len(audio) - inicio]
+    trilha = saida / "narracao.wav"
+    with wave.open(str(trilha), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(taxa)
+        w.writeframes(audio[: int(fim_video * taxa)].tobytes())
+
+    # legenda
+    srt, n = [], 0
+    for c in cenas:
+        for frase in narracao[c["id"]]["frases"]:
+            partes = pedacos(frase["texto"])
+            total = sum(len(p) for p in partes)
+            t0 = c["fala_inicio"] + frase["inicio"]
+            duracao = frase["fim"] - frase["inicio"]
+            for p in partes:
+                t1 = t0 + duracao * len(p) / total
+                n += 1
+                srt.append(f"{n}\n{tempo_srt(t0)} --> {tempo_srt(t1)}\n{legenda(p)}\n")
+                t0 = t1
+    arquivo_srt = saida / f"{NOME}.srt"
+    arquivo_srt.write_text("\n".join(srt), encoding="utf-8")
+
+    # capítulos
+    meta = [";FFMETADATA1", "title=Estúdio de Requisitos: tour completo", "language=por"]
+    for k, c in enumerate(cenas):
+        ini = 0 if k == 0 else round(c["inicio"] * 1000)
+        meta += ["[CHAPTER]", "TIMEBASE=1/1000", f"START={ini}", f"END={round(c['fim'] * 1000)}",
+                 f"title={c['titulo']}"]  # fmt: skip
+    capitulos = saida / "capitulos.txt"
+    capitulos.write_text("\n".join(meta) + "\n", encoding="utf-8")
+    (saida / "cenas.json").write_text(
+        json.dumps({"duracao": round(fim_video, 3), "cenas": cenas}, ensure_ascii=False, indent=1),
+        encoding="utf-8",
+    )
+
+    # vídeo e mux
+    video = saida / "video.mp4"
+    rodar(["ffmpeg", "-y", "-v", "error", "-stats", "-f", "concat", "-safe", "0", "-i", str(lista),
+           "-vf", f"fps={FPS},scale={LARGURA}:{ALTURA}:flags=lanczos,setsar=1,format=yuv420p",
+           "-c:v", "libx264", "-preset", "slow", "-crf", "18", "-profile:v", "high", "-r", str(FPS),
+           "-movflags", "+faststart", str(video)])  # fmt: skip
+    docs.mkdir(parents=True, exist_ok=True)
+    final = docs / f"{NOME}.mp4"
+    rodar(["ffmpeg", "-y", "-v", "error", "-i", str(video), "-i", str(trilha), "-i", str(arquivo_srt),
+           "-i", str(capitulos), "-map", "0:v", "-map", "1:a", "-map", "2:s", "-map_metadata", "3",
+           "-map_chapters", "3", "-c:v", "copy", "-c:a", "aac", "-b:a", "160k", "-ar", "48000",
+           "-c:s", "mov_text", "-metadata:s:a:0", "language=por", "-metadata:s:s:0", "language=por",
+           "-metadata:s:s:0", "title=Português (Brasil)", "-t", f"{fim_video:.3f}", "-movflags", "+faststart", str(final)])  # fmt: skip
+    (docs / f"{NOME}.srt").write_text(arquivo_srt.read_text(encoding="utf-8"), encoding="utf-8")
+    readme(docs, cenas, fim_video, roteiro["voz"])
+    print(f"Vídeo: {final} ({fim_video / 60:.1f} min, {len(cenas)} capítulos)")
+    return 0
+
+
+def rodar(cmd: list[str]) -> None:
+    subprocess.run(cmd, check=True)
+
+
+def readme(docs: Path, cenas: list[dict], duracao: float, voz: str) -> None:
+    linhas = [
+        "# Vídeo do tour do Estúdio de Requisitos",
+        "",
+        (
+            f"O arquivo [`{NOME}.mp4`]({NOME}.mp4) mostra um percurso pela aplicação real, do login à "
+            "publicação, com narração em português do Brasil. A análise, as rodadas de respostas e a "
+            "alteração de uma resposta chamam o Claude Opus durante a gravação. As esperas longas aparecem "
+            'aceleradas. O rótulo "acelerado Nx" na tela indica o fator N.'
+        ),
+        "",
+        f"- Duração: {tempo_curto(duracao)}.",
+        "- Formato: MP4, 1920x1080, vídeo H.264 e áudio AAC.",
+        (
+            "- Legenda: faixa pt-BR embutida, desligada por padrão. A mesma legenda está em "
+            f"[`{NOME}.srt`]({NOME}.srt)."
+        ),
+        f"- Narração: voz `{voz}` do Piper, gerada offline.",
+        (
+            "- Armazenamento: o MP4 fica no Git LFS. Se você vir um ponteiro de texto no lugar do vídeo, "
+            "rode `git lfs pull`."
+        ),
+        "",
+        "## Capítulos",
+        "",
+        "| Início | Capítulo |",
+        "| --- | --- |",
+    ]
+    linhas += [f"| {tempo_curto(c['inicio'])} | {c['titulo']} |" for c in cenas]
+    linhas += [
+        "",
+        "## Regravar o vídeo",
+        "",
+        "O roteiro, com o texto de cada cena, está em `scripts/video/roteiro.yaml`.",
+        "",
+        (
+            "A gravação usa o LLM padrão da máquina, o Claude Code, e custa de US$ 3 a 6. Ela também "
+            "substitui as imagens e o `INDICE.md` de `docs/manual/img/`. Para gravar, rode na raiz do "
+            "repositório:"
+        ),
+        "",
+        "```",
+        "uv run python scripts/video/tour.py",
+        "```",
+        "",
+        (
+            "Para ensaiar sem custo, rode `uv run python scripts/video/tour.py --fake`. O ensaio usa o LLM "
+            "de demonstração, grava em `data/video/` e não toca em `docs/`."
+        ),
+        "",
+        "O comando roda estes passos, em ordem:",
+        "",
+        "1. `narrar.py` gera a narração de cada cena com o Piper.",
+        "2. `asr.py` confere a narração de cada cena por reconhecimento de fala, com o faster-whisper.",
+        "3. `gravar.py` grava o percurso no Edge e as imagens do manual.",
+        "4. `montar.py` monta o vídeo, a legenda e os capítulos.",
+        "5. `asr.py` confere a fala do vídeo final, cena a cena.",
+        "",
+        "Cada passo também roda sozinho. O cabeçalho de cada script explica a entrada e a saída.",
+        "",
+    ]
+    (docs / "README.md").write_text("\n".join(linhas), encoding="utf-8")
+
+
+def main() -> int:
+    args = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    args.add_argument("--gravacao", type=Path, default=RAIZ / "data" / "video" / "gravacao")
+    args.add_argument("--narracao", type=Path, help="pasta da narração (padrão: a da voz do roteiro)")
+    args.add_argument("--saida", type=Path, default=RAIZ / "data" / "video" / "montagem")
+    args.add_argument("--docs", type=Path, default=RAIZ / "docs" / "video")
+    o = args.parse_args()
+    voz = yaml.safe_load(ROTEIRO.read_text(encoding="utf-8"))["voz"]
+    o.saida.mkdir(parents=True, exist_ok=True)
+    return montar(o.gravacao, o.narracao or RAIZ / "data" / "video" / "narracao" / voz, o.saida, o.docs)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
