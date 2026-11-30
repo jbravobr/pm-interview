@@ -359,6 +359,11 @@ def readme(docs: Path, cenas: list[dict], duracao: float, voz: str) -> None:
         ),
         f"- Narração: voz `{voz}` do Piper, gerada offline.",
         (
+            "- Dados de partida: os projetos Cartões PF e Investimentos PF, que o painel mostra no começo, foram "
+            "preparados antes da gravação com o LLM de demonstração. A reunião de capital de giro, de "
+            "`samples/transcricoes/`, entra dividida em duas partes."
+        ),
+        (
             "- Armazenamento: o MP4 fica no Git LFS. Se você vir um ponteiro de texto no lugar do vídeo, "
             "rode `git lfs pull`."
         ),

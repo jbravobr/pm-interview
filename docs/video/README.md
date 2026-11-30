@@ -6,6 +6,7 @@ O arquivo [`estudio-de-requisitos-tour.mp4`](estudio-de-requisitos-tour.mp4) mos
 - Formato: MP4, 1920x1080, vídeo H.264 e áudio AAC.
 - Legenda: faixa pt-BR embutida, desligada por padrão. A mesma legenda está em [`estudio-de-requisitos-tour.srt`](estudio-de-requisitos-tour.srt).
 - Narração: voz `pt_BR-cadu-medium` do Piper, gerada offline.
+- Dados de partida: os projetos Cartões PF e Investimentos PF, que o painel mostra no começo, foram preparados antes da gravação com o LLM de demonstração. A reunião de capital de giro, de `samples/transcricoes/`, entra dividida em duas partes.
 - Armazenamento: o MP4 fica no Git LFS. Se você vir um ponteiro de texto no lugar do vídeo, rode `git lfs pull`.
 
 ## Capítulos

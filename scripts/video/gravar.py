@@ -1162,8 +1162,14 @@ def _rascunho(t: Tour, r: Ritmo) -> None:
 def _fatos(t: Tour, r: Ritmo) -> None:
     fatos = t.p.locator("section:has(#t-fatos)")
     t.a.rolar_ate(fatos, "start")
-    t.foto("fatos", "Fatos resolvidos pelas fontes, com a evidência de cada um.")
     link = fatos.locator(".fato-evidencia a[href*='/evidencias']").first
+    if link.count():
+        t.foto("fatos", "Fatos resolvidos pelas fontes, com a evidência de cada um.")
+    else:
+        t.foto(
+            "fatos",
+            "Seção Fatos resolvidos pelas fontes vazia: nenhuma fonte respondeu às perguntas de fato.",
+        )
     if link.count():
         t.a.apontar(fatos.locator("blockquote").first, 0.6)
         r.frase("Quando uma fonte responde")
