@@ -7,6 +7,7 @@ from html import unescape
 
 from estudio.domain.models import StatusEntrevista, StatusRequisito
 from estudio.tarefas import Tarefa
+from estudio.web.config import USUARIOS_DEV_PADRAO, usuarios_dev
 
 from .conftest import SAMPLES, Navegador
 
@@ -137,11 +138,10 @@ def test_fluxo_completo_ate_publicar(nav: Navegador, app):
     url = f"/projetos/{projeto}/requisitos/{rid}"
     r = nav.post(f"{url}/transicoes", {"evento": "validar"})
     assert r.status_code == 409 and "Ação não permitida agora" in r.text and "Traceback" not in r.text
-    r = nav.post(f"{url}/transicoes", {"evento": "aprovar"})
-    assert r.status_code == 409 and "não podem disparar" in r.text
     nav.entrar("carla")
     r = nav.post(f"{url}/transicoes", {"evento": "aprovar"})
-    assert r.status_code == 200 and "agora está aprovado" in r.text
+    assert r.status_code == 409 and "aceite da entrevista" in r.text
+    estudio.aceitar(usuarios_dev(USUARIOS_DEV_PADRAO)["carla"], projeto, ent)
     r = nav.post(f"{url}/transicoes", {"evento": "revisar"})
     assert r.status_code == 409 and "alteração de uma resposta" in r.text
     assert ws.ler_requisito(rid).status is StatusRequisito.APROVADO
@@ -150,19 +150,15 @@ def test_fluxo_completo_ate_publicar(nav: Navegador, app):
     assert f'/requisitos/{rid}">{rid}</a>' in tela and 'name="chave_rastreador" value="REQ"' in tela
     r = nav.post(f"{base}/publicar", {"chave_rastreador": "CRED"}, follow_redirects=False)
     t, pagina = concluir(nav, app, r)
-    assert "1 requisito(s) publicado(s)" in t.mensagem and t.cancelavel is False
-    assert (
-        "memoria://rastreador/CRED/CRED-1" in pagina
-        and f"memoria://wiki/{projeto}/requisitos/{rid}" in pagina
-    )
+    aprovados = [r for r in estudio.requisitos_da_entrevista(ws, ws.ler_entrevista(ent))]
+    assert f"{len(aprovados)} requisito(s) publicado(s)" in t.mensagem and t.cancelavel is False
     publicado = ws.ler_requisito(rid)
     assert publicado.status is StatusRequisito.APROVADO
-    assert publicado.publicacoes == {
-        "rastreador": "memoria://rastreador/CRED/CRED-1",
-        "wiki": f"memoria://wiki/{projeto}/requisitos/{rid}",
-    }
+    assert publicado.publicacoes["wiki"] == f"memoria://wiki/{projeto}/requisitos/{rid}"
+    assert publicado.publicacoes["rastreador"].startswith("memoria://rastreador/CRED/CRED-")
+    assert publicado.publicacoes["rastreador"] in pagina and publicado.publicacoes["wiki"] in pagina
     assert ("CRED", f"req-{rid}") in estudio.conectores.rastreador.itens
-    assert ws.ler_entrevista(ent).status is StatusEntrevista.PUBLICADA
+    assert ws.ler_entrevista(ent).status is StatusEntrevista.ACEITA
     assert "memoria://wiki/" in nav.get(url).text
 
     autores = [(c.autor, c.mensagem.split("(")[0]) for c in reversed(ws.historico())]

@@ -60,7 +60,7 @@ class StatusEntrevista(StrEnum):
     ANALISADA = "analisada"
     EM_QUESTIONAMENTO = "em_questionamento"
     ENTENDIMENTO_CONFIRMADO = "entendimento_confirmado"
-    PUBLICADA = "publicada"
+    ACEITA = "aceita"
 
 
 class Entrevistado(Modelo):
@@ -92,6 +92,12 @@ class Entrevista(Modelo):
         if isinstance(v, list):
             return [{"nome": x} if isinstance(x, str) else x for x in v]
         return v
+
+    @field_validator("status", mode="before")
+    @classmethod
+    def _aceita_status_legado(cls, v: object) -> object:
+        """A entrevista publicada antes do aceite por entrevista vale como aceita."""
+        return "aceita" if v == "publicada" else v
 
 
 class SegmentoTranscricao(Modelo):

@@ -76,8 +76,7 @@ def _ate_publicar(estudio, ana, area, aprovador):
             primeira = False
         rodada = estudio.responder_perguntas(area, projeto.id, ent.id, respostas)
     estudio.confirmar_entendimento(area, projeto.id, ent.id)
-    rid = estudio.workspace(projeto.id).listar_requisitos()[0].id
-    estudio.transicionar_requisito(aprovador, projeto.id, rid, "aprovar")
+    estudio.aceitar(aprovador, projeto.id, ent.id)
     estudio.publicar(aprovador, projeto.id, ent.id, chave_rastreador="CRED")
     return projeto, ent
 
@@ -94,7 +93,7 @@ def test_um_evento_por_caso_de_uso_e_cadeia_integra_no_git(estudio, llm, ana, ar
         "questionamento.iniciar",
         "pergunta.resolver_fonte",
     ]
-    assert acoes[-3:] == ["entrevista.confirmar", "requisito.transicionar", "entrevista.publicar"]
+    assert acoes[-3:] == ["entrevista.confirmar", "entrevista.aceitar", "entrevista.publicar"]
     assert {"questionamento.rodada", "pergunta.responder"} <= set(acoes)
     assert log.verificar_integridade().ok
 
@@ -105,8 +104,10 @@ def test_um_evento_por_caso_de_uso_e_cadeia_integra_no_git(estudio, llm, ana, ar
     assert carga.detalhes["segmentos"] > 10 and carga.detalhes["pii_removidas"] == 7
     (analise,) = log.consultar(acao="entrevista.analisar")
     assert analise.detalhes["provedor"] == "fake" and sum(analise.detalhes["requisitos"].values()) >= 10
+    (aceite,) = log.consultar(acao="entrevista.aceitar")
     (pub,) = log.consultar(acao="entrevista.publicar")
-    assert pub.usuario == "carla" and len(pub.detalhes["requisitos"]) == 1
+    assert pub.usuario == aceite.usuario == "carla" and len(aceite.detalhes["aprovados"]) >= 10
+    assert pub.detalhes["requisitos"] == aceite.detalhes["aprovados"]
 
 
 def test_cada_chamada_de_llm_vira_evento_com_uso(estudio, llm, ana, area, aprovador):

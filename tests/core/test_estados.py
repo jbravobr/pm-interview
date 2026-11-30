@@ -2,11 +2,21 @@
 
 import pytest
 
-from estudio.domain.models import Papel, Requisito, StatusRequisito, Usuario
-from estudio.domain.states import REQUISITO, TransicaoInvalida
+from estudio.domain.models import Entrevista, Papel, Requisito, StatusEntrevista, StatusRequisito, Usuario
+from estudio.domain.states import ENTREVISTA, REQUISITO, TransicaoInvalida
+from estudio.servicos import CRIAR, RESPONDER, permitido
 
 AREA, APROVADOR, ADMIN = (frozenset({p}) for p in (Papel.AREA, Papel.APROVADOR, Papel.ADMIN))
-R = StatusRequisito
+E, R = StatusEntrevista, StatusRequisito
+DA_AREA = {
+    E.CRIADA: ["carregar_transcricao"],
+    E.TRANSCRICOES_CARREGADAS: ["analisar", "carregar_transcricao"],
+    E.ANALISADA: ["carregar_transcricao", "iniciar_questionamento"],
+    E.EM_QUESTIONAMENTO: ["alterar_resposta", "confirmar_entendimento"],
+    E.ENTENDIMENTO_CONFIRMADO: ["alterar_resposta", "reabrir"],
+    E.ACEITA: ["alterar_resposta"],
+}
+DO_APROVADOR = {s: [] for s in E} | {E.ENTENDIMENTO_CONFIRMADO: ["aceitar"], E.ACEITA: ["publicar"]}
 
 
 @pytest.mark.parametrize("antigo", ["analista", "area_negocio"])
@@ -19,6 +29,51 @@ def test_papel_antigo_vira_area(antigo):
 def test_papel_desconhecido_continua_recusado():
     with pytest.raises(ValueError):
         Papel("chefe")
+
+
+@pytest.mark.parametrize(
+    ("papeis", "esperado"),
+    [
+        (AREA, DA_AREA),
+        (APROVADOR, DO_APROVADOR),
+        (ADMIN, {s: sorted(DA_AREA[s] + DO_APROVADOR[s]) for s in E}),
+    ],
+    ids=["area", "aprovador", "admin"],
+)
+def test_tabela_da_entrevista(papeis, esperado):
+    assert {s: sorted(ENTREVISTA.eventos(s, papeis)) for s in E} == esperado
+
+
+def test_area_nunca_aceita_e_aprovador_nunca_cria_nem_responde():
+    for s in E:
+        assert "aceitar" not in ENTREVISTA.eventos(s, AREA) and "publicar" not in ENTREVISTA.eventos(s, AREA)
+    with pytest.raises(TransicaoInvalida, match="não podem disparar"):
+        ENTREVISTA.disparar(E.ENTENDIMENTO_CONFIRMADO, "aceitar", AREA)
+    with pytest.raises(TransicaoInvalida, match="não podem disparar"):
+        ENTREVISTA.disparar(E.ACEITA, "alterar_resposta", APROVADOR)
+    carla = Usuario(login="carla", nome="Carla", papeis=APROVADOR)
+    assert not permitido(carla, CRIAR) and not permitido(carla, RESPONDER)
+    assert ENTREVISTA.disparar(E.ENTENDIMENTO_CONFIRMADO, "aceitar", APROVADOR) is E.ACEITA
+    assert ENTREVISTA.disparar(E.ACEITA, "publicar", APROVADOR) is E.ACEITA
+    assert ENTREVISTA.disparar(E.ACEITA, "alterar_resposta", AREA) is E.EM_QUESTIONAMENTO
+
+
+@pytest.mark.parametrize(("gravado", "lido"), [("publicada", E.ACEITA), *((s.value, s) for s in E)])
+def test_status_antigo_da_entrevista(gravado, lido):
+    e = Entrevista.model_validate(
+        {
+            "id": "ENT-0001",
+            "titulo": "t",
+            "area": "a",
+            "entrevistados": ["Fábio"],
+            "produto": "p",
+            "segmento": "PJ",
+            "data": "2026-11-20",
+            "status": gravado,
+            "transcricoes": [],
+        }
+    )
+    assert e.status is lido
 
 
 @pytest.mark.parametrize(

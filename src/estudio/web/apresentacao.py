@@ -69,7 +69,7 @@ ROTULOS: dict[object, str] = {
     StatusEntrevista.ANALISADA: "Analisada",
     StatusEntrevista.EM_QUESTIONAMENTO: "Em questionamento",
     StatusEntrevista.ENTENDIMENTO_CONFIRMADO: "Entendimento confirmado",
-    StatusEntrevista.PUBLICADA: "Publicada",
+    StatusEntrevista.ACEITA: "Aceita",
     StatusPergunta.ABERTA: "Aberta",
     StatusPergunta.RESPONDIDA: "Respondida",
     StatusPergunta.RESOLVIDA_POR_FONTE: "Resolvida por fonte",
@@ -106,7 +106,7 @@ ICONES: dict[object, str] = {
     StatusEntrevista.ANALISADA: "sparkles",
     StatusEntrevista.EM_QUESTIONAMENTO: "message-circle-question",
     StatusEntrevista.ENTENDIMENTO_CONFIRMADO: "badge-check",
-    StatusEntrevista.PUBLICADA: "rocket",
+    StatusEntrevista.ACEITA: "file-check",
     StatusRequisito.RASCUNHO: "pencil",
     StatusRequisito.APROVADO: "badge-check",
     StatusRequisito.REJEITADO: "ban",
@@ -209,10 +209,7 @@ def escolha_do_rascunho(p: Pergunta) -> tuple[str, str]:
 
 
 # Botões das máquinas de estado: o evento é o que `states` oferece; aqui só o texto e a confirmação.
-EVENTOS_REQUISITO = {
-    "aprovar": "Aprovar",
-    "rejeitar": "Rejeitar",
-}
+EVENTOS_REQUISITO = {"rejeitar": "Rejeitar"}
 EVENTOS_ENTREVISTA = {
     "analisar": ("Analisar transcrições", "analisar"),
     "iniciar_questionamento": ("Iniciar questionamento", "questionamento/iniciar"),

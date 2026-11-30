@@ -96,17 +96,17 @@ def test_arvore_com_dag_alteracao_previa_e_confirmacao(nav: Navegador, app):
     assert f'href="{base}/perguntas/PRG-0001/alterar">alterar' in anteriores
 
 
-def test_alterar_depois_de_publicada_pela_web(nav: Navegador, app):
+def test_alterar_depois_de_aceita_pela_web(nav: Navegador, app):
     _projeto, base, ws = _questionamento(nav, app)
     nav.entrar("bruno")
     _responder_tudo(nav, app, base)
     assert nav.post(f"{base}/confirmar").status_code == 200
-    with ws.transacao(ANA, "teste: publicada") as w:
+    with ws.transacao(ANA, "teste: aceita") as w:
         e = w.ler_entrevista(base.rsplit("/", 1)[1])
-        w.salvar_entrevista(e.model_copy(update={"status": StatusEntrevista.PUBLICADA}))
+        w.salvar_entrevista(e.model_copy(update={"status": StatusEntrevista.ACEITA}))
 
     anteriores = nav.get(f"{base}/questionamento?aba=anteriores").text
-    assert "alterar</a>" in anteriores, "rodadas anteriores continuam alteráveis depois de publicada"
+    assert "alterar</a>" in anteriores, "rodadas anteriores continuam alteráveis depois do aceite"
     r = nav.post(
         f"{base}/perguntas/PRG-0005/alterar/avaliar",
         {"escolha-PRG-0005": "outra", "texto-PRG-0005": "Fica para a segunda entrega.", "motivo": "Prazo."},

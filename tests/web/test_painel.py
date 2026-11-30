@@ -202,7 +202,7 @@ def test_montar_painel_consolida_os_projetos_e_mantem_o_link_de_cada_um():
     )
     b = painel.DadosProjeto(
         _projeto("cartoes"),
-        [_entrevista(1, StatusEntrevista.PUBLICADA)],
+        [_entrevista(1, StatusEntrevista.ACEITA)],
         [_requisito(1, TipoRequisito.NAO_FUNCIONAL, StatusRequisito.APROVADO)],
         [_pergunta(1, StatusPergunta.SUSPENSA)],
         [_chamada(datetime(2026, 11, 6, tzinfo=UTC), 2.0, origem="provedor")],

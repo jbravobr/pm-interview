@@ -48,11 +48,14 @@ ENTREVISTA = Maquina[StatusEntrevista](
         (E.ANALISADA, "iniciar_questionamento"): (E.EM_QUESTIONAMENTO, frozenset({A})),
         (E.EM_QUESTIONAMENTO, "confirmar_entendimento"): (E.ENTENDIMENTO_CONFIRMADO, frozenset({A})),
         (E.ENTENDIMENTO_CONFIRMADO, "reabrir"): (E.EM_QUESTIONAMENTO, frozenset({A})),
-        (E.ENTENDIMENTO_CONFIRMADO, "publicar"): (E.PUBLICADA, frozenset({P})),
+        # o aceite também exige que o login não tenha participado da entrevista (`servicos.participantes`)
+        (E.ENTENDIMENTO_CONFIRMADO, "aceitar"): (E.ACEITA, frozenset({P})),
+        # publicar é opcional e repetível: não muda o estado
+        (E.ACEITA, "publicar"): (E.ACEITA, frozenset({P})),
         # alterar uma resposta já dada reabre o questionamento a partir do galho alterado
-        (E.ENTENDIMENTO_CONFIRMADO, "alterar_resposta"): (E.EM_QUESTIONAMENTO, frozenset({A})),
-        (E.PUBLICADA, "alterar_resposta"): (E.EM_QUESTIONAMENTO, frozenset({A})),
         (E.EM_QUESTIONAMENTO, "alterar_resposta"): (E.EM_QUESTIONAMENTO, frozenset({A})),
+        (E.ENTENDIMENTO_CONFIRMADO, "alterar_resposta"): (E.EM_QUESTIONAMENTO, frozenset({A})),
+        (E.ACEITA, "alterar_resposta"): (E.EM_QUESTIONAMENTO, frozenset({A})),
     }
 )
 

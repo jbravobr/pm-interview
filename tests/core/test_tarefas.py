@@ -244,9 +244,7 @@ def _montar(raiz: Path, llm, ana):
         data="2026-11-20",
     )
     nome = "a-capital-giro-pj.txt"
-    estudio.carregar_transcricoes(
-        ana, projeto.id, ent.id, [Arquivo(nome, (SAMPLES / nome).read_bytes())]
-    )
+    estudio.carregar_transcricoes(ana, projeto.id, ent.id, [Arquivo(nome, (SAMPLES / nome).read_bytes())])
     return estudio, projeto, ent
 
 

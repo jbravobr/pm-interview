@@ -8,12 +8,30 @@ import pytest
 
 from estudio.connectors import Conectores, ConfiguracaoConectores
 from estudio.connectors.fake import RastreadorFake
-from estudio.domain.models import Papel, StatusEntrevista, StatusPergunta, StatusRequisito, Usuario
+from estudio.domain.models import (
+    Decisao,
+    Entrevista,
+    Papel,
+    Pergunta,
+    RespostaRegistrada,
+    StatusEntrevista,
+    StatusPergunta,
+    StatusRequisito,
+    Transcricao,
+    Usuario,
+)
 from estudio.domain.states import TransicaoInvalida
 from estudio.llm import ConfiguracaoLLM
 from estudio.llm.fake import LLMFake
 from estudio.pipeline.redact import RedatorRegexBR
-from estudio.servicos import AcessoNegado, Arquivo, ConfirmacaoBloqueada, Estudio
+from estudio.servicos import (
+    AcessoNegado,
+    Arquivo,
+    ConfirmacaoBloqueada,
+    Estudio,
+    ParticipouDaEntrevista,
+    participantes,
+)
 
 from .conftest import renderizar_falso
 
@@ -165,9 +183,7 @@ def _ate_confirmar(estudio, ana, area, arquivo, nome_area, produto, segmento, pi
 
 
 @pytest.mark.parametrize(("arquivo", "nome_area", "produto", "segmento", "pii", "literal"), CASOS)
-def test_ponta_a_ponta_com_llm_fake(
-    estudio, ana, area, arquivo, nome_area, produto, segmento, pii, literal
-):
+def test_ponta_a_ponta_com_llm_fake(estudio, ana, area, arquivo, nome_area, produto, segmento, pii, literal):
     *_, ws = _ate_confirmar(estudio, ana, area, arquivo, nome_area, produto, segmento, pii, literal)
     historico = [(c.autor, c.mensagem.split(":")[0]) for c in reversed(ws.historico())]
     assert historico == [
@@ -185,22 +201,51 @@ def test_ponta_a_ponta_com_llm_fake(
     assert ws.ler_texto("CLAUDE.md") == "@AGENTS.md\n"
 
 
-def test_aprovacao_e_publicacao(estudio, wiki, ana, area, aprovador):
+def test_aceite_aprova_em_lote_os_rascunhos_da_entrevista(estudio, ana, area, aprovador):
     projeto, ent, ws = _ate_confirmar(estudio, ana, area, *CASOS[0])
     reaberta = estudio.reabrir_questionamento(area, projeto.id, ent.id)
     assert reaberta.status is StatusEntrevista.EM_QUESTIONAMENTO
     estudio.confirmar_entendimento(area, projeto.id, ent.id)
-    rid = ws.listar_requisitos()[0].id
-    with pytest.raises(TransicaoInvalida):
-        estudio.transicionar_requisito(area, projeto.id, rid, "aprovar")
-    with pytest.raises(TransicaoInvalida):
-        estudio.publicar(area, projeto.id, ent.id, chave_rastreador="CRED")
-    estudio.transicionar_requisito(aprovador, projeto.id, rid, "aprovar")
+    primeiro, segundo, *_ = estudio.requisitos_da_entrevista(ws, ws.ler_entrevista(ent.id))
+    rejeitado = estudio.transicionar_requisito(area, projeto.id, primeiro.id, "rejeitar")
+    with pytest.raises(TransicaoInvalida, match="aceite da entrevista"):
+        estudio.transicionar_requisito(aprovador, projeto.id, segundo.id, "aprovar")
+    with pytest.raises(TransicaoInvalida, match="não podem disparar"):
+        estudio.aceitar(area, projeto.id, ent.id)
+    rascunhos = [
+        r.id for r in estudio.requisitos_da_entrevista(ws, ws.ler_entrevista(ent.id)) if r.id != primeiro.id
+    ]
+
+    aprovados = estudio.aceitar(aprovador, projeto.id, ent.id)
+
+    assert aprovados == rascunhos
+    assert ws.ler_requisito(rejeitado.id) == rejeitado, "o aceite não toca no rejeitado"
+    assert {ws.ler_requisito(i).status for i in aprovados} == {StatusRequisito.APROVADO}
+    assert ws.ler_entrevista(ent.id).status is StatusEntrevista.ACEITA
+    commit = ws.historico()[0]
+    assert commit.mensagem.startswith(f"aceitar(ENT-0001): {len(aprovados)} requisitos aprovados")
+    assert commit.autor == "Carla Aprovadora"
+    (evento,) = estudio.auditoria(projeto.id).consultar(acao="entrevista.aceitar")
+    assert (evento.usuario, evento.alvo, evento.detalhes) == ("carla", ent.id, {"aprovados": aprovados})
+    with pytest.raises(TransicaoInvalida, match="inválido no estado 'aceita'"):
+        estudio.aceitar(aprovador, projeto.id, ent.id)
     with pytest.raises(TransicaoInvalida, match="alteração de uma resposta"):
-        estudio.transicionar_requisito(area, projeto.id, rid, "revisar")
+        estudio.transicionar_requisito(area, projeto.id, aprovados[0], "revisar")
+
+
+def test_publicar_exige_entrevista_aceita_nao_muda_estado_e_pode_repetir(estudio, wiki, ana, area, aprovador):
+    projeto, ent, ws = _ate_confirmar(estudio, ana, area, *CASOS[0])
+    with pytest.raises(TransicaoInvalida, match="inválido no estado 'entendimento_confirmado'"):
+        estudio.publicar(aprovador, projeto.id, ent.id, chave_rastreador="CRED")
+    aprovados = estudio.aceitar(aprovador, projeto.id, ent.id)
+    with pytest.raises(TransicaoInvalida, match="não podem disparar"):
+        estudio.publicar(area, projeto.id, ent.id, chave_rastreador="CRED")
 
     pub = estudio.publicar(aprovador, projeto.id, ent.id, chave_rastreador="CRED")
-    assert (pub.requisitos, pub.itens, pub.push) == ([rid], [f"https://jira/CRED/{rid}"], False)
+
+    rid = aprovados[0]
+    assert pub.requisitos == aprovados and pub.push is False
+    assert pub.itens[0] == f"https://jira/CRED/{rid}"
     titulo, markdown = wiki.paginas[f"{projeto.id}/requisitos/{rid}"]
     assert titulo.startswith(rid) and markdown.startswith(f"# {rid} — ") and "front" not in markdown[:5]
     publicado = ws.ler_requisito(rid)
@@ -211,9 +256,103 @@ def test_aprovacao_e_publicacao(estudio, wiki, ana, area, aprovador):
     }
     corpo = ws.ler_texto(f"requisitos/{rid}.md")
     assert f"## Publicações\n\n- rastreador: <https://jira/CRED/{rid}>" in corpo
-    assert ws.ler_entrevista(ent.id).status is StatusEntrevista.PUBLICADA
-    assert ws.historico()[0].mensagem == f"publicar(ENT-0001): 1 requisitos ({rid})"
+    assert ws.ler_entrevista(ent.id).status is StatusEntrevista.ACEITA
+    assert ws.historico()[0].mensagem.startswith(f"publicar(ENT-0001): {len(aprovados)} requisitos ({rid}")
     assert ws.historico()[0].autor == "Carla Aprovadora"
+
+    de_novo = estudio.publicar(aprovador, projeto.id, ent.id, chave_rastreador="CRED")
+
+    assert (de_novo.requisitos, de_novo.itens, de_novo.paginas) == (pub.requisitos, pub.itens, pub.paginas)
+    assert ws.ler_requisito(rid) == publicado and ws.ler_entrevista(ent.id).status is StatusEntrevista.ACEITA
+    assert len(estudio.auditoria(projeto.id).consultar(acao="entrevista.publicar")) == 2
+
+
+def test_quem_participou_nao_aceita_nem_com_papel_de_admin(estudio, ana, area):
+    projeto, ent, ws = _ate_confirmar(estudio, ana, area, *CASOS[0])
+    aprovador_que_respondeu = Usuario(login="bruno", nome="Bruno", papeis=frozenset({Papel.APROVADOR}))
+    admin_que_criou = Usuario(login="ana", nome="Ana", papeis=frozenset({Papel.ADMIN}))
+    for quem in (aprovador_que_respondeu, admin_que_criou):
+        with pytest.raises(ParticipouDaEntrevista, match="quem participou da entrevista não pode aceitá-la"):
+            estudio.aceitar(quem, projeto.id, ent.id)
+    assert ws.ler_entrevista(ent.id).status is StatusEntrevista.ENTENDIMENTO_CONFIRMADO
+    assert not estudio.auditoria(projeto.id).consultar(acao="entrevista.aceitar")
+
+    admin = Usuario(login="admin", nome="Administração", papeis=frozenset({Papel.ADMIN}))
+    assert estudio.aceitar(admin, projeto.id, ent.id)
+    assert ws.ler_entrevista(ent.id).status is StatusEntrevista.ACEITA
+
+
+def test_participantes_da_entrevista():
+    quando = datetime(2026, 11, 29, 16, 0, tzinfo=UTC)
+    entrevista = Entrevista(
+        id="ENT-0001",
+        titulo="t",
+        area="a",
+        entrevistados=[],
+        conduzida_por="conde",
+        criada_por="cria",
+        produto="p",
+        segmento="PJ",
+        data="2026-11-20",
+        status="entendimento_confirmado",
+        transcricoes=["TRN-0001"],
+    )
+
+    def transcricao(tid, ent, por):
+        return Transcricao(
+            id=tid,
+            entrevista_id=ent,
+            nome_arquivo="a.txt",
+            formato="txt",
+            segmentos=[],
+            pii_removidas=0,
+            carregada_por=por,
+            carregada_em=quando,
+        )
+
+    def pergunta(pid, ent, por, historico=()):
+        return Pergunta(
+            id=pid,
+            entrevista_id=ent,
+            titulo="?",
+            corpo="?",
+            recomendacao="r",
+            natureza="decisao",
+            respondida_por=por,
+            historico=list(historico),
+        )
+
+    def decisao(did, pid, por):
+        return Decisao(
+            id=did,
+            titulo="d",
+            contexto="c",
+            decisao="d",
+            pergunta_id=pid,
+            decidido_por=por,
+            decidido_em=quando,
+        )
+
+    trocada = RespostaRegistrada(
+        resposta="antes",
+        respondida_por="antiga",
+        respondida_em=quando,
+        substituida_em=quando,
+        substituida_por="trocou",
+        motivo="alterada pelo usuário",
+    )
+    resultado = participantes(
+        entrevista,
+        [transcricao("TRN-0001", "ENT-0001", "carrega"), transcricao("TRN-0002", "ENT-0002", "outra-carga")],
+        [
+            pergunta("PRG-0001", "ENT-0001", "responde", [trocada]),
+            pergunta("PRG-0002", "ENT-0001", "sistema"),
+            pergunta("PRG-0003", "ENT-0001", None),
+            pergunta("PRG-0004", "ENT-0002", "outra-resposta"),
+        ],
+        [decisao("DEC-0001", "PRG-0001", "decide"), decisao("DEC-0002", "PRG-0004", "outra-decisao")],
+    )
+    assert resultado == {"cria", "conde", "carrega", "responde", "antiga", "trocou", "decide"}
 
 
 def test_papeis_sem_permissao_sao_recusados(estudio, ana, area, aprovador):
@@ -295,9 +434,7 @@ def test_reanalise_substitui_rascunhos_da_entrevista_e_preserva_o_resto(estudio,
     assert so_de_rascunhos
 
     complemento = "Fábio (Crédito PJ): O sistema precisa avisar o gerente cinco dias antes do vencimento."
-    estudio.carregar_transcricoes(
-        ana, projeto.id, ent.id, [Arquivo("complemento.txt", complemento.encode())]
-    )
+    estudio.carregar_transcricoes(ana, projeto.id, ent.id, [Arquivo("complemento.txt", complemento.encode())])
     estudio.analisar_entrevista(ana, projeto.id, ent.id)
 
     depois = {r.id: r for r in ws.listar_requisitos()}

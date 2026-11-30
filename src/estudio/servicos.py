@@ -98,7 +98,10 @@ from estudio.store.workspace import SLUG, ErroWorkspace, NaoEncontrado, Workspac
 
 A = Papel.AREA
 # Eventos do requisito que só rodam dentro de outro caso de uso, nunca por `transicionar_requisito`.
-SO_NO_CASO_DE_USO = {"revisar": "um requisito aprovado só volta a rascunho pela alteração de uma resposta"}
+SO_NO_CASO_DE_USO = {
+    "aprovar": "um requisito só é aprovado pelo aceite da entrevista",
+    "revisar": "um requisito aprovado só volta a rascunho pela alteração de uma resposta",
+}
 EVENTO_ALTERAR = "alterar_resposta"  # na entrevista: quem pode alterar, e de qual estado
 VALIDADE_AVALIACAO = timedelta(minutes=30)
 INTERVALO_RASCUNHO = timedelta(seconds=30)  # no máximo um commit de rascunho por pergunta nesse intervalo
@@ -109,6 +112,10 @@ REVISAR_NA_ALTERACAO = frozenset({StatusRequisito.APROVADO})
 
 class AcessoNegado(PermissionError):
     pass
+
+
+class ParticipouDaEntrevista(AcessoNegado):
+    """Separação de funções: quem participou da entrevista não dá o aceite dela, nem com o papel admin."""
 
 
 class ConfirmacaoBloqueada(Exception):
@@ -245,6 +252,28 @@ def substituidos_na_reanalise(
     }
     diag = {d.id for d in diagramas if d.requisitos and set(d.requisitos) <= req}
     return req, diag
+
+
+def participantes(
+    entrevista: Entrevista,
+    transcricoes: Iterable[Transcricao],
+    perguntas: Iterable[Pergunta],
+    decisoes: Iterable[Decisao],
+) -> frozenset[str]:
+    """Logins que participaram da entrevista: quem a criou ou conduziu, carregou transcrição, respondeu ou trocou
+    uma resposta, e quem decidiu. `sistema`, que responde os fatos pelas fontes, não conta."""
+    das_perguntas = [p for p in perguntas if p.entrevista_id == entrevista.id]
+    ids = {p.id for p in das_perguntas}
+    logins = [
+        entrevista.criada_por,
+        entrevista.conduzida_por,
+        *(t.carregada_por for t in transcricoes if t.entrevista_id == entrevista.id),
+        *(p.respondida_por for p in das_perguntas),
+        *(h.respondida_por for p in das_perguntas for h in p.historico),
+        *(h.substituida_por for p in das_perguntas for h in p.historico),
+        *(d.decidido_por for d in decisoes if d.pergunta_id in ids),
+    ]
+    return frozenset(login for login in logins if login and login != "sistema")
 
 
 def _sem_front_matter(texto: str) -> str:
@@ -1368,7 +1397,7 @@ class Estudio:
                 )
         return entrevista
 
-    # ---------- aprovação e publicação ----------
+    # ---------- aceite e publicação ----------
 
     def transicionar_requisito(
         self, usuario: Usuario, projeto_id: str, requisito_id: str, evento: str
@@ -1392,6 +1421,46 @@ class Estudio:
                 )
         return r
 
+    @staticmethod
+    def participantes_da_entrevista(ws: Workspace, entrevista: Entrevista) -> frozenset[str]:
+        return participantes(
+            entrevista,
+            ws.listar_transcricoes(entrevista.id),
+            ws.listar_perguntas(entrevista.id),
+            ws.listar_decisoes(),
+        )
+
+    def aceitar(self, usuario: Usuario, projeto_id: str, entrevista_id: str) -> list[str]:
+        """Aceite formal da entrevista: aprova de uma vez os requisitos dela em rascunho. Devolve os ids aprovados."""
+        ws = self.workspace(projeto_id)
+        with ws.exclusivo():
+            entrevista = ws.ler_entrevista(entrevista_id)
+            novo = ENTREVISTA.disparar(entrevista.status, "aceitar", usuario.papeis)
+            if usuario.login in self.participantes_da_entrevista(ws, entrevista):
+                raise ParticipouDaEntrevista(
+                    f"{usuario.login} participou de {entrevista_id}: quem participou da entrevista não pode aceitá-la"
+                )
+            aprovados = [
+                r.model_copy(update={"status": REQUISITO.disparar(r.status, "aprovar", usuario.papeis)})
+                for r in self.requisitos_da_entrevista(ws, entrevista)
+                if r.status is StatusRequisito.RASCUNHO
+            ]
+            ids = [r.id for r in aprovados]
+            mensagem = f"aceitar({entrevista_id}): {len(ids)} requisitos aprovados ({', '.join(ids)})"
+            with ws.transacao(usuario, mensagem) as w:
+                for r in aprovados:
+                    w.salvar_requisito(r)
+                w.salvar_entrevista(entrevista.model_copy(update={"status": novo}))
+                self._registrar(
+                    w,
+                    usuario,
+                    "entrevista.aceitar",
+                    entrevista_id=entrevista_id,
+                    alvo=entrevista_id,
+                    detalhes={"aprovados": ids},
+                )
+        return ids
+
     def requisitos_da_entrevista(self, ws: Workspace, entrevista: Entrevista) -> list[Requisito]:
         """Requisitos com fonte numa transcrição da entrevista ou alterados por decisão dela."""
         perguntas: set[str] = {p.id for p in ws.listar_perguntas(entrevista.id)}
@@ -1411,11 +1480,12 @@ class Estudio:
         *,
         chave_rastreador: str,
     ) -> Publicacao:
-        """Envia os requisitos aprovados ao rastreador e à wiki (portas idempotentes) e faz push, se houver remote."""
+        """Opcional, com a entrevista aceita: envia os requisitos aprovados ao rastreador e à wiki e faz push, se houver
+        remote. Não muda a situação da entrevista nem dos requisitos, e pode repetir: as portas são idempotentes."""
         ws = self.workspace(projeto_id)
         with _fase_longa(ws) as travar_se_inalterado:
             entrevista = ws.ler_entrevista(entrevista_id)
-            novo = ENTREVISTA.disparar(entrevista.status, "publicar", usuario.papeis)
+            ENTREVISTA.disparar(entrevista.status, "publicar", usuario.papeis)
             aprovados = [
                 r
                 for r in self.requisitos_da_entrevista(ws, entrevista)
@@ -1437,7 +1507,6 @@ class Estudio:
             with ws.transacao(usuario, mensagem) as w:
                 for r in publicados:
                     w.salvar_requisito(r)
-                w.salvar_entrevista(entrevista.model_copy(update={"status": novo}))
                 self._registrar(
                     w,
                     usuario,

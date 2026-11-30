@@ -15,11 +15,13 @@ import pytest
 from estudio.connectors import Conectores
 from estudio.domain.models import (
     NaturezaPergunta,
+    Papel,
     Pergunta,
     StatusEntrevista,
     StatusPergunta,
     StatusRequisito,
     UsoLLM,
+    Usuario,
     VeredictoImpacto,
 )
 from estudio.domain.states import TransicaoInvalida
@@ -33,7 +35,7 @@ from estudio.pipeline.impacto import (
     descendentes,
 )
 from estudio.pipeline.questionamento import PerguntaFechada, fronteira, pode_confirmar, progresso
-from estudio.servicos import AcessoNegado, Arquivo, AvaliacaoInvalida, Estudio
+from estudio.servicos import AcessoNegado, Arquivo, AvaliacaoInvalida, Estudio, ParticipouDaEntrevista
 
 from .conftest import renderizar_falso
 from .test_servicos import SAMPLES, FonteDocs, Rastreador, WikiFalsa
@@ -248,12 +250,12 @@ def test_responder_o_filho_reavalia_o_neto(estudio, llm, ana, area, acao, espera
     assert ws.ler_pergunta(P5).status is StatusPergunta.RESPONDIDA
 
 
-def test_alterar_depois_de_publicada_volta_requisito_a_rascunho(estudio, ana, area, aprovador):
+def test_alterar_depois_de_aceita_e_publicada_volta_requisito_a_rascunho(estudio, ana, area, aprovador):
     projeto, ent, ws = _arvore(estudio, ana)
     _responder_tudo(estudio, area, projeto, ent, ws)
     estudio.confirmar_entendimento(area, projeto, ent)
     rid = ws.ler_pergunta(P6).afeta[0]
-    estudio.transicionar_requisito(aprovador, projeto, rid, "aprovar")
+    estudio.aceitar(aprovador, projeto, ent)
     estudio.publicar(aprovador, projeto, ent, chave_rastreador="CRED")
     assert ws.ler_requisito(rid).status is StatusRequisito.APROVADO
 
@@ -270,17 +272,26 @@ def test_alterar_depois_de_publicada_volta_requisito_a_rascunho(estudio, ana, ar
     assert evento.alvo == rid and evento.detalhes["de"] == "aprovado"
 
 
-def test_requisito_aprovado_volta_a_rascunho(estudio, ana, area, aprovador):
+def test_alterar_resposta_na_entrevista_aceita_volta_requisito_e_entrevista(estudio, ana, area):
     projeto, ent, ws = _arvore(estudio, ana)
-    _responder_tudo(estudio, area, projeto, ent, ws)
+    admin = Usuario(login="admin", nome="Administração", papeis=frozenset({Papel.ADMIN}))
+    _responder_tudo(estudio, admin, projeto, ent, ws)
+    estudio.confirmar_entendimento(area, projeto, ent)
+    with pytest.raises(ParticipouDaEntrevista):
+        estudio.aceitar(admin, projeto, ent)
+    carla = Usuario(login="carla", nome="Carla", papeis=frozenset({Papel.APROVADOR}))
+    aprovados = estudio.aceitar(carla, projeto, ent)
     rid = ws.ler_pergunta(P1).afeta[0]
-    estudio.transicionar_requisito(aprovador, projeto, rid, "aprovar")
+    assert rid in aprovados and ws.ler_entrevista(ent).status is StatusEntrevista.ACEITA
 
     av = estudio.avaliar_alteracao(ana, projeto, P1, "2", "Alçada nova.")
     assert av.revisar == [rid], "a pré-visualização mostra o requisito que perde a aprovação"
     estudio.confirmar_alteracao(ana, projeto, av.token)
 
     assert ws.ler_requisito(rid).status is StatusRequisito.RASCUNHO
+    assert ws.ler_entrevista(ent).status is StatusEntrevista.EM_QUESTIONAMENTO
+    outros = [i for i in aprovados if i != rid]
+    assert {ws.ler_requisito(i).status for i in outros} == {StatusRequisito.APROVADO}
 
 
 def test_descendente_sem_veredicto_reabre_e_veredicto_estranho_e_ignorado(estudio, llm, ana, area):
