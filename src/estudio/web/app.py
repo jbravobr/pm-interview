@@ -23,7 +23,17 @@ from estudio.web.apresentacao import ROTULOS_ETAPAS
 from estudio.web.auth import Autenticacao, AutenticacaoDev, LoginInvalido, RegistrarEvento
 from estudio.web.config import ConfiguracaoInvalida, ConfiguracaoWeb, ModoAuth, usuarios_dev
 from estudio.web.oidc import AutenticacaoEntra, config_entra
-from estudio.web.rotas import diagramas, entrevistas, historico, projetos, requisitos, sessao, tarefas
+from estudio.web.rotas import (
+    auditoria,
+    configuracoes,
+    diagramas,
+    entrevistas,
+    historico,
+    projetos,
+    requisitos,
+    sessao,
+    tarefas,
+)
 from estudio.web.seguranca import CabecalhosSeguranca, LimiteCorpo, politica_csp, protegida
 
 log = logging.getLogger("estudio.web")
@@ -91,7 +101,17 @@ def criar_app(
         ArmazemTarefas(cfg.dados / "tarefas"), trabalhadores=2, rotulos=ROTULOS_ETAPAS, descrever=_falha
     )
 
-    for modulo in (sessao, projetos, entrevistas, requisitos, diagramas, historico, tarefas):
+    for modulo in (
+        sessao,
+        projetos,
+        entrevistas,
+        requisitos,
+        diagramas,
+        historico,
+        tarefas,
+        configuracoes,
+        auditoria,
+    ):
         app.include_router(modulo.router)
     app.mount("/static", StaticFiles(directory=_ESTATICOS), name="static")
     erros.registrar(app)

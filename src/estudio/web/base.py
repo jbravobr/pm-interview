@@ -51,6 +51,13 @@ templates.env.globals.update(
     ciclo_entrevista=apresentacao.CICLO_ENTREVISTA,
     sprite=SPRITE,
     campo_csrf=CAMPO_CSRF,
+    origem_custo=apresentacao.ORIGEM_CUSTO,
+)
+templates.env.filters.update(
+    milhar=apresentacao.milhar,
+    usd=apresentacao.usd,
+    brl=apresentacao.brl,
+    duracao_ms=apresentacao.duracao_ms,
 )
 
 

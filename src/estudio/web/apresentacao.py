@@ -277,3 +277,46 @@ def evidencia_href(evidencia: str | None, rota_memoria: str) -> str | None:
 
 def externo(url: str) -> bool:
     return url.startswith(("https://", "http://"))
+
+
+# ---------- números e dinheiro em pt-BR ----------
+
+
+def milhar(n: float) -> str:
+    """12345 -> 12.345."""
+    return f"{n:,.0f}".replace(",", ".")
+
+
+def _decimal(v: float, casas: int) -> str:
+    return f"{v:,.{casas}f}".replace(",", "§").replace(".", ",").replace("§", ".")
+
+
+def usd(v: float) -> str:
+    """US$ 1,42; valores abaixo de 1 centavo ganham 4 casas, para o custo de uma chamada não sumir."""
+    return f"US$ {_decimal(v, 4 if 0 < abs(v) < 0.01 else 2)}"
+
+
+def brl(v: float | None) -> str:
+    return "—" if v is None else f"R$ {_decimal(v, 4 if 0 < abs(v) < 0.01 else 2)}"
+
+
+def duracao_ms(ms: int) -> str:
+    """Duração legível: 850 ms, 12 s, 4 min 05 s, 1 h 02 min."""
+    if ms < 1000:
+        return f"{ms} ms"
+    s = ms // 1000
+    if s < 60:
+        return f"{s} s"
+    m, s = divmod(s, 60)
+    if m < 60:
+        return f"{m} min {s:02d} s"
+    h, m = divmod(m, 60)
+    return f"{h} h {m:02d} min"
+
+
+# Origem do custo de LLM: só "provedor" é valor cobrado; as outras são estimativas e a tela diz isso.
+ORIGEM_CUSTO: dict[str, tuple[str, str, str]] = {
+    "provedor": ("Informado pelo provedor", "sucesso", "badge-check"),
+    "tabela": ("Estimativa pela tabela de preços", "estimativa", "receipt"),
+    "desconhecido": ("Estimativa parcial: há chamadas sem preço", "erro", "circle-help"),
+}
