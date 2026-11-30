@@ -2,7 +2,11 @@ from dataclasses import replace
 
 import pytest
 
+from estudio.connectors import ConfiguracaoConectores
+from estudio.llm import ConfiguracaoLLM
 from estudio.prompts import TAREFAS, DominioInvalido, carregar, compor, dominios, ler_perfil
+from estudio.web.app import criar_app
+from estudio.web.config import ConfiguracaoWeb
 
 
 def test_bancario_esta_entre_os_dominios():
@@ -51,3 +55,14 @@ def test_secao_repetida_falha(tmp_path):
     (tmp_path / "teste.md").write_text("---\nversao: 1\nnome: T\n---\n## a\nx\n## a\ny\n", encoding="utf-8")
     with pytest.raises(DominioInvalido, match="repetida"):
         ler_perfil("teste", tmp_path)
+
+
+def test_estudio_dominio_desconhecido_falha_na_montagem(tmp_path, monkeypatch):
+    monkeypatch.setenv("ESTUDIO_DOMINIO", "inexistente")
+    cfg = ConfiguracaoWeb(_env_file=None, dados=tmp_path)
+    with pytest.raises(DominioInvalido, match="inexistente"):
+        criar_app(
+            cfg,
+            llm=ConfiguracaoLLM(_env_file=None, provedor="fake"),
+            conectores=ConfiguracaoConectores(_env_file=None),
+        )

@@ -337,6 +337,11 @@ class Estudio:
     _forcados: dict[tuple[str, str, str], datetime] = field(default_factory=dict, init=False, repr=False)
     _memoria: threading.Lock = field(default_factory=threading.Lock, init=False, repr=False)
 
+    def __post_init__(self) -> None:
+        """Domínio sem perfil, ou com perfil inválido, falha aqui, e não na primeira chamada ao LLM."""
+        for tarefa in TAREFAS:
+            carregar(tarefa, self.dominio)
+
     @classmethod
     def configurado(
         cls,
