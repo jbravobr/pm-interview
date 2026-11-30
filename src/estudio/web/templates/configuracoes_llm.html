@@ -1,0 +1,111 @@
+{% extends "base.html" %}
+{% from "_macros.html" import ic, selo, csrf_input %}
+{% from "_abas.html" import abas_configuracoes %}
+{% from "_configuracoes.html" import selo_origem, descricao, avisos_cartao, campos_descritor, modelo_por_tarefa, teste_llm, precedencia with context %}
+{% block titulo %}Modelo de linguagem · Configurações{% endblock %}
+{% block migalhas %}<li><a href="/configuracoes">Configurações</a></li><li aria-current="page">Modelo de linguagem</li>{% endblock %}
+
+{% macro cartao_llm(cartao) %}
+{% set d, v = cartao.desc, cartao.visao %}
+{% set teste = testes.get(d.tipo) %}
+{% set estado = "ativo" if v.ativo else ("falta" if v.faltando else "pronto") %}
+<article class="cartao config-cartao estado-{{ estado }}{% if v.ativo %} destacado{% endif %}" id="{{ cartao.id }}" aria-labelledby="{{ cartao.id }}-titulo">
+  <div class="config-cabeca">
+    <span class="config-icone" aria-hidden="true">{{ ic("bot") }}</span>
+    <div class="config-titulo">
+      <h3 id="{{ cartao.id }}-titulo">{{ d.rotulo }}</h3>
+      <p class="config-selos">
+        {% if v.ativo %}{{ selo("Em uso", "sucesso", "circle-check") }}{% endif %}
+        {% if v.faltando %}{{ selo("Falta preencher", "alerta", "triangle-alert") }}{% elif not v.ativo %}{{ selo("Pronto para usar", "info", "badge-check") }}{% endif %}
+        {% if v.ativo %}<span class="config-origem">escolhido por {{ selo_origem(visao.llm_ativo_origem) }}</span>{% endif %}
+      </p>
+    </div>
+  </div>
+  {{ descricao(d) }}
+  {{ avisos_cartao(cartao) }}
+  <div class="config-resultado" data-resultado aria-live="polite">{% if teste %}{{ teste_llm(teste, causas) }}{% endif %}</div>
+  {% if d.campos %}
+  <form id="{{ cartao.id }}-salvar" method="post" action="/configuracoes/llm/{{ d.tipo }}" novalidate data-config-form>
+    {{ csrf_input(csrf) }}
+    <details class="config-campos"{% if v.ativo or cartao.erro %} open{% endif %}>
+      <summary>{{ ic("settings") }}Configurar <span class="nota">{{ d.campos|length }} campos{% if v.faltando %} · {{ v.faltando|length }} a preencher{% endif %}</span></summary>
+      {{ campos_descritor(cartao) }}
+      {% if d.campo("modelo") %}{{ modelo_por_tarefa(cartao, tarefas_llm) }}{% endif %}
+      <div class="botoes config-salvar">
+        <button class="botao" type="submit">{{ ic("check") }}Salvar<span class="sr"> {{ d.rotulo }}</span></button>
+        <span class="nota">Salvar não troca o provedor em uso.</span>
+      </div>
+    </details>
+  </form>
+  {% else %}
+  <p class="nota config-sem-campos">{{ ic("info", "icone-sm") }} Não há nada para configurar: é só usar.</p>
+  {% endif %}
+  <div class="botoes config-acoes">
+    <form method="post" action="/configuracoes/llm/{{ d.tipo }}/testar" data-testar data-sem-ocupado>
+      {{ csrf_input(csrf) }}
+      <button class="botao secundario" type="submit">{{ ic("plug") }}Testar conexão<span class="sr"> com {{ d.rotulo }}</span></button>
+    </form>
+    {% if not v.ativo and visao.llm_ativo_origem != "ambiente" %}
+    <form method="post" action="/configuracoes/llm/{{ d.tipo }}/ativar">
+      {{ csrf_input(csrf) }}
+      <button class="botao{% if v.faltando %} secundario{% endif %}" type="submit"{% if v.faltando %} data-confirmar="Falta preencher {{ v.faltando|join(', ') }}. O Estúdio tenta montar o provedor e, se não conseguir, segue com o atual até você corrigir." data-confirmar-titulo="Usar {{ d.rotulo }} mesmo assim?" data-confirmar-acao="Usar mesmo assim"{% endif %}>{{ ic("circle-play") }}Usar este provedor<span class="sr">: {{ d.rotulo }}</span></button>
+    </form>
+    {% endif %}
+  </div>
+</article>
+{% endmacro %}
+
+{% block conteudo %}
+{% set prontos = cartoes|rejectattr("visao.faltando")|list|length %}
+{% set ultimo = testes.get(ativo.desc.tipo) %}
+<div class="cabecalho">
+  <div class="cabecalho-texto">
+    <p class="sobretitulo">{{ ic("shield-check") }}Configurações · só administração</p>
+    <h1>Modelo de linguagem</h1>
+    <p class="lead">Escolha o provedor que gera requisitos, diagramas e perguntas. A troca vale para as próximas tarefas; as que já rodam terminam com o provedor anterior.</p>
+  </div>
+</div>
+{{ abas_configuracoes("llm") }}
+
+<div class="grade-lateral config-topo">
+  <section class="cartao config-emuso" aria-labelledby="t-emuso">
+    <div class="emuso-cabeca">
+      <span class="emuso-icone" aria-hidden="true">{{ ic("bot", "icone-xl") }}</span>
+      <div class="emuso-texto">
+        <h2 id="t-emuso">Provedor em uso</h2>
+        <p class="emuso-nome">{{ ativo.desc.rotulo }}</p>
+        <p class="config-selos">{{ selo("Em uso", "sucesso", "circle-check") }} <span class="config-origem">escolhido por {{ selo_origem(visao.llm_ativo_origem) }}</span>{% if visao.llm_ativo_origem == "ambiente" %} <code>ESTUDIO_LLM_PROVEDOR</code>{% endif %}</p>
+      </div>
+    </div>
+    <dl class="dados emuso-dados">
+      <div><dt>Em execução agora</dt><dd><span>{{ em_execucao.modelo }}</span> <code title="Provedor">{{ em_execucao.provedor }}</code></dd></div>
+      <div><dt>Prontos para usar</dt><dd>{{ prontos }} de {{ cartoes|length }} provedores</dd></div>
+      <div><dt>Último teste</dt><dd>{% if ultimo and ultimo.estado.value == "concluida" %}{% if ultimo.resultado.ok %}{{ ic("circle-check", "icone-sm") }} Funcionando em {{ ultimo.resultado.latencia_ms|duracao_ms }}{% else %}{{ ic("circle-x", "icone-sm") }} Não passou{% endif %}{% elif ultimo and ultimo.ativa %}Em andamento{% else %}Ainda não testado{% endif %}</dd></div>
+    </dl>
+    {% if visao.llm_ativo_origem == "ambiente" %}
+    <p class="aviso aviso-info">{{ ic("lock") }}<span><code>ESTUDIO_LLM_PROVEDOR</code> escolhe o provedor e vence esta tela. Para trocar por aqui, retire a variável do ambiente.</span></p>
+    {% endif %}
+    {% if ativo.visao.faltando %}
+    <p class="aviso aviso-alerta">{{ ic("triangle-alert") }}<span>O provedor em uso tem campos faltando: {{ ativo.visao.faltando|join(", ") }}. Enquanto isso, o Estúdio segue com a última configuração que conseguiu montar.</span></p>
+    {% endif %}
+    <div class="botoes">
+      <a class="botao secundario" href="#{{ ativo.id }}">{{ ic("settings") }}Ver a configuração</a>
+    </div>
+  </section>
+  <aside class="cartao config-precedencia" aria-labelledby="t-precedencia">
+    <div class="cartao-cabeca"><h2 id="t-precedencia">{{ ic("list-tree") }}De onde vem cada valor</h2></div>
+    {{ precedencia("No provedor em uso, ESTUDIO_LLM_*") }}
+  </aside>
+</div>
+
+<section aria-labelledby="t-provedores" class="config-secao">
+  <div class="config-secao-cabeca">
+    <h2 id="t-provedores">Provedores</h2>
+    <p class="nota">Configure, teste e escolha qual usar. O teste faz uma chamada mínima, de poucos tokens, que entra na auditoria global com o custo.</p>
+  </div>
+  <div class="config-lista">
+    {% for cartao in cartoes %}{{ cartao_llm(cartao) }}{% endfor %}
+  </div>
+</section>
+{% endblock %}
+{% block scripts %}<script src="/static/js/configuracoes.js"></script>{% endblock %}

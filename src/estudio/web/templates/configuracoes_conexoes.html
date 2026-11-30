@@ -1,0 +1,146 @@
+{% extends "base.html" %}
+{% from "_macros.html" import ic, selo, csrf_input %}
+{% from "_abas.html" import abas_configuracoes %}
+{% from "_configuracoes.html" import selo_origem, descricao, avisos_cartao, campos_descritor, resultado_teste, precedencia with context %}
+{% block titulo %}Fontes e publicação · Configurações{% endblock %}
+{% block migalhas %}<li><a href="/configuracoes">Configurações</a></li><li aria-current="page">Fontes e publicação</li>{% endblock %}
+
+{% macro cartao_conexao(cartao) %}
+{% set d, v = cartao.desc, cartao.visao %}
+{% set form_id = cartao.id ~ "-salvar" %}
+{% set ligada = (cartao.erro.digitado.get("habilitada") == "sim") if cartao.erro else v.habilitada %}
+{% set estado = ("falta" if v.faltando else "ativo") if v.habilitada else "desligada" %}
+{% set erro_interruptor = cartao.com_erro("habilitada") %}
+<article class="cartao config-cartao estado-{{ estado }}" id="{{ cartao.id }}" aria-labelledby="{{ cartao.id }}-titulo">
+  <div class="config-cabeca">
+    <span class="config-icone" aria-hidden="true">{{ ic(papeis[d.papeis[0]][1] if d.papeis else "plug") }}</span>
+    <div class="config-titulo">
+      <h3 id="{{ cartao.id }}-titulo">{{ d.rotulo }}</h3>
+      <p class="config-selos">
+        {% if v.habilitada %}{{ selo("Habilitada", "sucesso", "circle-check") }}{% else %}{{ selo("Desligada", "", "circle-pause") }}{% endif %}
+        {% if v.habilitada and v.faltando %}{{ selo("Falta preencher", "alerta", "triangle-alert") }}{% endif %}
+        {% if visao.rastreador == d.tipo %}{{ selo("Destino: rastreador", "roxo", "rocket") }}{% endif %}
+        {% if visao.wiki == d.tipo %}{{ selo("Destino: wiki", "roxo", "rocket") }}{% endif %}
+      </p>
+    </div>
+    <div class="interruptor{% if erro_interruptor %} interruptor-erro{% endif %}">
+      <input type="checkbox" role="switch" id="{{ cartao.id }}-habilitada" name="habilitada" value="sim" form="{{ form_id }}"{% if ligada %} checked{% endif %} aria-describedby="{{ cartao.id }}-habilitada-ajuda{% if erro_interruptor %} {{ cartao.id }}-erro{% endif %}"{% if erro_interruptor %} aria-invalid="true" autofocus{% endif %}>
+      <label for="{{ cartao.id }}-habilitada">Habilitada<span class="sr">: {{ d.rotulo }}</span></label>
+    </div>
+  </div>
+  <p class="config-papeis"><span class="sr">Papéis: </span>{% for p in d.papeis %}{{ selo(papeis[p][0], "papel", papeis[p][1]) }}{% endfor %}</p>
+  {{ descricao(d) }}
+  {{ avisos_cartao(cartao, suave=not v.habilitada) }}
+  <div class="config-resultado" data-resultado aria-live="polite">{% if teste and teste.tipo == d.tipo %}{{ resultado_teste(teste.resultado, causas) }}{% endif %}</div>
+  <form id="{{ form_id }}" method="post" action="/configuracoes/conexoes/{{ d.tipo }}" novalidate data-config-form>
+    {{ csrf_input(csrf) }}
+    {% if d.campos %}
+    <details class="config-campos"{% if cartao.erro or (v.habilitada and v.faltando) %} open{% endif %}>
+      <summary>{{ ic("settings") }}Configurar <span class="nota">{{ d.campos|length }} campos{% if v.faltando %} · {{ v.faltando|length }} a preencher{% endif %}</span></summary>
+      {{ campos_descritor(cartao) }}
+    </details>
+    {% endif %}
+  </form>
+  <div class="botoes config-acoes">
+    <button class="botao" type="submit" form="{{ form_id }}">{{ ic("check") }}Salvar<span class="sr"> {{ d.rotulo }}</span></button>
+    <form method="post" action="/configuracoes/conexoes/{{ d.tipo }}/testar" data-testar data-sem-ocupado>
+      {{ csrf_input(csrf) }}
+      <button class="botao secundario" type="submit">{{ ic("plug") }}Testar conexão<span class="sr"> com {{ d.rotulo }}</span></button>
+    </form>
+    <p class="nota" id="{{ cartao.id }}-habilitada-ajuda">Ligar, desligar e os campos valem depois de salvar. O teste usa o que está salvo.</p>
+  </div>
+</article>
+{% endmacro %}
+
+{% block conteudo %}
+{% set com_falta = habilitadas|selectattr("faltando")|list|length %}
+<div class="cabecalho">
+  <div class="cabecalho-texto">
+    <p class="sobretitulo">{{ ic("shield-check") }}Configurações · só administração</p>
+    <h1>Fontes e publicação</h1>
+    <p class="lead">As fontes respondem às perguntas de fato durante o questionamento. O rastreador e a wiki recebem os requisitos publicados.</p>
+  </div>
+</div>
+{{ abas_configuracoes("conexoes") }}
+
+<section class="config-fluxo" aria-labelledby="t-fluxo">
+  <h2 id="t-fluxo" class="sr">Como as conexões entram no Estúdio</h2>
+  <div class="fluxo-no">
+    <p class="fluxo-rotulo">{{ ic("search") }}Fontes de fatos</p>
+    {% if visao.fontes %}<ul class="fluxo-itens">{% for f in visao.fontes %}<li>{{ rotulos.get(f, f) }}</li>{% endfor %}</ul>
+    {% else %}<p class="nota">Nenhuma fonte: as perguntas de fato vão todas para a área de negócio.</p>{% endif %}
+    <p class="fluxo-origem">{{ selo_origem(visao.fontes_origem) }}</p>
+  </div>
+  <span class="fluxo-seta" aria-hidden="true">{{ ic("arrow-right") }}</span>
+  <div class="fluxo-no fluxo-centro">
+    <p class="fluxo-rotulo">{{ ic("sparkles") }}Estúdio</p>
+    <p class="nota">Resolve fatos nas fontes antes de perguntar à área e publica o que foi aprovado.</p>
+    <p class="fluxo-contagem"><strong>{{ habilitadas|length }}</strong> de {{ cartoes|length }} conectores habilitados{% if com_falta %} · <span class="fluxo-falta">{{ ic("triangle-alert", "icone-sm") }}{{ com_falta }} com campo faltando</span>{% endif %}</p>
+  </div>
+  <span class="fluxo-seta" aria-hidden="true">{{ ic("arrow-right") }}</span>
+  <div class="fluxo-no">
+    <p class="fluxo-rotulo">{{ ic("rocket") }}Publicação</p>
+    <ul class="fluxo-itens">
+      <li><span class="nota">Rastreador:</span> {{ rotulos.get(visao.rastreador, visao.rastreador) }}</li>
+      <li><span class="nota">Wiki:</span> {{ rotulos.get(visao.wiki, visao.wiki) }}</li>
+    </ul>
+    <p class="fluxo-origem"><a href="#publicacao">Trocar o destino</a></p>
+  </div>
+</section>
+
+{% if visao.fontes_origem == "ambiente" %}
+<p class="aviso aviso-info">{{ ic("lock") }}<span><code>ESTUDIO_FONTES</code> escolhe as fontes em uso e vence os interruptores desta tela. Os interruptores voltam a valer sem a variável.</span></p>
+{% endif %}
+
+<div class="grade-lateral config-topo-conexoes">
+  <section aria-labelledby="t-conectores" class="config-secao">
+    <div class="config-secao-cabeca">
+      <h2 id="t-conectores">Conectores</h2>
+      <p class="nota">Cada conector tem os papéis que pode cumprir. Habilitado como fonte, ele entra na busca de fatos; para publicar, escolha-o no destino abaixo.</p>
+    </div>
+    <div class="config-lista">
+      {% for cartao in cartoes %}{{ cartao_conexao(cartao) }}{% endfor %}
+    </div>
+  </section>
+  <aside class="cartao config-precedencia" aria-labelledby="t-precedencia">
+    <div class="cartao-cabeca"><h2 id="t-precedencia">{{ ic("list-tree") }}De onde vem cada valor</h2></div>
+    {{ precedencia("ESTUDIO_<SEÇÃO>_<CAMPO>, como ESTUDIO_JIRA_TOKEN,") }}
+  </aside>
+</div>
+
+<section class="cartao config-publicacao" id="publicacao" aria-labelledby="t-publicacao">
+  <div class="cartao-cabeca"><h2 id="t-publicacao">{{ ic("rocket") }}Destino da publicação</h2></div>
+  <p>Quando a área aprova e alguém publica, o Estúdio cria o item no rastreador e a página na wiki escolhidos aqui. Só aparecem conectores habilitados que servem ao papel.</p>
+  {% if erro_publicacao %}
+  <div class="aviso aviso-erro" role="alert" id="publicacao-erro">{{ ic("circle-x") }}<div><p><strong>Nada foi salvo.</strong> {{ erro_publicacao.mensagem }}</p></div></div>
+  {% endif %}
+  <form method="post" action="/configuracoes/publicacao" novalidate>
+    {{ csrf_input(csrf) }}
+    <div class="grade-form">
+      {% for papel in ("rastreador", "wiki") %}
+      {% set id = "publicacao-" ~ papel %}
+      {% set atual = erro_publicacao.digitado.get(papel, visao[papel]) if erro_publicacao else visao[papel] %}
+      {% set com_erro = erro_publicacao and erro_publicacao.campo == papel %}
+      {% set servem = servem_ao_papel[papel] %}
+      <div class="campo">
+        <label for="{{ id }}">{{ ic(papeis[papel][1], "icone-sm") }} {{ papeis[papel][0] }}</label>
+        {% if visao[papel ~ "_origem"] == "ambiente" %}
+        <input id="{{ id }}" type="text" value="{{ rotulos.get(visao[papel], visao[papel]) }}" readonly aria-describedby="{{ id }}-ambiente">
+        <p class="ajuda campo-ambiente-nota" id="{{ id }}-ambiente">{{ ic("lock", "icone-sm") }}Vem de <code>ESTUDIO_{{ papel|upper }}</code>, que vence esta tela.</p>
+        {% elif opcoes[papel] %}
+        <select id="{{ id }}" name="{{ papel }}" aria-describedby="{{ id }}-ajuda{% if com_erro %} {{ id }}-erro{% endif %}"{% if com_erro %} aria-invalid="true" autofocus{% endif %}>
+          {% for c in opcoes[papel] %}<option value="{{ c.tipo }}"{% if atual == c.tipo %} selected{% endif %}>{{ c.rotulo }}</option>{% endfor %}
+        </select>
+        <p class="ajuda" id="{{ id }}-ajuda">Servem como {{ papeis[papel][0]|lower }}: {{ servem|join(", ") }}.</p>
+        {% else %}
+        <p class="campo-falta-nota" id="{{ id }}">{{ ic("triangle-alert", "icone-sm") }}Nenhum conector habilitado serve como {{ papeis[papel][0]|lower }}. Habilite {{ servem|join(" ou ") }} acima.</p>
+        {% endif %}
+        {% if com_erro %}<p class="erro-campo" id="{{ id }}-erro">{{ ic("circle-x", "icone-sm") }}{{ erro_publicacao.no_campo }}</p>{% endif %}
+      </div>
+      {% endfor %}
+    </div>
+    <div class="botoes"><button class="botao" type="submit">{{ ic("check") }}Salvar o destino</button></div>
+  </form>
+</section>
+{% endblock %}
+{% block scripts %}<script src="/static/js/configuracoes.js"></script>{% endblock %}
