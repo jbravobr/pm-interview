@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import secrets
+from collections.abc import Mapping
 from datetime import timedelta
 from pathlib import Path
 
@@ -17,7 +18,7 @@ from estudio.diagrams import renderizar
 from estudio.llm import ConfiguracaoLLM
 from estudio.servicos import Estudio
 from estudio.web import erros
-from estudio.web.auth import Autenticacao, AutenticacaoDev, LoginInvalido, RegistrarEvento, sem_registro
+from estudio.web.auth import Autenticacao, AutenticacaoDev, LoginInvalido, RegistrarEvento
 from estudio.web.config import ConfiguracaoInvalida, ConfiguracaoWeb, ModoAuth, usuarios_dev
 from estudio.web.oidc import AutenticacaoEntra, config_entra
 from estudio.web.rotas import diagramas, entrevistas, historico, projetos, requisitos, sessao
@@ -38,6 +39,13 @@ def _autenticacao(cfg: ConfiguracaoWeb, cliente_idp: httpx.Client | None) -> Aut
     return AutenticacaoDev(usuarios_dev(cfg.usuarios_dev))
 
 
+def _na_auditoria_global(estudio: Estudio) -> RegistrarEvento:
+    def registrar(acao: str, usuario: str, detalhes: Mapping[str, object]) -> None:
+        estudio.auditoria_global().registrar(usuario, acao, detalhes=dict(detalhes))
+
+    return registrar
+
+
 def criar_app(
     cfg: ConfiguracaoWeb | None = None,
     *,
@@ -45,12 +53,14 @@ def criar_app(
     llm: ConfiguracaoLLM | None = None,
     conectores: ConfiguracaoConectores | None = None,
     cliente_idp: httpx.Client | None = None,
-    registrar_evento: RegistrarEvento = sem_registro,
+    registrar_evento: RegistrarEvento | None = None,
 ) -> FastAPI:
-    """`cliente_idp` fala com o Entra ID (testes passam um transporte falso); `registrar_evento` recebe os eventos
-    `auth.*` das rotas de sessão (veja `estudio.web.auth.sem_registro`)."""
+    """`cliente_idp` fala com o Entra ID (testes passam um transporte falso). `registrar_evento` recebe os eventos
+    `auth.*` das rotas de sessão; sem ele, os eventos vão para a auditoria global (`Estudio.auditoria_global`).
+
+    Sem `llm` e `conectores`, o LLM, as fontes, o rastreador e a wiki vêm da configuração salva pela tela de
+    Configurações (`estudio.config.ConfiguracaoStore`), com as variáveis `ESTUDIO_*` por cima."""
     cfg = cfg or ConfiguracaoWeb()
-    conectores = conectores or ConfiguracaoConectores()
     estudio = estudio or Estudio.configurado(cfg.dados, renderizar, llm=llm, conectores=conectores)
     autenticacao = _autenticacao(cfg, cliente_idp)
     externo = autenticacao.origem_externa
@@ -67,9 +77,8 @@ def criar_app(
     )
     app.state.estudio = estudio
     app.state.autenticacao = autenticacao
-    app.state.registrar_evento = registrar_evento
+    app.state.registrar_evento = registrar_evento or _na_auditoria_global(estudio)
     app.state.cfg_web = cfg
-    app.state.destinos = {"rastreador": conectores.rastreador, "wiki": conectores.wiki}
 
     for modulo in (sessao, projetos, entrevistas, requisitos, diagramas, historico):
         app.include_router(modulo.router)

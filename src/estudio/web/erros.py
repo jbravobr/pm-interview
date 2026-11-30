@@ -10,6 +10,7 @@ from fastapi.responses import Response
 from pydantic import ValidationError
 from starlette.exceptions import HTTPException
 
+from estudio.config import ConfiguracaoNegada, ErroConfiguracao
 from estudio.connectors import ErroConector
 from estudio.domain.states import TransicaoInvalida
 from estudio.llm import ErroLLM
@@ -27,6 +28,12 @@ log = logging.getLogger("estudio.web")
 _MAPA: dict[type[BaseException], tuple[int, str, str | None]] = {
     CsrfInvalido: (403, "Formulário expirado", "Recarregue a página e envie de novo."),
     AcessoNegado: (403, "Acesso negado", ""),
+    ConfiguracaoNegada: (
+        403,
+        "Configuração restrita à administração",
+        "Só o papel admin vê e muda o LLM, as conexões e os preços. Peça a mudança a quem administra o Estúdio.",
+    ),
+    ErroConfiguracao: (400, "Configuração inválida", ""),
     TransicaoInvalida: (409, "Ação não permitida agora", ""),
     ConfirmacaoBloqueada: (409, "Ainda há perguntas abertas", ""),
     PerguntaFechada: (409, "Pergunta já respondida", ""),
@@ -54,6 +61,15 @@ def _detalhe(e: BaseException, fixo: str | None) -> str:
     return str(e)[:400]
 
 
+def descrever(e: BaseException) -> tuple[int, str, str]:
+    """Status, título e detalhe amigáveis de uma exceção de domínio. Fora do mapa: 500 genérico."""
+    linha = next((_MAPA[c] for c in type(e).__mro__ if c in _MAPA), None)
+    if linha is None:
+        return 500, "Erro inesperado", "A operação não foi concluída. O detalhe técnico ficou no log."
+    status, titulo, fixo = linha
+    return status, titulo, _detalhe(e, fixo)
+
+
 def _erro(request: Request, status: int, titulo: str, detalhe: str) -> Response:
     return pagina(request, "erro.html", {"status": status, "titulo": titulo, "detalhe": detalhe}, status)
 
@@ -77,10 +93,10 @@ def registrar(app: FastAPI) -> None:
         return _erro(request, e.status_code, titulo, detalhe)
 
     async def _dominio(request: Request, e: Exception) -> Response:
-        # O Starlette escolhe o handler pela MRO; aqui a mesma busca acha a linha do mapa.
-        status, titulo, fixo = next(_MAPA[c] for c in type(e).__mro__ if c in _MAPA)
+        # O Starlette escolhe o handler pela MRO; `descrever` faz a mesma busca para achar a linha do mapa.
+        status, titulo, detalhe = descrever(e)
         log.info("%s %s -> %d %s: %s", request.method, request.url.path, status, type(e).__name__, e)
-        return _erro(request, status, titulo, _detalhe(e, fixo))
+        return _erro(request, status, titulo, detalhe)
 
     for classe in _MAPA:
         app.add_exception_handler(classe, _dominio)

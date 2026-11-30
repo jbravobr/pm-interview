@@ -24,6 +24,7 @@ from estudio.web.base import (
     UsuarioDep,
     avisar,
     campos,
+    destinos_publicacao,
     ir,
     pagina,
 )
@@ -462,7 +463,7 @@ def publicar_tela(
                 not in (StatusRequisito.APROVADO, StatusRequisito.PUBLICADO, StatusRequisito.REJEITADO)
             ],
             "chave": request.app.state.cfg_web.chave_rastreador,
-            "destinos": request.app.state.destinos,
+            "destinos": destinos_publicacao(estudio),
         },
     )
 

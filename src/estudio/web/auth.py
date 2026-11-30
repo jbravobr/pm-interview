@@ -38,7 +38,8 @@ def sem_registro(acao: str, usuario: str, detalhes: Mapping[str, object]) -> Non
 
     As rotas de sessão chamam `registrar_evento(acao, usuario, detalhes)` com `auth.login`, `auth.login_falhou` e
     `auth.logout`. `usuario` é o login, ou `ANONIMO` quando a falha vem antes de saber quem é. Para gravar no log
-    de auditoria, passe outra função em `criar_app(registrar_evento=...)`. Uma exceção dela derruba o login.
+    de auditoria, passe outra função em `criar_app(registrar_evento=...)`; sem ela, `criar_app` grava na auditoria
+    global. Uma exceção dela vai para o log da aplicação e não derruba o login.
     """
 
 

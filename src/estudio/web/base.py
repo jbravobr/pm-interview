@@ -13,6 +13,7 @@ from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, ValidationError
 from starlette.datastructures import FormData
 
+from estudio.config import DESCRITORES_CONEXAO
 from estudio.domain.models import Usuario
 from estudio.servicos import Estudio
 from estudio.web import apresentacao
@@ -28,6 +29,7 @@ PerguntaId = Annotated[str, PathParam(pattern=r"^PRG-\d{4}$")]
 Sha = Annotated[str, PathParam(pattern=r"^[0-9a-f]{7,40}$")]
 REV = r"^(HEAD|[0-9a-f]{7,40})$"
 PERGUNTA = r"^PRG-\d{4}$"
+SPRITE = "/static/vendor/lucide/icones.svg"
 
 _DIR = Path(__file__).parent
 templates = Jinja2Templates(
@@ -44,6 +46,9 @@ templates.env.globals.update(
     markdown=apresentacao.markdown,
     externo=apresentacao.externo,
     icone=lambda status: apresentacao.ICONES_PERGUNTA.get(status, ""),
+    icone_de=apresentacao.icone_de,
+    ciclo_entrevista=apresentacao.CICLO_ENTREVISTA,
+    sprite=SPRITE,
     campo_csrf=CAMPO_CSRF,
 )
 
@@ -95,6 +100,17 @@ def pagina(
         "secao": "",
     }
     return templates.TemplateResponse(request, nome, {**base, **(contexto or {})}, status_code=status)
+
+
+def destinos_publicacao(estudio: Estudio) -> dict[str, str]:
+    """Rótulo do rastreador e da wiki em uso, lidos da configuração (tela de Configurações e `ESTUDIO_*`)."""
+    if estudio.configuracao is None:
+        return {"rastreador": "não configurado", "wiki": "não configurada"}
+    visao = estudio.configuracao.visao()
+    return {
+        papel: DESCRITORES_CONEXAO[tipo].rotulo if tipo in DESCRITORES_CONEXAO else tipo
+        for papel, tipo in (("rastreador", visao.rastreador), ("wiki", visao.wiki))
+    }
 
 
 def mensagens_validacao(e: ValidationError) -> str:

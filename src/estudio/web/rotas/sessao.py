@@ -27,7 +27,11 @@ def _auth(request: Request) -> Autenticacao:
 
 
 def _registrar(request: Request, acao: str, usuario: str, detalhes: Mapping[str, object]) -> None:
-    request.app.state.registrar_evento(acao, usuario, detalhes)
+    """Falha ao gravar o evento não derruba o login nem a saída: o erro vai para o log da aplicação."""
+    try:
+        request.app.state.registrar_evento(acao, usuario, detalhes)
+    except Exception:
+        log.exception("evento %s de %s não foi gravado na auditoria", acao, usuario)
 
 
 @router.get("/entrar")

@@ -89,7 +89,40 @@ def rotulo(valor: object) -> str:
     return ROTULOS.get(valor, str(getattr(valor, "value", valor)))
 
 
-# O status nunca depende só da cor: cada selo de pergunta leva um símbolo e o texto.
+# O status nunca depende só da cor: cada selo leva um ícone do sprite (lucide) e o texto.
+ICONES: dict[object, str] = {
+    StatusEntrevista.CRIADA: "circle-dashed",
+    StatusEntrevista.TRANSCRICOES_CARREGADAS: "file-up",
+    StatusEntrevista.ANALISADA: "sparkles",
+    StatusEntrevista.EM_QUESTIONAMENTO: "message-circle-question",
+    StatusEntrevista.ENTENDIMENTO_CONFIRMADO: "badge-check",
+    StatusEntrevista.PUBLICADA: "rocket",
+    StatusRequisito.RASCUNHO: "pencil",
+    StatusRequisito.EM_REVISAO: "eye",
+    StatusRequisito.VALIDADO: "circle-check",
+    StatusRequisito.APROVADO: "badge-check",
+    StatusRequisito.PUBLICADO: "rocket",
+    StatusRequisito.REJEITADO: "ban",
+    StatusPergunta.ABERTA: "circle-dashed",
+    StatusPergunta.RESPONDIDA: "circle-check",
+    StatusPergunta.RESOLVIDA_POR_FONTE: "database",
+    StatusPergunta.SUSPENSA: "circle-pause",
+    StatusPergunta.DESCARTADA: "circle-x",
+    TipoRequisito.FUNCIONAL: "list-checks",
+    TipoRequisito.NAO_FUNCIONAL: "gauge",
+    TipoRequisito.REGRA_NEGOCIO: "scale",
+    NaturezaPergunta.FATO: "database",
+    NaturezaPergunta.DECISAO: "scale",
+}
+
+
+def icone_de(valor: object) -> str:
+    return ICONES.get(valor, "circle-dot")
+
+
+# Ciclo de vida da entrevista, na ordem do stepper.
+CICLO_ENTREVISTA = list(StatusEntrevista)
+
 ICONES_PERGUNTA = {
     StatusPergunta.ABERTA: "○",
     StatusPergunta.RESPONDIDA: "✓",
