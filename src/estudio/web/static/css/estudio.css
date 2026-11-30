@@ -22,6 +22,8 @@
   --cor-marca-suave: #e8eefc;
   --cor-marca-texto-suave: #1a3d9e;
   --cor-sobre-marca: #ffffff;
+  --cor-botao: #1d4ed8;               /* branco sobre ele: 6,7:1 */
+  --cor-botao-hover: #1a3d9e;
   --cor-acento: #0e7c74;
   --cor-foco: #c2410c;                 /* anel de foco, 5,2:1 */
 
@@ -91,6 +93,8 @@
     --cor-marca-suave: #1a2c52;
     --cor-marca-texto-suave: #b7ccff;
     --cor-sobre-marca: #ffffff;
+    --cor-botao: #2f62d8;             /* branco sobre ele: 5,4:1; --cor-marca clara daria 2,2:1 */
+    --cor-botao-hover: #2553bd;
     --cor-acento: #3cc5b4;
     --cor-foco: #ffa24d;
 
@@ -159,7 +163,9 @@ main:focus, [tabindex="-1"]:focus:not(:focus-visible) { outline: none; }
 .icone-xl { width: 2rem; height: 2rem; }
 
 /* ---------- layout: trilho lateral + coluna principal ---------- */
-.app { display: grid; grid-template-columns: var(--trilho-largura) minmax(0, 1fr); min-height: 100vh; }
+.app { display: grid; grid-template-columns: var(--trilho-largura) minmax(0, 1fr); min-height: 100vh;
+  /* o trilho é fixo na janela; a faixa escura continua até o fim da página (impressão e captura de página inteira) */
+  background: linear-gradient(90deg, var(--trilho-fundo-2) var(--trilho-largura), transparent 0); }
 .app-principal { min-width: 0; display: flex; flex-direction: column; }
 
 .trilho {
@@ -210,7 +216,7 @@ main:focus, [tabindex="-1"]:focus:not(:focus-visible) { outline: none; }
   overflow: hidden; font-size: var(--t-sm); color: var(--cor-texto-3); }
 .migalhas li { display: flex; align-items: center; gap: .35rem; min-width: 0; white-space: nowrap; }
 .migalhas li:last-child { overflow: hidden; text-overflow: ellipsis; color: var(--cor-texto); font-weight: 600; display: block; }
-.migalhas li + li::before { content: "/"; color: var(--cor-borda-forte); }
+.migalhas li + li::before { content: "/"; color: var(--cor-borda-forte); margin-right: .35rem; }
 .migalhas a { color: var(--cor-texto-2); text-decoration: none; }
 .migalhas a:hover { color: var(--cor-marca); text-decoration: underline; }
 .topo-acoes { display: flex; align-items: center; gap: var(--e-2); margin-left: auto; }
@@ -229,7 +235,7 @@ main { padding: var(--e-5) var(--e-6) var(--e-7); width: 100%; max-width: var(--
 
 /* gaveta: abaixo de 64rem o trilho sai da grade e entra por cima, pelo botão de menu */
 @media (max-width: 63.99rem) {
-  .app { grid-template-columns: minmax(0, 1fr); }
+  .app { grid-template-columns: minmax(0, 1fr); background: none; }
   .trilho { position: fixed; inset: 0 auto 0 0; width: min(19rem, 86vw); z-index: 60; transform: translateX(-105%);
     transition: transform 220ms cubic-bezier(.2, .8, .2, 1); box-shadow: var(--sombra-3); visibility: hidden; }
   .app[data-gaveta="aberta"] .trilho { transform: none; visibility: visible; }
@@ -240,6 +246,8 @@ main { padding: var(--e-5) var(--e-6) var(--e-7); width: 100%; max-width: var(--
   .conta-dados { display: none; }
 }
 @media (max-width: 40rem) {
+  .migalhas li:not(:nth-last-child(-n+2)) { display: none; }
+  .migalhas li { overflow: hidden; text-overflow: ellipsis; display: block; min-width: 0; max-width: 55%; }
   h1 { font-size: 1.45rem; }
   h2 { font-size: 1.18rem; }
   .topo-acoes .botao-texto { display: none; }
@@ -268,12 +276,12 @@ a.id:hover { text-decoration: underline; }
 h1 .id { font-size: .55em; vertical-align: .3em; }
 
 /* ---------- botões ---------- */
-.botao { --b-fundo: var(--cor-marca); --b-texto: var(--cor-sobre-marca); --b-borda: var(--cor-marca);
+.botao { --b-fundo: var(--cor-botao); --b-texto: var(--cor-sobre-marca); --b-borda: var(--cor-botao);
   display: inline-flex; align-items: center; justify-content: center; gap: .45rem; min-height: 2.5rem; padding: .5rem 1rem;
   font: inherit; font-size: var(--t-sm); font-weight: 600; line-height: 1.2; text-decoration: none; text-align: center;
   color: var(--b-texto); background: var(--b-fundo); border: 1px solid var(--b-borda); border-radius: var(--raio-1);
   cursor: pointer; box-shadow: var(--sombra-1); transition: background var(--duracao), border-color var(--duracao), box-shadow var(--duracao), transform 80ms; }
-.botao:hover { --b-fundo: var(--cor-marca-forte); --b-borda: var(--cor-marca-forte); color: var(--b-texto); text-decoration: none; }
+.botao:hover { --b-fundo: var(--cor-botao-hover); --b-borda: var(--cor-botao-hover); color: var(--b-texto); text-decoration: none; }
 .botao:active { transform: translateY(1px); }
 .botao.secundario { --b-fundo: var(--cor-superficie); --b-texto: var(--cor-marca-texto-suave); --b-borda: var(--cor-borda-forte); }
 .botao.secundario:hover { --b-fundo: var(--cor-marca-suave); --b-borda: var(--cor-marca); }

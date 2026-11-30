@@ -24,6 +24,9 @@
     } catch (e) { /* sem armazenamento: a notificação pode repetir, nada mais */ }
   }
 
+  // Outras telas que mostram o resultado de uma tarefa no lugar (ex.: teste de conexão) evitam o aviso duplicado.
+  if (window.Estudio) window.Estudio.marcarTarefaAvisada = marcarAvisada;
+
   function buscar(url) {
     return fetch(url, { credentials: "same-origin", headers: { Accept: "application/json" } }).then(function (r) {
       if (!r.ok) throw new Error("HTTP " + r.status);
@@ -35,7 +38,7 @@
     if (lerAvisadas().indexOf(t.id) >= 0) return;
     marcarAvisada(t.id);
     if (t.estado === "concluida") {
-      E.toast({ tipo: "sucesso", titulo: t.titulo + ": concluída", texto: t.mensagem || "", link: t.link || t.url, rotuloLink: "Ver o resultado" });
+      E.toast({ tipo: t.resultado && t.resultado.ok === false ? "alerta" : "sucesso", titulo: t.titulo + ": concluída", texto: t.mensagem || "", link: t.link || t.url, rotuloLink: "Ver o resultado" });
     } else if (t.estado === "falhou") {
       E.toast({ tipo: "erro", titulo: t.titulo + ": falhou", texto: t.falha ? t.falha.titulo + ". " + t.falha.detalhe : "", link: t.url, rotuloLink: "Detalhes" });
     } else if (t.estado === "cancelada") {
@@ -101,10 +104,11 @@
     var desenharResultado = function (t) {
       resultado.textContent = "";
       var tipo = { concluida: "sucesso", falhou: "erro", cancelada: "alerta" }[t.estado];
+      if (t.estado === "concluida" && t.resultado && t.resultado.ok === false) tipo = "alerta";
       if (!tipo) return;
       var caixa = document.createElement("div");
       caixa.className = "aviso aviso-" + tipo;
-      caixa.appendChild(E.icone({ sucesso: "circle-check", erro: "circle-x", alerta: "circle-stop" }[tipo]));
+      caixa.appendChild(E.icone({ sucesso: "circle-check", erro: "circle-x", alerta: t.estado === "cancelada" ? "circle-stop" : "triangle-alert" }[tipo]));
       var corpo = document.createElement("div");
       var p = document.createElement("p");
       if (t.estado === "concluida") p.textContent = t.mensagem || "Tarefa concluída.";

@@ -10,13 +10,9 @@
   "use strict";
 
   var E = window.Estudio || { icone: function () { return document.createElement("span"); } };
-  var AVISADAS = "estudio-tarefas-avisadas"; // a mesma chave do tarefas.js: o resultado já apareceu no cartão
-
+  // O resultado já aparece no cartão: o tarefas.js não precisa avisar de novo quando a tarefa termina.
   function marcarAvisada(id) {
-    try {
-      var lista = JSON.parse(window.sessionStorage.getItem(AVISADAS) || "[]").filter(function (x) { return x !== id; });
-      window.sessionStorage.setItem(AVISADAS, JSON.stringify(lista.concat([id]).slice(-50)));
-    } catch (e) { /* sem armazenamento: a notificação de término pode aparecer também, nada mais */ }
+    if (window.Estudio && window.Estudio.marcarTarefaAvisada) window.Estudio.marcarTarefaAvisada(id);
   }
 
   function pedir(url, opcoes, comoJson) {

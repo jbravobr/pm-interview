@@ -333,8 +333,9 @@ class Estudio:
     def recarregar_configuracao(self) -> None:
         """Remonta LLM e conectores depois de uma mudança na configuração. Chamadas em curso seguem com os antigos."""
         if self.configuracao is not None:
-            self.llm = self.configuracao.montar_llm()
-            self.conectores = self.configuracao.montar_conectores()
+            # Monta os dois antes de trocar: se um falhar, nada muda e o Estúdio segue com a configuração anterior.
+            llm, conectores = self.configuracao.montar_llm(), self.configuracao.montar_conectores()
+            self.llm, self.conectores = llm, conectores
 
     # ---------- auditoria e custo ----------
 
