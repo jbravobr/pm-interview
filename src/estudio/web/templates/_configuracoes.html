@@ -1,0 +1,156 @@
+{# Peças das telas de Configurações. Tudo sai dos metadados (Descritor e Campo) cruzados com a visão sem segredo:
+   um conector ou provedor novo nos metadados aparece aqui sem template novo.
+   `resultado_teste` e `teste_llm` também são desenhados sem contexto, como fragmento para o configuracoes.js. #}
+{% from "_macros.html" import ic, selo, csrf_input %}
+
+{# Texto de ajuda dos metadados: trechos entre crases viram código. #}
+{% macro texto_codigo(texto) -%}
+{% for parte in texto.split("`") %}{% if loop.index is even %}<code>{{ parte }}</code>{% else %}{{ parte }}{% endif %}{% endfor %}
+{%- endmacro %}
+
+{% macro selo_origem(origem) -%}
+{% set rotulo_o, tipo_o, icone_o = origens[origem] %}{{ selo(rotulo_o, tipo_o, icone_o) }}
+{%- endmacro %}
+
+{# Descrição do descritor com o link da documentação. #}
+{% macro descricao(d) -%}
+<p class="config-descricao">{{ texto_codigo(d.descricao) }}{% if d.documentacao %} <a class="config-doc" href="{{ d.documentacao }}" target="_blank" rel="noopener noreferrer">Documentação{{ ic("external-link", "icone-sm") }}<span class="sr"> de {{ d.rotulo }} (abre em nova aba)</span></a>{% endif %}</p>
+{%- endmacro %}
+
+{# Avisos do cartão: o erro da última tentativa (com link para o campo) e os campos que faltam. #}
+{# `suave`: conector desligado, em que o campo faltando só impede habilitar. #}
+{% macro avisos_cartao(cartao, suave=False) -%}
+{% if cartao.erro %}
+<div class="aviso aviso-erro config-erro" role="alert" id="{{ cartao.id }}-erro">{{ ic("circle-x") }}
+  <div><p><strong>Nada foi salvo.</strong> {{ cartao.erro.mensagem }}</p>{% if cartao.erro.campo and cartao.desc.campo(cartao.erro.campo) %}<p><a href="#{{ cartao.id }}-{{ cartao.erro.campo }}">Ir ao campo {{ cartao.desc.campo(cartao.erro.campo).rotulo }}</a></p>{% endif %}</div>
+</div>
+{% endif %}
+{% if cartao.visao.faltando %}
+{% if suave %}
+<p class="config-falta config-falta-suave">{{ ic("info") }}<span><strong>Para habilitar, preencha:</strong> {{ cartao.visao.faltando|join(", ") }}.</span></p>
+{% else %}
+<p class="config-falta">{{ ic("triangle-alert") }}<span><strong>Falta preencher:</strong> {{ cartao.visao.faltando|join(", ") }}.</span></p>
+{% endif %}
+{% endif %}
+{%- endmacro %}
+
+{# Um campo de um descritor, pelo tipo: texto, url, numero, selecao ou segredo.
+   Segredo nunca volta ao HTML: só o estado (definido, definido por ambiente, não definido).
+   Campo vindo de variável de ambiente sai sem `name`, só para leitura: a variável vence a tela. #}
+{% macro campo_config(cartao, c, v) -%}
+{% set id = cartao.id ~ "-" ~ c.nome %}
+{% set com_erro = cartao.com_erro(c.nome) %}
+{% set falta = c.rotulo in cartao.visao.faltando and not com_erro %}
+{% set ns = namespace(ids=[]) %}
+{% if com_erro %}{% set ns.ids = ns.ids + [id ~ "-erro"] %}{% endif %}
+{% if falta %}{% set ns.ids = ns.ids + [id ~ "-falta"] %}{% endif %}
+<div class="campo campo-config{% if falta %} campo-falta{% endif %}{% if v.origem == 'ambiente' %} campo-de-ambiente{% endif %}">
+  {% if v.origem == "ambiente" and c.tipo == "segredo" %}
+  <span class="rotulo" id="{{ id }}-rotulo">{{ c.rotulo }}</span>
+  <p class="segredo-estado" id="{{ id }}">{{ selo("Definido por ambiente", "roxo", "lock") }} <span class="segredo-variavel">(<code>{{ v.variavel }}</code>)</span></p>
+  <p class="ajuda">A variável vence esta tela e o valor nunca aparece aqui. Para trocar, mude a variável no ambiente.</p>
+  {% elif v.origem == "ambiente" %}
+  <label for="{{ id }}">{{ c.rotulo }}</label>
+  <input id="{{ id }}" type="text" value="{{ v.valor }}" readonly aria-describedby="{{ id }}-ambiente">
+  <p class="ajuda campo-ambiente-nota" id="{{ id }}-ambiente">{{ ic("lock", "icone-sm") }}Vem de <code>{{ v.variavel }}</code>, que vence esta tela. Para editar aqui, retire a variável do ambiente.</p>
+  {% else %}
+  {% if c.tipo == "segredo" %}{% set ns.ids = [id ~ "-estado"] + ns.ids %}{% endif %}
+  {% if c.ajuda %}{% set ns.ids = ns.ids + [id ~ "-ajuda"] %}{% endif %}
+  <label for="{{ id }}">{{ c.rotulo }} {% if c.obrigatorio %}<span class="obrigatorio">obrigatório</span>{% else %}<span class="opcional">(opcional)</span>{% endif %}</label>
+  {% if c.tipo == "segredo" %}
+  <p class="segredo-estado" id="{{ id }}-estado">{% if v.definido %}{{ selo("Definido", "sucesso", "key-round") }} <span class="segredo-mascara" aria-hidden="true">{{ v.mascara }}</span><span class="sr">. Deixe em branco para manter.</span>{% else %}{{ selo("Não definido", "alerta" if c.obrigatorio else "", "circle-dashed") }}{% endif %}</p>
+  <input id="{{ id }}" type="password" name="{{ c.nome }}" autocomplete="new-password" spellcheck="false" autocapitalize="off"
+    placeholder="{% if v.definido %}Deixe em branco para manter{% else %}{{ c.exemplo or 'Cole aqui o valor' }}{% endif %}"
+    aria-describedby="{{ ns.ids|join(' ') }}"{% if com_erro %} aria-invalid="true" autofocus{% endif %}>
+  {% if v.definido %}
+  <div class="opcao segredo-remover"><input type="checkbox" id="{{ id }}-remover" name="remover:{{ c.nome }}" value="sim" data-remover-segredo="{{ id }}"><label for="{{ id }}-remover">Remover o segredo salvo</label></div>
+  {% endif %}
+  {% elif c.tipo == "selecao" %}
+  {% set atual = cartao.valor(c.nome) %}
+  <select id="{{ id }}" name="{{ c.nome }}"{% if ns.ids %} aria-describedby="{{ ns.ids|join(' ') }}"{% endif %}{% if com_erro %} aria-invalid="true" autofocus{% endif %}>
+    {% if c.padrao or not c.obrigatorio %}<option value=""{% if not atual %} selected{% endif %}>{% if c.padrao %}Padrão ({{ c.padrao }}){% else %}Escolha uma opção{% endif %}</option>{% endif %}
+    {% for opcao in c.opcoes %}<option value="{{ opcao }}"{% if atual == opcao %} selected{% endif %}>{{ opcao }}</option>{% endfor %}
+  </select>
+  {% else %}
+  <input id="{{ id }}" type="{{ 'url' if c.tipo == 'url' else 'text' }}" name="{{ c.nome }}" value="{{ cartao.valor(c.nome) }}"
+    {% if c.tipo == "numero" %}inputmode="decimal" {% endif %}autocomplete="off" spellcheck="false" autocapitalize="off"
+    placeholder="{% if c.padrao %}Padrão: {{ c.padrao }}{% elif c.exemplo %}ex.: {{ c.exemplo }}{% endif %}"
+    {% if ns.ids %}aria-describedby="{{ ns.ids|join(' ') }}" {% endif %}{% if com_erro %}aria-invalid="true" autofocus{% endif %}>
+  {% endif %}
+  {% if c.ajuda %}<p class="ajuda" id="{{ id }}-ajuda">{{ texto_codigo(c.ajuda) }}</p>{% endif %}
+  {% endif %}
+  {% if falta %}<p class="campo-falta-nota" id="{{ id }}-falta">{{ ic("triangle-alert", "icone-sm") }}Falta preencher</p>{% endif %}
+  {% if com_erro %}<p class="erro-campo" id="{{ id }}-erro">{{ ic("circle-x", "icone-sm") }}{{ cartao.erro.no_campo }}</p>{% endif %}
+</div>
+{%- endmacro %}
+
+{# O formulário de um descritor: todos os campos, na ordem dos metadados. #}
+{% macro campos_descritor(cartao) -%}
+<div class="grade-form config-grade">
+  {% for c, v in cartao.pares %}{{ campo_config(cartao, c, v) }}{% endfor %}
+</div>
+{%- endmacro %}
+
+{# Modelo por tarefa: vazio usa o modelo padrão do perfil. #}
+{% macro modelo_por_tarefa(cartao, tarefas) -%}
+{% set modelo = cartao.desc.campo("modelo") %}
+{% set padrao = cartao.valor("modelo") or modelo.padrao or "o modelo do perfil" %}
+{% set personalizados = cartao.visao.modelos_por_tarefa|length %}
+<details class="config-tarefas"{% if personalizados or cartao.erro %} open{% endif %}>
+  <summary>{{ ic("list-tree") }}Modelo por tarefa <span class="nota">opcional · {% if personalizados %}{{ personalizados }} personalizado{{ "s" if personalizados > 1 }}{% else %}todas usam o modelo do perfil{% endif %}</span></summary>
+  <p class="ajuda" id="{{ cartao.id }}-tarefas-ajuda">Vazio usa {{ padrao }}. Serve para mandar tarefas simples a um modelo mais barato e as difíceis ao mais capaz.</p>
+  <table class="tabela tabela-cartoes config-tarefas-tabela">
+    <caption class="sr">Modelo usado em cada tarefa de {{ cartao.desc.rotulo }}</caption>
+    <thead><tr><th scope="col">Tarefa</th><th scope="col">{{ modelo.rotulo }}</th></tr></thead>
+    <tbody>
+    {% for chave, rotulo_t in tarefas.items() %}
+      {% set id = cartao.id ~ "-tarefa-" ~ chave %}
+      <tr>
+        <th scope="row" data-rotulo="Tarefa"><label for="{{ id }}">{{ rotulo_t }}</label></th>
+        <td data-rotulo="{{ modelo.rotulo }}"><input id="{{ id }}" type="text" name="tarefa:{{ chave }}" value="{{ cartao.modelo_da_tarefa(chave) }}" placeholder="{{ padrao }}" autocomplete="off" spellcheck="false" aria-describedby="{{ cartao.id }}-tarefas-ajuda"></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</details>
+{%- endmacro %}
+
+{# Resultado de um teste de conexão (o `ResultadoTeste` em JSON): ícone, latência, mensagem, causa e custo. #}
+{% macro resultado_teste(r, causas, quando=None) -%}
+{% if r.ok %}{% set tipo_r, titulo_r, icone_r = "sucesso", "Conexão funcionando", "circle-check" %}
+{% else %}{% set titulo_r, icone_r = causas.get(r.causa, ("O teste não passou", "circle-x")) %}{% set tipo_r = "alerta" if r.causa == "limite_taxa" else "erro" %}{% endif %}
+<div class="aviso aviso-{{ tipo_r }} resultado-teste" data-resultado-ok="{{ 'sim' if r.ok else 'nao' }}"{% if r.causa %} data-causa="{{ r.causa }}"{% endif %}>
+  {{ ic(icone_r, "icone-lg") }}
+  <div>
+    <p class="resultado-titulo"><strong>{{ titulo_r }}</strong>{% if r.latencia_ms or r.ok %} <span class="latencia">{{ ic("timer", "icone-sm") }}<span class="sr">Latência: </span>{{ r.latencia_ms|duracao_ms }}</span>{% endif %}{% if quando %} <span class="resultado-quando">testado às {{ quando.strftime("%H:%M") }} UTC</span>{% endif %}</p>
+    <p>{{ r.mensagem }}</p>
+    {% if r.uso %}<p class="resultado-uso">{{ ic("receipt", "icone-sm") }}{{ (r.uso.tokens_entrada + r.uso.tokens_saida)|milhar }} tokens · {{ r.uso.custo_usd|usd }} · {{ origem_custo[r.uso.custo_origem][0] }}</p>{% endif %}
+    {% if r.detalhe %}<details class="resultado-detalhe"><summary>Detalhe técnico</summary><code>{{ r.detalhe }}</code></details>{% endif %}
+  </div>
+</div>
+{%- endmacro %}
+
+{# O último teste de LLM de um perfil, pela tarefa em segundo plano. Em andamento, o configuracoes.js acompanha. #}
+{% macro teste_llm(t, causas) -%}
+{% if t.ativa %}
+<div class="teste-andamento" data-teste-tarefa="/tarefas/{{ t.id }}?formato=json" data-teste-resultado="/configuracoes/llm/testes/{{ t.id }}">
+  <div class="barra indeterminada" role="progressbar" aria-label="Teste de conexão em andamento"><span></span></div>
+  <p>{{ ic("loader-circle", "girando") }}Testando a conexão… <a href="/tarefas/{{ t.id }}">acompanhar a tarefa</a></p>
+</div>
+{% elif t.estado.value == "concluida" %}
+{{ resultado_teste(t.resultado, causas, t.terminada_em) }}
+{% elif t.estado.value == "falhou" %}
+<div class="aviso aviso-erro resultado-teste">{{ ic("circle-x", "icone-lg") }}<div><p class="resultado-titulo"><strong>O teste não rodou</strong></p><p>{{ t.falha.titulo }}. {{ t.falha.detalhe }}</p></div></div>
+{% else %}
+<p class="nota">{{ ic("circle-stop", "icone-sm") }} O último teste foi cancelado.</p>
+{% endif %}
+{%- endmacro %}
+
+{# Precedência dos valores, a legenda dos selos de origem usados na tela. #}
+{% macro precedencia(variaveis) -%}
+<ol class="precedencia">
+  <li><span class="precedencia-n" aria-hidden="true">1</span><div><p>{{ selo_origem("ambiente") }}</p><p class="nota">{{ variaveis }} vence a tela, campo a campo. Em produção, os segredos chegam assim, do Key Vault.</p></div></li>
+  <li><span class="precedencia-n" aria-hidden="true">2</span><div><p>{{ selo_origem("arquivo") }}</p><p class="nota">Gravado em <code>config/conexoes.json</code>, fora do Git dos projetos, com os segredos cifrados.</p></div></li>
+  <li><span class="precedencia-n" aria-hidden="true">3</span><div><p>{{ selo_origem("padrao") }}</p><p class="nota">Vale quando ninguém definiu o campo. Campo vazio na tela volta ao padrão.</p></div></li>
+</ol>
+{%- endmacro %}

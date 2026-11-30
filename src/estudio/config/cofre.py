@@ -20,7 +20,14 @@ ARQUIVO_CHAVE = ".chave"
 
 
 class ErroConfiguracao(ValueError):
-    """Mensagem amigável em pt-BR. Nunca carrega o valor de um segredo."""
+    """Mensagem amigável em pt-BR. Nunca carrega o valor de um segredo.
+
+    `campo` é o nome do campo que causou o erro, quando há um: a tela destaca esse campo.
+    """
+
+    def __init__(self, mensagem: str, *, campo: str | None = None):
+        super().__init__(mensagem)
+        self.campo = campo
 
 
 class Cofre:

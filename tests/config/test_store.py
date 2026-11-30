@@ -214,26 +214,45 @@ def test_testar_llm_sem_campos_obrigatorios(store):
 
 
 def test_validacao_de_campos(store):
-    with pytest.raises(ErroConfiguracao, match="aceita cloud, datacenter"):
+    with pytest.raises(ErroConfiguracao, match="aceita cloud, datacenter") as exc:
         store.salvar_conexao(ADMIN, "jira", campos={"implantacao": "nuvem"})
-    with pytest.raises(ErroConfiguracao, match="número maior que zero"):
+    assert exc.value.campo == "implantacao"
+    with pytest.raises(ErroConfiguracao, match="número maior que zero") as exc:
         store.salvar_perfil_llm(ADMIN, "claude_code", campos={"timeout": "-1"})
-    with pytest.raises(ErroConfiguracao, match="segredo desconhecido"):
+    assert exc.value.campo == "timeout"
+    with pytest.raises(ErroConfiguracao, match="não é uma URL válida") as exc:
+        store.salvar_conexao(ADMIN, "jira", campos={"url": "nao-e-url"})
+    assert exc.value.campo == "url"
+    with pytest.raises(ErroConfiguracao, match="URL válida") as exc:
+        store.salvar_perfil_llm(ADMIN, "anthropic", campos={"base_url": "ftp://banco.com.br"})
+    assert exc.value.campo == "base_url"
+    with pytest.raises(ErroConfiguracao, match="segredo desconhecido") as exc:
         store.salvar_conexao(ADMIN, "jira", segredos={"url": "x"})
-    with pytest.raises(ErroConfiguracao, match="tarefas desconhecidas"):
+    assert exc.value.campo == "url"
+    with pytest.raises(ErroConfiguracao, match="tarefas desconhecidas") as exc:
         store.salvar_perfil_llm(ADMIN, "anthropic", modelos_por_tarefa={"inventada": "x"})
+    assert exc.value.campo == "modelos_por_tarefa"
+    with pytest.raises(ErroConfiguracao, match="maior que zero") as exc:
+        store.definir_taxa_usd_brl(ADMIN, 0)
+    assert exc.value.campo == "usd_brl"
+    with pytest.raises(ErroConfiguracao, match="informe o modelo") as exc:
+        store.definir_preco(ADMIN, "  ", None)
+    assert exc.value.campo == "modelo"
 
 
 def test_destinos_de_publicacao(store, tmp_path):
-    with pytest.raises(ErroConfiguracao, match="habilite Jira"):
+    with pytest.raises(ErroConfiguracao, match="habilite Jira") as exc:
         store.definir_publicacao(ADMIN, rastreador="jira")
-    with pytest.raises(ErroConfiguracao, match="não serve como wiki"):
+    assert exc.value.campo == "rastreador"
+    with pytest.raises(ErroConfiguracao, match="não serve como wiki") as exc:
         store.definir_publicacao(ADMIN, wiki="jira")
+    assert exc.value.campo == "wiki"
     _jira(store)
     store.definir_publicacao(ADMIN, rastreador="jira")
     assert store.visao().rastreador == "jira"
-    with pytest.raises(ErroConfiguracao, match="destino de publicação"):
+    with pytest.raises(ErroConfiguracao, match="destino de publicação") as exc:
         store.salvar_conexao(ADMIN, "jira", habilitada=False)
+    assert exc.value.campo == "habilitada"
 
 
 def test_confluence_como_wiki_exige_espaco(tmp_path):

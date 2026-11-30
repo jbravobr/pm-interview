@@ -78,8 +78,10 @@ def test_erro_de_validacao_nao_ecoa_valor(store):
     with pytest.raises(ErroConfiguracao) as exc:
         store.salvar_perfil_llm(ADMIN, "anthropic", campos={"base_url": f"nao-e-url-{SEGREDO}"})
     assert SEGREDO not in str(exc.value) and "URL válida" in str(exc.value)
-    with pytest.raises(ErroConfiguracao, match="campo desconhecido"):
+    assert exc.value.campo == "base_url"
+    with pytest.raises(ErroConfiguracao, match="campo desconhecido") as exc:
         store.salvar_perfil_llm(ADMIN, "anthropic", campos={"api_key": SEGREDO})
+    assert exc.value.campo == "api_key" and SEGREDO not in str(exc.value)
 
 
 def test_teste_de_llm_nao_vaza_a_chave_ecoada_pelo_provedor(tmp_path):

@@ -771,7 +771,7 @@ class ConfiguracaoStore:
         """Campo vazio volta ao padrão. Segredo: texto troca, `None` ou vazio remove, ausente mantém."""
         desc = _descritor(DESCRITORES_LLM, tipo, "perfil de LLM")
         if modelos_por_tarefa and (fora := sorted(set(modelos_por_tarefa) - set(TAREFAS_LLM))):
-            raise ErroConfiguracao(f"tarefas desconhecidas: {', '.join(fora)}")
+            raise ErroConfiguracao(f"tarefas desconhecidas: {', '.join(fora)}", campo="modelos_por_tarefa")
 
         def mudar(doc: Documento) -> dict[str, object]:
             perfil = doc.perfil(tipo)
@@ -803,7 +803,8 @@ class ConfiguracaoStore:
                 destinos = [p for p, d in (("rastreador", doc.rastreador), ("wiki", doc.wiki)) if d == tipo]
                 if not habilitada and destinos:
                     raise ErroConfiguracao(
-                        f"{desc.rotulo} é o destino de publicação ({', '.join(destinos)}); troque o destino antes"
+                        f"{desc.rotulo} é o destino de publicação ({', '.join(destinos)}); troque o destino antes",
+                        campo="habilitada",
                     )
                 conexao.habilitada = habilitada
                 detalhes["habilitada"] = habilitada
@@ -822,9 +823,11 @@ class ConfiguracaoStore:
                     continue
                 desc = DESCRITORES_CONEXAO.get(tipo)
                 if desc is None or papel not in desc.papeis:
-                    raise ErroConfiguracao(f"{tipo!r} não serve como {papel}")
+                    raise ErroConfiguracao(f"{tipo!r} não serve como {papel}", campo=papel)
                 if not doc.conexao(tipo).habilitada:
-                    raise ErroConfiguracao(f"habilite {desc.rotulo} antes de usá-la como {papel}")
+                    raise ErroConfiguracao(
+                        f"habilite {desc.rotulo} antes de usá-la como {papel}", campo=papel
+                    )
                 setattr(doc, papel, tipo)
                 detalhes[papel] = tipo
             return detalhes
@@ -833,7 +836,7 @@ class ConfiguracaoStore:
 
     def definir_taxa_usd_brl(self, usuario: Usuario, taxa: float | None) -> None:
         if taxa is not None and not taxa > 0:
-            raise ErroConfiguracao("a taxa USD→BRL precisa ser maior que zero")
+            raise ErroConfiguracao("a taxa USD→BRL precisa ser maior que zero", campo="usd_brl")
 
         def mudar(doc: Documento) -> dict[str, object]:
             doc.custos.usd_brl = taxa
@@ -845,7 +848,7 @@ class ConfiguracaoStore:
         """`None` tira a edição: o modelo volta ao preço padrão ou fica sem preço."""
         modelo = modelo.strip()
         if not modelo:
-            raise ErroConfiguracao("informe o modelo")
+            raise ErroConfiguracao("informe o modelo", campo="modelo")
 
         def mudar(doc: Documento) -> dict[str, object]:
             if preco is None:
@@ -867,7 +870,7 @@ class ConfiguracaoStore:
         for nome, bruto in campos.items():
             c = desc.campo(nome)
             if c is None or c.tipo == "segredo":
-                raise ErroConfiguracao(f"{desc.rotulo}: campo desconhecido: {nome!r}")
+                raise ErroConfiguracao(f"{desc.rotulo}: campo desconhecido: {nome!r}", campo=nome)
             valor = bruto.strip()
             if valor:
                 _validar_campo(desc, c.nome, c.tipo, c.opcoes, valor)
@@ -878,7 +881,7 @@ class ConfiguracaoStore:
         for nome, valor in segredos.items():
             c = desc.campo(nome)
             if c is None or c.tipo != "segredo":
-                raise ErroConfiguracao(f"{desc.rotulo}: segredo desconhecido: {nome!r}")
+                raise ErroConfiguracao(f"{desc.rotulo}: segredo desconhecido: {nome!r}", campo=nome)
             if valor:
                 alvo.segredos[nome] = self._cofre_aberto().cifrar(valor.strip())
                 trocados.append(nome)
@@ -899,17 +902,21 @@ def _validar_campo(desc: Descritor, nome: str, tipo: str, opcoes: list[str], val
         try:
             url = _URL.validate_python(valor)
         except ValidationError:
-            raise ErroConfiguracao(f"{desc.rotulo}: {rotulo} não é uma URL válida") from None
+            raise ErroConfiguracao(f"{desc.rotulo}: {rotulo} não é uma URL válida", campo=nome) from None
         if url.scheme not in ("http", "https"):
-            raise ErroConfiguracao(f"{desc.rotulo}: {rotulo} precisa começar com http:// ou https://")
+            raise ErroConfiguracao(
+                f"{desc.rotulo}: {rotulo} precisa começar com http:// ou https://", campo=nome
+            )
     elif tipo == "numero":
         try:
             if float(valor) <= 0:
                 raise ValueError
         except ValueError:
-            raise ErroConfiguracao(f"{desc.rotulo}: {rotulo} precisa ser um número maior que zero") from None
+            raise ErroConfiguracao(
+                f"{desc.rotulo}: {rotulo} precisa ser um número maior que zero", campo=nome
+            ) from None
     elif tipo == "selecao" and valor not in opcoes:
-        raise ErroConfiguracao(f"{desc.rotulo}: {rotulo} aceita {', '.join(opcoes)}")
+        raise ErroConfiguracao(f"{desc.rotulo}: {rotulo} aceita {', '.join(opcoes)}", campo=nome)
 
 
 def _ms(inicio: float) -> int:

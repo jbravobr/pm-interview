@@ -1,0 +1,147 @@
+{% extends "base.html" %}
+{% from "_macros.html" import ic, selo, csrf_input %}
+{% from "_abas.html" import abas_configuracoes %}
+{% from "_configuracoes.html" import selo_origem with context %}
+{% block titulo %}Preços e câmbio · Configurações{% endblock %}
+{% block migalhas %}<li><a href="/configuracoes">Configurações</a></li><li aria-current="page">Preços e câmbio</li>{% endblock %}
+
+{% macro numero(valor) %}{% if valor is not none %}{{ ("%g"|format(valor))|replace(".", ",") }}{% endif %}{% endmacro %}
+
+{% block conteudo %}
+{% set erro_cambio = erro if erro and erro.alvo == "cambio" else none %}
+{% set erro_novo = erro if erro and erro.alvo == "preco-novo" else none %}
+<div class="cabecalho">
+  <div class="cabecalho-texto">
+    <p class="sobretitulo">{{ ic("shield-check") }}Configurações · só administração</p>
+    <h1>Preços e câmbio</h1>
+    <p class="lead">O custo de cada chamada ao modelo aparece na auditoria e na tela de custo de cada entrevista e projeto. Aqui você ajusta a tabela que estima esse custo e a taxa que o converte para reais.</p>
+  </div>
+</div>
+{{ abas_configuracoes("custos") }}
+
+<div class="aviso aviso-info config-estimativa">{{ ic("receipt", "icone-lg") }}
+  <div>
+    <p><strong>Custo sem preço do provedor é estimativa.</strong> Quando o provedor informa o custo da chamada, como faz o Claude Code, vale esse valor. Sem isso, o Estúdio multiplica os tokens pelos preços desta tabela, e as telas de custo marcam o valor como estimativa.</p>
+    <ul class="legenda" aria-label="Como as telas de custo marcam a origem do valor">
+      {% for chave, (rotulo_c, tipo_c, icone_c) in origem_custo.items() %}<li>{{ selo(rotulo_c, tipo_c, icone_c) }}</li>{% endfor %}
+    </ul>
+  </div>
+</div>
+
+<div class="grade-2 config-custos-topo">
+  <section class="cartao config-cambio" id="cambio" aria-labelledby="t-cambio">
+    <div class="cartao-cabeca"><h2 id="t-cambio">{{ ic("circle-dollar-sign") }}Câmbio USD → BRL</h2>{{ selo_origem(visao.usd_brl_origem) }}</div>
+    {% if visao.usd_brl %}
+    <p class="cambio-valor"><span class="cambio-numero">{{ visao.usd_brl|brl }}</span> <span class="nota">por US$ 1,00</span></p>
+    <p class="nota">Exemplo: uma análise de US$ 0,50 aparece como {{ (0.5 * visao.usd_brl)|brl }}.</p>
+    {% else %}
+    <p class="cambio-valor"><span class="cambio-numero cambio-vazio">Sem taxa</span></p>
+    <p class="nota">Sem taxa, as telas de custo mostram só o valor em dólar.</p>
+    {% endif %}
+    {% if visao.usd_brl_origem == "ambiente" %}
+    <p class="ajuda campo-ambiente-nota">{{ ic("lock", "icone-sm") }}Vem de <code>ESTUDIO_USD_BRL</code>, que vence esta tela. Para editar aqui, retire a variável do ambiente.</p>
+    {% else %}
+    {% if erro_cambio %}<div class="aviso aviso-erro" role="alert">{{ ic("circle-x") }}<p><strong>Nada foi salvo.</strong> {{ erro_cambio.mensagem }}</p></div>{% endif %}
+    <form method="post" action="/configuracoes/custos/taxa" novalidate class="cambio-form">
+      {{ csrf_input(csrf) }}
+      <div class="campo">
+        <label for="cambio-usd_brl">Reais por dólar</label>
+        <input id="cambio-usd_brl" type="text" name="usd_brl" inputmode="decimal" autocomplete="off" placeholder="ex.: 5,42"
+          value="{% if erro_cambio %}{{ erro_cambio.digitado.get('usd_brl', '') }}{% else %}{{ numero(visao.usd_brl) }}{% endif %}"
+          aria-describedby="cambio-ajuda{% if erro_cambio %} cambio-erro{% endif %}"{% if erro_cambio %} aria-invalid="true" autofocus{% endif %}>
+        <p class="ajuda" id="cambio-ajuda">Vírgula ou ponto. Deixe vazio para mostrar o custo só em dólar.</p>
+        {% if erro_cambio %}<p class="erro-campo" id="cambio-erro">{{ ic("circle-x", "icone-sm") }}{{ erro_cambio.no_campo }}</p>{% endif %}
+      </div>
+      <button class="botao" type="submit">{{ ic("check") }}Salvar a taxa</button>
+    </form>
+    {% endif %}
+  </section>
+
+  <section class="cartao config-comparativo" aria-labelledby="t-comparativo">
+    <div class="cartao-cabeca"><h2 id="t-comparativo">{{ ic("chart-column") }}Quanto custa cada modelo</h2><span class="nota">US$ por 1 milhão de tokens</span></div>
+    {% if barras %}
+    <ul class="precos-barras" aria-label="Preço de entrada e de saída por modelo, em US$ por 1 milhão de tokens">
+      {% for p in barras %}
+      <li>
+        <span class="pb-modelo"><code>{{ p.modelo }}</code></span>
+        {% for nome, rotulo_b, classe in (("entrada", "Entrada", "serie-cat-2"), ("saida", "Saída", "serie-cat-1")) %}
+        {% set valor = p.preco[nome] %}
+        <span class="pb-linha">
+          <span class="pb-trilha" aria-hidden="true"><span class="{{ classe }}" style="width: {{ (100 * valor / escala) if valor and escala else 0 }}%"></span></span>
+          <span class="pb-valor">{{ rotulo_b }} {% if valor is not none %}{{ valor|usd }}{% else %}sem preço{% endif %}</span>
+        </span>
+        {% endfor %}
+      </li>
+      {% endfor %}
+    </ul>
+    <ul class="legenda" aria-hidden="true"><li><span class="amostra serie-cat-2"></span>Entrada</li><li><span class="amostra serie-cat-1"></span>Saída</li></ul>
+    {% else %}
+    <p class="nota">Nenhum modelo com preço ainda. Inclua um na tabela abaixo.</p>
+    {% endif %}
+  </section>
+</div>
+
+<section class="cartao config-precos" id="precos" aria-labelledby="t-precos">
+  <div class="cartao-cabeca"><h2 id="t-precos">{{ ic("receipt") }}Tabela de preços</h2><span class="nota">US$ por 1 milhão de tokens · vazio quer dizer sem preço</span></div>
+  {% if sem_preco %}
+  <p class="aviso aviso-alerta">{{ ic("triangle-alert") }}<span>Sem preço: {% for m in sem_preco %}<code>{{ m }}</code>{% if not loop.last %}, {% endif %}{% endfor %}. O custo das chamadas desses modelos fica como estimativa parcial até você informar o preço.</span></p>
+  {% endif %}
+  <table class="tabela tabela-cartoes config-precos-tabela">
+    <caption class="sr">Preço por modelo, em US$ por 1 milhão de tokens</caption>
+    <thead><tr><th scope="col">Modelo</th>{% for nome, rotulo_p in campos_preco %}<th scope="col" class="num">{{ rotulo_p }}</th>{% endfor %}<th scope="col">Origem</th><th scope="col"><span class="sr">Ações</span></th></tr></thead>
+    <tbody>
+    {% for p in visao.precos %}
+      {% set fid = "preco-" ~ loop.index %}
+      {% set e = erro if erro and erro.alvo == "preco:" ~ p.modelo else none %}
+      <tr id="{{ fid }}"{% if e %} class="linha-erro"{% endif %}>
+        <th scope="row" data-rotulo="Modelo"><code>{{ p.modelo }}</code>{% if e %}<p class="erro-campo" id="{{ fid }}-erro" role="alert">{{ ic("circle-x", "icone-sm") }}{{ e.no_campo }}</p>{% endif %}</th>
+        {% for nome, rotulo_p in campos_preco %}
+        {% set com_erro = e and e.campo == nome %}
+        <td data-rotulo="{{ rotulo_p }}" class="num"><input form="{{ fid }}-form" id="{{ fid }}-{{ nome }}" type="text" name="{{ nome }}" inputmode="decimal" autocomplete="off" placeholder="sem preço"
+          value="{% if e %}{{ e.digitado.get(nome, '') }}{% else %}{{ numero(p.preco[nome]) }}{% endif %}"
+          aria-label="{{ rotulo_p }} de {{ p.modelo }}, em US$ por 1 milhão de tokens"{% if com_erro %} aria-invalid="true" aria-describedby="{{ fid }}-erro" autofocus{% endif %}></td>
+        {% endfor %}
+        <td data-rotulo="Origem">{% if p.origem == "arquivo" %}{{ selo("Editado", "info", "pencil") }}{% elif p.modelo in sem_preco %}{{ selo("Sem preço", "erro", "circle-help") }}{% else %}{{ selo("Padrão", "", "circle-dashed") }}{% endif %}</td>
+        <td data-rotulo="" class="config-precos-acoes">
+          <form id="{{ fid }}-form" method="post" action="/configuracoes/custos/precos" novalidate>
+            {{ csrf_input(csrf) }}<input type="hidden" name="modelo" value="{{ p.modelo }}">
+            <button class="botao secundario pequeno" type="submit">{{ ic("check") }}Salvar<span class="sr"> o preço de {{ p.modelo }}</span></button>
+          </form>
+          {% if p.origem == "arquivo" %}
+          <form method="post" action="/configuracoes/custos/precos/padrao">
+            {{ csrf_input(csrf) }}<input type="hidden" name="modelo" value="{{ p.modelo }}">
+            {% if p.modelo in com_padrao %}
+            <button class="botao fantasma pequeno" type="submit">{{ ic("rotate-ccw") }}Voltar ao padrão<span class="sr">: {{ p.modelo }}</span></button>
+            {% else %}
+            <button class="botao fantasma pequeno" type="submit" data-confirmar="As chamadas de {{ p.modelo }} ficam sem preço e o custo delas vira estimativa parcial." data-confirmar-titulo="Remover o preço de {{ p.modelo }}?" data-confirmar-acao="Remover o preço" data-perigo>{{ ic("trash-2") }}Remover o preço<span class="sr">: {{ p.modelo }}</span></button>
+            {% endif %}
+          </form>
+          {% endif %}
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+
+  <form method="post" action="/configuracoes/custos/precos" novalidate class="config-novo-preco" id="preco-novo" aria-labelledby="t-novo-preco">
+    {{ csrf_input(csrf) }}<input type="hidden" name="novo" value="sim">
+    <h3 id="t-novo-preco">{{ ic("plus") }}Incluir modelo</h3>
+    <p class="nota">Para um modelo fora da tabela, como um deployment com nome próprio. Os modelos dos provedores configurados entram sozinhos, sem preço.</p>
+    {% if erro_novo %}<div class="aviso aviso-erro" role="alert">{{ ic("circle-x") }}<p><strong>Nada foi salvo.</strong> {{ erro_novo.mensagem }}</p></div>{% endif %}
+    <div class="grade-form">
+      {% for nome, rotulo_n in [("modelo", "Modelo")] + campos_preco %}
+      {% set id = "preco-novo-" ~ nome %}
+      {% set com_erro = erro_novo and erro_novo.campo == nome %}
+      <div class="campo">
+        <label for="{{ id }}">{{ rotulo_n }}{% if nome == "modelo" %} <span class="obrigatorio">obrigatório</span>{% else %} <span class="opcional">(US$ por 1M)</span>{% endif %}</label>
+        <input id="{{ id }}" type="text" name="{{ nome }}" autocomplete="off" spellcheck="false"{% if nome != "modelo" %} inputmode="decimal"{% endif %}
+          placeholder="{{ 'ex.: gpt-deployment' if nome == 'modelo' else 'sem preço' }}" value="{{ erro_novo.digitado.get(nome, '') if erro_novo else '' }}"
+          {% if com_erro %}aria-invalid="true" aria-describedby="{{ id }}-erro" autofocus{% endif %}>
+        {% if com_erro %}<p class="erro-campo" id="{{ id }}-erro">{{ ic("circle-x", "icone-sm") }}{{ erro_novo.no_campo }}</p>{% endif %}
+      </div>
+      {% endfor %}
+    </div>
+    <div class="botoes"><button class="botao" type="submit">{{ ic("plus") }}Incluir o modelo</button></div>
+  </form>
+</section>
+{% endblock %}
