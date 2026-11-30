@@ -1,35 +1,40 @@
 {% extends "base.html" %}
-{% from "_macros.html" import selo_status %}
+{% from "_macros.html" import ic, selo, selo_status, id_artefato, estado_vazio, barra_empilhada %}
+{% from "_abas.html" import abas_entrevista %}
+{% import "_entrevista.html" as ent %}
 {% block titulo %}Árvore de decisão {{ e.id }}{% endblock %}
-{% macro selo_pergunta(status) %}<span class="selo selo-{{ status.value }}"><span aria-hidden="true">{{ icone(status) }}</span> {{ rotulo(status) }}</span>{% endmacro %}
+{% block migalhas %}{{ ent.migalhas(projeto, e, "Árvore de decisão") }}{% endblock %}
 {% block conteudo %}
-<p class="migalha"><a href="/projetos/{{ projeto.id }}#entrevistas">Entrevistas</a> / <a href="{{ base }}">{{ e.id }}</a> / Árvore de decisão</p>
-<h1>Árvore de decisão — {{ e.titulo }} {{ selo_status(e.status) }}</h1>
-<p class="nota">Cada pergunta fica abaixo da primeira pergunta de que depende. Selecione uma pergunta para ver o histórico de respostas e as decisões, ou para alterar a resposta. Na árvore, use as setas para navegar e Enter para selecionar.</p>
-<p class="progresso" role="status"><strong>{{ progresso.respondidas }} de {{ progresso.total }}</strong> respondidas · {{ progresso.abertas }} aberta(s) · {{ progresso.suspensas }} suspensa(s)
-  · <a href="{{ base }}/questionamento">Questionamento</a> · <a href="{{ base }}/questionamento?aba=anteriores">Rodadas anteriores</a></p>
+{{ ent.cabecalho(e, "Árvore de decisão", e.titulo) }}
+{{ abas_entrevista(projeto, e, "arvore") }}
+{{ ent.aviso_tarefa(tarefa_ativa) }}
+
+<div class="arvore-resumo">
+  <p class="progresso" role="status"><strong>{{ progresso.respondidas }} de {{ progresso.total }}</strong> respondidas · {{ progresso.abertas }} aberta(s) · {{ progresso.suspensas }} suspensa(s)</p>
+  <p class="nota">Cada pergunta fica abaixo da primeira pergunta de que depende. Selecione uma para ver o histórico de respostas e as decisões, ou para alterar a resposta. Na árvore, use as setas para navegar e Enter para selecionar.</p>
+</div>
 
 <div class="arvore-layout">
 <section aria-labelledby="t-arvore" class="arvore-coluna">
-  <h2 id="t-arvore">Perguntas</h2>
+  <h2 id="t-arvore" class="sr">Perguntas</h2>
   {% if grupos %}
   <ul role="tree" aria-labelledby="t-arvore" class="arvore" data-arvore>
     {% for g in grupos %}
     <li role="treeitem" aria-level="1" aria-expanded="true" class="grupo-rodada">
-      <span class="grupo-rotulo"><span class="alternar" aria-hidden="true"></span>{% if g.rodada %}Rodada {{ g.rodada }}{% else %}Sem rodada: resolvidas pelas fontes antes da rodada 1, ou ainda não perguntadas{% endif %}</span>
+      <span class="grupo-rotulo"><span class="alternar" aria-hidden="true"></span>{% if g.rodada %}{{ ic("history") }}Rodada {{ g.rodada }}{% else %}{{ ic("database") }}Sem rodada: resolvidas pelas fontes antes da rodada 1, ou ainda não perguntadas{% endif %}</span>
       <ul role="group">
       {% for n in g.nos recursive %}
         {% set p = n.pergunta %}
         <li role="treeitem" aria-level="{{ loop.depth + 1 }}"{% if n.filhos %} aria-expanded="true"{% endif %}{% if sel and sel.id == p.id %} aria-selected="true"{% endif %} id="no-{{ p.id }}" class="no no-{{ p.status.value }}">
           <div class="no-cartao">
-            <p class="no-titulo">{% if n.filhos %}<span class="alternar" aria-hidden="true"></span>{% endif %}<a href="?no={{ p.id }}#painel"><code>{{ p.id }}</code> {{ p.titulo }}</a></p>
-            <p class="no-meta">{{ selo_pergunta(p.status) }}{% if p.rodada %} · rodada {{ p.rodada }}{% endif %}{% if p.rascunho and p.status.value == 'aberta' %} · <span class="selo selo-alerta">rascunho</span>{% endif %}</p>
+            <p class="no-titulo">{% if n.filhos %}<span class="alternar" aria-hidden="true"></span>{% endif %}<a href="?no={{ p.id }}#painel"><span class="id">{{ p.id }}</span> {{ p.titulo }}</a></p>
+            <p class="no-meta">{{ selo_status(p.status) }}{% if p.rodada %}<span>rodada {{ p.rodada }}</span>{% endif %}{% if p.rascunho and p.status.value == 'aberta' %}{{ selo("Rascunho", "alerta", "pencil") }}{% endif %}</p>
             {% if p.resposta %}
             <p class="no-resposta">{{ p.resposta|truncate(140) }}</p>
-            <p class="no-meta">{{ p.respondida_por }} · {{ p.respondida_em.strftime("%d/%m/%Y %H:%M") }} UTC{% if p.historico %} · {{ p.historico|length }} resposta(s) anterior(es){% endif %}</p>
+            <p class="no-meta no-autor">{{ ic("user", "icone-sm") }}{{ p.respondida_por }} · {{ p.respondida_em.strftime("%d/%m/%Y %H:%M") }} UTC{% if p.historico %}<span>{{ ic("history", "icone-sm") }}{{ p.historico|length }} resposta(s) anterior(es)</span>{% endif %}</p>
             {% endif %}
-            {% if n.aguarda %}<p class="no-meta">Aguarda {{ n.aguarda|join(", ") }}</p>{% endif %}
-            {% if n.outros_pais %}<p class="no-meta">Também depende de {% for d in n.outros_pais %}<a href="?no={{ d }}#painel">{{ d }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
+            {% if n.aguarda %}<p class="no-meta">{{ ic("hourglass", "icone-sm") }}Aguarda {{ n.aguarda|join(", ") }}</p>{% endif %}
+            {% if n.outros_pais %}<p class="no-meta">{{ ic("git-branch", "icone-sm") }}Também depende de {% for d in n.outros_pais %}<a href="?no={{ d }}#painel">{{ d }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
           </div>
           {% if n.filhos %}<ul role="group">{{ loop(n.filhos) }}</ul>{% endif %}
         </li>
@@ -39,75 +44,80 @@
     {% endfor %}
   </ul>
   {% else %}
-  <p class="vazio">A entrevista ainda não tem perguntas. Elas nascem da análise.</p>
+  {{ ent.vazio("network", "A entrevista ainda não tem perguntas", "As perguntas nascem da análise das transcrições. Depois, cada resposta da área aparece aqui, ligada às perguntas que dependem dela.") }}
   {% endif %}
 </section>
 
 <section id="painel" aria-labelledby="t-painel" class="painel cartao" tabindex="-1">
   {% if sel %}
-  <h2 id="t-painel"><code>{{ sel.id }}</code> {{ sel.titulo }}</h2>
-  <p>{{ selo_pergunta(sel.status) }} · {{ rotulo(sel.natureza) }}{% if sel.rodada %} · rodada {{ sel.rodada }}{% endif %}</p>
-  {% if sel.reaberta_por %}<p class="aviso aviso-alerta">{% if sel.status.value == 'suspensa' %}Suspensa{% else %}Reaberta{% endif %} pela alteração de <a href="?no={{ sel.reaberta_por }}#painel">{{ sel.reaberta_por }}</a>.{% if painel.aguarda %} Aguarda a resposta de {{ painel.aguarda|join(", ") }}.{% endif %}</p>{% endif %}
-  {% if sel.depende_de %}<p class="nota">Depende de: {% for d in sel.depende_de %}<a href="?no={{ d }}#painel">{{ d }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
+  <p class="sobretitulo">{{ id_artefato(sel.id) }} {{ selo_status(sel.status) }} {{ selo(rotulo(sel.natureza), "plano", icone_de(sel.natureza)) }}{% if sel.rodada %} <span>rodada {{ sel.rodada }}</span>{% endif %}</p>
+  <h2 id="t-painel">{{ sel.titulo }}</h2>
+  {% if sel.reaberta_por %}<div class="aviso aviso-alerta">{{ ic("rotate-ccw") }}<p>{% if sel.status.value == 'suspensa' %}Suspensa{% else %}Reaberta{% endif %} pela alteração de <a href="?no={{ sel.reaberta_por }}#painel">{{ sel.reaberta_por }}</a>.{% if painel.aguarda %} Aguarda a resposta de {{ painel.aguarda|join(", ") }}.{% endif %}</p></div>{% endif %}
+  {% if sel.depende_de %}<p class="nota">{{ ic("git-branch", "icone-sm") }} Depende de: {% for d in sel.depende_de %}<a href="?no={{ d }}#painel">{{ d }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
   <div class="markdown">{{ markdown(sel.corpo) }}</div>
-  {% if sel.opcoes %}<p><strong>Opções:</strong></p><ol>{% for o in sel.opcoes %}<li>{{ o }}</li>{% endfor %}</ol>{% endif %}
-  <p class="recomendacao"><strong>Recomendação:</strong> {{ sel.recomendacao }}</p>
+  {% if sel.opcoes %}<p class="rotulo">Opções</p><ol class="opcoes-lista">{% for o in sel.opcoes %}<li>{{ o }}</li>{% endfor %}</ol>{% endif %}
+  {{ ent.recomendacao(sel.recomendacao) }}
 
-  <h3>Resposta vigente</h3>
+  <h3>{{ ic("message-circle-question") }}Resposta vigente</h3>
   {% if sel.resposta %}
-  <p class="destaque">{{ sel.resposta }}</p>
-  <p class="nota">{{ sel.respondida_por }} · {{ sel.respondida_em.strftime("%d/%m/%Y %H:%M") }} UTC{% if sel.evidencia %} · evidência: <code>{{ sel.evidencia }}</code>{% endif %}{% if sel.status.value == 'suspensa' %} · suspensa: vale de novo quando o pré-requisito for respondido e a resposta for mantida{% endif %}</p>
+  <div class="resposta-vigente">
+    <p class="destaque">{{ sel.resposta }}</p>
+    <p class="nota">{{ ic("user", "icone-sm") }} {{ sel.respondida_por }} · {{ sel.respondida_em.strftime("%d/%m/%Y %H:%M") }} UTC{% if sel.evidencia %} · evidência: <code>{{ sel.evidencia }}</code>{% endif %}{% if sel.status.value == 'suspensa' %} · suspensa: vale de novo quando o pré-requisito for respondido e a resposta for mantida{% endif %}</p>
+  </div>
   {% else %}
   <p class="vazio">Sem resposta vigente.{% if sel.rascunho %} Rascunho de {{ sel.rascunho_por }}: “{{ sel.rascunho|truncate(200) }}”.{% endif %}</p>
   {% endif %}
   {% if pode_alterar and sel.status in respondidas %}
-  <p><a class="botao" href="{{ base }}/perguntas/{{ sel.id }}/alterar">Alterar esta resposta</a></p>
+  <p><a class="botao" href="{{ base }}/perguntas/{{ sel.id }}/alterar">{{ ic("pencil") }}Alterar esta resposta</a></p>
   {% elif sel.status in respondidas %}
-  <p class="nota">Só analista e área de negócio alteram respostas, e só depois de iniciado o questionamento.</p>
+  <p class="nota">{{ ic("lock", "icone-sm") }} Só analista e área de negócio alteram respostas, e só depois de iniciado o questionamento.</p>
   {% endif %}
 
-  <h3>Histórico de respostas</h3>
+  <h3>{{ ic("history") }}Histórico de respostas</h3>
   {% if sel.historico %}
-  <ol class="historico">
+  <ol class="linha-tempo historico">
     {% for h in sel.historico %}
-    <li>
+    <li class="historico-antiga">
       <p class="historico-resposta">“{{ h.resposta }}”</p>
       <p class="nota">Respondida por {{ h.respondida_por }} em {{ h.respondida_em.strftime("%d/%m/%Y %H:%M") }} UTC{% if h.decisao_id %} · <a href="/projetos/{{ projeto.id }}/decisoes/{{ h.decisao_id }}">{{ h.decisao_id }}</a>{% endif %}</p>
       <p class="nota">Substituída por {{ h.substituida_por }} em {{ h.substituida_em.strftime("%d/%m/%Y %H:%M") }} UTC. Motivo: {{ h.motivo }}</p>
     </li>
     {% endfor %}
-    <li class="historico-vigente"><p class="nota">Vigente: {% if sel.resposta %}“{{ sel.resposta }}”{% else %}sem resposta{% endif %}</p></li>
+    <li class="historico-vigente"><p><strong>Vigente:</strong> {% if sel.resposta %}“{{ sel.resposta }}”{% else %}sem resposta{% endif %}</p></li>
   </ol>
   {% else %}
   <p class="vazio">A resposta nunca foi alterada nem reaberta.</p>
   {% endif %}
 
-  <h3>Decisões</h3>
+  <h3>{{ ic("scale") }}Decisões</h3>
   {% if painel.decisoes %}
-  <ul class="lista-links">
+  <ul class="lista-itens">
     {% for d in painel.decisoes %}
-    <li><a href="/projetos/{{ projeto.id }}/decisoes/{{ d.id }}">{{ d.id }}</a> — {{ d.decisao|truncate(120) }} · {{ d.decidido_por }}, {{ d.decidido_em.strftime("%d/%m/%Y %H:%M") }}
-      · {% if d.vigente %}<strong>vigente</strong>{% else %}substituída{% endif %}{% if d.substitui %} · substitui {{ d.substitui }}{% endif %}</li>
+    <li>
+      <p>{{ id_artefato(d.id, "/projetos/" ~ projeto.id ~ "/decisoes/" ~ d.id) }} {% if d.vigente %}{{ selo("vigente", "sucesso", "circle-check") }}{% else %}{{ selo("substituída", "", "undo-2") }}{% endif %}{% if d.substitui %} <span class="nota">substitui {{ d.substitui }}</span>{% endif %}</p>
+      <p>{{ d.decisao|truncate(160) }}</p>
+      <p class="nota">{{ d.decidido_por }}, {{ d.decidido_em.strftime("%d/%m/%Y %H:%M") }} UTC</p>
+    </li>
     {% endfor %}
   </ul>
   {% else %}
   <p class="vazio">Nenhuma decisão registrada. Fato resolvido pela fonte não gera decisão.</p>
   {% endif %}
 
-  <h3>Itens afetados</h3>
+  <h3>{{ ic("link") }}Itens afetados</h3>
   {% if painel.afetados %}
-  <ul class="lista-links">
+  <ul class="lista-itens">
     {% for i in painel.afetados %}
     {% set diagrama = i.id[:3] in ("PRC", "SEQ", "WFL", "JOR") %}
-    <li><a href="/projetos/{{ projeto.id }}/{{ 'diagramas' if diagrama else 'requisitos' }}/{{ i.id }}"><code>{{ i.id }}</code> {{ i.titulo }}</a>{% if not diagrama %} {{ selo_status(i.status) }}{% endif %}</li>
+    <li><p>{{ id_artefato(i.id, "/projetos/" ~ projeto.id ~ "/" ~ ("diagramas" if diagrama else "requisitos") ~ "/" ~ i.id) }} {{ i.titulo }}{% if not diagrama %} {{ selo_status(i.status) }}{% endif %}</p></li>
     {% endfor %}
   </ul>
   {% else %}
   <p class="vazio">Nenhum requisito ou diagrama ligado.</p>
   {% endif %}
   {% else %}
-  <h2 id="t-painel">Detalhe</h2>
-  <p class="vazio">Selecione uma pergunta na árvore.</p>
+  <h2 id="t-painel">Detalhe da pergunta</h2>
+  {{ ent.vazio("network", "Selecione uma pergunta na árvore", "O painel mostra a resposta vigente, o histórico de respostas, as decisões e os requisitos afetados. Daqui você também altera uma resposta.") }}
   {% endif %}
 </section>
 </div>

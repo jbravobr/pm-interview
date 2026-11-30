@@ -1,58 +1,94 @@
 {% extends "base.html" %}
-{% from "_macros.html" import csrf_input, selo_status %}
+{% from "_macros.html" import ic, csrf_input, selo, selo_status, id_artefato, estado_vazio, kpi %}
+{% from "_abas.html" import abas_entrevista %}
+{% import "_entrevista.html" as ent %}
 {% block titulo %}Publicar {{ e.id }}{% endblock %}
+{% block migalhas %}{{ ent.migalhas(projeto, e, "Publicação") }}{% endblock %}
 {% block conteudo %}
-<p class="migalha"><a href="/projetos/{{ projeto.id }}#entrevistas">Entrevistas</a> / <a href="{{ base }}">{{ e.id }}</a> / Publicar</p>
-<h1>Publicar — {{ e.titulo }} {{ selo_status(e.status) }}</h1>
-<p class="nota">A publicação envia os requisitos aprovados ao rastreador (<strong>{{ destinos.rastreador }}</strong>) e à wiki (<strong>{{ destinos.wiki }}</strong>), grava os links externos em cada requisito e faz push do repositório quando houver remote. Rastreador e wiki são idempotentes: publicar de novo atualiza os mesmos itens.</p>
+{{ ent.cabecalho(e, "Publicação", e.titulo) }}
+{{ abas_entrevista(projeto, e, "publicar") }}
+{{ ent.aviso_tarefa(tarefa_ativa) }}
+
+<div class="destinos">
+  <div class="destino">
+    <span class="destino-icone">{{ ic("folder-kanban", "icone-lg") }}</span>
+    <div><p class="destino-papel">Rastreador</p><p class="destino-nome">{{ destinos.rastreador }}</p><p class="nota">Um item por requisito aprovado.</p></div>
+  </div>
+  <span class="destino-seta" aria-hidden="true">{{ ic("arrow-right") }}</span>
+  <div class="destino">
+    <span class="destino-icone">{{ ic("book-open", "icone-lg") }}</span>
+    <div><p class="destino-papel">Wiki</p><p class="destino-nome">{{ destinos.wiki }}</p><p class="nota">Uma página por requisito, com o Markdown do repositório.</p></div>
+  </div>
+  <span class="destino-seta" aria-hidden="true">{{ ic("arrow-right") }}</span>
+  <div class="destino">
+    <span class="destino-icone">{{ ic("git-branch", "icone-lg") }}</span>
+    <div><p class="destino-papel">Repositório</p><p class="destino-nome">Links gravados em cada requisito</p><p class="nota">Push ao remote, quando houver.</p></div>
+  </div>
+</div>
+<p class="nota">Rastreador e wiki são idempotentes: publicar de novo atualiza os mesmos itens, sem duplicar.</p>
+
+<div class="kpis kpis-compactos">
+  {{ kpi("Aprovados", aprovados|length, "badge-check", classe="sucesso", rodape="serão publicados") }}
+  {{ kpi("Ainda em aprovação", pendentes|length, "hourglass", classe="alerta" if pendentes else "", rodape="ficam de fora desta publicação") }}
+  {{ kpi("Publicados", publicados|length, "rocket", rodape="com link no rastreador e na wiki") }}
+</div>
 
 {% if pode_publicar %}
-<section class="cartao" aria-labelledby="t-publicar">
-  <h2 id="t-publicar">Requisitos aprovados ({{ aprovados|length }})</h2>
-  {% if aprovados %}
-  <ul class="lista-links">
-    {% for r in aprovados %}<li><a href="/projetos/{{ projeto.id }}/requisitos/{{ r.id }}"><code>{{ r.id }}</code> {{ r.titulo }}</a></li>{% endfor %}
-  </ul>
-  {% else %}
-  <p class="aviso aviso-alerta" role="status">Nenhum requisito aprovado nesta entrevista. Publicar agora só muda a situação da entrevista.</p>
-  {% endif %}
-  {% if pendentes %}
-  <p class="nota">{{ pendentes|length }} requisito(s) ainda fora de “Aprovado” não serão publicados.</p>
-  {% endif %}
-  <form method="post" action="{{ base }}/publicar" class="grade-form">
-    {{ csrf_input(csrf) }}
-    <div class="campo">
-      <label for="chave_rastreador">Projeto no rastreador</label>
-      <input id="chave_rastreador" name="chave_rastreador" value="{{ chave }}" required maxlength="64" pattern="[A-Za-z0-9][A-Za-z0-9 _.\-]{0,63}" aria-describedby="chave-ajuda">
-      <p class="ajuda" id="chave-ajuda">Chave do projeto Jira ou nome do projeto no Azure DevOps.</p>
-    </div>
-    <div><button class="botao" type="submit">Publicar {{ aprovados|length }} requisito(s)</button></div>
-  </form>
-</section>
+<div class="grade-lateral">
+  <section class="cartao" aria-labelledby="t-publicar">
+    <div class="cartao-cabeca"><h2 id="t-publicar">{{ ic("badge-check") }}Requisitos aprovados</h2><span class="selo selo-aprovado">{{ aprovados|length }}</span></div>
+    {% if aprovados %}
+    <ul class="lista-itens">
+      {% for r in aprovados %}<li><p>{{ id_artefato(r.id, "/projetos/" ~ projeto.id ~ "/requisitos/" ~ r.id) }} {{ r.titulo }}</p></li>{% endfor %}
+    </ul>
+    {% else %}
+    {{ ent.vazio("badge-check", "Nenhum requisito aprovado nesta entrevista", "Publicar agora só muda a situação da entrevista. Aprove os requisitos validados pela área antes, na tela de cada requisito.") }}
+    {% endif %}
+    {% if pendentes %}
+    <h3>{{ ic("hourglass") }}Ainda fora de “Aprovado”</h3>
+    <ul class="lista-itens">
+      {% for r in pendentes %}<li><p>{{ id_artefato(r.id, "/projetos/" ~ projeto.id ~ "/requisitos/" ~ r.id) }} {{ r.titulo }} {{ selo_status(r.status) }}</p></li>{% endfor %}
+    </ul>
+    {% endif %}
+  </section>
+  <section class="cartao destacado" aria-labelledby="t-enviar">
+    <div class="cartao-cabeca"><h2 id="t-enviar">{{ ic("rocket") }}Enviar</h2></div>
+    <form method="post" action="{{ base }}/publicar">
+      {{ csrf_input(csrf) }}
+      <div class="campo">
+        <label for="chave_rastreador">Projeto no rastreador</label>
+        <input id="chave_rastreador" name="chave_rastreador" value="{{ chave }}" required maxlength="64" pattern="[A-Za-z0-9][A-Za-z0-9 _.\-]{0,63}" aria-describedby="chave-ajuda">
+        <p class="ajuda" id="chave-ajuda">Chave do projeto Jira ou nome do projeto no Azure DevOps.</p>
+      </div>
+      <p class="nota">{{ ic("clock", "icone-sm") }} Em geral menos de 1 minuto, em segundo plano. O envio não pode ser cancelado depois de começar.</p>
+      <button class="botao grande" type="submit" data-confirmar="{{ aprovados|length }} requisito(s) vão para {{ destinos.rastreador }} e {{ destinos.wiki }}. O envio não pode ser cancelado depois de começar." data-confirmar-titulo="Publicar agora?" data-confirmar-acao="Publicar">{{ ic("rocket") }}Publicar {{ aprovados|length }} requisito(s)</button>
+    </form>
+  </section>
+</div>
 {% elif not publicados %}
-<p class="aviso aviso-alerta" role="status">Publicar exige o papel de aprovador e a entrevista com entendimento confirmado.</p>
+<div class="aviso aviso-alerta" role="status">{{ ic("lock") }}<p>Publicar exige o papel de aprovador e a entrevista com entendimento confirmado.</p></div>
 {% endif %}
 
-<section aria-labelledby="t-publicados">
-  <h2 id="t-publicados">Publicados</h2>
+<section aria-labelledby="t-publicados" class="secao">
+  <div class="secao-cabeca"><h2 id="t-publicados">{{ ic("rocket") }}Publicados</h2></div>
   {% if publicados %}
-  <table class="tabela">
+  <table class="tabela tabela-cartoes">
     <caption class="sr">Requisitos publicados e links externos</caption>
     <thead><tr><th scope="col">Requisito</th><th scope="col">Situação</th><th scope="col">Rastreador</th><th scope="col">Wiki</th></tr></thead>
     <tbody>
     {% for r in publicados %}
       <tr>
-        <td><a href="/projetos/{{ projeto.id }}/requisitos/{{ r.id }}"><code>{{ r.id }}</code></a> {{ r.titulo }}</td>
-        <td>{{ selo_status(r.status) }}</td>
-        {% for destino in ("rastreador", "wiki") %}
-        <td>{% set url = r.publicacoes.get(destino, "") %}{% if externo(url) %}<a href="{{ url }}" rel="noopener noreferrer" target="_blank">{{ url }}</a>{% else %}<code>{{ url or "—" }}</code>{% endif %}</td>
+        <td class="cartao-titulo" data-rotulo="Requisito">{{ id_artefato(r.id, "/projetos/" ~ projeto.id ~ "/requisitos/" ~ r.id) }} {{ r.titulo }}</td>
+        <td data-rotulo="Situação"><span>{{ selo_status(r.status) }}</span></td>
+        {% for destino, nome in (("rastreador", "Rastreador"), ("wiki", "Wiki")) %}
+        <td data-rotulo="{{ nome }}" class="link-externo">{% set url = r.publicacoes.get(destino, "") %}{% if externo(url) %}<a href="{{ url }}" rel="noopener noreferrer" target="_blank">{{ ic("external-link", "icone-sm") }}{{ url }}</a>{% else %}<code>{{ url or "—" }}</code>{% endif %}</td>
         {% endfor %}
       </tr>
     {% endfor %}
     </tbody>
   </table>
   {% else %}
-  <p class="vazio">Nada publicado ainda.</p>
+  {{ ent.vazio("rocket", "Nada publicado ainda", "Depois de publicar, cada requisito aparece aqui com o link do item no rastreador e da página na wiki.") }}
   {% endif %}
 </section>
 {% endblock %}

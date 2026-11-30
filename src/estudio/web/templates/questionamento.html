@@ -1,158 +1,188 @@
 {% extends "base.html" %}
-{% from "_macros.html" import csrf_input, selo_status %}
+{% from "_macros.html" import ic, csrf_input, selo, selo_status, id_artefato, estado_vazio, kpi, barra_empilhada %}
+{% from "_abas.html" import abas_entrevista %}
+{% import "_entrevista.html" as ent %}
 {% block titulo %}Questionamento {{ e.id }}{% endblock %}
-{% macro selo_pergunta(status) %}<span class="selo selo-{{ status.value }}"><span aria-hidden="true">{{ icone(status) }}</span> {{ rotulo(status) }}</span>{% endmacro %}
+{% block migalhas %}{{ ent.migalhas(projeto, e, "Questionamento") }}{% endblock %}
 {% block conteudo %}
-<p class="migalha"><a href="/projetos/{{ projeto.id }}#entrevistas">Entrevistas</a> / <a href="{{ base }}">{{ e.id }}</a> / Questionamento</p>
-<h1>Questionamento — {{ e.titulo }} {{ selo_status(e.status) }}</h1>
-<p class="nota">Cada rodada traz todas as perguntas cujas dependências já foram respondidas. “Aceitar recomendação” registra a recomendação como decisão. Fatos que as fontes de conhecimento responderam não chegam à área.</p>
-<p class="progresso" role="status"><strong>{{ progresso.respondidas }} de {{ progresso.total }}</strong> respondidas · {{ progresso.suspensas }} suspensa(s) · {{ progresso.abertas }} aberta(s){% if progresso.rascunhos %} · {{ progresso.rascunhos }} com rascunho{% endif %}</p>
+{{ ent.cabecalho(e, "Questionamento", e.titulo) }}
+{{ abas_entrevista(projeto, e, "questionamento") }}
+{{ ent.aviso_tarefa(tarefa_ativa) }}
 
-<nav class="abas" aria-label="Partes do questionamento">
-  <a href="{{ base }}/questionamento"{% if aba == 'atual' %} aria-current="page"{% endif %}>Rodada atual</a>
-  <a href="{{ base }}/questionamento?aba=anteriores"{% if aba == 'anteriores' %} aria-current="page"{% endif %}>Rodadas anteriores</a>
-  <a href="{{ base }}/arvore">Árvore de decisão</a>
+<section class="cartao progresso-perguntas" aria-labelledby="t-progresso">
+  <div class="cartao-cabeca">
+    <h2 id="t-progresso">{{ ic("chart-column") }}Andamento das perguntas</h2>
+    <p class="progresso" role="status"><strong>{{ progresso.respondidas }} de {{ progresso.total }}</strong> respondidas · {{ progresso.suspensas }} suspensa(s) · {{ progresso.abertas }} aberta(s){% if progresso.rascunhos %} · {{ progresso.rascunhos }} com rascunho{% endif %}</p>
+  </div>
+  {% if progresso.total %}
+  {{ barra_empilhada([
+    {"rotulo": "Respondidas pela área", "valor": pela_area, "classe": "serie-ciclo-5", "href": None},
+    {"rotulo": "Resolvidas pelas fontes", "valor": progresso.respondidas - pela_area, "classe": "serie-cat-2", "href": None},
+    {"rotulo": "Suspensas", "valor": progresso.suspensas, "classe": "serie-cat-3", "href": None},
+    {"rotulo": "Abertas", "valor": progresso.abertas, "classe": "serie-ciclo-1", "href": None},
+  ], "Situação das perguntas") }}
+  {% endif %}
+  <div class="kpis kpis-compactos">
+    {{ kpi("Respondidas", progresso.respondidas, "circle-check", classe="sucesso", unidade=" de " ~ progresso.total) }}
+    {{ kpi("Abertas", progresso.abertas, "circle-dashed", rodape=("na rodada " ~ atual) if atual else "o questionamento não começou") }}
+    {{ kpi("Suspensas", progresso.suspensas, "circle-pause", classe="alerta" if progresso.suspensas else "", rodape="aguardam um pré-requisito") }}
+    {{ kpi("Com rascunho", progresso.rascunhos, "pencil", classe="roxo", rodape="salvas sem responder") }}
+  </div>
+</section>
+
+<nav class="abas abas-secundarias" aria-label="Rodadas do questionamento">
+  <a href="{{ base }}/questionamento"{% if aba == 'atual' %} aria-current="page"{% endif %}>{{ ic("circle-play") }}Rodada atual{% if abertas %} <span class="contagem">{{ abertas|length }}</span>{% endif %}</a>
+  <a href="{{ base }}/questionamento?aba=anteriores"{% if aba == 'anteriores' %} aria-current="page"{% endif %}>{{ ic("history") }}Rodadas anteriores{% if anteriores %} <span class="contagem">{{ anteriores|length }}</span>{% endif %}</a>
 </nav>
 
 {% if aba == 'anteriores' %}
 <section aria-labelledby="t-anteriores">
-  <h2 id="t-anteriores">Rodadas anteriores</h2>
-  <p class="nota">Todas as rodadas já respondidas, com a resposta vigente. Alterar uma resposta reavalia as perguntas que dependem dela, mesmo com o entendimento confirmado ou a entrevista publicada. Uma pergunta reaberta sai da rodada original e entra na rodada atual; as respostas anteriores dela ficam no histórico, na árvore.</p>
+  <h2 id="t-anteriores" class="sr">Rodadas anteriores</h2>
+  <p class="nota">Todas as rodadas já respondidas, com a resposta vigente. Alterar uma resposta reavalia as perguntas que dependem dela, mesmo com o entendimento confirmado ou a entrevista publicada. Uma pergunta reaberta sai da rodada original e entra na rodada atual; as respostas anteriores ficam no histórico, na árvore de decisão.</p>
   {% for numero, lista in anteriores %}
-  <h3 id="rodada-{{ numero }}">{% if numero %}Rodada {{ numero }}{% else %}Antes da rodada 1: fatos resolvidos pelas fontes{% endif %}</h3>
-  <div class="tabela-rolavel" tabindex="0">
-  <table class="tabela">
+  <h3 id="rodada-{{ numero }}" class="rodada-titulo">{% if numero %}{{ ic("history") }}Rodada {{ numero }}{% else %}{{ ic("database") }}Antes da rodada 1: fatos resolvidos pelas fontes{% endif %} <span class="selo selo-plano">{{ lista|length }} pergunta(s)</span></h3>
+  <table class="tabela tabela-cartoes">
     <caption class="sr">Perguntas da rodada {{ numero }}</caption>
-    <thead><tr><th scope="col">Pergunta</th><th scope="col">Situação</th><th scope="col">Resposta vigente</th><th scope="col">Por</th><th scope="col">Em</th><th scope="col">Ação</th></tr></thead>
+    <thead><tr><th scope="col">Pergunta</th><th scope="col">Situação</th><th scope="col">Resposta vigente</th><th scope="col">Por</th><th scope="col">Em</th><th scope="col"><span class="sr">Ação</span></th></tr></thead>
     <tbody>
     {% for p in lista %}
       <tr>
-        <td><a href="{{ base }}/arvore?no={{ p.id }}#painel"><code>{{ p.id }}</code></a> {{ p.titulo }}</td>
-        <td>{{ selo_pergunta(p.status) }}{% if p.historico %}<br><span class="nota">{{ p.historico|length }} resposta(s) anterior(es)</span>{% endif %}</td>
-        <td>{{ p.resposta or "—" }}</td>
-        <td>{{ p.respondida_por or "—" }}</td>
-        <td>{% if p.respondida_em %}{{ p.respondida_em.strftime("%d/%m/%Y %H:%M") }}{% else %}—{% endif %}</td>
-        <td>{% if pode_alterar and p.status in respondidas %}<a href="{{ base }}/perguntas/{{ p.id }}/alterar">alterar</a>{% else %}—{% endif %}</td>
+        <td class="cartao-titulo" data-rotulo="Pergunta">{{ id_artefato(p.id, base ~ "/arvore?no=" ~ p.id ~ "#painel") }} {{ p.titulo }}</td>
+        <td data-rotulo="Situação"><span>{{ selo_status(p.status) }}{% if p.historico %}<br><span class="nota">{{ p.historico|length }} resposta(s) anterior(es)</span>{% endif %}</span></td>
+        <td data-rotulo="Resposta vigente">{{ p.resposta or "—" }}</td>
+        <td data-rotulo="Por">{{ p.respondida_por or "—" }}</td>
+        <td data-rotulo="Em" class="numero">{% if p.respondida_em %}{{ p.respondida_em.strftime("%d/%m/%Y %H:%M") }}{% else %}—{% endif %}</td>
+        <td data-rotulo="">{% if pode_alterar and p.status in respondidas %}<a class="botao pequeno secundario" aria-label="Alterar a resposta de {{ p.id }}" href="{{ base }}/perguntas/{{ p.id }}/alterar">alterar</a>{% endif %}</td>
       </tr>
     {% endfor %}
     </tbody>
   </table>
-  </div>
   {% else %}
-  <p class="vazio">Nenhuma rodada fechada ainda.</p>
+  {{ ent.vazio("history", "Nenhuma rodada fechada ainda", "Quando todas as perguntas da rodada atual forem respondidas, ela aparece aqui com as respostas vigentes, e cada resposta pode ser alterada.") }}
   {% endfor %}
 </section>
 {% else %}
 
 {% if not atual %}
-<p class="vazio">O questionamento ainda não começou.</p>
+{% call estado_vazio("message-circle-question", "O questionamento ainda não começou", "Depois da análise, a analista inicia o questionamento: os fatos que as fontes de conhecimento respondem saem da lista, e o resto vira a rodada 1 para a área.") %}
+<a class="botao secundario" href="{{ base }}">{{ ic("arrow-left") }}Voltar à entrevista</a>
+{% endcall %}
 {% else %}
-<section aria-labelledby="t-rodada">
-  <h2 id="t-rodada">Rodada {{ atual }}</h2>
-  {% if tem_questionario %}
-  <p><a class="botao secundario" href="{{ base }}/questionamento/rodadas/{{ atual }}" download>Exportar questionário (Markdown)</a></p>
-  {% endif %}
+<section aria-labelledby="t-rodada" class="secao">
+  <div class="secao-cabeca">
+    <h2 id="t-rodada">{{ ic("circle-play") }}Rodada {{ atual }}</h2>
+    <p class="nota">{{ da_rodada|length }} pergunta(s) nesta rodada · {{ abertas|length }} aberta(s). Cada rodada traz as perguntas cujas dependências já foram respondidas.</p>
+    {% if tem_questionario %}<a class="botao secundario pequeno" href="{{ base }}/questionamento/rodadas/{{ atual }}" download>{{ ic("download") }}Exportar questionário (Markdown)</a>{% endif %}
+  </div>
   {% if abertas and pode_responder %}
   <form method="post" action="{{ base }}/questionamento/responder" class="perguntas" data-rascunhos>
     {{ csrf_input(csrf) }}
-    <p class="nota">O que você marca ou escreve fica salvo como rascunho, sem responder. Pode sair e voltar depois: o rascunho reaparece aqui, para você e para quem continuar.</p>
+    <div class="aviso aviso-info">{{ ic("info") }}<p>O que você marca ou escreve fica salvo como rascunho, sem responder. Pode sair e voltar depois: o rascunho reaparece aqui, para você e para quem continuar. “Aceitar a recomendação” registra a recomendação como decisão.</p></div>
     <ol class="lista-perguntas">
     {% for p in da_rodada %}
-      <li class="pergunta{% if p.status.value != 'aberta' %} respondida{% endif %}" id="{{ p.id }}">
-        {% if p.status.value == 'aberta' %}
-        {% set escolha, texto = rascunhos[p.id] %}
+      {% if p.status.value == 'aberta' %}
+      {% set escolha, texto = rascunhos[p.id] %}
+      <li class="pergunta-cartao" id="{{ p.id }}">
         <fieldset data-rascunho="{{ base }}/perguntas/{{ p.id }}/rascunho">
-          <legend><span class="pergunta-numero">{{ loop.index }}.</span> {{ p.titulo }} <code>{{ p.id }}</code></legend>
-          {% if p.reaberta_por %}<p class="aviso aviso-alerta">Reaberta pela alteração de <a href="{{ base }}/arvore?no={{ p.reaberta_por }}#painel">{{ p.reaberta_por }}</a>. {% if p.historico %}Resposta anterior: “{{ p.historico[-1].resposta }}”. Por quê: {{ p.historico[-1].motivo.split(": ", 1)[-1] }}{% endif %}</p>{% endif %}
-          <div class="markdown">{{ markdown(p.corpo) }}</div>
-          {% if p.afeta %}<p class="nota">Afeta: {% for i in p.afeta %}<a href="/projetos/{{ projeto.id }}/{{ 'diagramas' if i[:3] in ('PRC', 'SEQ', 'WFL', 'JOR') else 'requisitos' }}/{{ i }}">{{ i }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
-          <p class="recomendacao"><strong>Recomendação:</strong> {{ p.recomendacao }}</p>
-          <div class="opcao">
-            <input type="radio" id="{{ p.id }}-sim" name="escolha-{{ p.id }}" value="sim"{% if escolha == 'sim' %} checked{% endif %}>
-            <label for="{{ p.id }}-sim">Aceitar recomendação</label>
+          <legend class="pergunta-legenda"><span class="pergunta-numero" aria-hidden="true">{{ loop.index }}</span><span class="pergunta-titulo"><span class="sr">Pergunta {{ loop.index }}: </span>{{ p.titulo }}</span></legend>
+          <div class="pergunta-meta">
+            {{ id_artefato(p.id, base ~ "/arvore?no=" ~ p.id ~ "#painel") }}
+            {{ selo(rotulo(p.natureza), "plano", icone_de(p.natureza)) }}
+            {% if p.reaberta_por %}{{ selo("Reaberta", "alerta", "rotate-ccw") }}{% endif %}
           </div>
-          {% for o in p.opcoes %}
-          <div class="opcao">
-            <input type="radio" id="{{ p.id }}-op{{ loop.index }}" name="escolha-{{ p.id }}" value="{{ loop.index }}"{% if escolha == loop.index|string %} checked{% endif %}>
-            <label for="{{ p.id }}-op{{ loop.index }}">Opção {{ loop.index }}: {{ o }}</label>
-          </div>
-          {% endfor %}
-          <div class="opcao">
-            <input type="radio" id="{{ p.id }}-outra" name="escolha-{{ p.id }}" value="outra" data-texto="{{ p.id }}-texto"{% if escolha == 'outra' %} checked{% endif %}>
-            <label for="{{ p.id }}-outra">Outra resposta</label>
-          </div>
-          <div class="campo">
-            <label for="{{ p.id }}-texto">Resposta em texto livre</label>
-            <textarea id="{{ p.id }}-texto" name="texto-{{ p.id }}" rows="2" maxlength="2000" data-escolha="{{ p.id }}-outra">{{ texto }}</textarea>
-          </div>
-          <p class="nota rascunho-estado" data-rascunho-estado aria-live="polite">{% if p.rascunho %}Rascunho de {{ p.rascunho_por }} salvo em {{ p.rascunho_em.strftime("%d/%m/%Y %H:%M") }} UTC.{% endif %}</p>
+          {% if p.reaberta_por %}<div class="aviso aviso-alerta">{{ ic("rotate-ccw") }}<p>Reaberta pela alteração de <a href="{{ base }}/arvore?no={{ p.reaberta_por }}#painel">{{ p.reaberta_por }}</a>. {% if p.historico %}Resposta anterior: “{{ p.historico[-1].resposta }}”. Por quê: {{ p.historico[-1].motivo.split(": ", 1)[-1] }}{% endif %}</p></div>{% endif %}
+          <div class="markdown pergunta-corpo">{{ markdown(p.corpo) }}</div>
+          {{ ent.chips_afeta(projeto, p.afeta) }}
+          {{ ent.recomendacao(p.recomendacao) }}
+          {{ ent.opcoes(p, p.id, escolha, texto) }}
+          <p class="rascunho-estado" data-rascunho-estado aria-live="polite">{% if p.rascunho %}{{ ic("pencil") }}<span>Rascunho de {{ p.rascunho_por }} salvo em {{ p.rascunho_em.strftime("%d/%m/%Y %H:%M") }} UTC.</span>{% endif %}</p>
         </fieldset>
-        {% else %}
-        <p><span class="pergunta-numero">{{ loop.index }}.</span> {{ p.titulo }} <code>{{ p.id }}</code> — respondida: {{ p.resposta }}
-          {% if p.decisao_id %}(<a href="/projetos/{{ projeto.id }}/decisoes/{{ p.decisao_id }}">{{ p.decisao_id }}</a>){% endif %}
-          {% if pode_alterar %}· <a href="{{ base }}/perguntas/{{ p.id }}/alterar">alterar</a>{% endif %}</p>
-        {% endif %}
       </li>
+      {% else %}
+      <li class="pergunta-cartao respondida" id="{{ p.id }}">
+        <div class="pergunta-legenda"><span class="pergunta-numero feita" aria-hidden="true">{{ ic("check") }}</span><span class="pergunta-titulo"><span class="sr">Pergunta {{ loop.index }}: </span>{{ p.titulo }}</span></div>
+        <div class="pergunta-meta">{{ id_artefato(p.id, base ~ "/arvore?no=" ~ p.id ~ "#painel") }} {{ selo_status(p.status) }}{% if p.decisao_id %} {{ id_artefato(p.decisao_id, "/projetos/" ~ projeto.id ~ "/decisoes/" ~ p.decisao_id) }}{% endif %}</div>
+        <p class="pergunta-resposta">{{ p.resposta }}</p>
+        {% if pode_alterar %}<a class="botao pequeno secundario" aria-label="Alterar a resposta de {{ p.id }}" href="{{ base }}/perguntas/{{ p.id }}/alterar">alterar</a>{% endif %}
+      </li>
+      {% endif %}
     {% endfor %}
     </ol>
-    <p class="nota">Pode responder parte das perguntas agora; a próxima rodada abre quando todas desta forem respondidas.</p>
-    <button class="botao" type="submit">Registrar respostas</button>
+    <div class="barra-envio">
+      <div class="barra-envio-texto">
+        <p data-contagem aria-live="polite"><strong>{{ abertas|length }}</strong> pergunta(s) aberta(s) nesta rodada</p>
+        <p class="nota">Pode responder parte agora; a próxima rodada abre quando todas desta forem respondidas. O registro leva de 1 a 4 minutos, em segundo plano.</p>
+      </div>
+      <button class="botao grande" type="submit">{{ ic("send") }}Registrar respostas</button>
+    </div>
   </form>
   {% elif abertas %}
   <ol class="lista-perguntas">
     {% for p in da_rodada %}
-    <li class="pergunta"><span class="pergunta-numero">{{ loop.index }}.</span> {{ p.titulo }} <code>{{ p.id }}</code>
-      <p class="recomendacao"><strong>Recomendação:</strong> {{ p.recomendacao }}</p></li>
+    <li class="pergunta-cartao{% if p.status.value != 'aberta' %} respondida{% endif %}" id="{{ p.id }}">
+      <div class="pergunta-legenda"><span class="pergunta-numero" aria-hidden="true">{{ loop.index }}</span><span class="pergunta-titulo">{{ p.titulo }}</span></div>
+      <div class="pergunta-meta">{{ id_artefato(p.id, base ~ "/arvore?no=" ~ p.id ~ "#painel") }} {{ selo_status(p.status) }}</div>
+      {{ ent.recomendacao(p.recomendacao) }}
+    </li>
     {% endfor %}
   </ol>
-  <p class="nota">Só analista e área de negócio respondem às perguntas.</p>
+  <p class="nota">{{ ic("lock", "icone-sm") }} Só analista e área de negócio respondem às perguntas.</p>
   {% elif fronteira_vazia %}
-  <p class="aviso aviso-sucesso">Fronteira vazia: não há pergunta aberta. A área pode confirmar o entendimento compartilhado.</p>
+  <div class="aviso aviso-sucesso">{{ ic("circle-check") }}<p>Fronteira vazia: não há pergunta aberta nem suspensa. A área pode confirmar o entendimento compartilhado.</p></div>
+  {% else %}
+  {{ ent.vazio("circle-check", "Nenhuma pergunta aberta", "Esta rodada já foi respondida. Alterações de resposta aparecem aqui como perguntas reabertas.") }}
   {% endif %}
 </section>
 {% endif %}
 
 {% if suspensas %}
-<section aria-labelledby="t-suspensas">
-  <h2 id="t-suspensas">Suspensas</h2>
+<section class="cartao" aria-labelledby="t-suspensas">
+  <div class="cartao-cabeca"><h2 id="t-suspensas">{{ ic("circle-pause") }}Suspensas</h2><span class="selo selo-suspensa">{{ suspensas|length }}</span></div>
   <p class="nota">Têm resposta, mas um pré-requisito foi reaberto. Quando ele for respondido de novo, o modelo reavalia cada uma: a resposta volta a valer ou a pergunta é reaberta.</p>
-  <ul class="lista-links">
+  <ul class="lista-itens">
     {% for p in suspensas %}
-    <li><a href="{{ base }}/arvore?no={{ p.id }}#painel"><code>{{ p.id }}</code></a> {{ p.titulo }} — resposta guardada: {{ p.resposta }}{% if p.reaberta_por %} (alteração de {{ p.reaberta_por }}){% endif %}</li>
+    <li>
+      <p>{{ id_artefato(p.id, base ~ "/arvore?no=" ~ p.id ~ "#painel") }} <strong>{{ p.titulo }}</strong></p>
+      <p class="nota">Resposta guardada: {{ p.resposta }}{% if p.reaberta_por %} · suspensa pela alteração de {{ p.reaberta_por }}{% endif %}</p>
+    </li>
     {% endfor %}
   </ul>
 </section>
 {% endif %}
 
-<section aria-labelledby="t-confirmar" class="cartao">
-  <h2 id="t-confirmar">Portão de confirmação</h2>
+<section class="cartao portao{% if pode_confirmar %} destacado{% endif %}" aria-labelledby="t-confirmar">
+  <span class="portao-icone">{{ ic("badge-check", "icone-lg") }}</span>
+  <div class="portao-texto">
+    <h2 id="t-confirmar">Portão de confirmação</h2>
+    <p class="nota" id="confirmar-ajuda">
+      {% if pode_confirmar %}Todas as perguntas foram respondidas ou resolvidas pelas fontes. Confirmar fecha o questionamento e libera os requisitos para aprovação.
+      {% elif not em_questionamento %}Disponível só durante o questionamento.
+      {% else %}Libera quando nenhuma pergunta estiver aberta ou suspensa, para analista ou área de negócio.{% endif %}
+    </p>
+  </div>
   <form method="post" action="{{ base }}/confirmar">
     {{ csrf_input(csrf) }}
-    <button class="botao" type="submit"{% if not pode_confirmar %} disabled aria-describedby="confirmar-ajuda"{% endif %}>Confirmar entendimento compartilhado</button>
+    <button class="botao" type="submit"{% if not pode_confirmar %} disabled aria-describedby="confirmar-ajuda"{% endif %}>{{ ic("badge-check") }}Confirmar entendimento compartilhado</button>
   </form>
-  <p class="nota" id="confirmar-ajuda">
-    {% if pode_confirmar %}Todas as perguntas foram respondidas ou resolvidas pelas fontes.
-    {% elif not em_questionamento %}Disponível só durante o questionamento.
-    {% else %}Libera quando nenhuma pergunta estiver aberta ou suspensa, para analista ou área de negócio.{% endif %}
-  </p>
 </section>
 
-<section aria-labelledby="t-fatos">
-  <h2 id="t-fatos">Fatos resolvidos pelas fontes</h2>
+<section class="cartao" aria-labelledby="t-fatos">
+  <div class="cartao-cabeca"><h2 id="t-fatos">{{ ic("database") }}Fatos resolvidos pelas fontes</h2>{% if fatos %}<span class="selo selo-resolvida_por_fonte">{{ fatos|length }}</span>{% endif %}</div>
   {% if fatos %}
-  <ul class="fatos">
+  <p class="nota">Perguntas de fato que as fontes de conhecimento responderam. Não chegam à área; quem discordar pode alterar a resposta.</p>
+  <ul class="lista-itens fatos">
     {% for p, href in fatos %}
     <li>
-      <strong>{{ p.titulo }}</strong> <code>{{ p.id }}</code>
-      <blockquote>{{ p.resposta }}</blockquote>
-      Evidência:
-      {% if href %}<a href="{{ href }}"{% if externo(href) %} rel="noopener noreferrer" target="_blank"{% endif %}>{{ p.evidencia }}</a>{% else %}<code>{{ p.evidencia }}</code>{% endif %}
-      {% if pode_alterar %} · <a href="{{ base }}/perguntas/{{ p.id }}/alterar">alterar</a>{% endif %}
+      <p>{{ id_artefato(p.id, base ~ "/arvore?no=" ~ p.id ~ "#painel") }} <strong>{{ p.titulo }}</strong></p>
+      <blockquote class="trecho">{{ p.resposta }}</blockquote>
+      <p class="nota fato-evidencia">{{ ic("link", "icone-sm") }}Evidência:
+        {% if href %}<a href="{{ href }}"{% if externo(href) %} rel="noopener noreferrer" target="_blank"{% endif %}>{{ p.evidencia }}</a>{% else %}<code>{{ p.evidencia }}</code>{% endif %}
+        {% if pode_alterar %} · <a aria-label="Alterar a resposta de {{ p.id }}" href="{{ base }}/perguntas/{{ p.id }}/alterar">alterar</a>{% endif %}</p>
     </li>
     {% endfor %}
   </ul>
   {% else %}
-  <p class="vazio">Nenhum fato resolvido pelas fontes até agora.</p>
+  {{ ent.vazio("database", "Nenhum fato resolvido pelas fontes até agora", "Ao iniciar o questionamento e a cada rodada, o Estúdio busca nas fontes de conhecimento as perguntas de fato. As que têm resposta aparecem aqui, com a evidência.") }}
   {% endif %}
 </section>
 {% endif %}

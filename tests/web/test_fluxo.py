@@ -6,10 +6,31 @@ import re
 from html import unescape
 
 from estudio.domain.models import StatusEntrevista, StatusRequisito
+from estudio.tarefas import Tarefa
 
 from .conftest import SAMPLES, Navegador
 
 ARQUIVOS = ["a-capital-giro-pj.txt", "b-contestacao-cartao-pf.vtt", "c-suitability-crm-pf.txt"]
+
+
+def concluir(nav: Navegador, app, r) -> tuple[Tarefa, str]:
+    """Segue o 303 até a tarefa em segundo plano, espera ela terminar e abre o link do resultado."""
+    assert r.status_code == 303, r.text
+    url = r.headers["location"]
+    assert url.startswith("/tarefas/"), url
+    t = app.state.tarefas.aguardar(url.rsplit("/", 1)[1], 30)
+    assert t.estado.value == "concluida", t.falha
+    assert "Ver o resultado" in nav.get(url).text
+    pagina = nav.get(t.link)
+    assert pagina.status_code == 200, pagina.text
+    return t, pagina.text
+
+
+def _botao(html: str, texto: str) -> str:
+    """Tag de abertura do botão cujo texto termina em `texto`."""
+    m = re.search(rf"(<button[^>]*>)(?:(?!</?button).)*?{texto}</button>", html, re.DOTALL)
+    assert m, f"botão {texto!r} ausente"
+    return m.group(1)
 
 
 def _perguntas_abertas(html: str) -> list[tuple[str, list[str]]]:
@@ -18,7 +39,7 @@ def _perguntas_abertas(html: str) -> list[tuple[str, list[str]]]:
     return [(pid, re.findall(rf'name="escolha-{pid}" value="([^"]+)"', html)) for pid in ids]
 
 
-def _criar_ate_analisada(nav: Navegador) -> tuple[str, str]:
+def _criar_ate_analisada(nav: Navegador, app) -> tuple[str, str]:
     nav.entrar("ana")
     r = nav.post(
         "/projetos",
@@ -56,25 +77,24 @@ def _criar_ate_analisada(nav: Navegador) -> tuple[str, str]:
     assert "836.159.274-19" not in r.text and "investidor.teste@exemplo.com.br" not in r.text
     assert 'id="TRN-0002-6"' in r.text, "segmento com âncora"
 
-    r = nav.post(f"/projetos/{projeto}/entrevistas/{entrevista}/analisar")
-    assert r.status_code == 200 and "Análise concluída" in r.text
-    assert "Relatório da análise" in r.text and "Candidatos a conflito" in r.text
+    r = nav.post(f"/projetos/{projeto}/entrevistas/{entrevista}/analisar", follow_redirects=False)
+    t, pagina = concluir(nav, app, r)
+    assert t.titulo == f"Análise de {entrevista}" and t.mensagem.startswith("Análise concluída")
+    assert t.link == f"/projetos/{projeto}/entrevistas/{entrevista}#relatorio"
+    assert "Relatório da análise" in pagina and "Candidatos a conflito" in pagina
     return projeto, entrevista
 
 
 def test_fluxo_completo_ate_publicar(nav: Navegador, app):
-    projeto, ent = _criar_ate_analisada(nav)
+    projeto, ent = _criar_ate_analisada(nav, app)
     base = f"/projetos/{projeto}/entrevistas/{ent}"
     estudio = app.state.estudio
     ws = estudio.workspace(projeto)
 
-    r = nav.post(f"{base}/questionamento/iniciar")
-    assert r.status_code == 200 and "Rodada 1" in r.text
-    assert "Fatos resolvidos pelas fontes" in r.text
-    assert (
-        "Confirmar entendimento compartilhado</button>" in r.text
-        and "disabled" in r.text.split("Confirmar entendimento")[0][-200:]
-    )
+    t, pagina = concluir(nav, app, nav.post(f"{base}/questionamento/iniciar", follow_redirects=False))
+    assert t.mensagem.startswith("Rodada 1 aberta") and "Rodada 1" in pagina
+    assert "Fatos resolvidos pelas fontes" in pagina
+    assert "disabled" in _botao(pagina, "Confirmar entendimento compartilhado")
     exportado = nav.get(f"{base}/questionamento/rodadas/1")
     assert exportado.status_code == 200 and exportado.headers["content-type"].startswith("text/markdown")
     assert "attachment" in exportado.headers["content-disposition"] and "## Como responder" in exportado.text
@@ -94,13 +114,13 @@ def test_fluxo_completo_ate_publicar(nav: Navegador, app):
                 respostas[f"texto-{pid}"] = "Prazo de 5 dias úteis, conforme a área."
             else:
                 respostas[f"escolha-{pid}"] = "sim"
-        r = nav.post(f"{base}/questionamento/responder", respostas)
-        assert r.status_code == 200, r.text
-        assert "resposta(s) registrada(s) como decisão" in r.text
-        pagina = r.text
+        r = nav.post(f"{base}/questionamento/responder", respostas, follow_redirects=False)
+        t, pagina = concluir(nav, app, r)
+        assert "resposta(s) registrada(s) como decisão" in t.mensagem
+        assert t.titulo == f"Respostas da rodada {rodadas} de {ent}"
     assert rodadas >= 1
     assert "Fronteira vazia" in pagina
-    assert re.search(r'<button class="botao" type="submit">Confirmar entendimento compartilhado', pagina)
+    assert "disabled" not in _botao(pagina, "Confirmar entendimento compartilhado")
     decisoes = ws.listar_decisoes()
     assert decisoes and all(d.decidido_por == "bruno" for d in decisoes)
     assert any(d.decisao == "Prazo de 5 dias úteis, conforme a área." for d in decisoes)
@@ -137,12 +157,13 @@ def test_fluxo_completo_ate_publicar(nav: Navegador, app):
     assert ws.ler_requisito(rid).status is StatusRequisito.APROVADO
 
     tela = nav.get(f"{base}/publicar").text
-    assert f"<code>{rid}</code>" in tela and 'name="chave_rastreador" value="REQ"' in tela
-    r = nav.post(f"{base}/publicar", {"chave_rastreador": "CRED"})
-    assert r.status_code == 200 and "1 requisito(s) publicado(s)" in r.text
+    assert f'/requisitos/{rid}">{rid}</a>' in tela and 'name="chave_rastreador" value="REQ"' in tela
+    r = nav.post(f"{base}/publicar", {"chave_rastreador": "CRED"}, follow_redirects=False)
+    t, pagina = concluir(nav, app, r)
+    assert "1 requisito(s) publicado(s)" in t.mensagem and t.cancelavel is False
     assert (
-        "memoria://rastreador/CRED/CRED-1" in r.text
-        and f"memoria://wiki/{projeto}/requisitos/{rid}" in r.text
+        "memoria://rastreador/CRED/CRED-1" in pagina
+        and f"memoria://wiki/{projeto}/requisitos/{rid}" in pagina
     )
     publicado = ws.ler_requisito(rid)
     assert publicado.status is StatusRequisito.PUBLICADO
@@ -167,7 +188,7 @@ def test_fluxo_completo_ate_publicar(nav: Navegador, app):
 
 
 def test_telas_de_leitura(nav: Navegador, app):
-    projeto, ent = _criar_ate_analisada(nav)
+    projeto, ent = _criar_ate_analisada(nav, app)
     ws = app.state.estudio.workspace(projeto)
 
     visao = nav.get(f"/projetos/{projeto}").text
