@@ -1,0 +1,80 @@
+# Criar um perfil de domínio
+
+Este guia cria um perfil de domínio novo para os prompts do Estúdio e liga o perfil pela variável `ESTUDIO_DOMINIO`. O exemplo usa o id `seguros`. O formato do arquivo e as regras de validação estão em [Perfil de domínio, na arquitetura](ARCHITECTURE.md#perfil-de-domínio).
+
+O perfil vale para todos os projetos da instalação. Ele troca só o texto dos prompts. O segmento PF, PJ ou AMBOS e a remoção de PII com dados brasileiros não mudam.
+
+Rode cada comando na raiz do repositório.
+
+## Escrever o perfil
+
+1. Copie o perfil `bancario` para um arquivo com o id do domínio novo:
+
+	```
+	cp src/estudio/prompts/dominios/bancario.md src/estudio/prompts/dominios/seguros.md
+	```
+
+	O id é o nome do arquivo sem `.md`.
+2. No cabeçalho do arquivo novo, troque `versao` e `nome`:
+
+	```
+	---
+	versao: 1.0.0
+	nome: Seguros
+	---
+	```
+
+3. Um trecho não pode ter `{{` nem uma linha que começa com `## `. Reescreva o trecho de cada seção para o domínio novo, sem mudar as linhas `## <chave>`.
+
+	Cada trecho entra no meio de uma frase do prompt. Mantenha a forma de cada trecho do `bancario`: entre aspas ou entre crases, frase inteira ou termo solto. Para ver a frase em que um trecho entra, procure a chave nos prompts:
+
+	```
+	grep -n "{{persona}}" src/estudio/prompts/*.md
+	```
+
+	Os trechos do `bancario` mudam de linha no meio de algumas frases. O perfil novo não precisa copiar essas quebras.
+4. Confira se o perfil compõe todas as tarefas:
+
+	```
+	uv run python -c "from estudio.prompts import TAREFAS, carregar; [carregar(t, 'seguros') for t in TAREFAS]"
+	```
+
+	Sem saída, o perfil está válido. Se o comando falha, a última linha traz o erro. A mensagem de `DominioInvalido` diz o motivo, como as chaves que faltam e as que sobram.
+
+## Ligar o perfil
+
+1. Ponha esta linha no arquivo `.env`:
+
+	```
+	ESTUDIO_DOMINIO=seguros
+	```
+
+2. Reinicie o servidor:
+
+	```
+	uv run estudio
+	```
+
+	O Estúdio lê o perfil uma vez, na partida. Se o perfil é inválido, o servidor mostra o erro e para antes de abrir a porta.
+3. Analise uma entrevista. Na linha **Versões de prompt** de `data/workspaces/<projeto>/entrevistas/<ENT>/analise.md`, cada versão termina em `+dominio:seguros@1.0.0`.
+
+## Mudar um perfil em uso
+
+1. Edite os trechos do perfil.
+2. Suba a `versao` do cabeçalho. Assim, cada versão no `analise.md` e na auditoria aponta para um texto só.
+3. Rode a conferência do passo 4 de [Escrever o perfil](#escrever-o-perfil).
+4. Reinicie o servidor.
+
+## Trocar um texto que não tem marcador
+
+Se o texto que muda entre domínios ainda está escrito no prompt, crie um marcador para ele.
+
+1. No prompt em `src/estudio/prompts/`, troque o texto por um marcador novo, como `{{nome_da_chave}}`.
+2. Acrescente a seção `## nome_da_chave` a todos os perfis de `src/estudio/prompts/dominios/`. Um perfil sem a seção falha na partida da instalação que o usa.
+3. No `bancario`, ponha na seção nova o texto que saiu do prompt. Assim, o texto composto do `bancario` não muda.
+4. Suba a `versao` do prompt editado e a de cada perfil.
+5. Rode os testes:
+
+	```
+	uv run pytest -q
+	```

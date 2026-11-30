@@ -18,7 +18,7 @@ Nenhum pacote importa um pacote de uma linha abaixo dele na tabela.
 | --- | --- | --- |
 | `domain` | nada | `models.py` é o contrato de dados. `states.py` tem as máquinas de estado e os papéis de cada transição. |
 | `progresso.py` | nada | `notificar` avisa a etapa corrente a quem roda o caso de uso em segundo plano. |
-| `prompts` | `domain` | Um `.md` por tarefa do LLM, com versão no cabeçalho YAML, mais o `_comum.md`. |
+| `prompts` | `domain` | Um `.md` por tarefa do LLM, com versão no cabeçalho YAML, mais o `_comum.md`. `dominios/` tem um perfil de domínio por arquivo, com os trechos que preenchem os marcadores `{{chave}}` dos prompts. |
 | `llm` | `domain`, `prompts` | Porta `LLM`, fábrica `criar_llm`, preços por modelo e adaptadores. Só o `fake` lê o texto dos prompts. |
 | `store` | `domain` | `workspace.py`: o repositório Git de cada projeto. `auditoria.py`: os logs de auditoria. `custos.py`: o custo de LLM somado do log. `rascunhos.py`: o rascunho pendente, fora do Git. |
 | `diagrams` | `domain` | Funções puras: modelo entra, notação e explicação numerada saem. |
@@ -320,7 +320,7 @@ Na sequência, `conferir_partes` também exige um SVG por parte, numeração con
 | `Redator` | `src/estudio/pipeline/redact.py` | `RedatorRegexBR`, com expressões regulares para dados brasileiros | Falta código. `Estudio` usa `RedatorRegexBR` como padrão, e nenhuma variável escolhe outro redator. Azure AI Language PII não existe. |
 | `Renderizador` | `src/estudio/pipeline/analisar.py` | `estudio.diagrams.renderizar` | Não muda entre sandbox e banco. |
 
-Três classes pydantic-settings leem a configuração `ESTUDIO_*` das variáveis de ambiente e do `.env`: `ConfiguracaoWeb`, `ConfiguracaoLLM` e `ConfiguracaoConectores`. As três usam `hide_input_in_errors`, para que um erro de validação não ecoe um segredo. A web não monta o LLM e os conectores direto dessas classes. Ela passa pela configuração salva, descrita em [Configuração salva](#configuração-salva). O [README](../README.md#variáveis-de-ambiente) traz as tabelas de variáveis.
+Três classes pydantic-settings leem a configuração `ESTUDIO_*` das variáveis de ambiente e do `.env`: `ConfiguracaoWeb`, `ConfiguracaoLLM` e `ConfiguracaoConectores`. As três usam `hide_input_in_errors`, para que um erro de validação não ecoe um segredo. A web não monta o LLM e os conectores direto dessas classes. Ela passa pela configuração salva, descrita em [Configuração salva](#configuração-salva). O domínio vem direto de `ConfiguracaoWeb`, que lê `ESTUDIO_DOMINIO`, e `criar_app` passa o valor a `Estudio.configurado`. Veja [Perfil de domínio](#perfil-de-domínio). O [README](../README.md#variáveis-de-ambiente) traz as tabelas de variáveis.
 
 Algumas decisões dos adaptadores explicam comportamentos que parecem estranhos:
 
@@ -348,6 +348,49 @@ O `admin` configura o LLM, as fontes, o rastreador, a wiki, os preços e a taxa 
 **Segredos.** O `Cofre`, em `src/estudio/config/cofre.py`, cifra cada segredo com Fernet, pela chave de `ESTUDIO_CHAVE_CONFIG`. No modo dev, sem a variável, o Estúdio gera a chave em `<dados>/config/.chave` e avisa no log. Esse arquivo fica na mesma pasta do `conexoes.json`, então quem lê a pasta decifra os segredos. Veja [Lacunas abertas](ROADMAP.md#no-modo-dev-a-chave-dos-segredos-fica-ao-lado-deles). A visão nunca traz um segredo em claro, só se ele está definido e uma máscara. Por isso, o segredo nunca volta ao HTML. Um campo de variável de ambiente sai na tela sem `name`, e o formulário não o envia.
 
 **Trilha.** Cada mudança grava um evento `config.alterar` na auditoria global. Cada teste grava `config.testar_llm` ou `config.testar_conexao`. Os testes chamam o provedor com as credenciais salvas e podem custar, então cada usuário tem até 10 testes por minuto. `ESTUDIO_AUTH` só vem de variável de ambiente, porque trocar o login pela interface seria uma escalada de privilégio.
+
+## Perfil de domínio
+
+O texto de sistema de cada tarefa do LLM junta `_comum.md` e `<tarefa>.md`, em `src/estudio/prompts/`. A persona, as normas e os exemplos do domínio não ficam nesses arquivos. No lugar deles, os prompts têm marcadores `{{chave}}`, e o perfil de domínio traz o trecho de cada marcador. `compor`, em `src/estudio/prompts/__init__.py`, troca cada marcador pelo trecho do perfil.
+
+**Formato.** Um perfil é um arquivo `src/estudio/prompts/dominios/<id>.md`. O `<id>` é o nome do arquivo sem `.md`, e `ESTUDIO_DOMINIO` escolhe o perfil por esse nome.
+
+- O arquivo começa com um cabeçalho YAML entre duas linhas `---`. O cabeçalho traz `versao` e `nome`, e os dois são obrigatórios. Hoje nenhuma tela mostra o `nome`.
+- Depois do cabeçalho vem uma seção `## <chave>` para cada marcador `{{chave}}`. O trecho é o texto entre a linha `## <chave>` e a próxima linha que começa com `## `.
+- A chave usa letras minúsculas sem acento, dígitos e `_`, e começa por letra.
+- O Estúdio tira só as quebras de linha do começo e do fim do trecho. Os recuos, os espaços e as quebras do meio entram no texto composto.
+
+Hoje os prompts usam 22 chaves. Este comando lista as chaves:
+
+```
+grep -oh "{{[a-z0-9_]*}}" src/estudio/prompts/*.md | sort -u
+```
+
+**Falha fechada.** Na dúvida, o Estúdio recusa o perfil, em vez de mandar ao LLM um prompt com marcador sem trecho. `ler_perfil` e `compor` levantam `DominioInvalido` nestes casos:
+
+- O `<id>` não tem arquivo em `dominios/`.
+- Um marcador dos prompts não tem seção no perfil.
+- Uma seção do perfil não tem marcador em nenhum prompt.
+- A mesma seção aparece duas vezes.
+- Há texto entre o cabeçalho e a primeira seção.
+- O texto composto ainda tem `{{`, como quando um trecho contém um marcador.
+
+Um cabeçalho sem `versao` ou sem `nome` levanta `KeyError`. Um arquivo sem cabeçalho levanta `ValueError`. Uma linha que começa com `## ` dentro de um trecho abre uma seção nova. Como essa seção não tem marcador, o perfil falha.
+
+`Estudio.__post_init__`, em `src/estudio/servicos.py`, compõe cada tarefa de `TAREFAS` com `Estudio.dominio`. Assim, um domínio desconhecido ou um perfil inválido falha na montagem do `Estudio`, e a app não sobe. O erro aparece na partida, não na primeira chamada ao LLM.
+
+**Versão composta.** `compor` devolve a versão no formato `<tarefa>@<v>+comum@<v>+dominio:<id>@<v>`. Cada `<v>` é a `versao` do cabeçalho do arquivo correspondente, como em `requisitos@1.1.1+comum@1.0.2+dominio:bancario@1.0.1`. A versão composta vai para dois lugares:
+
+- A linha **Versões de prompt** do `entrevistas/<ENT>/analise.md`.
+- O campo `uso_llm.prompt_versao` de cada evento `llm.chamada` no log do projeto, `auditoria/eventos.jsonl`.
+
+**Alcance.** O domínio vale por instalação, não por projeto. Todos os projetos de uma pasta `ESTUDIO_DADOS` usam o perfil de `ESTUDIO_DOMINIO`, e nenhum campo do projeto escolhe outro. Trocar a variável e reiniciar o servidor muda os prompts de todos os projetos. As análises anteriores guardam a versão antiga no `analise.md`.
+
+O perfil troca só o texto dos prompts. O enum `Segmento` (`PF`, `PJ` e `AMBOS`), em `src/estudio/domain/models.py`, e o `RedatorRegexBR`, em `src/estudio/pipeline/redact.py`, continuam fixos no código. Num domínio fora do banco, a entrevista ainda pede o segmento PF, PJ ou AMBOS. A remoção de PII ainda procura dados brasileiros, como CPF, CNPJ, agência e conta.
+
+**Quebras de linha do `bancario`.** Os trechos do perfil `bancario` guardam as quebras e os recuos de linha do texto que estava nos prompts antes do perfil existir. Por causa dessas quebras, trechos como `exemplo_nome_tarefa_bpmn` mudam de linha no meio da frase. Com os trechos assim, o texto composto de cada tarefa ficou idêntico byte a byte ao de antes. O objetivo era não mudar o que o LLM recebe, porque um texto diferente pediria uma rodada nova com o modelo real. Um perfil novo não precisa imitar essas quebras.
+
+Para criar um domínio novo, siga o guia [Criar um perfil de domínio](dominios.md).
 
 ## Camada web
 
