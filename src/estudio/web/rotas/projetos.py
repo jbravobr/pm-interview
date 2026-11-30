@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Query, Request
@@ -8,7 +9,7 @@ from fastapi.responses import Response
 from estudio.connectors.fake import SEMENTES
 from estudio.domain.models import Segmento
 from estudio.servicos import CRIAR, Estudio, permitido, slug
-from estudio.store.auditoria import ACAO_LLM
+from estudio.store.auditoria import ACAO_LLM, ErroAuditoria
 from estudio.store.custos import resumir
 from estudio.store.workspace import NaoEncontrado
 from estudio.web import painel
@@ -39,6 +40,20 @@ def inicio() -> Response:
     return ir("/projetos")
 
 
+def _chamadas_llm(request: Request, estudio: Estudio, projeto_id: str, desde: datetime | None = None) -> list:
+    """Log de auditoria ilegível não derruba o painel: o custo daquele projeto fica de fora, com aviso."""
+    try:
+        return estudio.auditoria(projeto_id).consultar(acao=ACAO_LLM, desde=desde)
+    except ErroAuditoria:
+        avisar(
+            request,
+            f"O log de auditoria de {projeto_id} não pôde ser lido: o custo dele ficou de fora. "
+            "A tela de auditoria do projeto mostra a linha com problema.",
+            "alerta",
+        )
+        return []
+
+
 @router.get("/projetos")
 def projetos(request: Request, usuario: UsuarioDep, estudio: EstudioDep) -> Response:
     agora = estudio.relogio()
@@ -46,7 +61,7 @@ def projetos(request: Request, usuario: UsuarioDep, estudio: EstudioDep) -> Resp
     dados = []
     for p in estudio.listar_projetos():
         ws = estudio.workspace(p.id)
-        eventos = estudio.auditoria(p.id).consultar(acao=ACAO_LLM, desde=desde)
+        eventos = _chamadas_llm(request, estudio, p.id, desde)
         dados.append(
             painel.DadosProjeto(
                 p, ws.listar_entrevistas(), ws.listar_requisitos(), ws.listar_perguntas(), eventos
@@ -84,7 +99,7 @@ def projeto(request: Request, projeto_id: ProjetoId, usuario: UsuarioDep, estudi
     projeto = ws.ler_projeto()
     entrevistas = ws.listar_entrevistas()
     perguntas = ws.listar_perguntas()
-    eventos = estudio.auditoria(projeto_id).consultar(acao=ACAO_LLM)
+    eventos = _chamadas_llm(request, estudio, projeto_id)
     resumo = painel.resumir_projeto(
         painel.DadosProjeto(projeto, entrevistas, ws.listar_requisitos(), perguntas, eventos),
         estudio.relogio(),

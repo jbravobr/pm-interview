@@ -65,10 +65,10 @@
     <header class="topo">
       <button class="botao fantasma icone-so topo-menu" type="button" aria-controls="trilho" aria-expanded="false" data-gaveta>{{ ic("menu", rotulo="Abrir o menu de navegação") }}</button>
       <nav class="migalhas" aria-label="Você está em">
-        {% set mais = self.migalhas()|trim %}
+        {% set migalhas_extra = self.migalhas()|trim %}
         <ol>
-          <li><a href="/projetos"{% if not projeto and not mais %} aria-current="page"{% endif %}>Painel</a></li>
-          {% if projeto %}<li><a href="/projetos/{{ projeto.id }}"{% if not mais %} aria-current="page"{% endif %}>{{ projeto.nome }}</a></li>{% endif %}
+          <li><a href="/projetos"{% if not projeto and not migalhas_extra %} aria-current="page"{% endif %}>Painel</a></li>
+          {% if projeto %}<li><a href="/projetos/{{ projeto.id }}"{% if not migalhas_extra %} aria-current="page"{% endif %}>{{ projeto.nome }}</a></li>{% endif %}
           {% block migalhas %}{% endblock %}
         </ol>
       </nav>
