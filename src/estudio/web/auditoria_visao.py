@@ -634,6 +634,7 @@ class VisaoAuditoria:
     mostrados: int
     integridade: Integridade
     quebrada_visivel: bool
+    limite_quebrada: int | None  # limite que põe a linha quebrada na tela, sem filtros
     usuarios: list[str]
     acoes: list[GrupoAcoes]
     entrevistas: list[str]
@@ -658,7 +659,7 @@ def montar_visao(
     hoje: date,
 ) -> VisaoAuditoria:
     numerados = numerar(todos, filtrados)
-    recentes = list(reversed(numerados))[: filtros.limite]
+    recentes = mais_recentes(numerados)[: filtros.limite]
     itens = [apresentar(n, e, integridade.linha) for n, e in recentes]
     familias = Counter(familia_de(e.acao).chave for e in filtrados)
     llm = [e.uso_llm for e in todos if e.acao == ACAO_LLM and e.uso_llm is not None]
@@ -671,6 +672,7 @@ def montar_visao(
         mostrados=len(itens),
         integridade=integridade,
         quebrada_visivel=any(i.quebrado for i in itens),
+        limite_quebrada=_limite_para_linha(todos, integridade.linha),
         usuarios=sorted({e.usuario for e in todos}),
         acoes=opcoes_acao((e.acao for e in todos), filtros.acao),
         entrevistas=sorted({e.entrevista_id for e in todos if e.entrevista_id}),
@@ -679,13 +681,23 @@ def montar_visao(
         contagem=Counter(e.acao for e in todos),
         chamadas_llm=len(llm),
         custo_llm=round(sum(u.custo_usd for u in llm), 6),
-        ultimo=todos[-1].ts if todos else None,
+        ultimo=max((e.ts for e in todos), default=None),
     )
 
 
-def limite_para_linha(total: int, linha: int) -> int:
-    """Limite que põe a linha na tela, com a lista do mais recente ao mais antigo."""
-    posicao = total - linha + 1
+def mais_recentes(numerados: Iterable[tuple[int, EventoAuditoria]]) -> list[tuple[int, EventoAuditoria]]:
+    """Do mais recente ao mais antigo pela data do evento; empate, a linha de baixo primeiro.
+
+    A ordem do arquivo é a de gravação, e um relógio fora de ordem não pode embaralhar os dias.
+    """
+    return sorted(numerados, key=lambda par: (par[1].ts, par[0]), reverse=True)
+
+
+def _limite_para_linha(todos: Sequence[EventoAuditoria], linha: int | None) -> int | None:
+    if linha is None or not 0 < linha <= len(todos):
+        return None
+    ordem = [n for n, _ in mais_recentes(enumerate(todos, start=1))]
+    posicao = ordem.index(linha) + 1
     return min(max(PASSO, -(-posicao // PASSO) * PASSO), LIMITE_MAXIMO)
 
 

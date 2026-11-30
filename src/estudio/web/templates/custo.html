@@ -29,6 +29,7 @@
   <p><a href="{{ raiz }}/auditoria">Ver o selo de integridade na auditoria do projeto</a></p></div>
 </div>
 {% elif resumo.total.chamadas == 0 %}
+<h2 class="sr">Chamadas ao modelo</h2>
 {% call estado_vazio("coins", "Nenhuma chamada ao modelo ainda", "O custo aparece quando a análise roda: cada tarefa do modelo (requisitos, diagramas, perguntas) entra aqui com tokens, tempo e valor.") %}
 {% if da_entrevista %}<a class="botao" href="{{ raiz }}/entrevistas/{{ e.id }}">{{ ic("sparkles") }}Ir para a entrevista</a>{% else %}<a class="botao" href="{{ raiz }}#entrevistas">{{ ic("messages-square") }}Ir para as entrevistas</a>{% endif %}
 {% endcall %}

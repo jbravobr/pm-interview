@@ -25,6 +25,7 @@
   <p><a href="{{ raiz }}/auditoria">Ver o selo de integridade na auditoria do projeto</a></p></div>
 </div>
 {% elif not perguntas %}
+<h2 class="sr">Respostas registradas</h2>
 {% call estado_vazio("messages-square", "As respostas aparecem quando o questionamento começa", "Ao iniciar o questionamento, os fatos que as fontes resolvem entram aqui na hora. As respostas da área entram a cada envio, e as alterações ficam ao lado da resposta anterior.") %}
 <a class="botao" href="{{ base }}/questionamento">{{ ic("message-circle-question") }}Ir para o questionamento</a>
 {% endcall %}

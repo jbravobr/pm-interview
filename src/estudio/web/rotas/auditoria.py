@@ -23,7 +23,6 @@ from estudio.web.auditoria_visao import (
     contar_origens,
     filtros_da_query,
     href_evidencia,
-    limite_para_linha,
     montar_visao,
     participacao,
     periodo,
@@ -69,7 +68,7 @@ def _contexto_auditoria(visao: VisaoAuditoria, base: str) -> dict[str, object]:
         "csv": f"{base}.csv?{visao.filtros.query(limite=PASSO)}".rstrip("?"),
         "mais": f"{base}?{visao.filtros.query(limite=visao.filtros.limite + PASSO)}",
         "ir_quebrada": (
-            f"{base}?limite={limite_para_linha(i.linhas, i.linha)}#linha-{i.linha}" if i.linha else None
+            f"{base}?limite={visao.limite_quebrada}#linha-{i.linha}" if visao.limite_quebrada else None
         ),
     }
 
@@ -87,7 +86,7 @@ def _csv(
     dia = estudio.relogio().strftime("%Y%m%d")
     return Response(
         # BOM: a planilha abre o UTF-8 com acentos certos.
-        "﻿" + exportar_csv(eventos),
+        "\ufeff" + exportar_csv(eventos),
         media_type="text/csv; charset=utf-8",
         headers={"Content-Disposition": f'attachment; filename="{nome}-{dia}.csv"'},
     )

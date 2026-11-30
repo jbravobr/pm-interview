@@ -142,6 +142,16 @@ def test_evento_mostra_rotulo_links_e_uso_do_llm(nav: Navegador, projeto):
     assert "Domingo, 22 de novembro de 2026" in html and "Sexta-feira, 20 de novembro de 2026" in html
 
 
+def test_linha_do_tempo_vai_da_data_mais_recente_a_mais_antiga(nav: Navegador, projeto):
+    """A linha 1 tem o relógio real e as outras, datas fixas de antes: a ordem segue a data, não o arquivo."""
+    nav.entrar("ana")
+    html = nav.get(BASE).text
+    ordem = [int(n) for n in re.findall(r'class="aud-evento[^"]*" id="linha-(\d+)"', html)]
+    assert ordem == [1, 6, 5, 4, 3, 2]
+    dias = re.findall(r'class="aud-dia-titulo" id="dia-([\d-]+)"', html)
+    assert dias == sorted(set(dias), reverse=True), "um grupo por dia, do mais novo ao mais velho"
+
+
 def test_cadeia_integra(nav: Navegador, projeto):
     nav.entrar("ana")
     html = nav.get(BASE).text
