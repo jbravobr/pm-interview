@@ -154,7 +154,10 @@ def test_fluxo_completo_ate_publicar(nav: Navegador, app):
     rid = next(r.id for r in ws.listar_requisitos() if r.decisoes)
     url = f"/projetos/{projeto}/requisitos/{rid}"
     pagina = nav.get(url).text
-    assert ">Rejeitar</button>" in pagina and "Aprovar" not in pagina
+    assert ">Rejeitar</button>" not in pagina and "Aprovar" not in pagina
+    assert "o desfecho confirmado não muda até o aceite" in pagina
+    r = nav.post(f"{url}/transicoes", {"evento": "rejeitar"})
+    assert r.status_code == 409 and "analisada ou em questionamento" in r.text
     r = nav.post(f"{url}/transicoes", {"evento": "validar"})
     assert r.status_code == 409 and "Ação não permitida agora" in r.text and "Traceback" not in r.text
     nav.entrar("carla")

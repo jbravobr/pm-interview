@@ -156,11 +156,11 @@ def montar_cenario(est: Estudio) -> dict[str, str]:
         if not (abertas := _abertas(est, b.id, eb.id)):
             break
         est.responder_perguntas(bruno, b.id, eb.id, {p.id: "sim" for p in abertas})
-    rejeitar_conflitos(est, bruno, b.id, eb.id)
-    est.confirmar_entendimento(bruno, b.id, eb.id)
     wb = est.workspace(b.id)
     primeiro = est.requisitos_da_entrevista(wb, wb.ler_entrevista(eb.id))[0]
     est.transicionar_requisito(bruno, b.id, primeiro.id, "rejeitar")
+    rejeitar_conflitos(est, bruno, b.id, eb.id)
+    est.confirmar_entendimento(bruno, b.id, eb.id)
     est.aceitar(carla, b.id, eb.id)
     est.publicar(carla, b.id, eb.id, chave_rastreador="CART")
     requisito = est.workspace(a.id).listar_requisitos()[0].id

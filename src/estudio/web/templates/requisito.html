@@ -130,6 +130,8 @@
         </form>
       {% endfor %}
       </div>
+      {% elif travada %}
+      <p class="nota">{{ ic("lock", "icone-sm") }}{{ travada }}</p>
       {% else %}
       <p class="nota">Nenhuma ação disponível para os seus papéis nesta situação.</p>
       {% endif %}

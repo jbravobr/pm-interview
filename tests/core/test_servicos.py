@@ -214,9 +214,9 @@ def test_aceite_aprova_em_lote_os_rascunhos_da_entrevista(estudio, ana, area, ap
     projeto, ent, ws = _ate_confirmar(estudio, ana, area, *CASOS[0])
     reaberta = estudio.reabrir_questionamento(area, projeto.id, ent.id)
     assert reaberta.status is StatusEntrevista.EM_QUESTIONAMENTO
-    estudio.confirmar_entendimento(area, projeto.id, ent.id)
     primeiro, segundo, *_ = estudio.requisitos_da_entrevista(ws, ws.ler_entrevista(ent.id))
     rejeitado = estudio.transicionar_requisito(area, projeto.id, primeiro.id, "rejeitar")
+    estudio.confirmar_entendimento(area, projeto.id, ent.id)
     with pytest.raises(TransicaoInvalida, match="aceite da entrevista"):
         estudio.transicionar_requisito(aprovador, projeto.id, segundo.id, "aprovar")
     with pytest.raises(TransicaoInvalida, match="não podem disparar"):
@@ -297,6 +297,27 @@ def test_quem_participou_nao_aceita_nem_com_papel_de_admin(estudio, ana, area):
 ADMIN = Usuario(login="admin", nome="Administração", papeis=frozenset({Papel.ADMIN}))
 
 
+def test_rejeitar_so_com_a_entrevista_dona_analisada_ou_em_questionamento(estudio, ana, area):
+    projeto, ent, ws = _ate_confirmar(estudio, ana, area, *CASOS[0])
+    rid = next(
+        r.id for r in estudio.requisitos_da_entrevista(ws, ent) if r.status is StatusRequisito.RASCUNHO
+    )
+    antes = len(estudio.auditoria(projeto.id).consultar(acao="requisito.transicionar"))
+
+    with pytest.raises(
+        TransicaoInvalida, match="analisada ou em questionamento, e ela está em 'entendimento_confirmado'"
+    ):
+        estudio.transicionar_requisito(area, projeto.id, rid, "rejeitar")
+
+    assert ws.ler_requisito(rid).status is StatusRequisito.RASCUNHO
+    assert ws.historico()[0].mensagem.startswith("confirmar("), "nada gravado"
+    assert len(estudio.auditoria(projeto.id).consultar(acao="requisito.transicionar")) == antes
+    estudio.reabrir_questionamento(area, projeto.id, ent.id)
+    assert (
+        estudio.transicionar_requisito(area, projeto.id, rid, "rejeitar").status is StatusRequisito.REJEITADO
+    )
+
+
 def test_quem_confirmou_continua_participante_depois_de_outra_confirmacao(estudio, ana, area, aprovador):
     projeto, ent, ws = _ate_confirmar(estudio, ana, area, *CASOS[0])
     estudio.reabrir_questionamento(area, projeto.id, ent.id)
@@ -315,8 +336,10 @@ def test_quem_confirmou_continua_participante_depois_de_outra_confirmacao(estudi
 def test_admin_que_rejeitou_requisito_da_entrevista_nao_aceita(estudio, ana, area, aprovador):
     projeto, ent, ws = _ate_confirmar(estudio, ana, area, *CASOS[0])
     rid = estudio.requisitos_da_entrevista(ws, ent)[0].id
+    estudio.reabrir_questionamento(area, projeto.id, ent.id)
 
     estudio.transicionar_requisito(ADMIN, projeto.id, rid, "rejeitar")
+    estudio.confirmar_entendimento(area, projeto.id, ent.id)
 
     evento = estudio.auditoria(projeto.id).consultar(acao="requisito.transicionar")[-1]
     assert (evento.usuario, evento.entrevista_id, evento.alvo) == ("admin", ent.id, rid)

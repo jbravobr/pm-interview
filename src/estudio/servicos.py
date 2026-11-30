@@ -112,6 +112,8 @@ INTERVALO_RASCUNHO = timedelta(seconds=30)  # no máximo um commit de rascunho p
 INTERVALO_FORCADO = timedelta(seconds=5)  # no máximo um commit forçado por usuário e pergunta nesse intervalo
 # Requisito que uma resposta muda, ou cuja decisão ela revoga, perde a aprovação e volta a rascunho pelo `revisar`.
 REVISAR_NA_ALTERACAO = frozenset({StatusRequisito.APROVADO})
+# Depois da confirmação, o desfecho que a área concordou não muda até o aceite: rejeitar só antes dela.
+REJEITAR_COM_A_DONA = frozenset({StatusEntrevista.ANALISADA, StatusEntrevista.EM_QUESTIONAMENTO})
 
 
 class AcessoNegado(PermissionError):
@@ -1520,6 +1522,8 @@ class Estudio:
             r = ws.ler_requisito(requisito_id)
             anterior = r.status
             novo = REQUISITO.disparar(r.status, evento, usuario.papeis)
+            if evento == "rejeitar" and (travada := self.rejeicao_travada(ws, r)):
+                raise TransicaoInvalida(travada)
             r = r.model_copy(update={"status": novo})
             with ws.transacao(usuario, f"requisito({requisito_id}): {evento} -> {novo.value}") as w:
                 w.salvar_requisito(r)
@@ -1533,6 +1537,21 @@ class Estudio:
                     detalhes={"evento": evento, "de": anterior.value, "para": novo.value},
                 )
         return r
+
+    def rejeicao_travada(self, ws: Workspace, requisito: Requisito) -> str:
+        """Por que o requisito não pode ser rejeitado agora, ou "" quando pode. Sem entrevista dona, nenhum desfecho
+        o inclui, e a rejeição fica livre."""
+        dona = entrevista_dona(requisito, *self._origens(ws))
+        if dona is None:
+            return ""
+        status = ws.ler_entrevista(dona).status
+        if status in REJEITAR_COM_A_DONA:
+            return ""
+        return (
+            f"{requisito.id} só pode ser rejeitado com a entrevista dona {dona} analisada ou em questionamento, e ela "
+            f"está em '{status.value}': o desfecho confirmado não muda até o aceite. Para rejeitar, a área reabre o "
+            "questionamento ou o aprovador devolve a entrevista."
+        )
 
     @staticmethod
     def _origens(ws: Workspace) -> tuple[dict[str, str], dict[str, str]]:
