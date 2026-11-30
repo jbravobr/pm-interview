@@ -159,7 +159,7 @@ def test_fluxo_completo_ate_publicar(nav: Navegador, app):
     assert ws.ler_entrevista(ent).status is StatusEntrevista.ACEITA
     assert ws.ler_requisito(rid).status is StatusRequisito.APROVADO
     r = nav.post(f"{url}/transicoes", {"evento": "revisar"})
-    assert r.status_code == 409 and "alteração de uma resposta" in r.text
+    assert r.status_code == 409 and "quando uma resposta o muda ou revoga a decisão que o sustenta" in r.text
 
     tela = nav.get(f"{base}/publicar").text
     assert f'/requisitos/{rid}">{rid}</a>' in tela and 'name="chave_rastreador" value="REQ"' in tela

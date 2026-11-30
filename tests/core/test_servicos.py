@@ -229,7 +229,7 @@ def test_aceite_aprova_em_lote_os_rascunhos_da_entrevista(estudio, ana, area, ap
     assert evento.detalhes == {"aprovados": aprovados, "sem_dona": []}
     with pytest.raises(TransicaoInvalida, match="inválido no estado 'aceita'"):
         estudio.aceitar(aprovador, projeto.id, ent.id)
-    with pytest.raises(TransicaoInvalida, match="alteração de uma resposta"):
+    with pytest.raises(TransicaoInvalida, match="o muda ou revoga a decisão que o sustenta"):
         estudio.transicionar_requisito(area, projeto.id, aprovados[0], "revisar")
 
 

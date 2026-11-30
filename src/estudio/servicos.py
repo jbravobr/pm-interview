@@ -101,13 +101,13 @@ A = Papel.AREA
 # Eventos do requisito que só rodam dentro de outro caso de uso, nunca por `transicionar_requisito`.
 SO_NO_CASO_DE_USO = {
     "aprovar": "um requisito só é aprovado pelo aceite da entrevista",
-    "revisar": "um requisito aprovado só volta a rascunho pela alteração de uma resposta",
+    "revisar": "um requisito aprovado só volta a rascunho quando uma resposta o muda ou revoga a decisão que o sustenta",
 }
 EVENTO_ALTERAR = "alterar_resposta"  # na entrevista: quem pode alterar, e de qual estado
 VALIDADE_AVALIACAO = timedelta(minutes=30)
 INTERVALO_RASCUNHO = timedelta(seconds=30)  # no máximo um commit de rascunho por pergunta nesse intervalo
 INTERVALO_FORCADO = timedelta(seconds=5)  # no máximo um commit forçado por usuário e pergunta nesse intervalo
-# Requisito que uma resposta muda perde a aprovação: estes voltam a rascunho pelo evento `revisar`.
+# Requisito que uma resposta muda, ou cuja decisão ela revoga, perde a aprovação e volta a rascunho pelo `revisar`.
 REVISAR_NA_ALTERACAO = frozenset({StatusRequisito.APROVADO})
 
 
@@ -159,7 +159,8 @@ class AvaliacaoAlteracao:
     motivo: str  # já redigido
     impacto: Impacto
     previsao: Cascata
-    revisar: list[str]  # aprovados ligados: voltam a rascunho se a incorporação os mudar
+    # Aprovados ligados. Os que citam a decisão substituída voltam a rascunho; os outros, se a incorporação os mudar.
+    revisar: list[str]
     assinatura: str
     criada_em: datetime
 
@@ -1070,8 +1071,9 @@ class Estudio:
         itens: dict[str, Requisito | Diagrama],
     ) -> tuple[list[TermoGlossario], list[tuple[str, str, str, str]]]:
         """Novas versões dos itens da decisão, acumuladas em `itens`. Com `substituida`, os requisitos ligados à
-        decisão anterior também entram. Requisito aprovado que a incorporação muda volta a rascunho pelo evento
-        `revisar`. Devolve os termos e (requisito, de, para, decisão) de cada revisado."""
+        decisão anterior também entram. Requisito aprovado volta a rascunho pelo evento `revisar` quando a
+        incorporação o muda ou quando cita a decisão substituída, mesmo que o LLM não o devolva: na dúvida, sem
+        aceite. Devolve os termos e (requisito, de, para, decisão) de cada revisado."""
         ids = list(decisao.afeta)
         if substituida is not None:
             ids += [r.id for r in ws.listar_requisitos() if substituida.id in r.decisoes and r.id not in ids]
@@ -1084,9 +1086,12 @@ class Estudio:
             substituida=substituida,
         )
         itens.update({i.id: i for i in [*inc.requisitos, *inc.diagramas]})
+        novos = {r.id: r for r in inc.requisitos}
         revisados = []
-        for r in inc.requisitos:
-            if r.status in REVISAR_NA_ALTERACAO and r != afetados[r.id]:
+        for a in afetados.values():
+            r = novos.get(a.id, a)
+            revogado = substituida is not None and substituida.id in a.decisoes
+            if isinstance(r, Requisito) and r.status in REVISAR_NA_ALTERACAO and (r != a or revogado):
                 novo = REQUISITO.disparar(r.status, "revisar", usuario.papeis)
                 itens[r.id] = r.model_copy(update={"status": novo})
                 revisados.append((r.id, r.status.value, novo.value, decisao.id))

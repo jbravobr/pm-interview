@@ -394,6 +394,27 @@ def test_resposta_que_nao_muda_requisito_aprovado_o_mantem_aprovado(estudio, llm
     assert not estudio.auditoria(projeto).consultar(acao="requisito.revisado")
 
 
+def test_alteracao_revisa_aprovado_que_cita_a_decisao_substituida_mesmo_sem_o_llm_devolver(
+    estudio, llm, ana, area, aprovador
+):
+    projeto, ent1, ent2, sobre_rid, rid, ws = _ent2_sobre_requisito_aceito(estudio, ana, area, aprovador)
+    _responder_tudo(estudio, area, projeto, ent2, ws)
+    assert estudio.aceitar(aprovador, projeto, ent1) == [rid]
+    aprovado = ws.ler_requisito(rid)
+    assert ws.ler_pergunta(sobre_rid).decisao_id in aprovado.decisoes
+    llm.trocar["incorporar_resposta"] = lambda dados: {**dados, "requisitos": []}
+
+    av = estudio.avaliar_alteracao(area, projeto, sobre_rid, "2", "A área mudou de ideia.")
+    assert av.revisar == [rid], "a prévia mostra o requisito que cita a decisão substituída"
+    estudio.confirmar_alteracao(area, projeto, av.token)
+
+    assert ws.ler_requisito(rid).status is StatusRequisito.RASCUNHO
+    assert ws.ler_requisito(rid) == aprovado.model_copy(update={"status": StatusRequisito.RASCUNHO})
+    assert ws.ler_entrevista(ent1).status is StatusEntrevista.ENTENDIMENTO_CONFIRMADO
+    revisado = estudio.auditoria(projeto).consultar(acao="requisito.revisado")[-1]
+    assert (revisado.alvo, revisado.detalhes["decisao_id"]) == (rid, ws.ler_pergunta(sobre_rid).decisao_id)
+
+
 def test_analise_descarta_requisito_sustentado_so_por_decisao_de_outra_entrevista(estudio, llm, ana, area):
     projeto, ent1, ws = _arvore(estudio, ana)
     _responder_tudo(estudio, area, projeto, ent1, ws)
