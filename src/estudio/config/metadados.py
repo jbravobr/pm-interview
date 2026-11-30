@@ -71,6 +71,10 @@ TAREFAS_LLM: dict[str, str] = {
     "incorporar_resposta": "Incorporar resposta da área",
     "resolver_fato": "Resolver fato nas fontes",
     "avaliar_impacto": "Avaliar impacto de resposta alterada",
+    "aceite_processos": "Processos BPMN definitivos do aceite",
+    "aceite_sequencias": "Sequências definitivas do aceite",
+    "aceite_workflows": "Workflows definitivos do aceite",
+    "aceite_jornadas": "Jornadas definitivas do aceite",
 }
 
 _MODELO_CLAUDE = Campo(

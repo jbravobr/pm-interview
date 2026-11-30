@@ -2,7 +2,8 @@
 
 Cada `<tarefa>.md` começa com um cabeçalho YAML que traz `versao:`. O texto de sistema enviado ao LLM é
 `_comum.md` + `<tarefa>.md`, com cada marcador `{{chave}}` trocado pelo trecho do perfil de domínio. A versão
-composta vai para o relatório da análise (auditoria).
+composta vai para o relatório da análise (auditoria). As tarefas `aceite_<diagrama>` são a tarefa do diagrama
+mais `aceite.md`: o diagrama definitivo do aceite, desenhado do desfecho em vez da transcrição.
 
 Um perfil de domínio é um arquivo `dominios/<id>.md`: cabeçalho YAML com `versao` e `nome`, depois uma seção
 `## <chave>` por marcador. Um domínio novo é um arquivo novo nessa pasta.
@@ -25,7 +26,9 @@ import yaml
 
 from estudio.domain.models import SegmentoTranscricao, Transcricao
 
-TAREFAS = (
+# Variante do aceite de cada tarefa de diagrama: o mesmo modelo de saída, sobre o desfecho da entrevista.
+ACEITE = {f"aceite_{t}": t for t in ("processos", "sequencias", "workflows", "jornadas")}
+_COM_ARQUIVO = (
     "requisitos",
     "processos",
     "sequencias",
@@ -37,6 +40,7 @@ TAREFAS = (
     "resolver_fato",
     "avaliar_impacto",
 )
+TAREFAS = (*_COM_ARQUIVO, *ACEITE)
 
 _DIR = Path(__file__).parent
 _DOMINIOS = _DIR / "dominios"
@@ -102,7 +106,11 @@ def compor(tarefa: str, perfil: PerfilDominio) -> Prompt:
             f"perfil {perfil.id}: marcadores sem trecho {faltam}; trechos que nenhum prompt usa {sobram}"
         )
     versao_comum, comum = _prompt("_comum")
-    versao, texto = _prompt(tarefa)
+    if tarefa in ACEITE:
+        (versao_base, base), (versao, variante) = _prompt(ACEITE[tarefa]), _prompt("aceite")
+        texto, versao = f"{base}\n\n{variante}", f"{versao}+{ACEITE[tarefa]}@{versao_base}"
+    else:
+        versao, texto = _prompt(tarefa)
     composto = _MARCADOR.sub(lambda m: perfil.trechos[m[1]], f"{comum}\n\n{texto}")
     if "{{" in composto:
         raise DominioInvalido(
@@ -120,7 +128,9 @@ def carregar(tarefa: str, dominio: str) -> Prompt:
 
 @cache
 def _marcadores() -> frozenset[str]:
-    return frozenset(c for nome in ("_comum", *TAREFAS) for c in _MARCADOR.findall(_prompt(nome)[1]))
+    return frozenset(
+        c for nome in ("_comum", "aceite", *_COM_ARQUIVO) for c in _MARCADOR.findall(_prompt(nome)[1])
+    )
 
 
 @cache

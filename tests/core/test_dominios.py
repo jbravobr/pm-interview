@@ -1,10 +1,20 @@
+import re
 from dataclasses import replace
 
 import pytest
 
 from estudio.connectors import ConfiguracaoConectores
 from estudio.llm import ConfiguracaoLLM
-from estudio.prompts import TAREFAS, DominioInvalido, carregar, compor, dominios, ler_perfil
+from estudio.llm.fake import LLMFake
+from estudio.prompts import (
+    TAREFAS,
+    DominioInvalido,
+    carregar,
+    compor,
+    dominios,
+    ler_perfil,
+    montar_usuario,
+)
 from estudio.web.app import criar_app
 from estudio.web.config import ConfiguracaoWeb
 
@@ -66,3 +76,17 @@ def test_estudio_dominio_desconhecido_falha_na_montagem(tmp_path, monkeypatch):
             llm=ConfiguracaoLLM(_env_file=None, provedor="fake"),
             conectores=ConfiguracaoConectores(_env_file=None),
         )
+
+
+@pytest.mark.parametrize("tipo", ["processos", "sequencias", "workflows", "jornadas"])
+def test_variante_do_aceite_e_a_tarefa_do_diagrama_mais_a_base_do_desfecho(tipo):
+    base = carregar(tipo, "bancario")
+    variante = carregar(f"aceite_{tipo}", "bancario")
+    assert variante.texto.startswith(base.texto)
+    assert "Variante do aceite" in variante.texto and "Variante do aceite" not in base.texto
+    assert re.fullmatch(
+        rf"aceite_{tipo}@[\d.]+\+{tipo}@[\d.]+\+comum@[\d.]+\+dominio:bancario@[\d.]+", variante.versao
+    )
+    llm = LLMFake()
+    saida = llm.gerar_json(f"aceite_{tipo}", variante.texto, montar_usuario({"requisitos": []}), {})
+    assert set(saida.dados) == {tipo}
