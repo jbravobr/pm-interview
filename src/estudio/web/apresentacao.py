@@ -320,3 +320,17 @@ ORIGEM_CUSTO: dict[str, tuple[str, str, str]] = {
     "tabela": ("Estimativa pela tabela de preços", "estimativa", "receipt"),
     "desconhecido": ("Estimativa parcial: há chamadas sem preço", "erro", "circle-help"),
 }
+
+
+# ---------- frente projeto: passos do critério de aceite ----------
+
+_PASSO_GHERKIN = re.compile(r"(?:^|\s+)(Dado|Dada|Dados|Dadas|Quando|Então|Mas|E)\s+")
+
+
+def passos_gherkin(texto: str) -> list[tuple[str, str]]:
+    """"Dado x Quando y Então z" em [("Dado", "x"), ("Quando", "y"), ("Então", "z")], um passo por linha na tela.
+    Texto que não começa por palavra-chave do Gherkin fica num passo só, sem palavra-chave."""
+    partes = _PASSO_GHERKIN.split(texto.strip())
+    if len(partes) < 3 or partes[0]:
+        return [("", texto.strip())]
+    return [(partes[k], partes[k + 1].strip()) for k in range(1, len(partes) - 1, 2)]
