@@ -8,6 +8,7 @@
     P6 (raiz e folha)
 """
 
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -58,15 +59,19 @@ class Relogio:
 
 
 class LLMRoteiro(LLMFake):
-    """O fake, com veredictos fixos quando o teste pede: {pergunta: "manter" | "reabrir"} ou saída crua."""
+    """O fake, com veredictos fixos quando o teste pede: {pergunta: "manter" | "reabrir"} ou saída crua.
+    `trocar` reescreve a saída do fake de uma tarefa: {tarefa: função(dados) -> dados}."""
 
     def __init__(self):
         super().__init__()
         self.veredictos: dict[str, str] | None = None
         self.saida_impacto: dict | None = None
+        self.trocar: dict[str, Callable[[dict], dict]] = {}
 
     def gerar_json(self, tarefa, sistema, usuario, schema):
         resposta = super().gerar_json(tarefa, sistema, usuario, schema)
+        if tarefa in self.trocar:
+            return RespostaLLM(self.trocar[tarefa](resposta.dados), resposta.uso)
         if tarefa != "avaliar_impacto":
             return resposta
         if self.saida_impacto is not None:
@@ -310,14 +315,8 @@ def test_alterar_resposta_na_entrevista_aceita_volta_requisito_e_entrevista(estu
     assert {ws.ler_requisito(i).status for i in outros} == {StatusRequisito.APROVADO}
 
 
-def test_decisao_de_outra_entrevista_devolve_a_dona_aceita_ao_entendimento_confirmado(
-    estudio, ana, area, aprovador
-):
-    projeto, ent1, ws = _arvore(estudio, ana)
-    _responder_tudo(estudio, area, projeto, ent1, ws)
-    estudio.confirmar_entendimento(area, projeto, ent1)
-    estudio.aceitar(aprovador, projeto, ent1)
-    rid = ws.ler_pergunta(P6).afeta[0]
+def _ent2(estudio, ana, projeto):
+    """Segunda entrevista do projeto, com transcrição carregada e ainda não analisada."""
     ent2 = estudio.criar_entrevista(
         ana,
         projeto,
@@ -330,6 +329,18 @@ def test_decisao_de_outra_entrevista_devolve_a_dona_aceita_ao_entendimento_confi
     ).id
     conteudo = (SAMPLES / "a-capital-giro-pj.txt").read_bytes()
     estudio.carregar_transcricoes(ana, projeto, ent2, [Arquivo("complemento.txt", conteudo)])
+    return ent2
+
+
+def _ent2_sobre_requisito_aceito(estudio, ana, area, aprovador):
+    """ENT-1 aceita e ENT-2 em questionamento com uma só pergunta, nunca respondida, que afeta um requisito
+    aprovado da ENT-1."""
+    projeto, ent1, ws = _arvore(estudio, ana)
+    _responder_tudo(estudio, area, projeto, ent1, ws)
+    estudio.confirmar_entendimento(area, projeto, ent1)
+    estudio.aceitar(aprovador, projeto, ent1)
+    rid = ws.ler_pergunta(P6).afeta[0]
+    ent2 = _ent2(estudio, ana, projeto)
     estudio.analisar_entrevista(ana, projeto, ent2)
     sobre_rid, *resto = ws.listar_perguntas(ent2)
     with ws.transacao(ana, "teste: pergunta da ENT-2 sobre requisito da ENT-1") as w:
@@ -346,20 +357,62 @@ def test_decisao_de_outra_entrevista_devolve_a_dona_aceita_ao_entendimento_confi
             )
         )
     estudio.iniciar_questionamento(ana, projeto, ent2)
+    return projeto, ent1, ent2, sobre_rid.id, rid, ws
+
+
+def test_primeira_resposta_que_muda_requisito_aprovado_devolve_a_dona_aceita(estudio, ana, area, aprovador):
+    projeto, ent1, ent2, sobre_rid, rid, ws = _ent2_sobre_requisito_aceito(estudio, ana, area, aprovador)
+    assert not ws.ler_pergunta(sobre_rid).historico
+
     _responder_tudo(estudio, area, projeto, ent2, ws)
+
+    decisao = ws.ler_pergunta(sobre_rid).decisao_id
+    req = ws.ler_requisito(rid)
+    assert decisao in req.decisoes and req.status is StatusRequisito.RASCUNHO
+    assert ws.ler_entrevista(ent1).status is StatusEntrevista.ENTENDIMENTO_CONFIRMADO
+    (revisado,) = estudio.auditoria(projeto).consultar(acao="requisito.revisado")
+    assert (revisado.alvo, revisado.detalhes["decisao_id"]) == (rid, decisao)
+    (evento,) = estudio.auditoria(projeto).consultar(acao="entrevista.requisito_revisado")
+    assert evento.detalhes == {
+        "de": "aceita",
+        "para": "entendimento_confirmado",
+        "requisitos": [rid],
+        "origem": ent2,
+    }
+
+
+def test_resposta_que_nao_muda_requisito_aprovado_o_mantem_aprovado(estudio, llm, ana, area, aprovador):
+    projeto, ent1, ent2, sobre_rid, rid, ws = _ent2_sobre_requisito_aceito(estudio, ana, area, aprovador)
+    aprovado = ws.ler_requisito(rid)
+    llm.trocar["incorporar_resposta"] = lambda dados: {**dados, "requisitos": []}
+
+    _responder_tudo(estudio, area, projeto, ent2, ws)
+    estudio.alterar_resposta(area, projeto, sobre_rid, "2", "A área mudou de ideia.")
+
+    assert ws.ler_requisito(rid) == aprovado
+    assert ws.ler_entrevista(ent1).status is StatusEntrevista.ACEITA
+    assert not estudio.auditoria(projeto).consultar(acao="requisito.revisado")
+
+
+def test_decisao_de_outra_entrevista_devolve_a_dona_aceita_ao_entendimento_confirmado(
+    estudio, ana, area, aprovador
+):
+    projeto, ent1, ent2, sobre_rid, rid, ws = _ent2_sobre_requisito_aceito(estudio, ana, area, aprovador)
+    _responder_tudo(estudio, area, projeto, ent2, ws)
+    assert estudio.aceitar(aprovador, projeto, ent1) == [rid], "a primeira resposta já pediu um novo aceite"
     assert ws.ler_entrevista(ent1).status is StatusEntrevista.ACEITA
     assert ws.ler_requisito(rid).status is StatusRequisito.APROVADO
     dora = Usuario(login="dora", nome="Dora", papeis=frozenset({Papel.AREA}))
 
-    estudio.alterar_resposta(dora, projeto, sobre_rid.id, "2", "A área mudou de ideia.")
+    estudio.alterar_resposta(dora, projeto, sobre_rid, "2", "A área mudou de ideia.")
 
     assert ws.ler_requisito(rid).status is StatusRequisito.RASCUNHO
     assert ws.ler_entrevista(ent1).status is StatusEntrevista.ENTENDIMENTO_CONFIRMADO
     assert ws.ler_entrevista(ent2).status is StatusEntrevista.EM_QUESTIONAMENTO
     ultimo = ws.historico()[0]
-    assert ultimo.mensagem.startswith(f"alterar({sobre_rid.id})")
+    assert ultimo.mensagem.startswith(f"alterar({sobre_rid})")
     assert ws.historico(f"entrevistas/{ent1}/entrevista.yaml")[0] == ultimo, "no mesmo commit da alteração"
-    (evento,) = estudio.auditoria(projeto).consultar(acao="entrevista.requisito_revisado")
+    evento = estudio.auditoria(projeto).consultar(acao="entrevista.requisito_revisado")[-1]
     assert (evento.usuario, evento.entrevista_id, evento.alvo) == ("dora", ent1, ent1)
     assert evento.detalhes == {
         "de": "aceita",

@@ -107,7 +107,7 @@ EVENTO_ALTERAR = "alterar_resposta"  # na entrevista: quem pode alterar, e de qu
 VALIDADE_AVALIACAO = timedelta(minutes=30)
 INTERVALO_RASCUNHO = timedelta(seconds=30)  # no máximo um commit de rascunho por pergunta nesse intervalo
 INTERVALO_FORCADO = timedelta(seconds=5)  # no máximo um commit forçado por usuário e pergunta nesse intervalo
-# Requisito cuja decisão mudou perde a aprovação: estes voltam a rascunho pelo evento `revisar`.
+# Requisito que uma resposta muda perde a aprovação: estes voltam a rascunho pelo evento `revisar`.
 REVISAR_NA_ALTERACAO = frozenset({StatusRequisito.APROVADO})
 
 
@@ -159,7 +159,7 @@ class AvaliacaoAlteracao:
     motivo: str  # já redigido
     impacto: Impacto
     previsao: Cascata
-    revisar: list[str]  # requisitos ligados que voltam a rascunho
+    revisar: list[str]  # aprovados ligados: voltam a rascunho se a incorporação os mudar
     assinatura: str
     criada_em: datetime
 
@@ -986,9 +986,7 @@ class Estudio:
                 perguntas[pid] = pergunta
                 decisoes.append(decisao)
                 substituida = ws.ler_decisao(decisao.substitui) if decisao.substitui else None
-                t, r = self._incorporar(
-                    ws, usuario, llm, decisao, substituida, itens, revisar=pid in reabertas_antes
-                )
+                t, r = self._incorporar(ws, usuario, llm, decisao, substituida, itens)
                 termos += t
                 revisados += r
 
@@ -1068,31 +1066,28 @@ class Estudio:
         decisao: Decisao,
         substituida: Decisao | None,
         itens: dict[str, Requisito | Diagrama],
-        *,
-        revisar: bool,
     ) -> tuple[list[TermoGlossario], list[tuple[str, str, str, str]]]:
-        """Novas versões dos itens da decisão, acumuladas em `itens`. Com `revisar`, a resposta trocou outra:
-        os requisitos ligados à decisão anterior também entram, e os aprovados voltam a rascunho pelo evento
+        """Novas versões dos itens da decisão, acumuladas em `itens`. Com `substituida`, os requisitos ligados à
+        decisão anterior também entram. Requisito aprovado que a incorporação muda volta a rascunho pelo evento
         `revisar`. Devolve os termos e (requisito, de, para, decisão) de cada revisado."""
         ids = list(decisao.afeta)
         if substituida is not None:
             ids += [r.id for r in ws.listar_requisitos() if substituida.id in r.decisoes and r.id not in ids]
-        afetados = [itens.get(i) or self.ler_item(ws, i) for i in ids]
+        afetados = {a.id: a for a in (itens.get(i) or self.ler_item(ws, i) for i in ids) if a is not None}
         inc = incorporar(
             decisao,
-            [a for a in afetados if a is not None],
+            list(afetados.values()),
             llm,
             dominio=self.dominio,
             substituida=substituida,
         )
         itens.update({i.id: i for i in [*inc.requisitos, *inc.diagramas]})
         revisados = []
-        for i in ids if revisar else []:
-            r = itens.get(i) or self.ler_item(ws, i)
-            if isinstance(r, Requisito) and r.status in REVISAR_NA_ALTERACAO:
+        for r in inc.requisitos:
+            if r.status in REVISAR_NA_ALTERACAO and r != afetados[r.id]:
                 novo = REQUISITO.disparar(r.status, "revisar", usuario.papeis)
-                itens[i] = r.model_copy(update={"status": novo})
-                revisados.append((i, r.status.value, novo.value, decisao.id))
+                itens[r.id] = r.model_copy(update={"status": novo})
+                revisados.append((r.id, r.status.value, novo.value, decisao.id))
         return inc.glossario, revisados
 
     def _salvar_itens(self, w: Workspace, itens: Mapping[str, Requisito | Diagrama]) -> None:
@@ -1253,7 +1248,7 @@ class Estudio:
             llm = self._llm_auditado(usuario, ws, av.entrevista_id)
             anterior = ws.ler_decisao(p.decisao_id) if p.decisao_id else None
             itens: dict[str, Requisito | Diagrama] = {}
-            termos, revisados = self._incorporar(ws, usuario, llm, decisao, anterior, itens, revisar=True)
+            termos, revisados = self._incorporar(ws, usuario, llm, decisao, anterior, itens)
             rodada: Rodada | None = None
             if cascata.reabertas or novas:
                 lista = resolver_fatos(lista, self._fontes(), llm, dominio=self.dominio, agora=agora)
