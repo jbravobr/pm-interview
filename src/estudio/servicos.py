@@ -32,6 +32,7 @@ from estudio.domain.models import (
     Decisao,
     Entrevista,
     Entrevistado,
+    EventoAuditoria,
     Papel,
     Pergunta,
     Projeto,
@@ -254,26 +255,18 @@ def substituidos_na_reanalise(
     return req, diag
 
 
-def participantes(
-    entrevista: Entrevista,
-    transcricoes: Iterable[Transcricao],
-    perguntas: Iterable[Pergunta],
-    decisoes: Iterable[Decisao],
-) -> frozenset[str]:
-    """Logins que participaram da entrevista: quem a criou ou conduziu, carregou transcrição, respondeu ou trocou
-    uma resposta, e quem decidiu. `sistema`, que responde os fatos pelas fontes, não conta."""
-    das_perguntas = [p for p in perguntas if p.entrevista_id == entrevista.id]
-    ids = {p.id for p in das_perguntas}
-    logins = [
-        entrevista.criada_por,
-        entrevista.conduzida_por,
-        *(t.carregada_por for t in transcricoes if t.entrevista_id == entrevista.id),
-        *(p.respondida_por for p in das_perguntas),
-        *(h.respondida_por for p in das_perguntas for h in p.historico),
-        *(h.substituida_por for p in das_perguntas for h in p.historico),
-        *(d.decidido_por for d in decisoes if d.pergunta_id in ids),
-    ]
-    return frozenset(login for login in logins if login and login != "sistema")
+ACOES_DO_APROVADOR = frozenset({"entrevista.aceitar", "entrevista.publicar"})
+
+
+def participantes(eventos: Iterable[EventoAuditoria], entrevista_id: str) -> frozenset[str]:
+    """Logins que participaram da entrevista, lidos do log de auditoria: todo evento da entrevista conta, para
+    sempre. Ficam de fora `sistema`, que responde os fatos pelas fontes, e o aceite e a publicação, que são do
+    aprovador e não o impedem de aceitar de novo depois de uma alteração."""
+    return frozenset(
+        e.usuario
+        for e in eventos
+        if e.entrevista_id == entrevista_id and e.usuario != "sistema" and e.acao not in ACOES_DO_APROVADOR
+    )
 
 
 def _sem_front_matter(texto: str) -> str:
@@ -1423,12 +1416,7 @@ class Estudio:
 
     @staticmethod
     def participantes_da_entrevista(ws: Workspace, entrevista: Entrevista) -> frozenset[str]:
-        return participantes(
-            entrevista,
-            ws.listar_transcricoes(entrevista.id),
-            ws.listar_perguntas(entrevista.id),
-            ws.listar_decisoes(),
-        )
+        return participantes(log_do_projeto(ws).consultar(entrevista_id=entrevista.id), entrevista.id)
 
     def aceitar(self, usuario: Usuario, projeto_id: str, entrevista_id: str) -> list[str]:
         """Aceite formal da entrevista: aprova de uma vez os requisitos dela em rascunho. Devolve os ids aprovados."""

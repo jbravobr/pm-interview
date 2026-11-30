@@ -9,15 +9,11 @@ import pytest
 from estudio.connectors import Conectores, ConfiguracaoConectores
 from estudio.connectors.fake import RastreadorFake
 from estudio.domain.models import (
-    Decisao,
-    Entrevista,
+    EventoAuditoria,
     Papel,
-    Pergunta,
-    RespostaRegistrada,
     StatusEntrevista,
     StatusPergunta,
     StatusRequisito,
-    Transcricao,
     Usuario,
 )
 from estudio.domain.states import TransicaoInvalida
@@ -282,77 +278,92 @@ def test_quem_participou_nao_aceita_nem_com_papel_de_admin(estudio, ana, area):
     assert ws.ler_entrevista(ent.id).status is StatusEntrevista.ACEITA
 
 
-def test_participantes_da_entrevista():
-    quando = datetime(2026, 11, 29, 16, 0, tzinfo=UTC)
-    entrevista = Entrevista(
-        id="ENT-0001",
-        titulo="t",
-        area="a",
-        entrevistados=[],
-        conduzida_por="conde",
-        criada_por="cria",
-        produto="p",
+ADMIN = Usuario(login="admin", nome="Administração", papeis=frozenset({Papel.ADMIN}))
+
+
+def test_quem_confirmou_continua_participante_depois_de_outra_confirmacao(estudio, ana, area, aprovador):
+    projeto, ent, ws = _ate_confirmar(estudio, ana, area, *CASOS[0])
+    estudio.reabrir_questionamento(area, projeto.id, ent.id)
+    estudio.confirmar_entendimento(ADMIN, projeto.id, ent.id)
+    estudio.reabrir_questionamento(area, projeto.id, ent.id)
+    estudio.confirmar_entendimento(area, projeto.id, ent.id)
+
+    with pytest.raises(ParticipouDaEntrevista, match="admin participou de ENT-0001"):
+        estudio.aceitar(ADMIN, projeto.id, ent.id)
+    assert ws.ler_entrevista(ent.id).status is StatusEntrevista.ENTENDIMENTO_CONFIRMADO
+
+    assert estudio.aceitar(aprovador, projeto.id, ent.id)
+    assert ws.ler_entrevista(ent.id).status is StatusEntrevista.ACEITA
+
+
+@pytest.mark.parametrize("so_fez", ["analisar", "iniciar"])
+def test_admin_que_so_analisou_ou_iniciou_o_questionamento_nao_aceita(estudio, ana, area, so_fez):
+    projeto = estudio.criar_projeto(
+        ana, nome="Crédito PJ", descricao="x", segmento="PJ", produtos=["capital"]
+    )
+    ent = estudio.criar_entrevista(
+        ana,
+        projeto.id,
+        titulo="Renovação",
+        area="Crédito PJ",
+        entrevistados=["Área"],
+        produto="capital",
         segmento="PJ",
         data="2026-11-20",
-        status="entendimento_confirmado",
-        transcricoes=["TRN-0001"],
     )
+    conteudo = (SAMPLES / CASOS[0][0]).read_bytes()
+    estudio.carregar_transcricoes(ana, projeto.id, ent.id, [Arquivo("a.txt", conteudo)])
+    estudio.analisar_entrevista(ADMIN if so_fez == "analisar" else ana, projeto.id, ent.id)
+    rodada = estudio.iniciar_questionamento(ADMIN if so_fez == "iniciar" else ana, projeto.id, ent.id)
+    while rodada:
+        rodada = estudio.responder_perguntas(
+            area, projeto.id, ent.id, {p.id: "sim" for p in rodada.perguntas}
+        )
+    estudio.confirmar_entendimento(area, projeto.id, ent.id)
 
-    def transcricao(tid, ent, por):
-        return Transcricao(
-            id=tid,
-            entrevista_id=ent,
-            nome_arquivo="a.txt",
-            formato="txt",
-            segmentos=[],
-            pii_removidas=0,
-            carregada_por=por,
-            carregada_em=quando,
+    with pytest.raises(ParticipouDaEntrevista, match="admin participou de ENT-0001"):
+        estudio.aceitar(ADMIN, projeto.id, ent.id)
+
+
+def test_participantes_da_entrevista():
+    def evento(usuario, acao, entrevista_id="ENT-0001"):
+        quando = datetime(2026, 11, 29, 16, 0, tzinfo=UTC)
+        return EventoAuditoria(
+            ts=quando, usuario=usuario, acao=acao, entrevista_id=entrevista_id, hash_anterior="0", hash="1"
         )
 
-    def pergunta(pid, ent, por, historico=()):
-        return Pergunta(
-            id=pid,
-            entrevista_id=ent,
-            titulo="?",
-            corpo="?",
-            recomendacao="r",
-            natureza="decisao",
-            respondida_por=por,
-            historico=list(historico),
-        )
+    eventos = [
+        evento("cria", "entrevista.criar"),
+        evento("carrega", "transcricao.carregar"),
+        evento("analisa", "entrevista.analisar"),
+        evento("analisa", "llm.chamada"),
+        evento("inicia", "questionamento.iniciar"),
+        evento("rascunha", "pergunta.rascunho"),
+        evento("responde", "pergunta.responder"),
+        evento("altera", "pergunta.alterar"),
+        evento("confirma", "entrevista.confirmar"),
+        evento("reabre", "entrevista.reabrir"),
+        evento("sistema", "pergunta.resolver_fonte"),
+        evento("aceita", "entrevista.aceitar"),
+        evento("publica", "entrevista.publicar"),
+        evento("outra", "entrevista.confirmar", "ENT-0002"),
+        evento("projeto", "projeto.criar", None),
+        evento("transiciona", "requisito.transicionar", None),
+    ]
 
-    def decisao(did, pid, por):
-        return Decisao(
-            id=did,
-            titulo="d",
-            contexto="c",
-            decisao="d",
-            pergunta_id=pid,
-            decidido_por=por,
-            decidido_em=quando,
-        )
+    resultado = participantes(eventos, "ENT-0001")
 
-    trocada = RespostaRegistrada(
-        resposta="antes",
-        respondida_por="antiga",
-        respondida_em=quando,
-        substituida_em=quando,
-        substituida_por="trocou",
-        motivo="alterada pelo usuário",
-    )
-    resultado = participantes(
-        entrevista,
-        [transcricao("TRN-0001", "ENT-0001", "carrega"), transcricao("TRN-0002", "ENT-0002", "outra-carga")],
-        [
-            pergunta("PRG-0001", "ENT-0001", "responde", [trocada]),
-            pergunta("PRG-0002", "ENT-0001", "sistema"),
-            pergunta("PRG-0003", "ENT-0001", None),
-            pergunta("PRG-0004", "ENT-0002", "outra-resposta"),
-        ],
-        [decisao("DEC-0001", "PRG-0001", "decide"), decisao("DEC-0002", "PRG-0004", "outra-decisao")],
-    )
-    assert resultado == {"cria", "conde", "carrega", "responde", "antiga", "trocou", "decide"}
+    assert resultado == {
+        "cria",
+        "carrega",
+        "analisa",
+        "inicia",
+        "rascunha",
+        "responde",
+        "altera",
+        "confirma",
+        "reabre",
+    }
 
 
 def test_papeis_sem_permissao_sao_recusados(estudio, ana, area, aprovador):

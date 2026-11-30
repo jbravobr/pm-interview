@@ -272,6 +272,22 @@ def test_alterar_depois_de_aceita_e_publicada_volta_requisito_a_rascunho(estudio
     assert evento.alvo == rid and evento.detalhes["de"] == "aprovado"
 
 
+def test_aprovador_que_aceitou_e_publicou_aceita_de_novo_depois_da_alteracao(estudio, ana, area, aprovador):
+    projeto, ent, ws = _arvore(estudio, ana)
+    _responder_tudo(estudio, area, projeto, ent, ws)
+    estudio.confirmar_entendimento(area, projeto, ent)
+    estudio.aceitar(aprovador, projeto, ent)
+    estudio.publicar(aprovador, projeto, ent, chave_rastreador="CRED")
+    estudio.alterar_resposta(area, projeto, P6, "2", "A área mudou de ideia.")
+    _responder_tudo(estudio, area, projeto, ent, ws)
+    dora = Usuario(login="dora", nome="Dora", papeis=frozenset({Papel.AREA}))
+    estudio.confirmar_entendimento(dora, projeto, ent)
+
+    revisado = ws.ler_pergunta(P6).afeta[0]
+    assert revisado in estudio.aceitar(aprovador, projeto, ent)
+    assert ws.ler_entrevista(ent).status is StatusEntrevista.ACEITA
+
+
 def test_alterar_resposta_na_entrevista_aceita_volta_requisito_e_entrevista(estudio, ana, area):
     projeto, ent, ws = _arvore(estudio, ana)
     admin = Usuario(login="admin", nome="Administração", papeis=frozenset({Papel.ADMIN}))
