@@ -105,15 +105,13 @@ def _base(projeto_id: str, entrevista_id: str) -> str:
     return f"/projetos/{projeto_id}/entrevistas/{entrevista_id}"
 
 
-def _portao(
-    estudio: Estudio, ws: Workspace, ent: Entrevista, usuario: Usuario, base: str
-) -> dict[str, object]:
+def _portao(estudio: Estudio, ws: Workspace, ent: Entrevista, usuario: Usuario) -> dict[str, object]:
     """O portão de confirmação como as telas do questionamento e da confirmação o mostram."""
     em_questionamento = ent.status is StatusEntrevista.EM_QUESTIONAMENTO
     bloqueios = estudio.bloqueios(ws, ent) if em_questionamento else []
     return {
         "em_questionamento": em_questionamento,
-        "bloqueios": itens_bloqueio(bloqueios, ws.slug, base),
+        "bloqueios": itens_bloqueio(bloqueios, ws.slug),
         "pode_confirmar": em_questionamento
         and "confirmar_entendimento" in ENTREVISTA.eventos(ent.status, usuario.papeis)
         and not bloqueios,
@@ -339,7 +337,7 @@ def questionamento(
             "respondidas": RESPONDIDAS,
             "pode_alterar": EVENTO_ALTERAR in ENTREVISTA.eventos(ent.status, usuario.papeis),
             "pode_responder": em_questionamento and permitido(usuario, RESPONDER),
-            **_portao(estudio, ws, ent, usuario, base),
+            **_portao(estudio, ws, ent, usuario),
             "fronteira_vazia": em_questionamento and not any(p.status in PENDENTES for p in perguntas),
             "tem_questionario": atual > 0
             and f"questionarios/{entrevista_id}-rodada-{atual:02d}.md" in ws.arquivos(),
@@ -637,7 +635,7 @@ def confirmar_tela(
             "e": ent,
             "base": base,
             "desfecho": estudio.desfecho(ws, ent),
-            **_portao(estudio, ws, ent, usuario, base),
+            **_portao(estudio, ws, ent, usuario),
             "tarefa_ativa": request.app.state.tarefas.ativa(projeto_id),
         },
     )

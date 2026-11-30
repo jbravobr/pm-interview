@@ -101,7 +101,7 @@ def test_fluxo_completo_ate_publicar(nav: Navegador, app):
     t, pagina = concluir(nav, app, nav.post(f"{base}/questionamento/iniciar", follow_redirects=False))
     assert t.mensagem.startswith("Rodada 1 aberta") and "Rodada 1" in pagina
     assert "Fatos resolvidos pelas fontes" in pagina
-    assert f'href="{base}/arvore?no=PRG-' in pagina.split('id="t-confirmar"', 1)[1], (
+    assert f'href="/projetos/{projeto}/perguntas/PRG-' in pagina.split('id="t-confirmar"', 1)[1], (
         "bloqueio leva à pergunta"
     )
     tela = nav.get(f"{base}/confirmar").text

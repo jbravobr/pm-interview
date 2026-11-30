@@ -209,6 +209,7 @@ details.carregar > summary .nota { margin: 0; font-weight: 400; }
 .portao .nota { margin: 0; }
 .portao form { margin: 0; }
 .desfecho .markdown { min-width: 0; }
+.desfecho .markdown td:first-child { min-width: 6.5em; }
 .aceite-acoes { margin-top: var(--e-4); }
 .devolver-afeta { margin: 0 0 var(--e-3); }
 .devolver-afeta fieldset { border: 0; margin: var(--e-2) 0 0; padding: 0; }

@@ -479,11 +479,14 @@ class ItemBloqueio:
     texto: str
 
 
-def itens_bloqueio(bloqueios: Sequence[Bloqueio], projeto_id: str, base: str) -> list[ItemBloqueio]:
-    """Cada bloqueio com o link para o item que o resolve: a pergunta na árvore, o requisito na página dele."""
+def itens_bloqueio(bloqueios: Sequence[Bloqueio], projeto_id: str) -> list[ItemBloqueio]:
+    """Cada bloqueio com o link estável do item que o resolve: a pergunta, que abre na árvore, ou o requisito."""
 
     def requisito(i: str) -> tuple[str, str]:
         return i, f"/projetos/{projeto_id}/requisitos/{i}"
+
+    def pergunta(i: str) -> tuple[str, str]:
+        return i, f"/projetos/{projeto_id}/perguntas/{i}"
 
     itens = []
     for b in bloqueios:
@@ -492,7 +495,7 @@ def itens_bloqueio(bloqueios: Sequence[Bloqueio], projeto_id: str, base: str) ->
                 itens.append(
                     ItemBloqueio(
                         "circle-pause",
-                        [(p, f"{base}/arvore?no={p}#painel")],
+                        [pergunta(p)],
                         "Pergunta suspensa: espera a nova resposta de um pré-requisito.",
                     )
                 )
@@ -500,7 +503,7 @@ def itens_bloqueio(bloqueios: Sequence[Bloqueio], projeto_id: str, base: str) ->
                 itens.append(
                     ItemBloqueio(
                         "circle-dashed",
-                        [(p, f"{base}/arvore?no={p}#painel")],
+                        [pergunta(p)],
                         "Pergunta aberta: falta a resposta.",
                     )
                 )
