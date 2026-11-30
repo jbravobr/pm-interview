@@ -32,7 +32,7 @@ _MAPA: dict[type[BaseException], tuple[int, str, str | None]] = {
     ConfiguracaoNegada: (
         403,
         "Configuração restrita à administração",
-        "Só o papel admin vê e muda o LLM, as conexões e os preços. Peça a mudança a quem administra o Estúdio.",
+        "Só o papel admin vê e muda a configuração e a auditoria global. Peça a quem administra o Estúdio.",
     ),
     ErroConfiguracao: (400, "Configuração inválida", ""),
     TarefaEmAndamento: (409, "Já há uma tarefa em andamento neste projeto", ""),

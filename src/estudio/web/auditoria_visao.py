@@ -46,7 +46,7 @@ FAMILIAS: dict[str, Familia] = {
         Familia("requisito", "Requisito", "list-checks", "sucesso"),
         Familia("llm", "Modelo de linguagem", "bot", "acento"),
         Familia("config", "Configuração", "settings", "neutro"),
-        Familia("auth", "Sessão", "key-round", "info"),
+        Familia("auth", "Sessão", "log-in", "info"),
     )
 }
 OUTROS = Familia("outros", "Outros", "circle-dot", "neutro")

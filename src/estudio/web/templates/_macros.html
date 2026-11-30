@@ -21,12 +21,12 @@
 {% macro data(valor) %}{{ valor[:10] }} {{ valor[11:16] }}{% endmacro %}
 
 {# Estado vazio explicativo: ícone, título, o porquê e, opcionalmente, a ação (pelo caller). #}
-{% macro estado_vazio(icone, titulo, texto) -%}
+{% macro estado_vazio(icone, titulo, texto, nivel=3) -%}
 <div class="estado-vazio">
   <span class="estado-vazio-icone">{{ ic(icone, "icone-lg") }}</span>
-  <h3>{{ titulo }}</h3>
+  <h{{ nivel }} class="estado-vazio-titulo">{{ titulo }}</h{{ nivel }}>
   <p>{{ texto }}</p>
-  {% if caller %}<div class="botoes">{{ caller() }}</div>{% endif %}
+  {% if caller is defined %}<div class="botoes">{{ caller() }}</div>{% endif %}
 </div>
 {%- endmacro %}
 

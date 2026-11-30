@@ -233,11 +233,12 @@ _COLUNAS = (
 )  # fmt: skip
 
 
-def exportar_csv(eventos: Iterable[EventoAuditoria]) -> str:
+def exportar_csv(eventos: Iterable[EventoAuditoria], delimitador: str = ",") -> str:
     """CSV com uma linha por evento. Célula que começaria com `=`, `+`, `-` ou `@` ganha `'` na frente,
-    para a planilha não executar fórmula vinda de texto do usuário."""
+    para a planilha não executar fórmula vinda de texto do usuário. `delimitador=";"` é o que o Excel em
+    pt-BR abre direto em colunas, porque lá a vírgula é o separador decimal."""
     saida = io.StringIO()
-    escritor = csv.writer(saida, lineterminator="\n")
+    escritor = csv.writer(saida, lineterminator="\n", delimiter=delimitador)
     escritor.writerow(_COLUNAS)
     for e in eventos:
         uso = e.uso_llm.model_dump(mode="json") if e.uso_llm else {}

@@ -30,7 +30,7 @@ ICONES = [
     "external-link", "eye", "eye-off", "file-archive", "file-check", "file-down", "file-text", "file-up",
     "filter", "flag", "folder-kanban", "folder-open", "folder-plus", "gauge", "git-branch", "git-commit-horizontal",
     "git-compare", "hash", "history", "hourglass", "inbox", "info", "key-round", "layout-dashboard",
-    "layout-grid", "lightbulb", "link", "list", "list-checks", "list-tree", "loader-circle", "lock", "log-out",
+    "layout-grid", "lightbulb", "link", "list", "list-checks", "list-tree", "loader-circle", "lock", "log-in", "log-out",
     "maximize", "menu", "message-circle-question", "messages-square", "milestone", "network", "notebook-text",
     "pencil", "play", "plug", "plus", "receipt", "refresh-cw", "rocket", "rotate-ccw", "route", "scale", "search",
     "send", "settings", "shield-alert", "shield-check", "sparkles", "square", "tag", "timer", "trash-2",

@@ -202,7 +202,7 @@ def test_csv_com_os_filtros_e_protecao_contra_formula(nav: Navegador, projeto):
     r = nav.get(f"{BASE}.csv?usuario=bruno")
     assert r.headers["content-type"] == "text/csv; charset=utf-8"
     assert r.headers["content-disposition"].startswith('attachment; filename="auditoria-credito-pj-')
-    linhas = list(csv.DictReader(io.StringIO(r.content.decode("utf-8-sig"))))
+    linhas = list(csv.DictReader(io.StringIO(r.content.decode("utf-8-sig")), delimiter=";"))
     assert [(c["usuario"], c["acao"]) for c in linhas] == [
         ("bruno", "pergunta.responder"),
         ("bruno", "pergunta.rascunho"),
@@ -211,7 +211,7 @@ def test_csv_com_os_filtros_e_protecao_contra_formula(nav: Navegador, projeto):
     assert "aud-evento" not in r.text
 
     tudo = nav.get(f"{BASE}.csv").content.decode("utf-8-sig")
-    assert len(list(csv.DictReader(io.StringIO(tudo)))) == TOTAL
+    assert len(list(csv.DictReader(io.StringIO(tudo), delimiter=";"))) == TOTAL
     assert f'href="{BASE}.csv?usuario=bruno"' in nav.get(f"{BASE}?usuario=bruno").text
 
 
@@ -251,7 +251,10 @@ def test_admin_ve_o_login_na_auditoria_global(nav: Navegador):
     so_bruno = nav.get("/configuracoes/auditoria?usuario=bruno&acao=auth.login")
     assert re.search(r"1 de \d+ eventos", so_bruno.text)
     csv_ = nav.get("/configuracoes/auditoria.csv?acao=auth").content.decode("utf-8-sig")
-    assert {c["acao"] for c in csv.DictReader(io.StringIO(csv_))} <= {"auth.login", "auth.logout"}
+    assert {c["acao"] for c in csv.DictReader(io.StringIO(csv_), delimiter=";")} <= {
+        "auth.login",
+        "auth.logout",
+    }
 
 
 # ---------- perguntas e respostas ----------

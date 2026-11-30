@@ -391,7 +391,7 @@ p.vazio { font-style: normal; }
   border: 1px dashed var(--cor-borda-forte); border-radius: var(--raio-2); background: var(--cor-superficie-2); color: var(--cor-texto-2); }
 .estado-vazio-icone { width: 3.25rem; height: 3.25rem; border-radius: 50%; display: grid; place-items: center;
   background: var(--cor-marca-suave); color: var(--cor-marca); margin-bottom: var(--e-1); }
-.estado-vazio h3 { margin: 0; font-size: var(--t-lg); }
+.estado-vazio-titulo { margin: 0; font-size: var(--t-lg); }
 .estado-vazio p { margin: 0; max-width: 52ch; color: var(--cor-texto-3); }
 .estado-vazio .botoes { justify-content: center; margin-top: var(--e-2); }
 

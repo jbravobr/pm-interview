@@ -85,8 +85,8 @@ def _csv(
         return pagina(request, "erro.html", contexto, 409)
     dia = estudio.relogio().strftime("%Y%m%d")
     return Response(
-        # BOM: a planilha abre o UTF-8 com acentos certos.
-        "\ufeff" + exportar_csv(eventos),
+        # BOM e ponto e vírgula: o Excel em pt-BR abre com os acentos certos e já em colunas.
+        "\ufeff" + exportar_csv(eventos, delimitador=";"),
         media_type="text/csv; charset=utf-8",
         headers={"Content-Disposition": f'attachment; filename="{nome}-{dia}.csv"'},
     )
