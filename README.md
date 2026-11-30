@@ -76,7 +76,7 @@ O custo abaixo foi medido em novembro de 2026, com o provedor `claude_code` e o 
 
 O custo cresce com o tamanho das transcrições e com o número de perguntas. Para acompanhar o gasto, abra a tela **Custo** do projeto ou da entrevista. O painel mostra o custo do mês.
 
-A interface avisa, mas não bloqueia. No pé do menu lateral, ao lado de **Sandbox**, um selo mostra o LLM em execução e diz "pago" quando ele gera custo. Na entrevista, o passo **Analisar transcrições** mostra quanto uma análise custa em média com esse provedor, pela auditoria de todos os projetos. Na tela **Questionamento**, o envio das respostas mostra quanto a entrevista custou até agora. Iniciar o questionamento e alterar uma resposta também chamam o LLM, sem aviso.
+A interface avisa, mas não bloqueia. No pé do menu lateral, ao lado de **Sandbox**, um selo mostra o LLM em execução, como "Claude Code · pago". Com o LLM fake, o selo diz **Demonstração offline**, e nenhum aviso aparece. Na entrevista, o passo **Analisar transcrições** mostra quanto uma análise custa em média com esse provedor, pela auditoria de todos os projetos. Sem histórico, o aviso diz que ainda não há análise com o provedor. Na tela **Questionamento**, o envio das respostas mostra quanto a entrevista custou até agora. Iniciar o questionamento e alterar uma resposta também chamam o LLM, sem aviso.
 
 ### Testes e lint
 
@@ -139,7 +139,7 @@ Se o executável `claude` existe na máquina, o LLM padrão é o Claude Code, qu
 
 Para trocar de usuário no meio do roteiro, clique em **Sair** no topo da página e entre com outro.
 
-A análise, o início do questionamento, o envio de respostas, a alteração de resposta e a publicação rodam em segundo plano. O botão leva à página da tarefa, que mostra a barra de progresso e as etapas. No fim, a página mostra o resultado e o botão **Ver o resultado**. Você pode sair da página da tarefa. O selo no topo das outras telas mostra as suas tarefas em andamento, e uma notificação avisa quando cada uma termina. Outra pessoa logada abre a página da sua tarefa e vê o tipo, o estado e as etapas. O resultado, a falha e o link ficam só para você e para o `admin`.
+A análise, o início do questionamento, o envio de respostas, a alteração de resposta e a publicação rodam em segundo plano. O botão leva à página da tarefa, que mostra a barra de progresso e as etapas. No fim, a página mostra o resultado e o botão **Ver o resultado**. Você pode sair da página da tarefa. O selo no topo das outras telas mostra as suas tarefas em andamento, e uma notificação avisa quando cada uma termina. Outra pessoa logada abre a página da sua tarefa e vê o tipo, o título, o estado, as etapas e o projeto. O resultado, a falha e o link ficam só para você e para o `admin`.
 
 1. Na tela **Entrar**, escolha **Ana Analista** e clique em **Entrar**.
 2. No **Painel**, clique em **Novo projeto**, preencha o formulário e clique em **Criar projeto**.
