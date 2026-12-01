@@ -843,3 +843,17 @@ def test_separacao_do_aceite_vale_para_admin(estudio, confirmada, area):
         estudio.aceitar(admin_que_respondeu, projeto.id, ent.id)
     assert estudio.aceitar(ADMIN, projeto.id, ent.id).aceite.aceito_por == "admin"
 
+
+def test_publicar_com_remoto_que_falha_registra_a_falha_e_mantem_a_publicacao(
+    estudio, confirmada, aprovador, tmp_path
+):
+    projeto, ent, ws = confirmada
+    aceite = estudio.aceitar(aprovador, projeto.id, ent.id).aceite
+    _git(ws.dir, "remote", "add", "origin", str(tmp_path / "ainda-nao-existe.git"))
+
+    pub = estudio.publicar(aprovador, projeto.id, ent.id, chave_rastreador="CRED")
+
+    assert pub.envio.estado is EstadoEnvio.FALHOU and pub.envio.erro.startswith("git push falhou")
+    assert ws.historico()[0].mensagem.startswith(f"publicar({ent.id})")
+    (falha,) = estudio.auditoria(projeto.id).consultar(acao="entrevista.enviar")
+    assert falha.detalhes == {"ok": False, "tag": aceite.tag, "erro": pub.envio.erro}

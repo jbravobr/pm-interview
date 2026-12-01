@@ -32,6 +32,8 @@ from estudio.servicos import (
     Arquivo,
     ConfirmacaoBloqueada,
     DesfechoDesatualizado,
+    Envio,
+    EstadoEnvio,
     Estudio,
     ParticipouDaEntrevista,
     entrevista_dona,
@@ -258,7 +260,7 @@ def test_publicar_exige_entrevista_aceita_nao_muda_estado_e_pode_repetir(estudio
     pub = estudio.publicar(aprovador, projeto.id, ent.id, chave_rastreador="CRED")
 
     rid = aprovados[0]
-    assert pub.requisitos == aprovados and pub.push is False
+    assert pub.requisitos == aprovados and pub.envio == Envio(EstadoEnvio.SEM_REMOTE)
     assert pub.itens[0] == f"https://jira/CRED/{rid}"
     titulo, markdown = wiki.paginas[f"{projeto.id}/requisitos/{rid}"]
     assert titulo.startswith(rid) and markdown.startswith(f"# {rid} — ") and "front" not in markdown[:5]

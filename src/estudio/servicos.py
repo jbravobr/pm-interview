@@ -183,7 +183,7 @@ class Publicacao:
     requisitos: list[str]
     itens: list[str]
     paginas: list[str]
-    push: bool
+    envio: Envio
 
 
 @dataclass(frozen=True)
@@ -1905,8 +1905,9 @@ class Estudio:
         *,
         chave_rastreador: str,
     ) -> Publicacao:
-        """Opcional, com a entrevista aceita: envia os requisitos aprovados ao rastreador e à wiki e faz push, se houver
-        remote. Não muda a situação da entrevista nem dos requisitos, e pode repetir: as portas são idempotentes."""
+        """Opcional, com a entrevista aceita: envia os requisitos aprovados ao rastreador e à wiki e, como o aceite, ao
+        repositório remoto. Não muda a situação da entrevista nem dos requisitos, e pode repetir: as portas são
+        idempotentes."""
         ws = self.workspace(projeto_id)
         with _fase_longa(ws) as travar_se_inalterado:
             entrevista = ws.ler_entrevista(entrevista_id)
@@ -1948,5 +1949,5 @@ class Estudio:
             [r.id for r in publicados],
             [r.publicacoes["rastreador"] for r in publicados],
             [r.publicacoes["wiki"] for r in publicados],
-            ws.push(),
+            self._enviar(ws, usuario, entrevista_id, ws.ler_aceite(entrevista_id).tag, automatico=True),
         )

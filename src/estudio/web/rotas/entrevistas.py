@@ -884,15 +884,10 @@ def publicar(
 
     def trabalho() -> Resultado:
         pub = estudio.publicar(usuario, projeto_id, entrevista_id, chave_rastreador=f.chave_rastreador)
-        push = (
-            "Repositório enviado ao remote."
-            if pub.push
-            else "Sem remote configurado: o repositório ficou só local."
-        )
         return Resultado(
-            f"{len(pub.requisitos)} requisito(s) publicado(s) no rastreador e na wiki. {push}",
+            f"{len(pub.requisitos)} requisito(s) publicado(s) no rastreador e na wiki. {texto_envio(pub.envio)}",
             _base(projeto_id, entrevista_id) + "/publicar",
-            {"requisitos": pub.requisitos},
+            {"requisitos": pub.requisitos, "envio": pub.envio.estado.value},
         )
 
     return _em_segundo_plano(
