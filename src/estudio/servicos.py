@@ -567,7 +567,7 @@ class Estudio:
     def _registrar_rascunho(
         self, w: Workspace, usuario: Usuario, p: Pergunta, fase: str, caracteres: int
     ) -> None:
-        """Só no primeiro rascunho e no envio: o log não guarda cada versão digitada."""
+        """Quando o rascunho ganha autor e no envio: o log não guarda cada versão digitada."""
         self._registrar(
             w,
             usuario,
@@ -1417,8 +1417,9 @@ class Estudio:
                 usuario, f"rascunho({p.entrevista_id}/{p.id}): {acao} por {usuario.login}"
             ) as w:
                 w.salvar_pergunta(novo)
-                if texto and p.rascunho is None:
-                    self._registrar_rascunho(w, usuario, novo, "primeiro", len(texto))
+                if texto and p.rascunho_por != usuario.login:
+                    fase = "primeiro" if p.rascunho is None else "editado"
+                    self._registrar_rascunho(w, usuario, novo, fase, len(texto))
             self.pendentes.apagar(projeto_id, p.id)
             self._rascunhos[chave] = agora
             if forcar:

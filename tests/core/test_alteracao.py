@@ -653,6 +653,27 @@ def test_rascunho_agrupado_retomado_por_outro_login_e_progresso(estudio, relogio
         estudio.salvar_rascunho(aprovador, projeto, P6, "aprovador não rascunha")
 
 
+def test_quem_so_editou_o_rascunho_de_outra_pessoa_participou_e_nao_aceita(
+    estudio, relogio, ana, area, aprovador
+):
+    projeto, ent, ws = _arvore(estudio, ana)
+    edu = Usuario(login="edu", nome="Edu", papeis=frozenset({Papel.AREA, Papel.APROVADOR}))
+    assert estudio.salvar_rascunho(area, projeto, P1, "Opção A, acho").gravado
+    relogio.avancar(seconds=31)
+
+    assert estudio.salvar_rascunho(edu, projeto, P1, "Opção B, com certeza").gravado
+
+    assert ws.ler_pergunta(P1).rascunho_por == "edu"
+    edicao = estudio.auditoria(projeto).consultar(acao="pergunta.rascunho")[-1]
+    assert (edicao.usuario, edicao.entrevista_id, edicao.alvo) == ("edu", ent, P1)
+    assert edicao.detalhes == {"fase": "editado", "caracteres": len("Opção B, com certeza")}
+    _responder_tudo(estudio, area, projeto, ent, ws)
+    estudio.confirmar_entendimento(area, projeto, ent)
+    with pytest.raises(ParticipouDaEntrevista, match="edu participou"):
+        estudio.aceitar(edu, projeto, ent)
+    assert estudio.aceitar(aprovador, projeto, ent)
+
+
 def _visto(estudio, projeto, ws, pid):
     return estudio.com_rascunhos(projeto, [ws.ler_pergunta(pid)])[0]
 

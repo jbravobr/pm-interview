@@ -218,9 +218,11 @@ def _impacto(d: Mapping[str, object], e: EventoAuditoria) -> str:
 
 
 def _rascunho(d: Mapping[str, object], e: EventoAuditoria) -> str:
-    fase = {"primeiro": "Primeiro rascunho salvo", "enviado": "Rascunho enviado como resposta"}.get(
-        str(d.get("fase")), "Rascunho"
-    )
+    fase = {
+        "primeiro": "Primeiro rascunho salvo",
+        "editado": "Rascunho de outra pessoa editado",
+        "enviado": "Rascunho enviado como resposta",
+    }.get(str(d.get("fase")), "Rascunho")
     return f"{fase} · {_plural(int(d.get('caracteres') or 0), 'caractere', 'caracteres')}"  # type: ignore[call-overload]
 
 
