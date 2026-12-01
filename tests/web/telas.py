@@ -12,6 +12,7 @@ tokens do fake pela tabela do claude-opus-5-5: o custo das telas é uma **estima
 from __future__ import annotations
 
 import dataclasses
+import subprocess
 import tempfile
 import threading
 import time
@@ -85,7 +86,8 @@ def _responder_tudo(est: Estudio, usuario, projeto: str, ent: str) -> None:
 
 def montar_cenario(est: Estudio) -> dict[str, str]:
     """Crédito PJ com ENT-0001 em questionamento (rascunho pendente) e ENT-0002 analisada; Cartões PF com ENT-0001
-    devolvida uma vez, aceita e publicada, e ENT-0002 confirmada à espera do aceite."""
+    devolvida uma vez, aceita e publicada, com o envio ao remoto que falhou; ENT-0002 confirmada à espera do aceite;
+    e ENT-0003 confirmada, com um requisito que mudou depois da confirmação: o desfecho diverge."""
     ana, bruno, carla = U["ana"], U["bruno"], U["carla"]
     a = est.criar_projeto(
         ana,
@@ -195,6 +197,39 @@ def montar_cenario(est: Estudio) -> dict[str, str]:
         for r in est.requisitos_da_entrevista(wb, wb.ler_entrevista(ec.id))
         if r.status is StatusRequisito.RASCUNHO
     )
+
+    ed = est.criar_entrevista(
+        ana,
+        b.id,
+        titulo="Limite emergencial",
+        area="Cartões PF",
+        entrevistados=[Entrevistado(nome="Sérgio Melo", cargo="Gerente de produto", area="Cartões")],
+        produto="cartão de crédito",
+        segmento=Segmento.PF,
+        data="2026-11-26",
+    )
+    est.carregar_transcricoes(ana, b.id, ed.id, _arquivos("a-capital-giro-pj.txt"))
+    est.analisar_entrevista(ana, b.id, ed.id)
+    est.iniciar_questionamento(ana, b.id, ed.id)
+    _responder_tudo(est, bruno, b.id, ed.id)
+    rejeitar_conflitos(est, bruno, b.id, ed.id)
+    est.confirmar_entendimento(bruno, b.id, ed.id)
+    mudou = next(
+        r
+        for r in est.requisitos_da_entrevista(wb, wb.ler_entrevista(ed.id))
+        if r.status is StatusRequisito.RASCUNHO
+    )
+    with wb.transacao(ana, f"cenário: decisão de outra entrevista muda o título de {mudou.id}") as w:
+        w.salvar_requisito(
+            mudou.model_copy(update={"titulo": "Limite emergencial só com rating B ou melhor"})
+        )
+
+    # Remote que não existe: o envio falha, e a tela de aceite oferece o reenvio.
+    subprocess.run(
+        ["git", "-C", str(wb.dir), "remote", "add", "origin", str(wb.dir.parent / "nao-existe.git")],
+        check=True,
+    )
+    est.enviar(carla, b.id, eb.id)
     requisito = est.workspace(a.id).listar_requisitos()[0].id
     diagrama = est.workspace(a.id).listar_diagramas()[0].id
     return {
@@ -208,6 +243,7 @@ def montar_cenario(est: Estudio) -> dict[str, str]:
         "entrevista_b": eb.id,
         "entrevista_c": ec.id,
         "requisito_c": requisito_c,
+        "entrevista_d": ed.id,
     }
 
 

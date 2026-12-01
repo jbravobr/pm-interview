@@ -3,8 +3,8 @@
 O script sobe o Estúdio numa pasta temporária, monta o cenário de demonstração (`tests/web/telas.py`) e percorre
 a interface como as pessoas percorrem: login, painel, projeto novo, entrevista com entrevistados, upload de três
 transcrições, análise com progresso, questionamento com rascunho e retomada, árvore de decisão, alteração de
-resposta com prévia, confirmação, requisitos e não funcionais, aceite da entrevista, diagramas, publicação, auditoria, custo
-e configurações com teste de conexão.
+resposta com prévia, confirmação, requisitos e não funcionais, aceite da entrevista com os diagramas definitivos e
+a tag, diagramas, publicação, auditoria, custo e configurações com teste de conexão.
 
 Depois fotografa cada tela visitada em 1440, 1024, 768 e 390 px (e no tema escuro a 1440) e mede, por tela e
 largura: rolagem horizontal da página, erros de console e de CSP, `pageerror` e as violações graves ou críticas do
@@ -268,8 +268,14 @@ def fluxo(s, nav, p: Percurso) -> dict[str, str]:
     p.marcar(carla, "entrevista-para-aceite", "carla")
     carla.goto(f"{ent}/aceitar")
     p.marcar(carla, "aceite", "carla", agora=True)
+    s.estudio.llm.atraso_s = 2.5
     enviar(carla, "form[action$='/aceitar'] button[type=submit]")
-    carla.wait_for_load_state()
+    carla.wait_for_selector("[data-tarefa-etapas] .etapa-rodando", timeout=TEMPO_TAREFA_MS)
+    p.marcar(carla, "aceite-em-andamento", "carla", agora=True)
+    s.estudio.llm.atraso_s = atraso
+    esperar_tarefa(carla)
+    p.marcar(carla, "aceite-concluido", "carla")
+    carla.goto(ent)
     p.marcar(carla, "entrevista-aceita", "carla")
     carla.goto(f"{base}/projetos/{projeto}/requisitos/{ids[0].id}")
     p.marcar(carla, "requisito-aprovado", "carla")

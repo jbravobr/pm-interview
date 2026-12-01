@@ -34,6 +34,7 @@ TELAS = [
     ("entrevista-aceita", "carla", "/projetos/{projeto_b}/entrevistas/{entrevista_b}"),
     ("aceite", "carla", "/projetos/{projeto_b}/entrevistas/{entrevista_c}/aceitar"),
     ("aceite-aceita", "carla", "/projetos/{projeto_b}/entrevistas/{entrevista_b}/aceitar"),
+    ("aceite-divergente", "carla", "/projetos/{projeto_b}/entrevistas/{entrevista_d}/aceitar"),
     ("requisito-travado", "bruno", "/projetos/{projeto_b}/requisitos/{requisito_c}"),
     ("publicacao", "carla", "/projetos/{projeto_b}/entrevistas/{entrevista_b}/publicar"),
     ("auditoria", "ana", "/projetos/{projeto}/auditoria"),
