@@ -265,10 +265,9 @@ class AvaliacaoAlteracao:
     motivo: str  # já redigido
     impacto: Impacto
     previsao: Cascata
-    # Requisitos aprovados que voltam a rascunho, cada um num grupo só, pela regra de `_incorporar`.
-    revisar_certos: list[str]  # citam a decisão substituída: voltam na confirmação
-    revisar_possiveis: list[str]  # afetados pela pergunta: voltam na confirmação se a incorporação os mudar
-    revisar_reabertas: list[str]  # citam a decisão de uma reaberta: voltam quando ela for respondida de novo
+    revisar_certos: list[str]
+    revisar_possiveis: list[str]
+    revisar_reabertas: list[str]
     assinatura: str
     criada_em: datetime
 

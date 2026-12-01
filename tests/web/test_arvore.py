@@ -99,8 +99,6 @@ def test_arvore_com_dag_alteracao_previa_e_confirmacao(nav: Navegador, app):
 
 
 def test_previa_separa_os_requisitos_pelo_momento_em_que_voltam_a_rascunho(nav: Navegador, app):
-    """Aprovados: um cita a decisão de PRG-0002, um só é afetado por ela e um cita a decisão de PRG-0004, que a
-    alteração de PRG-0002 reabre."""
     _projeto, base, ws = _questionamento(nav, app)
     nav.entrar("bruno")
     _responder_tudo(nav, app, base)
