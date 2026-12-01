@@ -11,7 +11,7 @@ import pytest
 from pydantic import SecretStr
 
 from estudio.store import ErroWorkspace, Workspace
-from estudio.store.workspace import CredencialGit, Origin, listar_remoto
+from estudio.store.workspace import CredencialGit, Origin, _ambiente_git, listar_remoto
 
 from .servidor_git import servidor_git
 
@@ -91,6 +91,25 @@ def test_credencial_recusada_vira_erro_sem_o_token(ws, tmp_path):
             ws.push(CredencialGit("Basic", SecretStr(TOKEN)))
 
     assert TOKEN not in str(falha.value) and BASIC_AZURE.split()[-1] not in str(falha.value)
+
+
+def test_configuracao_git_do_operador_no_ambiente_continua_valendo(monkeypatch):
+    monkeypatch.setenv("GIT_CONFIG_COUNT", "2")
+    monkeypatch.setenv("GIT_CONFIG_KEY_0", "http.proxy")
+    monkeypatch.setenv("GIT_CONFIG_VALUE_0", "http://proxy.interno:3128")
+    monkeypatch.setenv("GIT_CONFIG_KEY_1", "http.sslCAInfo")
+    monkeypatch.setenv("GIT_CONFIG_VALUE_1", "/etc/ssl/ca-do-banco.pem")
+    url = "https://dev.azure.com/minha-org/requisitos/_git/credito-pj"
+    env = _ambiente_git(CredencialGit("Basic", SecretStr(TOKEN)), url)
+
+    def valor(*args: str) -> str:
+        r = subprocess.run(["git", "config", *args], env=env, capture_output=True, text=True, check=True)
+        return r.stdout.strip()
+
+    assert valor("--get", "http.proxy") == "http://proxy.interno:3128"
+    assert valor("--get", "http.sslCAInfo") == "/etc/ssl/ca-do-banco.pem"
+    assert valor("--get-urlmatch", "http.extraHeader", url) == f"Authorization: {BASIC_AZURE}"
+    assert valor("--get", "http.followRedirects") == "false"
 
 
 def test_listar_remoto_le_as_referencias_com_a_credencial(ws, tmp_path, monkeypatch):

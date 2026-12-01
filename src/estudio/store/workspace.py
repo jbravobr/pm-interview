@@ -189,13 +189,11 @@ def _ambiente_git(credencial: CredencialGit | None = None, url: str = "") -> dic
         origem = f"{partes.scheme}://{partes.netloc.rpartition('@')[2]}/"
         # O git escolhe o extraHeader pela URL de partida e o mantém depois de um 30x: seguir o redirecionamento
         # levaria o header ao outro servidor.
-        env |= {
-            "GIT_CONFIG_COUNT": "2",
-            "GIT_CONFIG_KEY_0": f"http.{origem}.extraHeader",
-            "GIT_CONFIG_VALUE_0": credencial.cabecalho(),
-            "GIT_CONFIG_KEY_1": "http.followRedirects",
-            "GIT_CONFIG_VALUE_1": "false",
-        }
+        pares = [(f"http.{origem}.extraHeader", credencial.cabecalho()), ("http.followRedirects", "false")]
+        herdados = int(os.environ.get("GIT_CONFIG_COUNT") or 0)
+        env["GIT_CONFIG_COUNT"] = str(herdados + len(pares))
+        for i, (chave, valor) in enumerate(pares, start=herdados):
+            env[f"GIT_CONFIG_KEY_{i}"], env[f"GIT_CONFIG_VALUE_{i}"] = chave, valor
     return env
 
 
