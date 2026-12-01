@@ -445,7 +445,7 @@ def test_push_roda_fora_da_trava_sem_prompt_de_ssh_e_leva_o_commit_lido_sob_ela(
     _git(ws.dir, "remote", "add", "origin", str(remoto))
     with ws.transacao(aprovador, "aceitar(ENT-0001)", tag="aceite/ENT-0001") as w:
         w.salvar_requisito(requisito())
-    original = subprocess.run
+    original = subprocess.Popen
     vistos = []
 
     def espiao(args, **kw):
@@ -453,7 +453,7 @@ def test_push_roda_fora_da_trava_sem_prompt_de_ssh_e_leva_o_commit_lido_sob_ela(
             vistos.append((ws.exclusivo()._is_owned(), kw["env"].get("GIT_SSH_COMMAND", ""), args[-1]))
         return original(args, **kw)
 
-    monkeypatch.setattr(subprocess, "run", espiao)
+    monkeypatch.setattr(subprocess, "Popen", espiao)
 
     assert ws.push() is True
 

@@ -1,6 +1,7 @@
 """Credencial do repositório remoto: só no header do processo do git, nunca na URL, no `.git/config` ou no argv."""
 
 import base64
+import socket
 import subprocess
 import threading
 from collections.abc import Iterator
@@ -10,8 +11,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import pytest
 from pydantic import SecretStr
 
-from estudio.store import ErroWorkspace, Workspace
-from estudio.store.workspace import CredencialGit, Origin, _ambiente_git, listar_remoto
+from estudio.store import ErroWorkspace, Workspace, workspace
+from estudio.store.workspace import CredencialGit, Origin, PrazoEsgotado, _ambiente_git, listar_remoto
 
 from .servidor_git import servidor_git
 
@@ -32,7 +33,7 @@ def _git(diretorio, *args: str) -> str:
 
 
 def _espiar(monkeypatch, comando: str) -> list[tuple[list[str], dict[str, str]]]:
-    original = subprocess.run
+    original = subprocess.Popen
     vistos: list[tuple[list[str], dict[str, str]]] = []
 
     def espiao(args, **kw):
@@ -40,7 +41,7 @@ def _espiar(monkeypatch, comando: str) -> list[tuple[list[str], dict[str, str]]]
             vistos.append((list(args), dict(kw["env"])))
         return original(args, **kw)
 
-    monkeypatch.setattr(subprocess, "run", espiao)
+    monkeypatch.setattr(subprocess, "Popen", espiao)
     return vistos
 
 
@@ -170,6 +171,27 @@ def test_redirecionamento_para_outro_servidor_nao_leva_a_credencial(ws, tmp_path
 
     assert BASIC_AZURE not in outro.recebidos, "o header do servidor configurado não vai a outro servidor"
     assert len(falhas) == 2 and all("302" in f for f in falhas), falhas
+
+
+def test_prazo_esgotado_encerra_o_git_e_os_auxiliares_dele(monkeypatch):
+    """Um servidor que aceita a conexão e nunca responde. No prazo, o `git-remote-http` que segura a conexão (e
+    tem a credencial no ambiente) também morre: o servidor vê a conexão fechar."""
+    monkeypatch.setattr(workspace, "PRAZO_PUSH_S", 2)
+    with socket.create_server(("127.0.0.1", 0)) as servidor:
+        url = f"http://127.0.0.1:{servidor.getsockname()[1]}/credito-pj.git"
+
+        with pytest.raises(PrazoEsgotado):
+            listar_remoto(url, CredencialGit("Bearer", SecretStr(TOKEN)))
+
+        servidor.settimeout(5)
+        conexao, _ = servidor.accept()
+        with conexao:
+            conexao.settimeout(5)
+            try:
+                while conexao.recv(4096):
+                    pass
+            except ConnectionResetError:
+                pass
 
 
 GERENCIADO = "https://dev.azure.com/minha-org/requisitos/_git/credito-pj"

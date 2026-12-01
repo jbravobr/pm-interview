@@ -740,7 +740,7 @@ def _configurar(estudio, tmp_path, modelo: str, *, push: bool = True, provedor: 
 
 
 def _espiar_push(monkeypatch) -> list[tuple[list[str], dict[str, str]]]:
-    original = subprocess.run
+    original = subprocess.Popen
     vistos: list[tuple[list[str], dict[str, str]]] = []
 
     def espiao(args, **kw):
@@ -748,7 +748,7 @@ def _espiar_push(monkeypatch) -> list[tuple[list[str], dict[str, str]]]:
             vistos.append((list(args), dict(kw["env"])))
         return original(args, **kw)
 
-    monkeypatch.setattr(subprocess, "run", espiao)
+    monkeypatch.setattr(subprocess, "Popen", espiao)
     return vistos
 
 

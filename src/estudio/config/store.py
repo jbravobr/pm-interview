@@ -59,7 +59,7 @@ from estudio.llm import (
 )
 from estudio.llm._http import sem_token
 from estudio.store.auditoria import LogAuditoria, log_global
-from estudio.store.workspace import ErroWorkspace, listar_remoto, trava_de
+from estudio.store.workspace import ErroWorkspace, PrazoEsgotado, listar_remoto, trava_de
 
 ARQUIVO = Path("config") / "conexoes.json"
 MASCARA = "••••••••"
@@ -239,7 +239,6 @@ _MENSAGENS: dict[str, str] = {
 }
 
 _CAUSAS_GIT: tuple[tuple[str, tuple[str, ...]], ...] = (
-    ("indisponivel", ("não terminou em",)),
     ("autenticacao", ("could not read username", "could not read password", "authentication failed", "error: 401",
                       "error: 403", "access denied", "permission")),
     ("nao_encontrado", ("not found", "error: 404", "does not exist", "does not appear to be a git repository")),
@@ -838,7 +837,7 @@ class ConfiguracaoStore:
             )
         except ErroWorkspace as e:
             segredos = r.credencial.segredos() if r.credencial else set()
-            causa = _causa_git(str(e))
+            causa = "indisponivel" if isinstance(e, PrazoEsgotado) else _causa_git(str(e))
             return ResultadoTeste(
                 ok=False,
                 latencia_ms=_ms(inicio),

@@ -44,6 +44,7 @@ from estudio.domain.models import (
     numero_da_tag_aceite,
     tag_aceite,
 )
+from estudio.store.processos import rodar_com_prazo
 
 M = TypeVar("M", bound=BaseModel)
 Diagrama = ProcessoBPMN | DiagramaSequencia | Workflow | Jornada
@@ -85,6 +86,10 @@ class CaminhoInvalido(ErroWorkspace):
 
 
 class NaoEncontrado(ErroWorkspace):
+    pass
+
+
+class PrazoEsgotado(ErroWorkspace):
     pass
 
 
@@ -198,23 +203,20 @@ def _ambiente_git(credencial: CredencialGit | None = None, url: str = "") -> dic
 
 
 def _rodar_remoto(args: Sequence[str], env: dict[str, str], segredos: Iterable[str], cwd: Path) -> str:
-    """Saída em arquivo, não em pipe: um processo neto (`git-remote-https`) que herdasse o pipe prenderia o `run`
-    depois do prazo."""
+    """Saída em arquivo, não em pipe: um processo neto (`git-remote-https`) que herdasse o pipe prenderia a espera."""
     with tempfile.TemporaryFile() as saida, tempfile.TemporaryFile() as erro:
-        try:
-            r = subprocess.run(
-                ["git", *args],
-                stdin=subprocess.DEVNULL,
-                stdout=saida,
-                stderr=erro,
-                env=env,
-                cwd=cwd,
-                timeout=PRAZO_PUSH_S,
-                check=False,
-            )
-        except subprocess.TimeoutExpired:
-            raise ErroWorkspace(f"git {_comando(args)} não terminou em {PRAZO_PUSH_S:g} s") from None
-        if r.returncode != 0:
+        codigo = rodar_com_prazo(
+            ["git", *args],
+            PRAZO_PUSH_S,
+            stdin=subprocess.DEVNULL,
+            stdout=saida,
+            stderr=erro,
+            env=env,
+            cwd=cwd,
+        )
+        if codigo is None:
+            raise PrazoEsgotado(f"git {_comando(args)} não terminou em {PRAZO_PUSH_S:g} s")
+        if codigo != 0:
             erro.seek(0)
             raise _falhou(args, erro.read().decode("utf-8", errors="replace"), segredos)
         saida.seek(0)
