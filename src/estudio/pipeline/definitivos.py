@@ -1,14 +1,3 @@
-"""Diagramas definitivos do aceite.
-
-Saem do desfecho da entrevista (`estudio.pipeline.desfecho.selecionar`): os requisitos vivos, as decisões vigentes,
-os fatos resolvidos pelas fontes e o glossário. A transcrição fica de fora; os diagramas que já existem entram só
-como ilustração, cada tipo na tarefa do seu tipo. Mesma porta `gerar_json`, mesmo modelo de saída e mesmo
-renderizador da análise.
-
-Falha fechada: a tarefa que falha (provedor, saída inválida depois da nova tentativa) propaga, e o aceite não
-acontece. Os ids são provisórios até `numerar`, que roda sob a trava do workspace, como na análise.
-"""
-
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Sequence
@@ -21,7 +10,6 @@ from estudio.prompts import ACEITE, carregar, montar_usuario
 from estudio.store.workspace import DIAGRAMAS as PASTAS
 
 _CLASSE = dict(PASTAS.values())
-# Do requisito, o modelo lê o texto final. As fontes ficam de fora: são trechos da transcrição.
 _REQUISITO = {
     "id",
     "tipo",
@@ -50,7 +38,6 @@ def contexto(d: Desfecho) -> dict:
 
 
 def gerar(d: Desfecho, ilustracoes: Sequence[Diagrama], llm: LLM, *, dominio: str) -> list[Diagrama]:
-    """Uma chamada por tipo de diagrama. Devolve os diagramas com os ids provisórios da resposta."""
     base = contexto(d)
     gerados: list[Diagrama] = []
     for tarefa, tipo in ACEITE.items():
@@ -64,7 +51,6 @@ def gerar(d: Desfecho, ilustracoes: Sequence[Diagrama], llm: LLM, *, dominio: st
 def numerar(
     gerados: Sequence[Diagrama], requisitos: Iterable[str], proximo: Callable[[str], str]
 ) -> list[Diagrama]:
-    """Ids definitivos, e só as referências a requisitos do desfecho: o diagrama não aponta para fora dele."""
     validos = set(requisitos)
     return [
         d.model_copy(

@@ -1,11 +1,5 @@
 """Fluxo completo da interface no Edge headless, com o LLM fake e latência injetada, e a medição de cada tela.
 
-O script sobe o Estúdio numa pasta temporária, monta o cenário de demonstração (`tests/web/telas.py`) e percorre
-a interface como as pessoas percorrem: login, painel, projeto novo, entrevista com entrevistados, upload de três
-transcrições, análise com progresso, questionamento com rascunho e retomada, árvore de decisão, alteração de
-resposta com prévia, confirmação, requisitos e não funcionais, aceite da entrevista com os diagramas definitivos e
-a tag, diagramas, publicação, auditoria, custo e configurações com teste de conexão.
-
 Depois fotografa cada tela visitada em 1440, 1024, 768 e 390 px (e no tema escuro a 1440) e mede, por tela e
 largura: rolagem horizontal da página, erros de console e de CSP, `pageerror` e as violações graves ou críticas do
 axe-core (a 1440 e a 390).

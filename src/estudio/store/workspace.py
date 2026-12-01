@@ -108,15 +108,10 @@ def _yaml(dado: object) -> str:
 
 
 class Markdown(str):
-    """Marcação que o próprio Estúdio monta, como o link de um artefato: entra na tabela como está."""
+    pass
 
 
 def linha(texto: object) -> str:
-    """Texto livre (da área, de uma fonte ou do modelo) numa linha do Markdown que o Estúdio gera, como o AGENTS.md
-    e o desfecho.md. Espaços e quebras viram um espaço; a barra invertida e depois a crase saem escapadas; `[` sai
-    escapado, sem link nem imagem; `<` vira `&lt;`, sem HTML nem comentário que esconda texto de quem lê
-    renderizado; o marcador de bloco do começo sai escapado. `_`, `*` e `!` ficam: só dão ênfase, numa linha só,
-    e escapá-los sujaria o texto cru que o agente lê."""
     plano = " ".join(str(texto).split())
     plano = plano.replace("\\", "\\\\").replace("`", "\\`").replace("[", "\\[").replace("<", "&lt;")
     return _LISTA_NUMERADA.sub(r"\1\\\2", _INICIO_DE_BLOCO.sub(r"\\\1", plano))
@@ -127,7 +122,6 @@ def _celula(texto: object) -> str:
 
 
 def sem_credencial(texto: str) -> str:
-    """Tira usuário e senha de toda URL do texto: a saída do git repete a URL do remote como foi configurada."""
     return _CREDENCIAL.sub("//***@", texto)
 
 
@@ -241,8 +235,6 @@ class Workspace:
         return "origin" in self._git("remote").split()
 
     def push(self) -> bool:
-        """Envia o HEAD e as tags anotadas dele ao remote `origin`, se houver. Sem remote (sandbox), não faz nada e
-        devolve False. Falha de rede ou de credencial levanta `ErroWorkspace`, sem a credencial na mensagem."""
         with self._trava:
             if not self.tem_remote():
                 return False
@@ -256,7 +248,6 @@ class Workspace:
         ]
 
     def proxima_tag_aceite(self, entrevista_id: str) -> str:
-        """`aceite/ENT-0001` no primeiro aceite, `-2`, `-3`... nos seguintes: uma tag nunca se move nem volta."""
         base = f"aceite/{self._id(entrevista_id)}"
         numeros = [1 if t == base else int(t.rsplit("-", 1)[1]) for t in self.tags_de_aceite(entrevista_id)]
         n = max(numeros, default=0) + 1
@@ -284,9 +275,6 @@ class Workspace:
     @contextmanager
     def transacao(self, usuario: Usuario, mensagem: str, *, tag: str | None = None) -> Iterator[Workspace]:
         """Uma operação de alto nível = um commit. Exceção dentro do bloco desfaz tudo até o HEAD.
-
-        Com `tag`, uma tag anotada, com o usuário como autor, marca esse commit. Se ela falhar (já existe, por
-        exemplo: uma tag nunca se move), o commit também é desfeito.
 
         O desfazer preserva o log de auditoria como estava no início da transação: as linhas gravadas
         fora de transação, como as chamadas ao LLM, ficam; as da operação que falhou saem.
@@ -639,7 +627,6 @@ class Workspace:
     # ---------- AGENTS.md ----------
 
     def _pronto_para_desenvolvimento(self, entrevistas: Sequence[Entrevista]) -> list[str]:
-        """O que o agente usa: cada entrevista aceita, com a tag e os artefatos do aceite."""
         aceites = {a.entrevista_id: a for a in self.listar_aceites()}
         prontas = [
             (e, aceites[e.id]) for e in entrevistas if e.status is StatusEntrevista.ACEITA and e.id in aceites

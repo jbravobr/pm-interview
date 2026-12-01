@@ -13,7 +13,6 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 Id = Annotated[str, Field(pattern=r"^[A-Z]{2,5}-\d{4}$")]
-# Tag do aceite no workspace: `aceite/ENT-0001` no primeiro, `aceite/ENT-0001-2` em diante nos seguintes.
 TAG_ACEITE = r"^aceite/ENT-\d{4}(?:-(?:[2-9]|[1-9]\d{1,3}))?$"
 Slug = Annotated[str, Field(pattern=r"^[a-z0-9][a-z0-9-]{1,62}$")]
 Timestamp = Annotated[str, Field(pattern=r"^\d{2}:\d{2}:\d{2}$")]

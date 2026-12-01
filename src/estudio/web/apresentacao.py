@@ -151,7 +151,6 @@ ROTULOS_ETAPAS: dict[str, str] = {
 
 
 def texto_envio(envio: Envio) -> str:
-    """O envio do aceite ao repositório remoto numa frase, para o resultado da tarefa e para a tela de aceite."""
     match envio.estado:
         case EstadoEnvio.ENVIADO:
             return "Repositório e tag enviados ao repositório remoto."
@@ -493,19 +492,14 @@ def passos_entrevista(eventos: Sequence[str], questionando: bool, pode_confirmar
     ]
 
 
-# ---------- frente entrevista: bloqueios do portão de confirmação ----------
-
-
 @dataclass(frozen=True)
 class ItemBloqueio:
     icone: str
-    ids: list[tuple[str, str]]  # (id, endereço do item)
+    ids: list[tuple[str, str]]
     texto: str
 
 
 def itens_bloqueio(bloqueios: Sequence[Bloqueio], projeto_id: str) -> list[ItemBloqueio]:
-    """Cada bloqueio com o link estável do item que o resolve: a pergunta, que abre na árvore, ou o requisito."""
-
     def requisito(i: str) -> tuple[str, str]:
         return i, f"/projetos/{projeto_id}/requisitos/{i}"
 

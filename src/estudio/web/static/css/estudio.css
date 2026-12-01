@@ -388,7 +388,6 @@ h1 .selo { font-size: var(--t-sm); }
   color: var(--a-texto, var(--cor-info)); }
 .aviso > .icone { margin-top: .15rem; }
 .aviso > div > :last-child, .aviso > p:last-child { margin-bottom: 0; }
-/* Caminho ou URL sem espaço (o erro do git, por exemplo) quebra em vez de alargar a página. */
 .aviso > div, .aviso > p { min-width: 0; overflow-wrap: anywhere; }
 .aviso a:not(.botao) { color: inherit; font-weight: 600; }
 .aviso-sucesso { --a-texto: var(--cor-sucesso); --a-fundo: var(--cor-sucesso-fundo); --a-borda: var(--cor-sucesso-borda); }

@@ -120,8 +120,6 @@ def nova_rodada(perguntas: Sequence[Pergunta]) -> tuple[Rodada, list[Pergunta]]:
 
 @dataclass(frozen=True)
 class PerguntaPendente:
-    """Aberta, ou suspensa à espera de um pré-requisito reaberto: falta a resposta da área."""
-
     pergunta: str
     status: StatusPergunta
 
@@ -131,8 +129,6 @@ class PerguntaPendente:
 
 @dataclass(frozen=True)
 class ConflitoAberto:
-    """Dois requisitos vivos marcados em conflito: a área rejeita um deles."""
-
     requisito: str
     com: str
 
@@ -142,8 +138,6 @@ class ConflitoAberto:
 
 @dataclass(frozen=True)
 class SemCriterio:
-    """Requisito funcional vivo sem critério de aceite: nada diz quando a entrega está pronta."""
-
     requisito: str
 
     def __str__(self) -> str:
@@ -156,9 +150,6 @@ Bloqueio = PerguntaPendente | ConflitoAberto | SemCriterio
 def bloqueios(
     perguntas: Sequence[Pergunta], requisitos: Sequence[Requisito], projeto: Sequence[Requisito] = ()
 ) -> list[Bloqueio]:
-    """Portão de confirmação: o que impede a área de confirmar o entendimento. `requisitos` são os da entrevista;
-    `projeto`, os do projeto todo, só para saber se o outro lado de um conflito continua vivo. Conflito com
-    requisito que não existe mais não bloqueia."""
     situacao = {r.id: r.status for r in [*projeto, *requisitos]}
     vivos = {i for i, s in situacao.items() if s is not StatusRequisito.REJEITADO}
     da_entrevista = sorted((r for r in requisitos if r.id in vivos), key=lambda r: r.id)
@@ -185,8 +176,6 @@ RECOMENDACAO_DEVOLUCAO = "Ajustar os itens conforme o motivo da devolução."
 def pergunta_de_devolucao(
     pergunta_id: str, entrevista_id: str, motivo: str, por: Usuario, afeta: Sequence[str]
 ) -> Pergunta:
-    """A devolução do aprovador como pergunta de decisão para a área. O título é a primeira linha do motivo; "sim"
-    aceita ajustar os itens conforme ele."""
     linha = motivo.strip().splitlines()[0].strip().rstrip(" .:;!?")
     if len(linha) > LIMITE_TITULO_DEVOLUCAO:
         linha = linha[: LIMITE_TITULO_DEVOLUCAO - 1].rstrip() + "…"

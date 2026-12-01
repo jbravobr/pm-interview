@@ -1,10 +1,3 @@
-"""Desfecho da entrevista: o que a área concorda ao confirmar o entendimento e o que o aprovador aceita.
-
-Determinístico, sem LLM: os mesmos artefatos dão o mesmo texto, byte a byte. Por isso o sha256 do texto no evento
-`entrevista.confirmar` identifica o que foi concordado. A mesma seleção (`selecionar`) é a base dos diagramas
-definitivos do aceite.
-"""
-
 from __future__ import annotations
 
 from collections.abc import Sequence
@@ -32,9 +25,6 @@ _TIPOS = {
 
 @dataclass(frozen=True)
 class Desfecho:
-    """O que o desfecho lista, já ordenado: os requisitos vivos e os rejeitados da entrevista, as decisões vigentes
-    das perguntas dela, os fatos resolvidos pelas fontes e os termos que a entrevista ou as decisões dela definem."""
-
     entrevista: Entrevista
     requisitos: list[Requisito]
     rejeitados: list[Requisito]
@@ -50,8 +40,6 @@ def selecionar(
     decisoes: Sequence[Decisao],
     glossario: Sequence[TermoGlossario],
 ) -> Desfecho:
-    """`requisitos` e `perguntas` são os da entrevista; `decisoes` e `glossario`, os do projeto, filtrados aqui
-    pelas perguntas da entrevista."""
     da_entrevista = {p.id for p in perguntas}
     fontes = {entrevista.id} | {d.id for d in decisoes if d.pergunta_id in da_entrevista}
     ordenados = sorted(requisitos, key=lambda r: r.id)
@@ -66,7 +54,6 @@ def selecionar(
 
 
 def diferencas(gravado: str, atual: str, limite: int = 20) -> list[str]:
-    """As linhas que saíram (`-`) e entraram (`+`) do desfecho gravado para o de agora, sem as de contexto."""
     linhas = list(unified_diff(gravado.splitlines(), atual.splitlines(), lineterm="", n=0))[2:]
     mudaram = [linha for linha in linhas if not linha.startswith("@@")]
     if len(mudaram) <= limite:

@@ -241,11 +241,11 @@ def _confirmar(d: Mapping[str, object], e: EventoAuditoria) -> str:
 
 
 def _aceitar(d: Mapping[str, object], e: EventoAuditoria) -> str:
-    partes = [_plural(len(d.get("aprovados") or []), "requisito aprovado", "requisitos aprovados")]  # type: ignore[arg-type]
-    if sem_dona := len(d.get("sem_dona") or []):  # type: ignore[arg-type]
+    partes = [_plural(len(d.get("aprovados") or []), "requisito aprovado", "requisitos aprovados")]
+    if sem_dona := len(d.get("sem_dona") or []):
         partes.append(f"{milhar(sem_dona)} sem entrevista dona, fora do aceite")
     if "diagramas" in d:
-        partes.append(_plural(len(d["diagramas"]), "diagrama definitivo", "diagramas definitivos"))  # type: ignore[arg-type]
+        partes.append(_plural(len(d["diagramas"]), "diagrama definitivo", "diagramas definitivos"))
     if d.get("tag"):
         partes.append(f"tag {d['tag']}")
     return " · ".join(partes)

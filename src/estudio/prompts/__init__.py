@@ -2,8 +2,7 @@
 
 Cada `<tarefa>.md` começa com um cabeçalho YAML que traz `versao:`. O texto de sistema enviado ao LLM é
 `_comum.md` + `<tarefa>.md`, com cada marcador `{{chave}}` trocado pelo trecho do perfil de domínio. A versão
-composta vai para o relatório da análise (auditoria). As tarefas `aceite_<diagrama>` são a tarefa do diagrama
-mais `aceite.md`: o diagrama definitivo do aceite, desenhado do desfecho em vez da transcrição.
+composta vai para o relatório da análise (auditoria).
 
 Um perfil de domínio é um arquivo `dominios/<id>.md`: cabeçalho YAML com `versao` e `nome`, depois uma seção
 `## <chave>` por marcador. Um domínio novo é um arquivo novo nessa pasta.
@@ -26,7 +25,6 @@ import yaml
 
 from estudio.domain.models import SegmentoTranscricao, Transcricao
 
-# Variante do aceite de cada tarefa de diagrama: o mesmo modelo de saída, sobre o desfecho da entrevista.
 ACEITE = {f"aceite_{t}": t for t in ("processos", "sequencias", "workflows", "jornadas")}
 _COM_ARQUIVO = (
     "requisitos",

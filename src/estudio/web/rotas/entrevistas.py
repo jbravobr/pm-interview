@@ -85,7 +85,7 @@ ETAPAS: dict[str, tuple[str, ...]] = {
     "aceitar": (*ACEITE, "gravar"),
     "enviar": ("enviar",),
 }
-REENVIAR = "Tentar o envio de novo"  # rótulo do link do resultado quando o envio ao remoto falha
+REENVIAR = "Tentar o envio de novo"
 ESPERA_OCUPADO_S = 15
 
 
@@ -114,7 +114,6 @@ def _base(projeto_id: str, entrevista_id: str) -> str:
 
 
 def _portao(estudio: Estudio, ws: Workspace, ent: Entrevista, usuario: Usuario) -> dict[str, object]:
-    """O portão de confirmação como as telas do questionamento e da confirmação o mostram."""
     em_questionamento = ent.status is StatusEntrevista.EM_QUESTIONAMENTO
     bloqueios = estudio.bloqueios(ws, ent) if em_questionamento else []
     return {
@@ -127,7 +126,6 @@ def _portao(estudio: Estudio, ws: Workspace, ent: Entrevista, usuario: Usuario) 
 
 
 def _aceite(ws: Workspace, ent: Entrevista) -> Aceite | None:
-    """O aceite que vale: o da entrevista aceita. A aceita antes do registro de aceite não tem um."""
     if ent.status is not StatusEntrevista.ACEITA:
         return None
     try:

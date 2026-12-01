@@ -115,7 +115,6 @@ INTERVALO_RASCUNHO = timedelta(seconds=30)  # no máximo um commit de rascunho p
 INTERVALO_FORCADO = timedelta(seconds=5)  # no máximo um commit forçado por usuário e pergunta nesse intervalo
 # Requisito que uma resposta muda, ou cuja decisão ela revoga, perde a aprovação e volta a rascunho pelo `revisar`.
 REVISAR_NA_ALTERACAO = frozenset({StatusRequisito.APROVADO})
-# Depois da confirmação, o desfecho que a área concordou não muda até o aceite: rejeitar só antes dela.
 REJEITAR_COM_A_DONA = frozenset({StatusEntrevista.ANALISADA, StatusEntrevista.EM_QUESTIONAMENTO})
 
 
@@ -128,17 +127,12 @@ class ParticipouDaEntrevista(AcessoNegado):
 
 
 class ConfirmacaoBloqueada(Exception):
-    """O portão recusou a confirmação. `bloqueios` diz cada pergunta, conflito e requisito a resolver."""
-
     def __init__(self, entrevista_id: str, bloqueios: Sequence[Bloqueio]):
         self.bloqueios = list(bloqueios)
         super().__init__(f"{entrevista_id}: {'; '.join(map(str, self.bloqueios))}")
 
 
 class DesfechoDivergente(Exception):
-    """O desfecho de agora difere do que a área confirmou: o aceite espera a devolução e uma nova confirmação.
-    `diff` traz as linhas que mudaram."""
-
     def __init__(self, entrevista_id: str, diff: Sequence[str]):
         self.diff = list(diff)
         super().__init__(
@@ -171,16 +165,16 @@ class Publicacao:
 
 @dataclass(frozen=True)
 class DesfechoDoAceite:
-    texto: str  # o gravado na confirmação; sem ele (confirmada antes de o Estúdio gravá-lo), o montado agora
+    texto: str
     gravado: bool
-    diff: list[str]  # o que mudou do gravado para o de agora; vazio quando são iguais
+    diff: list[str]
 
 
 class EstadoEnvio(StrEnum):
     ENVIADO = "enviado"
     FALHOU = "falhou"
-    SEM_REMOTE = "sem_remote"  # o workspace não tem `origin`: o aceite fica só no repositório local
-    PENDENTE = "pendente"  # há `origin`, e nenhum envio desta entrevista ainda
+    SEM_REMOTE = "sem_remote"
+    PENDENTE = "pendente"
 
 
 @dataclass(frozen=True)
@@ -193,7 +187,7 @@ class Envio:
 @dataclass(frozen=True)
 class ResultadoAceite:
     aceite: Aceite
-    aprovados: list[str]  # os que estavam em rascunho e o aceite aprovou
+    aprovados: list[str]
     envio: Envio
 
 
@@ -319,10 +313,6 @@ def _do_aprovador(e: EventoAuditoria) -> bool:
 
 
 def participantes(eventos: Iterable[EventoAuditoria], entrevista_id: str) -> frozenset[str]:
-    """Logins que participaram da entrevista, lidos do log de auditoria: todo evento da entrevista conta, para
-    sempre. Ficam de fora `sistema`, que responde os fatos pelas fontes, e o trabalho do aprovador (o aceite, as
-    chamadas ao modelo que geram os diagramas dele, o envio ao remoto, a publicação e a devolução), que é revisão e
-    não o impede de aceitar de novo depois de uma alteração ou de a área responder."""
     return frozenset(
         e.usuario
         for e in eventos
@@ -1519,9 +1509,6 @@ class Estudio:
         motivo: str,
         afeta: Sequence[str] = (),
     ) -> Pergunta:
-        """No lugar do aceite, o aprovador devolve o entendimento confirmado à área. O motivo vira uma pergunta de
-        decisão aberta numa rodada nova, e a entrevista volta ao questionamento. Sem LLM: só a resposta da área
-        incorpora o ajuste. `afeta` são requisitos da própria entrevista."""
         motivo = self.redator.redigir(motivo).texto.strip()
         if not motivo:
             raise ValueError(f"{entrevista_id}: informe o motivo da devolução")
@@ -1590,8 +1577,6 @@ class Estudio:
         return r
 
     def rejeicao_travada(self, ws: Workspace, requisito: Requisito) -> str:
-        """Por que o requisito não pode ser rejeitado agora, ou "" quando pode. Sem entrevista dona, nenhum desfecho
-        o inclui, e a rejeição fica livre."""
         dona = entrevista_dona(requisito, *self._origens(ws))
         if dona is None:
             return ""
@@ -1621,8 +1606,6 @@ class Estudio:
     def _verificar_aceite(
         self, ws: Workspace, usuario: Usuario, entrevista: Entrevista
     ) -> tuple[StatusEntrevista, DesfechoDoAceite]:
-        """O que recusa o aceite, checado antes do modelo e de novo sob a trava, antes de gravar: o estado e o papel,
-        a separação de funções e o desfecho de agora diferente do confirmado. Devolve o estado novo e o desfecho."""
         novo = ENTREVISTA.disparar(entrevista.status, "aceitar", usuario.papeis)
         if usuario.login in self.participantes_da_entrevista(ws, entrevista):
             raise ParticipouDaEntrevista(
@@ -1634,14 +1617,11 @@ class Estudio:
         return novo, desfecho
 
     def verificar_aceite(self, usuario: Usuario, projeto_id: str, entrevista_id: str) -> None:
-        """Recusa já, sem chamar o modelo, o aceite que `aceitar` recusaria."""
         ws = self.workspace(projeto_id)
         with ws.exclusivo():
             self._verificar_aceite(ws, usuario, ws.ler_entrevista(entrevista_id))
 
     def desfecho_do_aceite(self, ws: Workspace, entrevista: Entrevista) -> DesfechoDoAceite:
-        """O desfecho que o aceite aprova e o que mudou nele desde a confirmação. Uma decisão de outra entrevista,
-        por exemplo, muda um requisito em rascunho desta."""
         atual = self.desfecho(ws, entrevista)
         try:
             gravado = ws.ler_desfecho(entrevista.id)
@@ -1650,16 +1630,11 @@ class Estudio:
         return DesfechoDoAceite(gravado, True, diferencas(gravado, atual))
 
     def _base_do_aceite(self, ws: Workspace, entrevista: Entrevista) -> tuple[Desfecho, list[Diagrama]]:
-        """O desfecho e, como ilustração, os diagramas que já apontam para os requisitos dele."""
         d = self._desfecho(ws, entrevista)
         ids = {r.id for r in d.requisitos}
         return d, [x for x in ws.listar_diagramas() if set(x.requisitos) & ids]
 
     def aceitar(self, usuario: Usuario, projeto_id: str, entrevista_id: str) -> ResultadoAceite:
-        """Aceite formal da entrevista. O modelo gera os diagramas definitivos do desfecho, fora da trava; depois,
-        num só commit marcado pela tag `aceite/<ENT>`, os requisitos em rascunho são aprovados e entram os
-        diagramas, o `aceite.yaml` e o evento. O que recusa o aceite é checado antes do modelo e de novo depois
-        dele, sob a trava. Se a geração falha, nada é aceito."""
         ws = self.workspace(projeto_id)
         with ws.exclusivo():
             entrevista = ws.ler_entrevista(entrevista_id)
@@ -1733,8 +1708,6 @@ class Estudio:
         return ResultadoAceite(aceite, ids, self._enviar(ws, usuario, entrevista_id, aceite.tag))
 
     def _enviar(self, ws: Workspace, usuario: Usuario, entrevista_id: str, tag: str) -> Envio:
-        """Push do HEAD e das tags ao `origin`, se houver. A falha não desfaz nada: fica no evento e volta na tela,
-        que oferece o reenvio."""
         if not ws.tem_remote():
             return Envio(EstadoEnvio.SEM_REMOTE)
         try:
@@ -1751,14 +1724,12 @@ class Estudio:
         return envio
 
     def enviar(self, usuario: Usuario, projeto_id: str, entrevista_id: str) -> Envio:
-        """Reenvia ao remoto o repositório da entrevista aceita, depois de uma falha."""
         ws = self.workspace(projeto_id)
         ENTREVISTA.disparar(ws.ler_entrevista(entrevista_id).status, "enviar", usuario.papeis)
         notificar("enviar")
         return self._enviar(ws, usuario, entrevista_id, ws.ler_aceite(entrevista_id).tag)
 
     def situacao_envio(self, projeto_id: str, entrevista_id: str) -> Envio:
-        """O último envio da entrevista ao remoto, como a tela de aceite o mostra."""
         ws = self.workspace(projeto_id)
         if not ws.tem_remote():
             return Envio(EstadoEnvio.SEM_REMOTE)
@@ -1779,11 +1750,9 @@ class Estudio:
         )
 
     def desfecho(self, ws: Workspace, entrevista: Entrevista) -> str:
-        """O desfecho de agora, byte a byte o que a confirmação gravaria."""
         return escrever(self._desfecho(ws, entrevista))
 
     def bloqueios(self, ws: Workspace, entrevista: Entrevista) -> list[Bloqueio]:
-        """O que hoje impede a área de confirmar o entendimento da entrevista (`questionamento.bloqueios`)."""
         return bloqueios(
             ws.listar_perguntas(entrevista.id),
             self.requisitos_da_entrevista(ws, entrevista),
