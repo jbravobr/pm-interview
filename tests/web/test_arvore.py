@@ -72,6 +72,7 @@ def test_arvore_com_dag_alteracao_previa_e_confirmacao(nav: Navegador, app):
     assert "serão reabertas" in previa and "Ficam suspensas" in previa
     reabertas = previa.split('id="t-reabertas"')[1].split("</ul>")[0]
     assert "PRG-0004" in reabertas and "PRG-0005" in reabertas and "PRG-0006" not in reabertas
+    assert "0 requisito(s) voltam a rascunho. Fica tudo" in previa, "sem requisitos, sem as outras cláusulas"
     assert ws.ler_pergunta("PRG-0004").status is StatusPergunta.RESPONDIDA, "a prévia não grava"
 
     nav.entrar("ana")
@@ -104,11 +105,20 @@ def test_previa_separa_os_requisitos_pelo_momento_em_que_voltam_a_rascunho(nav: 
     _responder_tudo(nav, app, base)
     with ws.transacao(ANA, "teste: requisitos aprovados") as w:
         p2, p4 = w.ler_pergunta("PRG-0002"), w.ler_pergunta("PRG-0004")
-        certo, possivel, reaberta, *_ = (r for r in w.listar_requisitos() if r.id not in p2.afeta)
-        w.salvar_pergunta(p2.model_copy(update={"afeta": [*p2.afeta, possivel.id]}))
-        for r, decisoes in ((certo, [p2.decisao_id]), (possivel, []), (reaberta, [p4.decisao_id])):
+        livres = [r for r in w.listar_requisitos() if r.id not in p2.afeta]
+        certo, possivel_e_depois, *outros = livres[:7]
+        so_possiveis, so_depois = outros[:2], outros[2:]
+        decisoes = {
+            certo.id: [p2.decisao_id, p4.decisao_id],
+            possivel_e_depois.id: [p4.decisao_id],
+            **{r.id: [] for r in so_possiveis},
+            **{r.id: [p4.decisao_id] for r in so_depois},
+        }
+        afeta = [certo.id, possivel_e_depois.id, *(r.id for r in so_possiveis)]
+        w.salvar_pergunta(p2.model_copy(update={"afeta": [*p2.afeta, *afeta]}))
+        for r in livres[:7]:
             w.salvar_requisito(
-                r.model_copy(update={"status": StatusRequisito.APROVADO, "decisoes": decisoes})
+                r.model_copy(update={"status": StatusRequisito.APROVADO, "decisoes": decisoes[r.id]})
             )
 
     r = nav.post(
@@ -119,27 +129,31 @@ def test_previa_separa_os_requisitos_pelo_momento_em_que_voltam_a_rascunho(nav: 
     _, previa = concluir(nav, app, r)
 
     def secao(rotulo: str) -> str:
-        return previa.split(f'id="t-revisar-{rotulo}"')[1].split("</div>")[0]
+        return previa.split(f'id="t-{rotulo}"')[1].split("</div>")[0]
 
-    assert "PRG-0004" in previa.split('id="t-reabertas"')[1].split("</ul>")[0]
-    suspensas = previa.split('id="t-suspensas"')[1].split("</div>")[0]
-    assert "PRG-0006" in suspensas
+    def requisitos(rotulo: str) -> list[str]:
+        return sorted(re.findall(r'/requisitos/([A-Z]+-\d{4})"', secao(f"revisar-{rotulo}")))
+
+    assert requisitos("certos") == [certo.id]
+    assert requisitos("possiveis") == sorted([possivel_e_depois.id, *(r.id for r in so_possiveis)])
+    assert requisitos("reabertas") == sorted([possivel_e_depois.id, *(r.id for r in so_depois)])
+    assert re.search(r"Voltam a rascunho</span>.*?kpi-valor\">(\d+)<", previa, re.DOTALL).group(1) == "1"
+    assert "PRG-0004" in secao("reabertas")
+    dialogo = re.search(r'data-confirmar="([^"]*)"', previa).group(1)
+    assert (
+        "2 pergunta(s) voltam para a área e 1 requisito(s) voltam a rascunho;"
+        " outros 3 voltam se a incorporação os mudar;"
+        " 4 voltam se a pergunta reaberta que cada um cita for respondida de novo."
+    ) in dialogo
+    assert "validação" not in previa
+    assert "na confirmação" in secao("revisar-certos")
+    assert "Na confirmação, perdem a aprovação se a incorporação" in secao("revisar-possiveis")
+    assert "voltam a rascunho se ela for respondida de novo" in secao("revisar-reabertas")
+    assert "PRG-0006" in secao("suspensas")
     assert (
         "Requisitos aprovados que citam a decisão de uma suspensa voltam a rascunho se ela for reaberta"
-        " e respondida de novo." in suspensas
+        " e respondida de novo." in secao("suspensas")
     )
-    assert re.search(r"Voltam a rascunho</span>.*?kpi-valor\">1<", previa, re.DOTALL)
-    assert "validação" not in previa
-    grupos = {"certos": certo.id, "possiveis": possivel.id, "reabertas": reaberta.id}
-    for rotulo, rid in grupos.items():
-        assert [rid] == [i for i in grupos.values() if i in secao(rotulo)], rotulo
-    assert "na confirmação" in secao("certos")
-    assert "Na confirmação, perdem a aprovação se a incorporação da nova resposta os mudar" in secao("possiveis")
-    assert "Continuam aprovados" not in secao("reabertas")
-    assert "voltam a rascunho se ela for respondida de novo" in secao("reabertas")
-    assert "a área" not in secao("reabertas")
-    assert "1 requisito(s) voltam a rascunho" in previa
-    assert "voltam se a pergunta reaberta que cada um cita for respondida de novo." in previa
 
 
 def test_alterar_depois_de_aceita_pela_web(nav: Navegador, app):
