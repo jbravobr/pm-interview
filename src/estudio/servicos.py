@@ -265,8 +265,10 @@ class AvaliacaoAlteracao:
     motivo: str  # já redigido
     impacto: Impacto
     previsao: Cascata
-    # Aprovados ligados. Os que citam a decisão substituída voltam a rascunho; os outros, se a incorporação os mudar.
-    revisar: list[str]
+    # Requisitos aprovados que voltam a rascunho, cada um num grupo só, pela regra de `_incorporar`.
+    revisar_certos: list[str]  # citam a decisão substituída: voltam na confirmação
+    revisar_possiveis: list[str]  # afetados pela pergunta: voltam na confirmação se a incorporação os mudar
+    revisar_reabertas: list[str]  # citam a decisão de uma reaberta: voltam quando ela for respondida de novo
     assinatura: str
     criada_em: datetime
 
@@ -1293,11 +1295,12 @@ class Estudio:
         previsao = aplicar_impacto(
             perguntas, [(p.id, v) for v in impacto.veredictos], por=usuario.login, agora=agora
         )
-        revisar = [
-            r.id
-            for r in ws.listar_requisitos()
-            if (r.id in p.afeta or (p.decisao_id and p.decisao_id in r.decisoes))
-            and r.status in REVISAR_NA_ALTERACAO
+        aprovados = [r for r in ws.listar_requisitos() if r.status in REVISAR_NA_ALTERACAO]
+        certos = [r.id for r in aprovados if p.decisao_id in r.decisoes]
+        possiveis = [r.id for r in aprovados if r.id in p.afeta and r.id not in certos]
+        revogadas = {q.decisao_id for q in perguntas if q.id in previsao.reabertas}
+        reabertas = [
+            r.id for r in aprovados if revogadas & set(r.decisoes) and r.id not in [*certos, *possiveis]
         ]
         avaliacao = AvaliacaoAlteracao(
             token=secrets.token_urlsafe(24),
@@ -1310,7 +1313,9 @@ class Estudio:
             motivo=motivo,
             impacto=impacto,
             previsao=previsao,
-            revisar=revisar,
+            revisar_certos=certos,
+            revisar_possiveis=possiveis,
+            revisar_reabertas=reabertas,
             assinatura=assinatura(perguntas),
             criada_em=agora,
         )

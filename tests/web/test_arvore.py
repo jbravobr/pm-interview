@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 
 from core.conftest import rejeitar_conflitos
 
-from estudio.domain.models import Papel, Pergunta, StatusEntrevista, StatusPergunta, Usuario
+from estudio.domain.models import Papel, Pergunta, StatusEntrevista, StatusPergunta, StatusRequisito, Usuario
 from estudio.web.apresentacao import arvore
 
 from .conftest import Navegador
@@ -96,6 +96,43 @@ def test_arvore_com_dag_alteracao_previa_e_confirmacao(nav: Navegador, app):
         "o fato da fonte também é alterável"
     )
     assert f'href="{base}/perguntas/PRG-0001/alterar">alterar' in anteriores
+
+
+def test_previa_separa_os_requisitos_pelo_momento_em_que_voltam_a_rascunho(nav: Navegador, app):
+    """Aprovados: um cita a decisão de PRG-0002, um só é afetado por ela e um cita a decisão de PRG-0004, que a
+    alteração de PRG-0002 reabre."""
+    _projeto, base, ws = _questionamento(nav, app)
+    nav.entrar("bruno")
+    _responder_tudo(nav, app, base)
+    with ws.transacao(ANA, "teste: requisitos aprovados") as w:
+        p2, p4 = w.ler_pergunta("PRG-0002"), w.ler_pergunta("PRG-0004")
+        certo, possivel, reaberta, *_ = (r for r in w.listar_requisitos() if r.id not in p2.afeta)
+        w.salvar_pergunta(p2.model_copy(update={"afeta": [*p2.afeta, possivel.id]}))
+        for r, decisoes in ((certo, [p2.decisao_id]), (possivel, []), (reaberta, [p4.decisao_id])):
+            w.salvar_requisito(
+                r.model_copy(update={"status": StatusRequisito.APROVADO, "decisoes": decisoes})
+            )
+
+    r = nav.post(
+        f"{base}/perguntas/PRG-0002/alterar/avaliar",
+        {"escolha-PRG-0002": "outra", "texto-PRG-0002": "Só os regulatórios.", "motivo": "Mudou o escopo."},
+        follow_redirects=False,
+    )
+    _, previa = concluir(nav, app, r)
+
+    def secao(rotulo: str) -> str:
+        return previa.split(f'id="t-revisar-{rotulo}"')[1].split("</div>")[0]
+
+    assert "PRG-0004" in previa.split('id="t-reabertas"')[1].split("</ul>")[0]
+    assert re.search(r"Voltam a rascunho</span>.*?kpi-valor\">1<", previa, re.DOTALL)
+    assert "validação" not in previa
+    grupos = {"certos": certo.id, "possiveis": possivel.id, "reabertas": reaberta.id}
+    for rotulo, rid in grupos.items():
+        assert [rid] == [i for i in grupos.values() if i in secao(rotulo)], rotulo
+    assert "na confirmação" in secao("certos")
+    assert "se a incorporação da nova resposta" in secao("possiveis")
+    assert "quando a área responder de novo" in secao("reabertas")
+    assert "1 requisito(s) voltam a rascunho" in previa
 
 
 def test_alterar_depois_de_aceita_pela_web(nav: Navegador, app):

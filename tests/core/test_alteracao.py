@@ -325,7 +325,8 @@ def test_alterar_resposta_na_entrevista_aceita_volta_requisito_e_entrevista(estu
     assert rid in aprovados and ws.ler_entrevista(ent).status is StatusEntrevista.ACEITA
 
     av = estudio.avaliar_alteracao(ana, projeto, P1, "2", "Alçada nova.")
-    assert av.revisar == [rid], "a pré-visualização mostra o requisito que perde a aprovação"
+    assert av.revisar_certos == [rid], "a pré-visualização mostra o requisito que perde a aprovação"
+    assert av.revisar_possiveis == []
     estudio.confirmar_alteracao(ana, projeto, av.token)
 
     assert ws.ler_requisito(rid).status is StatusRequisito.RASCUNHO
@@ -341,12 +342,13 @@ def test_aprovado_da_pergunta_reaberta_volta_a_rascunho_quando_ela_e_respondida_
     _responder_tudo(estudio, area, projeto, ent, ws)
     estudio.confirmar_entendimento(area, projeto, ent)
     estudio.aceitar(aprovador, projeto, ent)
-    r2, r4 = (ws.ler_pergunta(p).afeta[0] for p in (P2, P4))
+    r1, r2, r4 = (ws.ler_pergunta(p).afeta[0] for p in (P1, P2, P4))
     dec2 = ws.ler_pergunta(P2).decisao_id
     assert dec2 in ws.ler_requisito(r2).decisoes
 
     av = estudio.avaliar_alteracao(area, projeto, P1, "2", "Mudou a alçada.")
     assert sorted(av.previsao.reabertas) == [P2, P4]
+    assert (av.revisar_certos, av.revisar_possiveis, av.revisar_reabertas) == ([r1], [], [r2, r4])
     estudio.confirmar_alteracao(area, projeto, av.token)
 
     assert not ws.ler_decisao(dec2).vigente
@@ -431,7 +433,9 @@ def test_resposta_que_nao_muda_requisito_aprovado_o_mantem_aprovado(estudio, llm
     llm.trocar["incorporar_resposta"] = lambda dados: {**dados, "requisitos": []}
 
     _responder_tudo(estudio, area, projeto, ent2, ws)
-    estudio.alterar_resposta(area, projeto, sobre_rid, "2", "A área mudou de ideia.")
+    av = estudio.avaliar_alteracao(area, projeto, sobre_rid, "2", "A área mudou de ideia.")
+    assert (av.revisar_certos, av.revisar_possiveis) == ([], [rid]), "só volta se a incorporação o mudar"
+    estudio.confirmar_alteracao(area, projeto, av.token)
 
     assert ws.ler_requisito(rid) == aprovado
     assert ws.ler_entrevista(ent1).status is StatusEntrevista.ACEITA
@@ -449,7 +453,8 @@ def test_alteracao_revisa_aprovado_que_cita_a_decisao_substituida_mesmo_sem_o_ll
     llm.trocar["incorporar_resposta"] = lambda dados: {**dados, "requisitos": []}
 
     av = estudio.avaliar_alteracao(area, projeto, sobre_rid, "2", "A área mudou de ideia.")
-    assert av.revisar == [rid], "a prévia mostra o requisito que cita a decisão substituída"
+    assert av.revisar_certos == [rid], "a prévia mostra o requisito que cita a decisão substituída"
+    assert av.revisar_possiveis == [] and av.revisar_reabertas == []
     estudio.confirmar_alteracao(area, projeto, av.token)
 
     assert ws.ler_requisito(rid).status is StatusRequisito.RASCUNHO
