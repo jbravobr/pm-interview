@@ -426,20 +426,25 @@ class Workspace:
             if atual is not None and atual.gerenciado:
                 self._git("remote", "remove", "origin")
 
-    def push(self, credencial: CredencialGit | None = None) -> bool:
+    def push(self, url: str | None = None, credencial: CredencialGit | None = None) -> bool:
+        """Envia o HEAD e as tags a `url`, e o header da credencial vale só para ela. Sem `url`, vai ao origin
+        posto à mão, que não leva credencial do Estúdio. `False` quando não há para onde enviar."""
         with self._trava:
-            if not self.tem_remote():
+            if url is None and not self.tem_remote():
                 return False
             ramo = self._git("symbolic-ref", "-q", "HEAD").strip()
             commit = self.head()
-            pares = [
-                u.partition(" ")[::2]
-                for u in self._git("config", "--get-regexp", r"^remote\.origin\.(push)?url$").splitlines()
-            ]
-        segredos = {s for _, u in pares for s in credenciais(u)}
+            do_origin = (
+                []
+                if url is not None
+                else self._git("config", "--get-regexp", r"^remote\.origin\.(push)?url$").splitlines()
+            )
+        segredos = {
+            s for u in [url or "", *(linha.partition(" ")[2] for linha in do_origin)] for s in credenciais(u)
+        }
         _rodar_remoto(
-            ["push", "-q", "--follow-tags", "origin", f"{commit}:{ramo}"],
-            _ambiente_git(credencial, dict(pares).get("remote.origin.url", "")),
+            ["push", "-q", "--follow-tags", url or "origin", f"{commit}:{ramo}"],
+            _ambiente_git(credencial, url or ""),
             segredos | (credencial.segredos() if credencial else set()),
             self.dir,
         )

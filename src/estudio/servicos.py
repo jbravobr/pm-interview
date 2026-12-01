@@ -1848,10 +1848,13 @@ class Estudio:
             repositorio = self.repositorio(com_credencial=True)
             credencial = repositorio.credencial
             segredos = credencial.segredos() if credencial is not None else set()
+            url = repositorio.url(ws.slug)
             self._alinhar(ws, repositorio, usuario)
             if automatico and not repositorio.push_no_aceite:
-                return Envio(EstadoEnvio.PENDENTE if ws.tem_remote() else EstadoEnvio.SEM_REMOTE)
-            if not ws.push(credencial):
+                return Envio(EstadoEnvio.PENDENTE if url or ws.tem_remote() else EstadoEnvio.SEM_REMOTE)
+            # A URL e a credencial vêm da mesma leitura da configuração: o push não relê o `.git/config`, que
+            # outro admin pode ter apontado para outro servidor nesse meio-tempo.
+            if not ws.push(url, credencial):
                 return Envio(EstadoEnvio.SEM_REMOTE)
             envio = Envio(EstadoEnvio.ENVIADO, em=self.relogio())
         except ErroWorkspace as e:

@@ -76,7 +76,7 @@ def test_push_leva_a_credencial_so_no_header_do_processo(ws, tmp_path, monkeypat
         _git(ws.dir, "remote", "add", "origin", srv.url("credito-pj.git"))
         vistos = _espiar(monkeypatch, "push")
 
-        assert ws.push(CredencialGit("Basic", SecretStr(TOKEN))) is True
+        assert ws.push(srv.url("credito-pj.git"), CredencialGit("Basic", SecretStr(TOKEN))) is True
 
     assert _git(remoto, "rev-parse", "main") == ws.head()
     assert srv.recebidos and set(srv.recebidos) == {BASIC_AZURE}, "todo pedido leva o header"
@@ -96,7 +96,7 @@ def test_credencial_recusada_vira_erro_sem_o_token(ws, tmp_path):
         _git(ws.dir, "remote", "add", "origin", srv.url("credito-pj.git"))
 
         with pytest.raises(ErroWorkspace, match="git push falhou") as falha:
-            ws.push(CredencialGit("Basic", SecretStr(TOKEN)))
+            ws.push(srv.url("credito-pj.git"), CredencialGit("Basic", SecretStr(TOKEN)))
 
     assert TOKEN not in str(falha.value) and BASIC_AZURE.split()[-1] not in str(falha.value)
 
@@ -170,7 +170,7 @@ def test_redirecionamento_para_outro_servidor_nao_leva_a_credencial(ws, tmp_path
         url = f"{configurado}/credito-pj.git"
         _git(ws.dir, "remote", "add", "origin", url)
         falhas = []
-        for operacao in (lambda: listar_remoto(url, credencial), lambda: ws.push(credencial)):
+        for operacao in (lambda: listar_remoto(url, credencial), lambda: ws.push(url, credencial)):
             try:
                 operacao()
             except FalhaRemota as e:

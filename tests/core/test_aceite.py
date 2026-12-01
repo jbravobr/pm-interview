@@ -649,7 +649,7 @@ def test_erro_inesperado_no_envio_fica_registrado_e_o_aceite_continua_gravado(
     projeto, ent, ws = confirmada
     _git(ws.dir, "remote", "add", "origin", str(tmp_path / "remoto.git"))
 
-    def quebra(self, credencial=None):
+    def quebra(self, *args, **kw):
         raise OSError("disco cheio")
 
     monkeypatch.setattr(Workspace, "push", quebra)
@@ -875,3 +875,37 @@ def test_situacao_do_envio_so_le_e_nao_grava_no_git_config(estudio, confirmada, 
 
     assert estudio.situacao_envio(projeto.id, ent.id) == Envio(EstadoEnvio.PENDENTE)
     assert (ws.dir / ".git" / "config").read_bytes() == antes
+
+
+def test_troca_de_servidor_no_meio_do_envio_nao_leva_o_token_antigo_ao_servidor_novo(
+    estudio, confirmada, aprovador, tmp_path, monkeypatch
+):
+    projeto, ent, ws = confirmada
+    basic_novo = "Basic " + base64.b64encode(b":token-do-servidor-novo").decode()
+    with (
+        servidor_git(tmp_path / "antigo", BASIC) as antigo,
+        servidor_git(tmp_path / "novo", basic_novo) as novo,
+    ):
+        remoto = antigo.criar(f"{projeto.id}.git")
+        novo.criar(f"{projeto.id}.git")
+        _configurar(estudio, tmp_path, antigo.url("{projeto}.git"), push=False)
+        estudio.aceitar(aprovador, projeto.id, ent.id)
+        push = Workspace.push
+
+        def admin_troca_o_servidor_antes_do_push(self, *args, **kw):
+            estudio.configuracao.salvar_repositorio(
+                ADMIN,
+                provedor="azure_repos",
+                modelo_url=novo.url("{projeto}.git"),
+                credencial=TrocarCredencial(SecretStr("token-do-servidor-novo")),
+                push_no_aceite=False,
+            )
+            estudio.alinhar_remotos(ADMIN)
+            return push(self, *args, **kw)
+
+        monkeypatch.setattr(Workspace, "push", admin_troca_o_servidor_antes_do_push)
+
+        envio = estudio.enviar(aprovador, projeto.id, ent.id)
+
+    assert BASIC not in novo.recebidos, "o token do servidor antigo não vai ao novo"
+    assert envio.estado is EstadoEnvio.ENVIADO and _git(remoto, "rev-parse", "main") == ws.head()
