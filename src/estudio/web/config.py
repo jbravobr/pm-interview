@@ -69,6 +69,10 @@ class ConfiguracaoWeb(BaseSettings):
         return self
 
 
+def nome_dev(login: str) -> str:
+    return _NOMES.get(login, login.capitalize())
+
+
 def usuarios_dev(texto: str) -> dict[str, Usuario]:
     """`login=papel[+papel],...` vira os usuários do login de desenvolvimento."""
     usuarios: dict[str, Usuario] = {}
@@ -77,7 +81,7 @@ def usuarios_dev(texto: str) -> dict[str, Usuario]:
         try:
             usuario = Usuario(
                 login=login.strip(),
-                nome=_NOMES.get(login.strip(), login.strip().capitalize()),
+                nome=nome_dev(login.strip()),
                 papeis=frozenset(Papel(p.strip()) for p in papeis.split("+") if p.strip()),
             )
         except ValueError as e:

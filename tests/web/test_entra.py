@@ -21,6 +21,7 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.x509.oid import NameOID
 from fastapi.testclient import TestClient
 
+from estudio.config.permissoes import Concessao
 from estudio.connectors import ConfiguracaoConectores
 from estudio.domain.models import Papel, Usuario
 from estudio.llm import ConfiguracaoLLM
@@ -534,3 +535,39 @@ def test_tenant_desconhecido_e_rede_fora_viram_502_com_causa_distinta(tmp_path, 
     idp.fora_do_ar = True
     r = TestClient(_app(_cfg(tmp_path), idp, eventos), base_url="https://testserver").get("/entrar")
     assert r.status_code == 502 and "não respondeu" in r.text
+
+
+def test_permissoes_salvas_dao_papel_por_pessoa_grupo_e_app_role_no_proximo_login(tmp_path, idp, eventos):
+    app = _app(_cfg(tmp_path), idp, eventos)
+    cliente = TestClient(app, base_url="https://testserver")
+    idp.claims = {"groups": [GRUPO_AREA], "roles": ["Estudio.Analista"]}
+    assert _entrar(cliente, idp).status_code == 303
+    assert _sessao(cliente)["usuario"]["papeis"] == ["area"]
+
+    admin = Usuario(login="admin", nome="Administração", papeis=frozenset({Papel.ADMIN}))
+    app.state.estudio.configuracao.salvar_permissoes(
+        admin,
+        [
+            Concessao(tipo="usuario", valor=OID.upper(), papeis=frozenset({Papel.APROVADOR})),
+            Concessao(tipo="grupo", valor=GRUPO_AREA, papeis=frozenset({Papel.ADMIN})),
+            Concessao(tipo="app_role", valor="Estudio.Analista", papeis=frozenset({Papel.AREA})),
+        ],
+        modo="entra",
+        base=app.state.permissoes_base,
+    )
+    assert cliente.get("/configuracoes/llm").status_code == 403, "a sessão aberta segue com os papéis do login"
+
+    cliente.cookies.clear()
+    assert _entrar(cliente, idp).status_code == 303
+    assert sorted(_sessao(cliente)["usuario"]["papeis"]) == ["admin", "aprovador", "area"]
+    assert cliente.get("/configuracoes/llm").status_code == 200
+
+
+def test_papeis_da_instalacao_viram_a_base_das_permissoes(tmp_path, idp, eventos):
+    app = _app(_cfg(tmp_path), idp, eventos)
+
+    assert {(c.tipo, c.valor) for c in app.state.permissoes_base} == {
+        ("grupo", GRUPO_AREA),
+        ("app_role", "Estudio.Aprovador"),
+        ("app_role", "Estudio.Admin"),
+    }

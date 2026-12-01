@@ -14,13 +14,14 @@ from __future__ import annotations
 
 import secrets
 import time
-from collections.abc import Callable, Mapping, MutableMapping
+from collections.abc import Callable, Mapping, MutableMapping, Sequence
 from dataclasses import dataclass
 from datetime import timedelta
 from typing import Any, Protocol
 
 from pydantic import ValidationError
 
+from estudio.config.permissoes import Concessao
 from estudio.domain.models import Usuario
 
 Sessao = MutableMapping[str, Any]
@@ -31,6 +32,12 @@ _CHAVE_EXPIRA = "expira"
 
 ANONIMO = "anonimo"
 RegistrarEvento = Callable[[str, str, Mapping[str, object]], None]
+# As permissões salvas na tela de Configurações, lidas a cada login: a mudança vale no próximo login da pessoa.
+Permissoes = Callable[[], Sequence[Concessao]]
+
+
+def sem_permissoes() -> Sequence[Concessao]:
+    return ()
 
 
 def sem_registro(acao: str, usuario: str, detalhes: Mapping[str, object]) -> None:
@@ -86,18 +93,32 @@ class Autenticacao(Protocol):
 
 
 class AutenticacaoDev:
-    """Sandbox: a pessoa escolhe um dos usuários configurados em `ESTUDIO_USUARIOS_DEV`."""
+    """Sandbox: a pessoa escolhe um dos usuários de `ESTUDIO_USUARIOS_DEV` ou um login incluído nas permissões."""
 
     origem_externa = None
 
-    def __init__(self, usuarios: Mapping[str, Usuario]):
+    def __init__(
+        self,
+        usuarios: Mapping[str, Usuario],
+        permissoes: Permissoes = sem_permissoes,
+        nome: Callable[[str], str] = str,
+    ):
         self._usuarios = dict(usuarios)
+        self._permissoes = permissoes
+        self._nome = nome
+
+    def _todos(self) -> dict[str, Usuario]:
+        todos = dict(self._usuarios)
+        for c in self._permissoes():
+            atual = todos.get(c.valor) or Usuario(login=c.valor, nome=self._nome(c.valor), papeis=frozenset())
+            todos[c.valor] = atual.model_copy(update={"papeis": atual.papeis | c.papeis})
+        return todos
 
     def iniciar(self, sessao: Sessao) -> Escolher:
-        return Escolher(list(self._usuarios.values()))
+        return Escolher(list(self._todos().values()))
 
     def concluir(self, sessao: Sessao, parametros: Mapping[str, str]) -> Usuario:
-        usuario = self._usuarios.get(parametros.get("login", ""))
+        usuario = self._todos().get(parametros.get("login", ""))
         if usuario is None:
             raise LoginInvalido("usuário de desenvolvimento desconhecido")
         return usuario

@@ -24,7 +24,7 @@ import threading
 import time
 import unicodedata
 import uuid
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated, Any, Literal
@@ -37,8 +37,17 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric.rsa import RSAPrivateKey
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError
 
+from estudio.config.permissoes import Concessao
 from estudio.domain.models import Papel, Usuario
-from estudio.web.auth import LoginInvalido, ProvedorIndisponivel, Redirecionar, SemAcesso, Sessao
+from estudio.web.auth import (
+    LoginInvalido,
+    Permissoes,
+    ProvedorIndisponivel,
+    Redirecionar,
+    SemAcesso,
+    Sessao,
+    sem_permissoes,
+)
 from estudio.web.config import ConfiguracaoInvalida, ConfiguracaoWeb
 
 log = logging.getLogger("estudio.web")
@@ -69,9 +78,34 @@ def _guid(texto: str) -> bool:
 
 @dataclass(frozen=True)
 class RegraPapel:
-    claim: Literal["groups", "roles"]
+    claim: Literal["groups", "roles", "oid"]
     valor: str
     papel: Papel
+
+
+_CLAIM_DA_CONCESSAO: dict[str, Literal["groups", "roles", "oid"]] = {
+    "grupo": "groups",
+    "app_role": "roles",
+    "usuario": "oid",
+}
+_CONCESSAO_DO_CLAIM = {claim: tipo for tipo, claim in _CLAIM_DA_CONCESSAO.items()}
+
+
+def regras_das_permissoes(concessoes: Sequence[Concessao]) -> tuple[RegraPapel, ...]:
+    return tuple(
+        RegraPapel(_CLAIM_DA_CONCESSAO[c.tipo], c.valor, papel)
+        for c in concessoes
+        if c.tipo in _CLAIM_DA_CONCESSAO
+        for papel in c.papeis
+    )
+
+
+def concessoes_das_regras(regras: Sequence[RegraPapel]) -> list[Concessao]:
+    """As regras de `ESTUDIO_ENTRA_PAPEIS` como concessões, para a tela de permissões e a contagem de papéis."""
+    return [
+        Concessao(tipo=_CONCESSAO_DO_CLAIM[r.claim], valor=r.valor, papeis=frozenset({r.papel}))
+        for r in regras
+    ]
 
 
 @dataclass(frozen=True)
@@ -257,7 +291,11 @@ def usuario_de(identidade: Identidade, regras: tuple[RegraPapel, ...]) -> Usuari
             "(claim roles) em vez de grupo.",
             login=login,
         )
-    presentes = {"groups": {g.lower() for g in identidade.groups}, "roles": identidade.roles}
+    presentes = {
+        "groups": {g.lower() for g in identidade.groups},
+        "roles": identidade.roles,
+        "oid": {identidade.oid.lower()},
+    }
     papeis = frozenset(r.papel for r in regras if r.valor in presentes[r.claim])
     if not papeis:
         raise SemAcesso(
@@ -437,9 +475,10 @@ class ProvedorEntra:
 class AutenticacaoEntra:
     origem_externa = AUTORIDADE
 
-    def __init__(self, cfg: ConfigEntra, http: httpx.Client):
+    def __init__(self, cfg: ConfigEntra, http: httpx.Client, permissoes: Permissoes = sem_permissoes):
         self._cfg = cfg
         self._provedor = ProvedorEntra(cfg, http)
+        self._permissoes = permissoes
 
     def iniciar(self, sessao: Sessao) -> Redirecionar:
         autorizacao = self._provedor.metadados().authorization_endpoint
@@ -468,7 +507,8 @@ class AutenticacaoEntra:
         if not codigo:
             raise LoginInvalido("o retorno do Entra ID veio sem código de autorização")
         id_token = self._provedor.trocar_codigo(codigo, transacao.verificador)
-        return usuario_de(self._provedor.validar(id_token, transacao.nonce), self._cfg.regras)
+        regras = self._cfg.regras + regras_das_permissoes(self._permissoes())
+        return usuario_de(self._provedor.validar(id_token, transacao.nonce), regras)
 
     def url_saida(self) -> str:
         """Sem `post_logout_redirect_uri`: ele exigiria registrar mais um redirect URI no app."""
