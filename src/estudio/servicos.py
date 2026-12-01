@@ -153,6 +153,14 @@ class DesfechoDivergente(Exception):
         )
 
 
+class DesfechoDesatualizado(Exception):
+    def __init__(self, entrevista_id: str):
+        super().__init__(
+            f"{entrevista_id}: o desfecho mudou desde que a tela foi aberta; nada foi gravado. Recarregue a tela e "
+            "leia o desfecho de novo."
+        )
+
+
 class ProjetoMudou(ErroWorkspace):
     """Outra operação gravou no projeto durante a fase longa (LLM, rastreador): nada desta foi gravado."""
 
@@ -1504,7 +1512,9 @@ class Estudio:
         except NaoEncontrado:
             return None
 
-    def confirmar_entendimento(self, usuario: Usuario, projeto_id: str, entrevista_id: str) -> Entrevista:
+    def confirmar_entendimento(
+        self, usuario: Usuario, projeto_id: str, entrevista_id: str, desfecho_sha256: str | None = None
+    ) -> Entrevista:
         ws = self.workspace(projeto_id)
         with ws.exclusivo():
             entrevista = ws.ler_entrevista(entrevista_id)
@@ -1514,6 +1524,8 @@ class Estudio:
                 raise ConfirmacaoBloqueada(entrevista_id, pendentes)
             d = self._desfecho(ws, entrevista)
             desfecho = escrever(d)
+            if desfecho_sha256 is not None and desfecho_sha256 != sha256(desfecho):
+                raise DesfechoDesatualizado(entrevista_id)
             entrevista = entrevista.model_copy(update={"status": novo})
             with ws.transacao(usuario, f"confirmar({entrevista_id}): entendimento confirmado") as w:
                 w.salvar_entrevista(entrevista)
@@ -1645,7 +1657,7 @@ class Estudio:
         return participantes(log_do_projeto(ws).consultar(entrevista_id=entrevista.id), entrevista.id)
 
     def _verificar_aceite(
-        self, ws: Workspace, usuario: Usuario, entrevista: Entrevista
+        self, ws: Workspace, usuario: Usuario, entrevista: Entrevista, desfecho_sha256: str | None
     ) -> tuple[StatusEntrevista, DesfechoDoAceite]:
         novo = ENTREVISTA.disparar(entrevista.status, "aceitar", usuario.papeis)
         if usuario.login in self.participantes_da_entrevista(ws, entrevista):
@@ -1655,12 +1667,16 @@ class Estudio:
         desfecho = self.desfecho_do_aceite(ws, entrevista)
         if desfecho.divergencias:
             raise DesfechoDivergente(entrevista.id, desfecho.divergencias)
+        if desfecho_sha256 is not None and desfecho_sha256 != sha256(desfecho.texto):
+            raise DesfechoDesatualizado(entrevista.id)
         return novo, desfecho
 
-    def verificar_aceite(self, usuario: Usuario, projeto_id: str, entrevista_id: str) -> None:
+    def verificar_aceite(
+        self, usuario: Usuario, projeto_id: str, entrevista_id: str, desfecho_sha256: str | None = None
+    ) -> None:
         ws = self.workspace(projeto_id)
         with ws.exclusivo():
-            self._verificar_aceite(ws, usuario, ws.ler_entrevista(entrevista_id))
+            self._verificar_aceite(ws, usuario, ws.ler_entrevista(entrevista_id), desfecho_sha256)
 
     def desfecho_do_aceite(self, ws: Workspace, entrevista: Entrevista) -> DesfechoDoAceite:
         atual = self._desfecho(ws, entrevista)
@@ -1684,11 +1700,13 @@ class Estudio:
         ids = {r.id for r in d.requisitos}
         return d, [x for x in ws.listar_diagramas() if set(x.requisitos) & ids]
 
-    def aceitar(self, usuario: Usuario, projeto_id: str, entrevista_id: str) -> ResultadoAceite:
+    def aceitar(
+        self, usuario: Usuario, projeto_id: str, entrevista_id: str, desfecho_sha256: str | None = None
+    ) -> ResultadoAceite:
         ws = self.workspace(projeto_id)
         with ws.exclusivo():
             entrevista = ws.ler_entrevista(entrevista_id)
-            self._verificar_aceite(ws, usuario, entrevista)
+            self._verificar_aceite(ws, usuario, entrevista, desfecho_sha256)
             base = self._base_do_aceite(ws, entrevista)
         desfecho, ilustracoes = base
         llm = self._llm_auditado(usuario, ws, entrevista_id)
@@ -1696,7 +1714,7 @@ class Estudio:
         notificar("gravar")
         with ws.exclusivo():
             entrevista = ws.ler_entrevista(entrevista_id)
-            novo, desfecho_aceito = self._verificar_aceite(ws, usuario, entrevista)
+            novo, desfecho_aceito = self._verificar_aceite(ws, usuario, entrevista, desfecho_sha256)
             if self._base_do_aceite(ws, entrevista) != base:
                 raise ProjetoMudou(
                     f"{entrevista_id}: os requisitos, as decisões ou os diagramas da entrevista mudaram enquanto o "

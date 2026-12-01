@@ -20,6 +20,7 @@ from estudio.servicos import (
     AcessoNegado,
     AvaliacaoInvalida,
     ConfirmacaoBloqueada,
+    DesfechoDesatualizado,
     DesfechoDivergente,
     ProjetoMudou,
 )
@@ -45,6 +46,7 @@ _MAPA: dict[type[BaseException], tuple[int, str, str | None]] = {
     TransicaoInvalida: (409, "Ação não permitida agora", ""),
     ConfirmacaoBloqueada: (409, "O portão de confirmação ainda tem bloqueios", ""),
     DesfechoDivergente: (409, "O desfecho mudou depois da confirmação", ""),
+    DesfechoDesatualizado: (409, "O desfecho mudou desde que a tela foi aberta", ""),
     PerguntaFechada: (409, "Pergunta já respondida", ""),
     AvaliacaoInvalida: (409, "Avaliação vencida ou desatualizada", ""),
     NaoEncontrado: (404, "Não encontrado", "O item pedido não existe neste projeto."),

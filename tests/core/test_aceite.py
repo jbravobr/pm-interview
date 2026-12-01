@@ -24,10 +24,11 @@ from estudio.domain.models import (
 from estudio.domain.states import TransicaoInvalida
 from estudio.llm import ErroProvedor, SaidaInvalida
 from estudio.llm.fake import LLMFake
-from estudio.pipeline.desfecho import Mudanca, impressao
+from estudio.pipeline.desfecho import Mudanca, impressao, sha256
 from estudio.prompts import ler_usuario
 from estudio.servicos import (
     DesfechoConfirmado,
+    DesfechoDesatualizado,
     DesfechoDivergente,
     DesfechoMontado,
     DesfechoSemImpressao,
@@ -489,6 +490,25 @@ def test_confirmada_antes_do_desfecho_gravado_aceita_com_o_desfecho_de_agora(
 
     assert ws.ler_em(f"entrevistas/{ent.id}/desfecho.md", aceite.tag) == atual
     assert aceite.desfecho_sha256 == hashlib.sha256(atual.encode()).hexdigest()
+
+
+def test_aceite_recusa_desfecho_diferente_do_que_a_tela_mostrou(estudio, llm, confirmada, aprovador, area):
+    projeto, ent, ws = confirmada
+    visto = sha256(ws.ler_desfecho(ent.id))
+    estudio.reabrir_questionamento(area, projeto.id, ent.id)
+    rejeitado = _rascunho_com_criterio(estudio, ws, ent.id)
+    estudio.transicionar_requisito(area, projeto.id, rejeitado.id, "rejeitar")
+    estudio.confirmar_entendimento(area, projeto.id, ent.id)
+    head, antes = ws.head(), len(llm.chamadas)
+
+    with pytest.raises(DesfechoDesatualizado, match="Recarregue a tela"):
+        estudio.verificar_aceite(aprovador, projeto.id, ent.id, visto)
+    with pytest.raises(DesfechoDesatualizado, match="Recarregue a tela"):
+        estudio.aceitar(aprovador, projeto.id, ent.id, visto)
+
+    assert llm.chamadas[antes:] == [] and ws.head() == head
+    aceito = estudio.aceitar(aprovador, projeto.id, ent.id, sha256(ws.ler_desfecho(ent.id)))
+    assert rejeitado.id not in aceito.aprovados
 
 
 def _pronto(agents: str) -> str:

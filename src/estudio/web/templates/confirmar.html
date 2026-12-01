@@ -36,6 +36,7 @@
   </div>
   <form method="post" action="{{ base }}/confirmar">
     {{ csrf_input(csrf) }}
+    <input type="hidden" name="desfecho" value="{{ desfecho_sha256 }}">
     <button class="botao" type="submit"{% if not pode_confirmar %} disabled aria-describedby="confirmar-ajuda"{% elif tarefa_ativa %} disabled aria-describedby="aviso-tarefa"{% endif %}>{{ ic("badge-check") }}Confirmar entendimento compartilhado</button>
   </form>
 </section>

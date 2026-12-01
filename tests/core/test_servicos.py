@@ -24,12 +24,14 @@ from estudio.domain.models import (
 from estudio.domain.states import TransicaoInvalida
 from estudio.llm import ConfiguracaoLLM
 from estudio.llm.fake import LLMFake
+from estudio.pipeline.desfecho import sha256
 from estudio.pipeline.questionamento import ConflitoAberto, SemCriterio, fronteira
 from estudio.pipeline.redact import RedatorRegexBR
 from estudio.servicos import (
     AcessoNegado,
     Arquivo,
     ConfirmacaoBloqueada,
+    DesfechoDesatualizado,
     Estudio,
     ParticipouDaEntrevista,
     entrevista_dona,
@@ -546,6 +548,31 @@ def test_confirmar_grava_o_desfecho_no_commit_e_o_sha_no_evento(estudio, ana, ar
     assert regravado != previa and f"| {outro} |" in regravado.split("### Rejeitados", 1)[1]
     segundo = estudio.auditoria(projeto.id).consultar(acao="entrevista.confirmar")[-1]
     assert segundo.detalhes["desfecho_sha256"] == hashlib.sha256(regravado.encode()).hexdigest()
+
+
+def test_confirmacao_recusa_desfecho_diferente_do_que_a_tela_mostrou(estudio, ana, area):
+    projeto = estudio.criar_projeto(
+        ana, nome="Tela velha", descricao="x", segmento="PJ", produtos=["capital de giro"]
+    )
+    ws = estudio.workspace(projeto.id)
+    ent = _respondida(estudio, ana, area, projeto.id, CASOS[0][0])
+    rejeitar_conflitos(estudio, area, projeto.id, ent.id)
+    visto = sha256(estudio.desfecho(ws, ws.ler_entrevista(ent.id)))
+    alvo = next(
+        r for r in estudio.requisitos_da_entrevista(ws, ent) if r.status is StatusRequisito.RASCUNHO
+    )
+    with ws.transacao(ana, "teste: requisito muda com a tela de confirmação aberta") as w:
+        w.salvar_requisito(alvo.model_copy(update={"descricao": "Descrição que a área não leu."}))
+
+    with pytest.raises(DesfechoDesatualizado, match="Recarregue a tela"):
+        estudio.confirmar_entendimento(area, projeto.id, ent.id, visto)
+
+    assert ws.ler_entrevista(ent.id).status is StatusEntrevista.EM_QUESTIONAMENTO
+    assert not estudio.auditoria(projeto.id).consultar(acao="entrevista.confirmar")
+    atual = sha256(estudio.desfecho(ws, ws.ler_entrevista(ent.id)))
+    assert estudio.confirmar_entendimento(area, projeto.id, ent.id, atual).status is (
+        StatusEntrevista.ENTENDIMENTO_CONFIRMADO
+    )
 
 
 def test_confirmacao_bloqueada_por_conflito_e_por_funcional_sem_criterio(estudio, ana, area):

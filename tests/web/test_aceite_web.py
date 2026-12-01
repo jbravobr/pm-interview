@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import subprocess
 from html import unescape
 
@@ -11,6 +12,7 @@ from fastapi.testclient import TestClient
 from estudio.connectors import ConfiguracaoConectores
 from estudio.domain.models import StatusEntrevista, StatusRequisito
 from estudio.llm import ConfiguracaoLLM
+from estudio.pipeline.desfecho import sha256
 from estudio.servicos import Arquivo
 from estudio.web.app import criar_app
 from estudio.web.config import ConfiguracaoWeb, usuarios_dev
@@ -110,3 +112,43 @@ def test_envio_que_falhou_aparece_na_tela_e_o_reenvio_completa(tmp_path):
     assert na_tag.stdout.strip() == ws.head()
     auditoria = nav.get(f"/projetos/{ws.slug}/auditoria").text
     assert "Envio ao repositório remoto" in auditoria and "Falhou: git push falhou" in unescape(auditoria)
+
+
+def _sha_da_tela(html: str) -> str:
+    return re.search(r'name="desfecho" value="([0-9a-f]{64})"', html).group(1)
+
+
+def test_aceitar_com_o_desfecho_de_uma_tela_velha_e_recusado(tmp_path):
+    app, ana, ws, nav, base = _confirmada(tmp_path)
+    estudio = app.state.estudio
+    visto = _sha_da_tela(nav.get(f"{base}/aceitar").text)
+    assert visto == sha256(ws.ler_desfecho("ENT-0001"))
+    estudio.reabrir_questionamento(ana, ws.slug, "ENT-0001")
+    rid = next(r.id for r in ws.listar_requisitos() if r.status is StatusRequisito.RASCUNHO)
+    estudio.transicionar_requisito(ana, ws.slug, rid, "rejeitar")
+    estudio.confirmar_entendimento(ana, ws.slug, "ENT-0001")
+
+    r = nav.post(f"{base}/aceitar", {"desfecho": visto}, follow_redirects=False)
+
+    assert r.status_code == 409 and "O desfecho mudou desde que a tela foi aberta" in r.text
+    assert app.state.tarefas.ativa(ws.slug) is None, "recusado antes de virar tarefa e de chamar o modelo"
+    assert ws.ler_entrevista("ENT-0001").status is StatusEntrevista.ENTENDIMENTO_CONFIRMADO
+
+
+def test_confirmar_com_o_desfecho_de_uma_tela_velha_e_recusado(tmp_path):
+    app, ana, ws, nav, base = _confirmada(tmp_path)
+    estudio = app.state.estudio
+    estudio.reabrir_questionamento(ana, ws.slug, "ENT-0001")
+    nav.entrar("ana")
+    visto = _sha_da_tela(nav.get(f"{base}/confirmar").text)
+    alvo = next(r for r in ws.listar_requisitos() if r.status is StatusRequisito.RASCUNHO)
+    with ws.transacao(ana, "teste: requisito muda com a tela de confirmação aberta") as w:
+        w.salvar_requisito(alvo.model_copy(update={"descricao": "Descrição que a área não leu."}))
+
+    r = nav.post(f"{base}/confirmar", {"desfecho": visto}, follow_redirects=False)
+
+    assert r.status_code == 409 and "O desfecho mudou desde que a tela foi aberta" in r.text
+    assert ws.ler_entrevista("ENT-0001").status is StatusEntrevista.EM_QUESTIONAMENTO
+    atual = _sha_da_tela(nav.get(f"{base}/confirmar").text)
+    assert nav.post(f"{base}/confirmar", {"desfecho": atual}).status_code == 200
+    assert ws.ler_entrevista("ENT-0001").status is StatusEntrevista.ENTENDIMENTO_CONFIRMADO

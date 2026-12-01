@@ -20,7 +20,7 @@ from estudio.domain.models import (
     Usuario,
 )
 from estudio.domain.states import ENTREVISTA
-from estudio.pipeline.desfecho import diferencas
+from estudio.pipeline.desfecho import diferencas, sha256
 from estudio.pipeline.ingest import EXTENSOES
 from estudio.pipeline.questionamento import PENDENTES, RESPONDIDAS, progresso
 from estudio.prompts import ACEITE
@@ -646,6 +646,7 @@ def confirmar_tela(
     ws = estudio.workspace(projeto_id)
     ent = ws.ler_entrevista(entrevista_id)
     base = _base(projeto_id, entrevista_id)
+    desfecho = estudio.desfecho(ws, ent)
     return pagina(
         request,
         "confirmar.html",
@@ -654,7 +655,8 @@ def confirmar_tela(
             "secao": "entrevistas",
             "e": ent,
             "base": base,
-            "desfecho": estudio.desfecho(ws, ent),
+            "desfecho": desfecho,
+            "desfecho_sha256": sha256(desfecho),
             **_portao(estudio, ws, ent, usuario),
             "tarefa_ativa": request.app.state.tarefas.ativa(projeto_id),
         },
@@ -670,7 +672,7 @@ def confirmar(
     estudio: EstudioDep,
 ) -> Response:
     exigir_projeto_livre(request, projeto_id)
-    estudio.confirmar_entendimento(usuario, projeto_id, entrevista_id)
+    estudio.confirmar_entendimento(usuario, projeto_id, entrevista_id, _desfecho_da_tela(request))
     avisar(request, "Entendimento compartilhado confirmado. A entrevista segue para o aceite.")
     return ir(_base(projeto_id, entrevista_id))
 
@@ -720,6 +722,7 @@ def aceitar_tela(
             "e": ent,
             "base": _base(projeto_id, entrevista_id),
             "desfecho": desfecho.texto,
+            "desfecho_sha256": sha256(desfecho.texto),
             "montado": isinstance(desfecho, DesfechoMontado),
             "mudancas": [(m, _href_do_item(projeto_id, m.id)) for m in mudancas],
             "divergencia": linhas_diff("\n".join(diff)),
@@ -739,6 +742,10 @@ def aceitar_tela(
             "tarefa_ativa": request.app.state.tarefas.ativa(projeto_id),
         },
     )
+
+
+def _desfecho_da_tela(request: Request) -> str | None:
+    return str(request.state.form.get("desfecho", "")) or None
 
 
 def _href_do_item(projeto_id: str, item_id: str) -> str:
@@ -776,11 +783,12 @@ def aceitar(
     estudio: EstudioDep,
 ) -> Response:
     exigir_projeto_livre(request, projeto_id)
-    estudio.verificar_aceite(usuario, projeto_id, entrevista_id)
+    visto = _desfecho_da_tela(request)
+    estudio.verificar_aceite(usuario, projeto_id, entrevista_id, visto)
     tela = _base(projeto_id, entrevista_id) + "/aceitar"
 
     def trabalho() -> Resultado:
-        r = estudio.aceitar(usuario, projeto_id, entrevista_id)
+        r = estudio.aceitar(usuario, projeto_id, entrevista_id, visto)
         a = r.aceite
         return Resultado(
             f"Entrevista aceita: {len(r.aprovados)} requisito(s) aprovado(s), {len(a.diagramas)} diagrama(s) "

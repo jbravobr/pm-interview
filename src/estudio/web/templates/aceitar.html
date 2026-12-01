@@ -76,6 +76,7 @@
     {% call aviso_custo(llm, base ~ "/custo") %}O aceite chama o modelo quatro vezes, uma por tipo de diagrama.{% endcall %}
     <form method="post" action="{{ base }}/aceitar">
       {{ csrf_input(csrf) }}
+      <input type="hidden" name="desfecho" value="{{ desfecho_sha256 }}">
       <button class="botao grande" type="submit"{% if tarefa_ativa %} disabled aria-describedby="aviso-tarefa"{% endif %} data-confirmar="Os requisitos em rascunho do desfecho são aprovados, o modelo gera os diagramas definitivos e a tag aceite/{{ e.id }} marca o commit. Cerca de 2 minutos com o modelo real." data-confirmar-titulo="Aceitar {{ e.id }}?" data-confirmar-acao="Aceitar">{{ ic("file-check") }}Aceitar entrevista</button>
     </form>
   </section>
