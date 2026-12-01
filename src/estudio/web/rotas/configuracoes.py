@@ -765,7 +765,6 @@ def _tela_permissoes(
             tipos=[(t, ROTULOS_QUEM[t]) for t in QUEM_POR_MODO[modo]],
             rotulos_quem=ROTULOS_QUEM,
             rotulos_papel={p.value: r for p, r in ROTULOS_PAPEL.items()},
-            sessao_horas=request.app.state.cfg_web.sessao_horas,
             erro=erro,
         ),
         status,
@@ -788,5 +787,5 @@ def salvar_permissoes(request: Request, admin: AdminDep, estudio: EstudioDep) ->
         )
     except ErroConfiguracao as e:
         return _tela_permissoes(request, estudio, linhas, ErroTela.de(e, "permissoes"), 400)
-    avisar(request, "Permissões salvas. Valem a partir do próximo login de cada pessoa.")
+    avisar(request, "Permissões salvas. Já valem, também para quem está dentro.")
     return ir("/configuracoes/permissoes")

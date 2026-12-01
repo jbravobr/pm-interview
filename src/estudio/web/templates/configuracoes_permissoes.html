@@ -27,7 +27,7 @@
     <div><dt>{{ selo("Administração", "papel", "shield-check") }}</dt><dd>Muda estas configurações e pode agir no lugar dos outros papéis.</dd></div>
   </dl>
   <p class="aviso aviso-info">{{ ic("lock") }}<span><strong>Regra fixa.</strong> Quem participou de uma entrevista não pode aceitá-la, nem quem tem o papel de administração. As etapas de cada entrevista e quem pode avançar cada uma também não mudam por aqui.</span></p>
-  <p class="aviso aviso-alerta">{{ ic("clock") }}<span><strong>As mudanças valem a partir do próximo login de cada pessoa.</strong> Quem já está dentro segue com os papéis de agora até sair ou até a sessão expirar, em até {{ sessao_horas }} horas.</span></p>
+  <p class="aviso aviso-info">{{ ic("clock") }}<span><strong>As mudanças valem na hora</strong>, também para quem já está dentro: o Estúdio confere os papéis a cada página.{% if modo == "entra" %} Só um grupo que ganhe papel agora espera o próximo login de quem já está dentro, porque a sessão guarda apenas os grupos que já davam papel na entrada.{% endif %}</span></p>
 </section>
 
 <section class="cartao" aria-labelledby="t-instalacao">

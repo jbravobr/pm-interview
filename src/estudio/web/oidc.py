@@ -40,6 +40,7 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError
 from estudio.config.permissoes import Concessao
 from estudio.domain.models import Papel, Usuario
 from estudio.web.auth import (
+    Entrada,
     LoginInvalido,
     Permissoes,
     ProvedorIndisponivel,
@@ -268,6 +269,18 @@ class Identidade(BaseModel):
     def overage(self) -> bool:
         """Mais grupos do que cabem no token: o Entra ID omite `groups` e aponta para o Graph."""
         return self.hasgroups or "groups" in self.claim_names
+
+    def para_sessao(self, grupos_com_regra: set[str]) -> dict[str, Any]:
+        """O que a sessão guarda. O cookie tem uns 4 KB e o token traz até 200 grupos: ficam só os grupos que têm
+        regra de papel no login. Um grupo que ganhe regra depois vale no próximo login de quem já está dentro."""
+        return {
+            "oid": self.oid,
+            "name": self.name,
+            "preferred_username": self.preferred_username,
+            "groups": sorted(g for g in self.groups if g.lower() in grupos_com_regra),
+            "roles": sorted(self.roles),
+            "hasgroups": self.overage,
+        }
 
 
 def login_de(identidade: Identidade) -> str:
@@ -500,7 +513,13 @@ class AutenticacaoEntra:
         }
         return Redirecionar(f"{autorizacao}?{urlencode(consulta)}")
 
-    def concluir(self, sessao: Sessao, parametros: Mapping[str, str]) -> Usuario:
+    def _regras(self) -> tuple[RegraPapel, ...]:
+        return self._cfg.regras + regras_das_permissoes(self._permissoes())
+
+    def usuario(self, identidade: Mapping[str, Any]) -> Usuario:
+        return usuario_de(Identidade.model_validate(identidade), self._regras())
+
+    def concluir(self, sessao: Sessao, parametros: Mapping[str, str]) -> Entrada:
         transacao = retirar_transacao(sessao, parametros.get("state", ""), time.time())
         if erro := parametros.get("error"):
             log.warning("Entra ID devolveu %s: %s", erro[:64], parametros.get("error_description", "")[:300])
@@ -509,8 +528,10 @@ class AutenticacaoEntra:
         if not codigo:
             raise LoginInvalido("o retorno do Entra ID veio sem código de autorização")
         id_token = self._provedor.trocar_codigo(codigo, transacao.verificador)
-        regras = self._cfg.regras + regras_das_permissoes(self._permissoes())
-        return usuario_de(self._provedor.validar(id_token, transacao.nonce), regras)
+        identidade = self._provedor.validar(id_token, transacao.nonce)
+        regras = self._regras()
+        grupos = {r.valor for r in regras if r.claim == "groups"}
+        return Entrada(usuario_de(identidade, regras), identidade.para_sessao(grupos))
 
     def url_saida(self) -> str:
         """Sem `post_logout_redirect_uri`: ele exigiria registrar mais um redirect URI no app."""

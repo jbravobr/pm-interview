@@ -1,4 +1,5 @@
-"""Permissões salvas na tela valem no próximo login de cada pessoa; a sessão aberta segue com os papéis do login."""
+"""Permissões salvas na tela valem na hora, também para a sessão aberta: os papéis saem das regras atuais a cada
+requisição."""
 
 from __future__ import annotations
 
@@ -22,7 +23,7 @@ def _salvar(app, *concessoes: Concessao) -> None:
     )
 
 
-def test_login_dev_ganha_quem_a_tela_incluiu_e_o_papel_vale_no_proximo_login(app, nav):
+def test_login_dev_ganha_quem_a_tela_incluiu_e_o_papel_vale_na_sessao_aberta(app, nav):
     nav.entrar("ana")
     assert nav.get("/configuracoes/llm").status_code == 403
 
@@ -32,11 +33,9 @@ def test_login_dev_ganha_quem_a_tela_incluiu_e_o_papel_vale_no_proximo_login(app
         Concessao(tipo="login", valor="diego-lima", papeis=frozenset({Papel.AREA})),
     )
 
-    assert nav.get("/configuracoes/llm").status_code == 403, "a sessão aberta segue com os papéis do login"
+    assert nav.get("/configuracoes/llm").status_code == 200, "a sessão aberta já tem o papel novo"
     nav.c.cookies.clear()
     assert 'id="login-diego-lima"' in nav.get("/entrar").text
-    nav.entrar("ana")
-    assert nav.get("/configuracoes/llm").status_code == 200
     nav.entrar("diego-lima")
     assert nav.get("/projetos").status_code == 200 and nav.get("/configuracoes/llm").status_code == 403
 
@@ -67,7 +66,7 @@ def test_tela_mostra_a_instalacao_explica_os_papeis_e_quando_valem(nav):
     assert "Definidas na instalação" in tela and "ESTUDIO_USUARIOS_DEV" in tela
     for login in ("ana", "bruno", "carla", "admin"):
         assert f"<code>{login}</code>" in tela
-    assert "próximo login" in tela
+    assert "As mudanças valem na hora" in tela and "horas" not in tela
     assert (
         "Quem participou de uma entrevista não pode aceitá-la, nem quem tem o papel de administração" in tela
     )
@@ -128,3 +127,24 @@ def test_linha_invalida_volta_destacada_com_o_que_foi_digitado(nav):
 
     assert r.status_code == 400 and "Linha 2: o login usa letras minúsculas" in r.text
     assert 'value="Maria Silva"' in r.text and 'aria-invalid="true"' in r.text
+
+
+def test_admin_revogado_perde_o_papel_na_sessao_aberta_e_nao_o_devolve_a_si(app):
+    chefe, bob = Navegador(TestClient(app)), Navegador(TestClient(app))
+    chefe.entrar("admin")
+    chefe.post("/configuracoes/permissoes", _linhas({"valor": "bob", "admin": "sim"}))
+    bob.entrar("bob")
+    assert bob.get("/configuracoes/permissoes").status_code == 200
+
+    chefe.post("/configuracoes/permissoes", _linhas({"valor": "bob", "admin": "sim", "remover": "sim"}))
+
+    store = app.state.estudio.configuracao
+    assert store.permissoes() == []
+    r = bob.post(
+        "/configuracoes/permissoes",
+        _linhas({"valor": "bob", "admin": "sim", "aprovador": "sim", "area": "sim"}),
+        follow_redirects=False,
+    )
+    assert (r.status_code, r.headers["location"]) == (303, "/entrar")
+    assert store.permissoes() == []
+    assert bob.get("/configuracoes/permissoes", follow_redirects=False).headers["location"] == "/entrar"

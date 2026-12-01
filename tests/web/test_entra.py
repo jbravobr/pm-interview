@@ -26,7 +26,7 @@ from estudio.connectors import ConfiguracaoConectores
 from estudio.domain.models import Papel, Usuario
 from estudio.llm import ConfiguracaoLLM
 from estudio.web.app import criar_app
-from estudio.web.auth import LoginInvalido, abrir_sessao, usuario_da_sessao
+from estudio.web.auth import AutenticacaoDev, LoginInvalido, abrir_sessao, usuario_da_sessao
 from estudio.web.config import ConfiguracaoInvalida, ConfiguracaoWeb, ModoAuth
 from estudio.web.oidc import (
     Identidade,
@@ -214,6 +214,12 @@ def _sessao(cliente: TestClient) -> dict:
     return json.loads(base64.b64decode(cliente.cookies["estudio_sessao"].split(".")[0]))
 
 
+def _papeis(cliente: TestClient) -> list[str]:
+    """A sessão guarda a identidade; os papéis saem das regras de agora."""
+    identidade = _sessao(cliente)["identidade"]
+    return sorted(p.value for p in cliente.app.state.autenticacao.usuario(identidade).papeis)
+
+
 def _logado(cliente: TestClient) -> bool:
     return cliente.get("/projetos", follow_redirects=False).status_code == 200
 
@@ -235,8 +241,8 @@ def test_fluxo_feliz_pkce_sessao_e_evento(cliente: TestClient, idp: IdpFalso, ev
 
     assert (r.status_code, r.headers["location"]) == (303, "/projetos")
     sessao = _sessao(cliente)
-    assert "oidc" not in sessao and sessao["usuario"]["login"] == "maria-silva-a1b2c3d4"
-    assert sorted(sessao["usuario"]["papeis"]) == ["aprovador", "area"]
+    assert "oidc" not in sessao and "usuario" not in sessao, "a sessão não guarda papéis"
+    assert sessao["identidade"]["oid"] == OID and _papeis(cliente) == ["aprovador", "area"]
     assert abs(sessao["expira"] - (time.time() + 8 * 3600)) < 60
     assert eventos == [
         ("auth.login", "maria-silva-a1b2c3d4", {"papeis": ["aprovador", "area"], "sessao": sessao["sid"]})
@@ -355,7 +361,7 @@ def test_kid_desconhecido_recarrega_o_jwks_uma_vez(cliente: TestClient, idp: Idp
 def test_grupos_e_app_roles_viram_papeis(cliente, idp, claims, papeis):
     idp.claims = claims
     assert _entrar(cliente, idp).status_code == 303
-    assert sorted(_sessao(cliente)["usuario"]["papeis"]) == papeis
+    assert _papeis(cliente) == papeis
 
 
 @pytest.mark.parametrize(
@@ -408,7 +414,7 @@ def test_overage_de_grupos_nao_tranca_quem_tem_papel_por_app_role_ou_pessoa(tmp_
     idp.claims = {"roles": ["Estudio.Admin"], "hasgroups": True}
 
     assert _entrar(cliente, idp).status_code == 303
-    assert sorted(_sessao(cliente)["usuario"]["papeis"]) == ["admin", "aprovador"]
+    assert _papeis(cliente) == ["admin", "aprovador"]
     assert cliente.get("/configuracoes/llm").status_code == 200
 
 
@@ -419,7 +425,7 @@ def test_overage_nao_importa_quando_os_papeis_vem_so_de_app_roles(tmp_path, idp,
     )
     idp.claims = {"roles": ["Estudio.Aprovador"], "_claim_names": {"groups": "src1"}}
     assert _entrar(cliente, idp).status_code == 303
-    assert _sessao(cliente)["usuario"]["papeis"] == ["aprovador"]
+    assert _papeis(cliente) == ["aprovador"]
 
 
 def test_logout_limpa_sessao_e_vai_ao_end_session_endpoint(cliente: TestClient, idp: IdpFalso, eventos: list):
@@ -525,10 +531,11 @@ def test_login_e_slug_deterministico_sem_colisao_entre_homonimos():
 def test_sessao_expira_no_tempo_maximo_mesmo_com_cookie_renovado():
     sessao: dict = {}
     usuario = Usuario(login="ana", nome="Ana", papeis=frozenset({Papel.AREA}))
-    abrir_sessao(sessao, usuario, dt.timedelta(hours=1))
-    assert usuario_da_sessao(sessao) == usuario
+    autenticacao = AutenticacaoDev({"ana": usuario})
+    abrir_sessao(sessao, {"login": "ana"}, dt.timedelta(hours=1))
+    assert usuario_da_sessao(sessao, autenticacao) == usuario
     sessao["expira"] = int(time.time()) - 1
-    assert usuario_da_sessao(sessao) is None and sessao == {}
+    assert usuario_da_sessao(sessao, autenticacao) is None and sessao == {}
 
 
 def test_login_aberto_ha_mais_de_dez_minutos_e_recusado():
@@ -557,12 +564,12 @@ def test_tenant_desconhecido_e_rede_fora_viram_502_com_causa_distinta(tmp_path, 
     assert r.status_code == 502 and "não respondeu" in r.text
 
 
-def test_permissoes_salvas_dao_papel_por_pessoa_grupo_e_app_role_no_proximo_login(tmp_path, idp, eventos):
+def test_permissoes_salvas_dao_e_tiram_papel_na_sessao_aberta(tmp_path, idp, eventos):
     app = _app(_cfg(tmp_path), idp, eventos)
     cliente = TestClient(app, base_url="https://testserver")
     idp.claims = {"groups": [GRUPO_AREA], "roles": ["Estudio.Analista"]}
     assert _entrar(cliente, idp).status_code == 303
-    assert _sessao(cliente)["usuario"]["papeis"] == ["area"]
+    assert _papeis(cliente) == ["area"]
 
     admin = Usuario(login="admin", nome="Administração", papeis=frozenset({Papel.ADMIN}))
     app.state.estudio.configuracao.salvar_permissoes(
@@ -575,14 +582,25 @@ def test_permissoes_salvas_dao_papel_por_pessoa_grupo_e_app_role_no_proximo_logi
         modo="entra",
         base=app.state.permissoes_base,
     )
-    assert cliente.get("/configuracoes/llm").status_code == 403, (
-        "a sessão aberta segue com os papéis do login"
-    )
+    assert cliente.get("/configuracoes/llm").status_code == 200, "a sessão aberta já tem o papel novo"
+    assert _papeis(cliente) == ["admin", "aprovador", "area"]
 
-    cliente.cookies.clear()
+    app.state.estudio.configuracao.salvar_permissoes(admin, [], modo="entra", base=app.state.permissoes_base)
+
+    assert cliente.get("/configuracoes/llm").status_code == 403, "revogar vale na próxima requisição"
+    assert _papeis(cliente) == ["area"]
+
+
+def test_sessao_guarda_so_os_grupos_com_regra_para_o_cookie_nao_estourar(cliente, idp):
+    outros = [f"{n:08x}-0000-4000-8000-000000000000" for n in range(200)]
+    idp.claims = {"groups": [*outros, GRUPO_AREA.upper()], "roles": ["Estudio.Aprovador", "Outro.Role"]}
+
     assert _entrar(cliente, idp).status_code == 303
-    assert sorted(_sessao(cliente)["usuario"]["papeis"]) == ["admin", "aprovador", "area"]
-    assert cliente.get("/configuracoes/llm").status_code == 200
+
+    identidade = _sessao(cliente)["identidade"]
+    assert identidade["groups"] == [GRUPO_AREA.upper()]
+    assert sorted(identidade["roles"]) == ["Estudio.Aprovador", "Outro.Role"]
+    assert len(cliente.cookies["estudio_sessao"]) < 2000
 
 
 def test_papeis_da_instalacao_viram_a_base_das_permissoes(tmp_path, idp, eventos):

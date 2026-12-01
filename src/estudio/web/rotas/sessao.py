@@ -14,9 +14,8 @@ from estudio.web.auth import (
     Redirecionar,
     abrir_sessao,
     id_sessao,
-    usuario_da_sessao,
 )
-from estudio.web.base import avisar, ir, pagina
+from estudio.web.base import avisar, ir, pagina, usuario_da_requisicao
 
 log = logging.getLogger("estudio.web")
 router = APIRouter()
@@ -36,7 +35,7 @@ def _registrar(request: Request, acao: str, usuario: str, detalhes: Mapping[str,
 
 @router.get("/entrar")
 def entrar(request: Request) -> Response:
-    if usuario_da_sessao(request.session):
+    if usuario_da_requisicao(request):
         return ir("/projetos")
     passo = _auth(request).iniciar(request.session)
     if isinstance(passo, Redirecionar):
@@ -60,11 +59,12 @@ def retorno_provedor(request: Request) -> Response:
 
 def _concluir(request: Request, parametros: Mapping[str, str]) -> Response:
     try:
-        usuario = _auth(request).concluir(request.session, parametros)
+        entrada = _auth(request).concluir(request.session, parametros)
     except LoginInvalido as e:
         _registrar(request, "auth.login_falhou", e.login or ANONIMO, {"motivo": str(e)})
         raise
-    abrir_sessao(request.session, usuario, timedelta(hours=request.app.state.cfg_web.sessao_horas))
+    abrir_sessao(request.session, entrada.identidade, timedelta(hours=request.app.state.cfg_web.sessao_horas))
+    usuario = entrada.usuario
     papeis = sorted(p.value for p in usuario.papeis)
     _registrar(request, "auth.login", usuario.login, {"papeis": papeis, "sessao": id_sessao(request.session)})
     avisar(request, f"Você entrou como {usuario.nome}.")
@@ -74,7 +74,7 @@ def _concluir(request: Request, parametros: Mapping[str, str]) -> Response:
 @router.post("/sair")
 def sair(request: Request) -> Response:
     """Limpa a sessão local antes de tudo; depois manda ao fim de sessão do provedor, se houver."""
-    if usuario := usuario_da_sessao(request.session):
+    if usuario := usuario_da_requisicao(request):
         _registrar(request, "auth.logout", usuario.login, {"sessao": id_sessao(request.session)})
     request.session.clear()
     return ir(_auth(request).url_saida())

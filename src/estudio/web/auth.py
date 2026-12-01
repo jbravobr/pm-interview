@@ -4,7 +4,10 @@ O login é uma conversa em dois passos, igual para o sandbox e para o banco:
 
 1. `iniciar(sessao)` diz o que mostrar: a lista de usuários de desenvolvimento (`Escolher`) ou o redirecionamento
    ao provedor de identidade (`Redirecionar`).
-2. `concluir(sessao, parametros)` recebe o formulário de escolha ou o retorno do provedor e devolve o `Usuario`.
+2. `concluir(sessao, parametros)` recebe o formulário de escolha ou o retorno do provedor e devolve a `Entrada`.
+
+A sessão guarda só a identidade de quem entrou. `usuario(identidade)` refaz os papéis pelas regras atuais (instalação
+e tela de permissões) a cada requisição: um papel revogado deixa de valer na hora, inclusive na sessão aberta.
 
 `AutenticacaoDev` é o sandbox. `estudio.web.oidc.AutenticacaoEntra` é o Microsoft Entra ID por OpenID Connect, com
 retorno em `GET /auth/callback`. `ESTUDIO_AUTH` escolhe entre os dois (`estudio.web.app._autenticacao`).
@@ -25,7 +28,7 @@ from estudio.config.permissoes import Concessao
 from estudio.domain.models import Usuario
 
 Sessao = MutableMapping[str, Any]
-_CHAVE_USUARIO = "usuario"
+_CHAVE_IDENTIDADE = "identidade"
 _CHAVE_CSRF = "csrf"
 _CHAVE_ID = "sid"
 _CHAVE_EXPIRA = "expira"
@@ -71,6 +74,14 @@ class ProvedorIndisponivel(LoginInvalido):
 
 
 @dataclass(frozen=True)
+class Entrada:
+    """Quem acabou de entrar: o `Usuario` com os papéis de agora e a identidade que a sessão guarda."""
+
+    usuario: Usuario
+    identidade: dict[str, Any]
+
+
+@dataclass(frozen=True)
 class Escolher:
     usuarios: list[Usuario]
 
@@ -86,7 +97,11 @@ class Autenticacao(Protocol):
 
     def iniciar(self, sessao: Sessao) -> Escolher | Redirecionar: ...
 
-    def concluir(self, sessao: Sessao, parametros: Mapping[str, str]) -> Usuario: ...
+    def concluir(self, sessao: Sessao, parametros: Mapping[str, str]) -> Entrada: ...
+
+    def usuario(self, identidade: Mapping[str, Any]) -> Usuario:
+        """Os papéis de agora de quem a sessão identifica. `LoginInvalido` quando já não tem papel."""
+        ...
 
     def url_saida(self) -> str: ...
 
@@ -114,8 +129,12 @@ class AutenticacaoDev:
     def iniciar(self, sessao: Sessao) -> Escolher:
         return Escolher(list(self._todos().values()))
 
-    def concluir(self, sessao: Sessao, parametros: Mapping[str, str]) -> Usuario:
-        usuario = self._todos().get(parametros.get("login", ""))
+    def concluir(self, sessao: Sessao, parametros: Mapping[str, str]) -> Entrada:
+        identidade = {"login": parametros.get("login", "")}
+        return Entrada(self.usuario(identidade), identidade)
+
+    def usuario(self, identidade: Mapping[str, Any]) -> Usuario:
+        usuario = self._todos().get(str(identidade.get("login", "")))
         if usuario is None:
             raise LoginInvalido("usuário de desenvolvimento desconhecido")
         return usuario
@@ -135,11 +154,11 @@ def csrf_confere(sessao: Sessao, enviado: str | None) -> bool:
     return bool(esperado and enviado) and secrets.compare_digest(str(esperado), str(enviado))
 
 
-def abrir_sessao(sessao: Sessao, usuario: Usuario, duracao: timedelta) -> None:
+def abrir_sessao(sessao: Sessao, identidade: Mapping[str, Any], duracao: timedelta) -> None:
     """Login regenera a sessão: apaga o que havia antes (inclusive o `state` do OIDC), troca o identificador e o
     token CSRF, e marca o fim absoluto. Um token visto antes do login não vale depois dele."""
     sessao.clear()
-    sessao[_CHAVE_USUARIO] = usuario.model_dump(mode="json")
+    sessao[_CHAVE_IDENTIDADE] = dict(identidade)
     sessao[_CHAVE_ID] = secrets.token_urlsafe(16)
     sessao[_CHAVE_CSRF] = secrets.token_urlsafe(32)
     sessao[_CHAVE_EXPIRA] = int(time.time() + duracao.total_seconds())
@@ -149,16 +168,17 @@ def id_sessao(sessao: Sessao) -> str | None:
     return sessao.get(_CHAVE_ID)
 
 
-def usuario_da_sessao(sessao: Sessao) -> Usuario | None:
-    """O cookie se renova a cada resposta; `expira` é o limite absoluto, contado do login."""
-    dado = sessao.get(_CHAVE_USUARIO)
-    if dado is None:
+def usuario_da_sessao(sessao: Sessao, autenticacao: Autenticacao) -> Usuario | None:
+    """O cookie se renova a cada resposta; `expira` é o limite absoluto, contado do login. Sem papel pelas regras de
+    agora, a sessão acaba."""
+    identidade = sessao.get(_CHAVE_IDENTIDADE)
+    if identidade is None:
         return None
     if sessao.get(_CHAVE_EXPIRA, 0) <= time.time():
         sessao.clear()
         return None
     try:
-        return Usuario.model_validate(dado)
-    except ValidationError:
+        return autenticacao.usuario(identidade)
+    except (LoginInvalido, ValidationError):
         sessao.clear()
         return None
