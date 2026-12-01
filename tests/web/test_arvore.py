@@ -128,7 +128,8 @@ def test_previa_separa_os_requisitos_pelo_momento_em_que_voltam_a_rascunho(nav: 
     for rotulo, rid in grupos.items():
         assert [rid] == [i for i in grupos.values() if i in secao(rotulo)], rotulo
     assert "na confirmação" in secao("certos")
-    assert "se a incorporação da nova resposta" in secao("possiveis")
+    assert "Na confirmação, perdem a aprovação se a incorporação da nova resposta os mudar" in secao("possiveis")
+    assert "Continuam aprovados" not in secao("reabertas")
     assert "quando a área responder de novo" in secao("reabertas")
     assert "1 requisito(s) voltam a rascunho" in previa
 

@@ -1298,9 +1298,7 @@ class Estudio:
         certos = [r.id for r in aprovados if p.decisao_id in r.decisoes]
         possiveis = [r.id for r in aprovados if r.id in p.afeta and r.id not in certos]
         revogadas = {q.decisao_id for q in perguntas if q.id in previsao.reabertas}
-        reabertas = [
-            r.id for r in aprovados if revogadas & set(r.decisoes) and r.id not in [*certos, *possiveis]
-        ]
+        reabertas = [r.id for r in aprovados if revogadas & set(r.decisoes) and r.id not in certos]
         avaliacao = AvaliacaoAlteracao(
             token=secrets.token_urlsafe(24),
             projeto_id=projeto_id,

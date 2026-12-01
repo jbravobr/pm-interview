@@ -362,6 +362,29 @@ def test_aprovado_da_pergunta_reaberta_volta_a_rascunho_quando_ela_e_respondida_
     assert ws.ler_requisito(r4).status is StatusRequisito.APROVADO, "P4 ainda não foi respondida"
 
 
+def test_possivel_que_cita_a_decisao_de_uma_reaberta_tambem_volta_quando_ela_e_respondida(
+    estudio, llm, ana, area, aprovador
+):
+    projeto, ent, ws = _arvore(estudio, ana)
+    _responder_tudo(estudio, area, projeto, ent, ws)
+    estudio.confirmar_entendimento(area, projeto, ent)
+    estudio.aceitar(aprovador, projeto, ent)
+    r2, r4 = (ws.ler_pergunta(p).afeta[0] for p in (P2, P4))
+    with ws.transacao(ana, "teste: P1 também afeta o requisito de P2") as w:
+        p1 = w.ler_pergunta(P1)
+        w.salvar_pergunta(p1.model_copy(update={"afeta": [*p1.afeta, r2]}))
+    llm.trocar["incorporar_resposta"] = lambda dados: {**dados, "requisitos": []}
+
+    av = estudio.avaliar_alteracao(area, projeto, P1, "2", "Mudou a alçada.")
+    assert av.revisar_na_confirmacao_se_mudar == [r2]
+    assert av.revisar_quando_reaberta_respondida == [r2, r4]
+    estudio.confirmar_alteracao(area, projeto, av.token)
+    assert ws.ler_requisito(r2).status is StatusRequisito.APROVADO, "a incorporação não o mudou"
+    estudio.responder_perguntas(area, projeto, ent, {P2: "1"})
+
+    assert ws.ler_requisito(r2).status is StatusRequisito.RASCUNHO
+
+
 def _ent2(estudio, ana, projeto):
     """Segunda entrevista do projeto, com transcrição carregada e ainda não analisada."""
     ent2 = estudio.criar_entrevista(
