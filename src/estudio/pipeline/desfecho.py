@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from difflib import unified_diff
 
 from estudio.domain.models import (
     Decisao,
@@ -62,6 +63,15 @@ def selecionar(
         [p for p in sorted(perguntas, key=lambda p: p.id) if p.status is StatusPergunta.RESOLVIDA_POR_FONTE],
         [t for t in sorted(glossario, key=lambda t: t.termo.casefold()) if t.fonte in fontes],
     )
+
+
+def diferencas(gravado: str, atual: str, limite: int = 20) -> list[str]:
+    """As linhas que saíram (`-`) e entraram (`+`) do desfecho gravado para o de agora, sem as de contexto."""
+    linhas = list(unified_diff(gravado.splitlines(), atual.splitlines(), lineterm="", n=0))[2:]
+    mudaram = [linha for linha in linhas if not linha.startswith("@@")]
+    if len(mudaram) <= limite:
+        return mudaram
+    return [*mudaram[:limite], f"… e mais {len(mudaram) - limite} linha(s)"]
 
 
 def desfecho_md(

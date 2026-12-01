@@ -16,7 +16,13 @@ from estudio.domain.states import TransicaoInvalida
 from estudio.llm import ErroLLM
 from estudio.pipeline.ingest import ArquivoInvalido
 from estudio.pipeline.questionamento import PerguntaFechada
-from estudio.servicos import AcessoNegado, AvaliacaoInvalida, ConfirmacaoBloqueada, ProjetoMudou
+from estudio.servicos import (
+    AcessoNegado,
+    AvaliacaoInvalida,
+    ConfirmacaoBloqueada,
+    DesfechoDivergente,
+    ProjetoMudou,
+)
 from estudio.store.workspace import CaminhoInvalido, ErroWorkspace, NaoEncontrado
 from estudio.tarefas import TarefaEmAndamento
 from estudio.web.auth import LoginInvalido
@@ -38,6 +44,7 @@ _MAPA: dict[type[BaseException], tuple[int, str, str | None]] = {
     TarefaEmAndamento: (409, "Já há uma tarefa em andamento neste projeto", ""),
     TransicaoInvalida: (409, "Ação não permitida agora", ""),
     ConfirmacaoBloqueada: (409, "O portão de confirmação ainda tem bloqueios", ""),
+    DesfechoDivergente: (409, "O desfecho mudou depois da confirmação", ""),
     PerguntaFechada: (409, "Pergunta já respondida", ""),
     AvaliacaoInvalida: (409, "Avaliação vencida ou desatualizada", ""),
     NaoEncontrado: (404, "Não encontrado", "O item pedido não existe neste projeto."),

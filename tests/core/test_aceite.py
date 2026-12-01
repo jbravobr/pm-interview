@@ -19,7 +19,12 @@ from estudio.domain.states import TransicaoInvalida
 from estudio.llm import ErroProvedor
 from estudio.llm.fake import LLMFake
 from estudio.prompts import ler_usuario
-from estudio.servicos import Estudio, ParticipouDaEntrevista, ProjetoMudou
+from estudio.servicos import (
+    DesfechoDivergente,
+    Estudio,
+    ParticipouDaEntrevista,
+    ProjetoMudou,
+)
 
 from .conftest import renderizar_falso
 from .test_servicos import CASOS, FonteDocs, Rastreador, WikiFalsa, _ate_confirmar
@@ -254,3 +259,44 @@ def test_reaceite_cria_tag_nova_sem_mover_a_anterior(estudio, llm, confirmada, a
     atuais = {d.id for d in ws.listar_diagramas()}
     assert set(segundo.diagramas) <= atuais and not set(primeiro.diagramas) & atuais
     assert ws.ler_em(f"entrevistas/{ent.id}/aceite.yaml", "aceite/ENT-0001").count(primeiro.tag) == 1
+
+
+def test_desfecho_diferente_do_confirmado_bloqueia_o_aceite_antes_do_modelo(
+    estudio, llm, confirmada, aprovador, ana
+):
+    projeto, ent, ws = confirmada
+    alvo = _vivos(estudio, ws, ent.id)[0]
+    with ws.transacao(ana, "teste: decisão de outra entrevista muda o título") as w:
+        w.salvar_requisito(alvo.model_copy(update={"titulo": "Renovar o limite só com rating B ou melhor"}))
+    head, antes = ws.head(), len(llm.chamadas)
+
+    with pytest.raises(DesfechoDivergente, match="devolva à área") as bloqueio:
+        estudio.aceitar(aprovador, projeto.id, ent.id)
+
+    diff = bloqueio.value.diff
+    assert any(linha.startswith("-") and alvo.titulo in linha for linha in diff)
+    assert any(linha.startswith("+") and "rating B ou melhor" in linha for linha in diff)
+    assert llm.chamadas[antes:] == [] and ws.head() == head
+    assert ws.ler_entrevista(ent.id).status is StatusEntrevista.ENTENDIMENTO_CONFIRMADO
+    d = estudio.desfecho_do_aceite(ws, ws.ler_entrevista(ent.id))
+    assert (d.texto, d.gravado, d.diff) == (ws.ler_desfecho(ent.id), True, diff)
+
+    estudio.devolver(aprovador, projeto.id, ent.id, "O título do requisito mudou depois da confirmação.")
+    assert ws.ler_entrevista(ent.id).status is StatusEntrevista.EM_QUESTIONAMENTO
+
+
+def test_confirmada_antes_do_desfecho_gravado_aceita_com_o_desfecho_de_agora(
+    estudio, confirmada, aprovador, ana
+):
+    projeto, ent, ws = confirmada
+    (ws.dir / f"entrevistas/{ent.id}/desfecho.md").unlink()
+    with ws.transacao(ana, "teste: confirmada antes de o Estúdio gravar o desfecho") as w:
+        w.salvar_entrevista(ws.ler_entrevista(ent.id))
+    atual = estudio.desfecho(ws, ws.ler_entrevista(ent.id))
+    d = estudio.desfecho_do_aceite(ws, ws.ler_entrevista(ent.id))
+    assert (d.texto, d.gravado, d.diff) == (atual, False, [])
+
+    aceite = estudio.aceitar(aprovador, projeto.id, ent.id).aceite
+
+    assert ws.ler_em(f"entrevistas/{ent.id}/desfecho.md", aceite.tag) == atual
+    assert aceite.desfecho_sha256 == hashlib.sha256(atual.encode()).hexdigest()

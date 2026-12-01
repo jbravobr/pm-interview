@@ -36,7 +36,14 @@ from estudio.pipeline.impacto import (
     descendentes,
 )
 from estudio.pipeline.questionamento import PerguntaFechada, bloqueios, fronteira, progresso
-from estudio.servicos import AcessoNegado, Arquivo, AvaliacaoInvalida, Estudio, ParticipouDaEntrevista
+from estudio.servicos import (
+    AcessoNegado,
+    Arquivo,
+    AvaliacaoInvalida,
+    DesfechoDivergente,
+    Estudio,
+    ParticipouDaEntrevista,
+)
 
 from .conftest import rejeitar_conflitos, renderizar_falso
 from .test_servicos import SAMPLES, FonteDocs, Rastreador, WikiFalsa
@@ -156,6 +163,17 @@ def _arvore(estudio, ana):
 def _responder_tudo(estudio, usuario, projeto, ent, ws):
     while abertas := fronteira(ws.listar_perguntas(ent)):
         estudio.responder_perguntas(usuario, projeto, ent, {p.id: "sim" for p in abertas})
+
+
+def _reaceitar(estudio, aprovador, area, projeto, ent, ws):
+    """Outra entrevista mudou o desfecho desta, já confirmada: a análise dela regravou a fonte dos termos do
+    glossário. O aceite fica bloqueado até a devolução e uma nova confirmação da área."""
+    with pytest.raises(DesfechoDivergente, match="devolva à área"):
+        estudio.aceitar(aprovador, projeto, ent)
+    estudio.devolver(aprovador, projeto, ent, "O desfecho mudou depois da confirmação.")
+    _responder_tudo(estudio, area, projeto, ent, ws)
+    estudio.confirmar_entendimento(area, projeto, ent)
+    return estudio.aceitar(aprovador, projeto, ent)
 
 
 def _status(ws, ent):
@@ -400,7 +418,7 @@ def test_alteracao_revisa_aprovado_que_cita_a_decisao_substituida_mesmo_sem_o_ll
 ):
     projeto, ent1, ent2, sobre_rid, rid, ws = _ent2_sobre_requisito_aceito(estudio, ana, area, aprovador)
     _responder_tudo(estudio, area, projeto, ent2, ws)
-    assert estudio.aceitar(aprovador, projeto, ent1).aprovados == [rid]
+    assert _reaceitar(estudio, aprovador, area, projeto, ent1, ws).aprovados == [rid]
     aprovado = ws.ler_requisito(rid)
     assert ws.ler_pergunta(sobre_rid).decisao_id in aprovado.decisoes
     llm.trocar["incorporar_resposta"] = lambda dados: {**dados, "requisitos": []}
@@ -451,7 +469,9 @@ def test_decisao_de_outra_entrevista_devolve_a_dona_aceita_ao_entendimento_confi
 ):
     projeto, ent1, ent2, sobre_rid, rid, ws = _ent2_sobre_requisito_aceito(estudio, ana, area, aprovador)
     _responder_tudo(estudio, area, projeto, ent2, ws)
-    assert estudio.aceitar(aprovador, projeto, ent1).aprovados == [rid], "a primeira resposta já pediu um novo aceite"
+    assert _reaceitar(estudio, aprovador, area, projeto, ent1, ws).aprovados == [rid], (
+        "a primeira resposta já pediu um novo aceite"
+    )
     assert ws.ler_entrevista(ent1).status is StatusEntrevista.ACEITA
     assert ws.ler_requisito(rid).status is StatusRequisito.APROVADO
     dora = Usuario(login="dora", nome="Dora", papeis=frozenset({Papel.AREA}))

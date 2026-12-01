@@ -51,7 +51,7 @@ from estudio.domain.states import ENTREVISTA, REQUISITO, TransicaoInvalida
 from estudio.llm import LLM, ConfiguracaoLLM, ErroLLM, ErroProvedor, RespostaLLM, criar_llm
 from estudio.pipeline import definitivos
 from estudio.pipeline.analisar import Analise, Diagrama, Numerador, Renderizador, consolidar, executar_tarefas
-from estudio.pipeline.desfecho import Desfecho, escrever, selecionar
+from estudio.pipeline.desfecho import Desfecho, diferencas, escrever, selecionar
 from estudio.pipeline.impacto import (
     Alteracao,
     Cascata,
@@ -134,6 +134,18 @@ class ConfirmacaoBloqueada(Exception):
         super().__init__(f"{entrevista_id}: {'; '.join(map(str, self.bloqueios))}")
 
 
+class DesfechoDivergente(Exception):
+    """O desfecho de agora difere do que a área confirmou: o aceite espera a devolução e uma nova confirmação.
+    `diff` traz as linhas que mudaram."""
+
+    def __init__(self, entrevista_id: str, diff: Sequence[str]):
+        self.diff = list(diff)
+        super().__init__(
+            f"{entrevista_id}: o desfecho mudou depois que a área o confirmou ({len(self.diff)} linha(s) diferentes "
+            "de desfecho.md). O aceite fica bloqueado: devolva à área para ela revisar e confirmar de novo."
+        )
+
+
 class ProjetoMudou(ErroWorkspace):
     """Outra operação gravou no projeto durante a fase longa (LLM, rastreador): nada desta foi gravado."""
 
@@ -154,6 +166,13 @@ class Publicacao:
     itens: list[str]
     paginas: list[str]
     push: bool
+
+
+@dataclass(frozen=True)
+class DesfechoDoAceite:
+    texto: str  # o gravado na confirmação; sem ele (confirmada antes de o Estúdio gravá-lo), o montado agora
+    gravado: bool
+    diff: list[str]  # o que mudou do gravado para o de agora; vazio quando são iguais
 
 
 @dataclass(frozen=True)
@@ -1582,18 +1601,34 @@ class Estudio:
 
     def _verificar_aceite(
         self, ws: Workspace, usuario: Usuario, entrevista: Entrevista
-    ) -> tuple[StatusEntrevista, str, bool]:
+    ) -> tuple[StatusEntrevista, DesfechoDoAceite]:
         """O que recusa o aceite, checado antes do modelo e de novo sob a trava, antes de gravar: o estado e o papel,
-        a separação de funções e o desfecho. Devolve o estado novo, o desfecho aceito e se ele já estava gravado."""
+        a separação de funções e o desfecho de agora diferente do confirmado. Devolve o estado novo e o desfecho."""
         novo = ENTREVISTA.disparar(entrevista.status, "aceitar", usuario.papeis)
         if usuario.login in self.participantes_da_entrevista(ws, entrevista):
             raise ParticipouDaEntrevista(
                 f"{usuario.login} participou de {entrevista.id}: quem participou da entrevista não pode aceitá-la"
             )
+        desfecho = self.desfecho_do_aceite(ws, entrevista)
+        if desfecho.diff:
+            raise DesfechoDivergente(entrevista.id, desfecho.diff)
+        return novo, desfecho
+
+    def verificar_aceite(self, usuario: Usuario, projeto_id: str, entrevista_id: str) -> None:
+        """Recusa já, sem chamar o modelo, o aceite que `aceitar` recusaria."""
+        ws = self.workspace(projeto_id)
+        with ws.exclusivo():
+            self._verificar_aceite(ws, usuario, ws.ler_entrevista(entrevista_id))
+
+    def desfecho_do_aceite(self, ws: Workspace, entrevista: Entrevista) -> DesfechoDoAceite:
+        """O desfecho que o aceite aprova e o que mudou nele desde a confirmação. Uma decisão de outra entrevista,
+        por exemplo, muda um requisito em rascunho desta."""
+        atual = self.desfecho(ws, entrevista)
         try:
-            return novo, ws.ler_desfecho(entrevista.id), True
+            gravado = ws.ler_desfecho(entrevista.id)
         except NaoEncontrado:
-            return novo, self.desfecho(ws, entrevista), False
+            return DesfechoDoAceite(atual, False, [])
+        return DesfechoDoAceite(gravado, True, diferencas(gravado, atual))
 
     def _base_do_aceite(self, ws: Workspace, entrevista: Entrevista) -> tuple[Desfecho, list[Diagrama]]:
         """O desfecho e, como ilustração, os diagramas que já apontam para os requisitos dele."""
@@ -1617,7 +1652,7 @@ class Estudio:
         notificar("gravar")
         with ws.exclusivo():
             entrevista = ws.ler_entrevista(entrevista_id)
-            novo, texto, gravado = self._verificar_aceite(ws, usuario, entrevista)
+            novo, desfecho_aceito = self._verificar_aceite(ws, usuario, entrevista)
             if self._base_do_aceite(ws, entrevista) != base:
                 raise ProjetoMudou(
                     f"{entrevista_id}: os requisitos, as decisões ou os diagramas da entrevista mudaram enquanto o "
@@ -1639,7 +1674,7 @@ class Estudio:
                 tag=ws.proxima_tag_aceite(entrevista_id),
                 aceito_por=usuario.login,
                 aceito_em=self.relogio(),
-                desfecho_sha256=hashlib.sha256(texto.encode()).hexdigest(),
+                desfecho_sha256=hashlib.sha256(desfecho_aceito.texto.encode()).hexdigest(),
                 requisitos=[r.id for r in desfecho.requisitos],
                 diagramas=[d.id for d in diagramas],
             )
@@ -1656,8 +1691,8 @@ class Estudio:
                     w.remover_diagrama(velho)
                 for d in diagramas:
                     w.salvar_diagrama(d, artefatos[d.id])
-                if not gravado:
-                    w.salvar_desfecho(entrevista_id, texto)
+                if not desfecho_aceito.gravado:
+                    w.salvar_desfecho(entrevista_id, desfecho_aceito.texto)
                 w.salvar_aceite(aceite)
                 w.salvar_entrevista(entrevista.model_copy(update={"status": novo}))
                 self._registrar(
