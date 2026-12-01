@@ -193,10 +193,11 @@ class Origin:
     url: str
     pushurls: tuple[str, ...]
     gerenciado: bool
+    outras_urls: tuple[str, ...] = ()
 
     @property
     def com_credencial(self) -> bool:
-        return any(credenciais(u) for u in (self.url, *self.pushurls))
+        return any(credenciais(u) for u in (self.url, *self.outras_urls, *self.pushurls))
 
 
 @dataclass(frozen=True)
@@ -393,28 +394,34 @@ class Workspace:
         if not pares:
             return None
         valores = lambda chave: [v for k, v in pares if k == chave]
+        urls = valores("remote.origin.url") or [""]
         return Origin(
-            next(iter(valores("remote.origin.url")), ""),
+            urls[0],
             tuple(valores("remote.origin.pushurl")),
             valores(_MARCA_ORIGIN) == ["gerenciado"],
+            tuple(urls[1:]),
         )
 
-    def alinhar_origin(self, url: str | None) -> None:
+    def alinhar_origin(self, url: str) -> None:
+        """O origin passa a ser só `url`, com a marca de gerenciado. Várias URLs ou pushurls viram essa uma."""
         with self._trava:
             atual = self.origin()
-            if url is None:
-                if atual is not None and atual.gerenciado:
-                    self._git("remote", "remove", "origin")
-                return
             if atual == Origin(url, (), gerenciado=True):
                 return
             if atual is None:
                 self._git("remote", "add", "origin", url)
             else:
-                self._git("remote", "set-url", "origin", url)
+                self._git("config", "--replace-all", "remote.origin.url", url)
                 if atual.pushurls:
                     self._git("config", "--unset-all", "remote.origin.pushurl")
-            self._git("config", _MARCA_ORIGIN, "gerenciado")
+            self._git("config", "--replace-all", _MARCA_ORIGIN, "gerenciado")
+
+    def tirar_origin_gerenciado(self) -> None:
+        """Sem provedor configurado: o origin que o Estúdio pôs sai; um posto à mão fica."""
+        with self._trava:
+            atual = self.origin()
+            if atual is not None and atual.gerenciado:
+                self._git("remote", "remove", "origin")
 
     def push(self, credencial: CredencialGit | None = None) -> bool:
         with self._trava:

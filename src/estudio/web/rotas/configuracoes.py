@@ -650,11 +650,22 @@ def salvar_repositorio(request: Request, admin: AdminDep, estudio: EstudioDep) -
     except ErroConfiguracao as e:
         digitado = {k: form.get(k, "") for k in ("provedor", "modelo_url", "usuario_git", "push_no_aceite")}
         return _tela_repositorio(request, estudio, ErroTela.de(e, "repositorio", digitado), 400)
-    projetos = estudio.alinhar_remotos()
+    alinhamento = estudio.alinhar_remotos()
     if provedor == "nenhum":
         avisar(request, "Repositório salvo: os aceites ficam só neste servidor.")
     else:
-        avisar(request, f"Repositório salvo. O endereço de {len(projetos)} projeto(s) já segue o modelo.")
+        avisar(
+            request,
+            f"Repositório salvo. O endereço de {len(alinhamento.alinhados)} projeto(s) já segue o modelo.",
+        )
+    if alinhamento.falhas:
+        motivos = "; ".join(f"{p} ({motivo})" for p, motivo in alinhamento.falhas.items())
+        avisar(
+            request,
+            f"Não deu para ajustar o endereço remoto de {len(alinhamento.falhas)} projeto(s): {motivos}. "
+            "O Estúdio tenta de novo antes do próximo envio de cada um.",
+            "alerta",
+        )
     if mudanca == "descartada":
         avisar(
             request,

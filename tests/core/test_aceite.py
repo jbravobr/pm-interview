@@ -815,7 +815,7 @@ def test_provedor_nenhum_tira_o_origin_gerenciado_e_o_aceite_volta_a_so_local(
 ):
     projeto, ent, ws = confirmada
     _configurar(estudio, tmp_path, "https://dev.azure.com/org/requisitos/_git/{projeto}")
-    assert estudio.alinhar_remotos() == [projeto.id]
+    assert estudio.alinhar_remotos().alinhados == [projeto.id]
     assert ws.origin().url == f"https://dev.azure.com/org/requisitos/_git/{projeto.id}"
 
     _configurar(estudio, tmp_path, "", provedor="nenhum")

@@ -216,7 +216,7 @@ def test_origin_gerenciado_segue_o_endereco_e_alinhar_de_novo_nao_muda_nada(ws):
     ws.alinhar_origin(outro)
     assert ws.origin() == Origin(outro, (), gerenciado=True)
 
-    ws.alinhar_origin(None)
+    ws.tirar_origin_gerenciado()
     assert ws.origin() is None and ws.tem_remote() is False
 
 
@@ -224,7 +224,7 @@ def test_origin_posto_a_mao_fica_sem_provedor_e_da_lugar_ao_gerenciado(ws):
     _git(ws.dir, "remote", "add", "origin", "https://user:s3nha@git.exemplo.com/x.git")
     _git(ws.dir, "remote", "set-url", "--push", "origin", "https://user:s3nha@git.exemplo.com/y.git")
 
-    ws.alinhar_origin(None)
+    ws.tirar_origin_gerenciado()
 
     manual = ws.origin()
     assert manual is not None and manual.gerenciado is False and manual.com_credencial is True
@@ -234,3 +234,27 @@ def test_origin_posto_a_mao_fica_sem_provedor_e_da_lugar_ao_gerenciado(ws):
     assert ws.origin() == Origin(GERENCIADO, (), gerenciado=True)
     assert ws.origin().com_credencial is False
     assert "s3nha" not in (ws.dir / ".git" / "config").read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    "configuracao",
+    [
+        [("remote.origin.url", "https://a.exemplo/x.git"), ("remote.origin.url", "https://b.exemplo/x.git")],
+        [("remote.origin.url", GERENCIADO), ("remote.origin.url", "https://b.exemplo/x.git")],
+        [("remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*")],
+        [
+            ("remote.origin.url", GERENCIADO),
+            ("remote.origin.estudio", "gerenciado"),
+            ("remote.origin.estudio", "x"),
+        ],
+    ],
+    ids=["duas-urls", "duas-urls-uma-certa", "sem-url", "marca-repetida"],
+)
+def test_origin_com_varias_urls_ou_sem_url_vira_o_gerenciado(ws, configuracao):
+    for chave, valor in configuracao:
+        _git(ws.dir, "config", "--add", chave, valor)
+
+    ws.alinhar_origin(GERENCIADO)
+
+    assert ws.origin() == Origin(GERENCIADO, (), gerenciado=True)
+    assert _git(ws.dir, "config", "--get-all", "remote.origin.url") == GERENCIADO

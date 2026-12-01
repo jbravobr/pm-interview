@@ -237,6 +237,14 @@ class Envio:
 
 
 @dataclass(frozen=True)
+class Alinhamento:
+    """Projetos cujo origin já segue a configuração, e os que falharam, com o motivo."""
+
+    alinhados: list[str]
+    falhas: dict[str, str]
+
+
+@dataclass(frozen=True)
 class ResultadoAceite:
     aceite: Aceite
     aprovados: list[str]
@@ -812,7 +820,7 @@ class Estudio:
             alvo=projeto.id,
             detalhes={"nome": nome, "segmento": projeto.segmento.value, "produtos": produtos},
         )
-        ws.alinhar_origin(self.repositorio().url(projeto.id))
+        self._alinhar(ws, self.repositorio())
         return projeto
 
     def criar_entrevista(
@@ -1790,12 +1798,28 @@ class Estudio:
             return Repositorio()
         return self.configuracao.repositorio(com_credencial=com_credencial)
 
-    def alinhar_remotos(self) -> list[str]:
+    @staticmethod
+    def _alinhar(ws: Workspace, repositorio: Repositorio) -> None:
+        url = repositorio.url(ws.slug)
+        if url is None:
+            ws.tirar_origin_gerenciado()
+        else:
+            ws.alinhar_origin(url)
+
+    def alinhar_remotos(self) -> Alinhamento:
+        """Um projeto que falha não para os outros: o motivo vai para o log e para `falhas`."""
         repositorio = self.repositorio()
-        projetos = [p.id for p in self.listar_projetos()]
-        for projeto in projetos:
-            self.workspace(projeto).alinhar_origin(repositorio.url(projeto))
-        return projetos
+        alinhados: list[str] = []
+        falhas: dict[str, str] = {}
+        for p in self.listar_projetos():
+            try:
+                self._alinhar(self.workspace(p.id), repositorio)
+            except ErroWorkspace as e:
+                log.warning("o origin de %s não seguiu a configuração: %s", p.id, e)
+                falhas[p.id] = str(e)
+            else:
+                alinhados.append(p.id)
+        return Alinhamento(alinhados, falhas)
 
     def origens_com_senha(self) -> list[str]:
         return [
@@ -1812,7 +1836,7 @@ class Estudio:
             repositorio = self.repositorio(com_credencial=True)
             credencial = repositorio.credencial
             segredos = credencial.segredos() if credencial is not None else set()
-            ws.alinhar_origin(repositorio.url(ws.slug))
+            self._alinhar(ws, repositorio)
             if automatico and not repositorio.push_no_aceite:
                 return Envio(EstadoEnvio.PENDENTE if ws.tem_remote() else EstadoEnvio.SEM_REMOTE)
             if not ws.push(credencial):
@@ -1841,7 +1865,7 @@ class Estudio:
 
     def situacao_envio(self, projeto_id: str, entrevista_id: str) -> Envio:
         ws = self.workspace(projeto_id)
-        ws.alinhar_origin(self.repositorio().url(projeto_id))
+        self._alinhar(ws, self.repositorio())
         if not ws.tem_remote():
             return Envio(EstadoEnvio.SEM_REMOTE)
         tag = ws.ler_aceite(entrevista_id).tag

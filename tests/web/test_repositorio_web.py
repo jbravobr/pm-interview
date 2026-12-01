@@ -93,3 +93,18 @@ def test_trocar_o_servidor_descarta_a_credencial_e_a_tela_avisa(app, nav):
     tela = unescape(r.text)
     assert "A credencial salva foi descartada" in tela and "Falta a credencial" in tela
     assert app.state.estudio.configuracao.visao_repositorio().credencial_definida is False
+
+
+def test_projeto_que_falha_no_alinhamento_nao_impede_os_outros_e_aparece_na_tela(app, nav):
+    preso, livre = _projeto(app, "Alfa Preso"), _projeto(app, "Beta Livre")
+    estudio = app.state.estudio
+    (estudio.workspace(preso).dir / ".git" / "config.lock").write_text("", encoding="utf-8")
+    nav.entrar("admin")
+
+    r = nav.post("/configuracoes/repositorio", _form(credencial=TOKEN))
+
+    assert r.status_code == 200
+    tela = unescape(r.text)
+    assert "Não deu para ajustar o endereço remoto de 1 projeto" in tela and preso in tela
+    assert estudio.workspace(livre).origin().url == AZURE.replace("{projeto}", livre)
+    assert estudio.workspace(preso).origin() is None
