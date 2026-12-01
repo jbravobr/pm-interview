@@ -32,7 +32,6 @@ _CHAVE_EXPIRA = "expira"
 
 ANONIMO = "anonimo"
 RegistrarEvento = Callable[[str, str, Mapping[str, object]], None]
-# As permissões salvas na tela de Configurações, lidas a cada login: a mudança vale no próximo login da pessoa.
 Permissoes = Callable[[], Sequence[Concessao]]
 
 
@@ -93,8 +92,6 @@ class Autenticacao(Protocol):
 
 
 class AutenticacaoDev:
-    """Sandbox: a pessoa escolhe um dos usuários de `ESTUDIO_USUARIOS_DEV` ou um login incluído nas permissões."""
-
     origem_externa = None
 
     def __init__(

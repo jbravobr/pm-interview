@@ -1,16 +1,8 @@
-"""Repositório remoto dos workspaces: provedor, modelo de URL com `{projeto}` e o formato da credencial de cada um.
-
-O modelo de URL é validado aqui, na fronteira: só `https://` (`http://` só em localhost), sem usuário e senha no
-endereço, e com `{projeto}` no caminho. O slug do projeto já vem validado por `SLUG`.
-
-Formato do header por provedor (todos `Authorization: Basic base64(usuario:token)`):
+"""Formato do header por provedor (todos `Authorization: Basic base64(usuario:token)`):
 
 - Azure Repos: usuário vazio, `:PAT`. https://learn.microsoft.com/azure/devops/organizations/accounts/use-personal-access-tokens-to-authenticate
-- GitHub: usuário `x-access-token`, o token como senha.
-  https://docs.github.com/apps/creating-github-apps/authenticating-with-a-github-app/authenticating-as-a-github-app-installation
 - GitLab: "qualquer texto não vazio" como usuário, o token como senha.
   https://docs.gitlab.com/user/profile/personal_access_tokens/
-- Outro servidor: o usuário informado na tela (`Basic`) ou, sem usuário, `Bearer token`.
 """
 
 from __future__ import annotations
@@ -33,8 +25,8 @@ _LOCAIS = {"localhost", "127.0.0.1", "::1"}
 class DescritorGit:
     rotulo: str
     exemplo: str
-    usuario: str | None  # usuário fixo do Basic; None: vem da tela (outro servidor)
-    credencial: str  # o que gerar no provedor, para quem não é técnico
+    usuario: str | None
+    credencial: str
     documentacao: str
 
 
@@ -72,15 +64,12 @@ PROVEDORES_GIT: dict[str, DescritorGit] = {
 
 @dataclass(frozen=True)
 class Repositorio:
-    """O repositório remoto resolvido: o que o aceite e o envio usam. `modelo` vazio: provedor nenhum."""
-
     provedor: ProvedorGit = "nenhum"
     modelo: str = ""
     credencial: CredencialGit | None = None
     push_no_aceite: bool = True
 
     def url(self, projeto: str) -> str | None:
-        """O `origin` gerenciado do projeto, ou `None` sem provedor: o Estúdio não mexe no origin."""
         if self.provedor == "nenhum" or not self.modelo:
             return None
         if not SLUG.match(projeto):
@@ -100,7 +89,6 @@ def credencial(provedor: str, token: str, usuario: str) -> CredencialGit:
 
 
 def validar_modelo(texto: str) -> str:
-    """O modelo de URL como vai para o `origin`. Recusa com uma frase que diz o que corrigir."""
     modelo = texto.strip()
 
     def recusar(motivo: str) -> ErroConfiguracao:

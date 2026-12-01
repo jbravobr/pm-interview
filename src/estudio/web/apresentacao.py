@@ -152,7 +152,6 @@ ROTULOS_ETAPAS: dict[str, str] = {
 
 
 def texto_envio(envio: Envio, automatico: bool = True) -> str:
-    """`automatico`: o push no aceite, das Configurações. Desligado, o pendente diz que espera o botão."""
     if envio.estado is EstadoEnvio.PENDENTE and not automatico:
         return (
             "O envio automático está desligado nas Configurações: o aceite ficou só neste servidor até alguém da "

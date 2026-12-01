@@ -1,12 +1,3 @@
-"""Configurações do Estúdio, só para admin: modelo de linguagem, fontes e publicação, repositório Git, permissões,
-preços e câmbio.
-
-As telas saem dos metadados declarativos (`store.metadados()`) cruzados com a visão sem segredo
-(`store.visao()`). Um descritor novo nos metadados aparece aqui sem template novo. Toda mudança remonta o
-LLM e os conectores com `Estudio.recarregar_configuracao`. Um `ErroConfiguracao` volta à mesma tela com
-status 400, o campo destacado e o que a pessoa digitou, menos os segredos.
-"""
-
 from __future__ import annotations
 
 import logging
@@ -606,9 +597,6 @@ def preco_padrao(request: Request, admin: AdminDep, estudio: EstudioDep) -> Resp
     )
 
 
-# ---------- repositório Git ----------
-
-
 def _tela_repositorio(
     request: Request, estudio: Estudio, erro: ErroTela | None = None, status: int = 200
 ) -> Response:
@@ -640,7 +628,6 @@ def repositorio(request: Request, admin: AdminDep, estudio: EstudioDep) -> Respo
 
 @router.post("/repositorio")
 def salvar_repositorio(request: Request, admin: AdminDep, estudio: EstudioDep) -> Response:
-    """Salva e põe o origin de cada projeto no modelo novo (ou tira o gerenciado, sem provedor)."""
     store = _store(estudio)
     form = _form(request)
     provedor = form.get("provedor", "nenhum")
@@ -667,7 +654,6 @@ def salvar_repositorio(request: Request, admin: AdminDep, estudio: EstudioDep) -
 
 @router.post("/repositorio/testar")
 def testar_repositorio(request: Request, admin: AdminDep, estudio: EstudioDep) -> Response:
-    """`git ls-remote` na URL do projeto escolhido, com a credencial salva. Só lê, com prazo."""
     store = _store(estudio)
     projeto = _form(request).get("projeto", "")
     if not SLUG.match(projeto):
@@ -678,13 +664,8 @@ def testar_repositorio(request: Request, admin: AdminDep, estudio: EstudioDep) -
     return ir("/configuracoes/repositorio#testar")
 
 
-# ---------- permissões ----------
-
-
 @dataclass(frozen=True)
 class LinhaPermissao:
-    """Uma linha da tabela de permissões como a tela a desenha: salva, digitada ou em branco."""
-
     n: int
     tipo: str
     valor: str = ""
@@ -717,14 +698,13 @@ def _linhas_do_form(form: Mapping[str, str], modo: str) -> list[LinhaPermissao]:
 
 
 def _concessoes(linhas: Sequence[LinhaPermissao]) -> tuple[list[Concessao], list[int]]:
-    """As linhas que valem, sem as removidas e sem as em branco, e o número de cada uma na tela."""
     concessoes, numeros = [], []
     for linha in linhas:
         if linha.remover or not (linha.valor or linha.papeis):
             continue
         if linha.tipo not in ROTULOS_QUEM:
             raise ErroConfiguracao(f"linha {linha.n}: tipo desconhecido", campo=f"linha-{linha.n}")
-        tipo: TipoQuem = linha.tipo  # type: ignore[assignment]
+        tipo: TipoQuem = linha.tipo
         concessoes.append(
             Concessao(tipo=tipo, valor=linha.valor, papeis=frozenset(Papel(p) for p in linha.papeis))
         )

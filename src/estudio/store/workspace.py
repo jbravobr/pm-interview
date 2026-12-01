@@ -146,25 +146,19 @@ def credenciais(url: str) -> set[str]:
 
 @dataclass(frozen=True)
 class Origin:
-    """O remoto `origin` do workspace. `gerenciado`: o Estúdio o pôs pelo modelo de URL das Configurações."""
-
     url: str
     pushurls: tuple[str, ...]
     gerenciado: bool
 
     @property
     def com_credencial(self) -> bool:
-        """Usuário e senha gravados no endereço, em claro no `.git/config`."""
         return any(credenciais(u) for u in (self.url, *self.pushurls))
 
 
 @dataclass(frozen=True)
 class CredencialGit:
     """Credencial do repositório remoto. Chega ao git só como `http.<origem>.extraHeader` no ambiente do processo
-    (`GIT_CONFIG_COUNT`), nunca na URL, no `.git/config` ou num argumento, que aparece na lista de processos.
-
-    `Basic` manda `usuario:token` em base64; o Azure Repos aceita o usuário vazio. `Bearer` manda só o token.
-    """
+    (`GIT_CONFIG_COUNT`), nunca na URL, no `.git/config` ou num argumento, que aparece na lista de processos."""
 
     esquema: Literal["Basic", "Bearer"]
     token: SecretStr
@@ -191,7 +185,6 @@ def _ambiente_git(credencial: CredencialGit | None = None, url: str = "") -> dic
     if "GIT_SSH" not in os.environ:
         env["GIT_SSH_COMMAND"] = f"{os.environ.get('GIT_SSH_COMMAND', 'ssh')} -o BatchMode=yes"
     if credencial is not None:
-        # O header vale só para o servidor do remoto: um redirecionamento ou submódulo de outro host não o recebe.
         partes = urlsplit(url)
         origem = f"{partes.scheme}://{partes.netloc.rpartition('@')[2]}/"
         env |= {
@@ -203,8 +196,8 @@ def _ambiente_git(credencial: CredencialGit | None = None, url: str = "") -> dic
 
 
 def _rodar_remoto(args: Sequence[str], env: dict[str, str], segredos: Iterable[str], cwd: Path) -> str:
-    """Comando que fala com o remoto: com prazo, sem prompt, e a saída em arquivo, não em pipe. Um processo neto
-    (`git-remote-https`) que herdasse o pipe prenderia o `run` depois do prazo."""
+    """Saída em arquivo, não em pipe: um processo neto (`git-remote-https`) que herdasse o pipe prenderia o `run`
+    depois do prazo."""
     with tempfile.TemporaryFile() as saida, tempfile.TemporaryFile() as erro:
         try:
             r = subprocess.run(
@@ -227,7 +220,6 @@ def _rodar_remoto(args: Sequence[str], env: dict[str, str], segredos: Iterable[s
 
 
 def listar_remoto(url: str, credencial: CredencialGit | None) -> list[str]:
-    """`git ls-remote` na URL: os nomes das referências (ramos e tags). Repositório vazio devolve `[]`."""
     segredos = credencial.segredos() if credencial is not None else set()
     with tempfile.TemporaryDirectory() as fora_de_repositorio:
         saida = _rodar_remoto(
@@ -361,7 +353,6 @@ class Workspace:
         )
 
     def alinhar_origin(self, url: str | None) -> None:
-        """Põe o `origin` em `url` e o marca como gerenciado. `None` tira o gerenciado; o posto à mão fica."""
         with self._trava:
             atual = self.origin()
             if url is None:

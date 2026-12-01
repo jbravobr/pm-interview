@@ -64,7 +64,6 @@ def _autenticacao(
 
 
 def _permissoes_da_instalacao(cfg: ConfiguracaoWeb) -> list[Concessao]:
-    """`ESTUDIO_USUARIOS_DEV` ou `ESTUDIO_ENTRA_PAPEIS`: a tela de permissões mostra e conta, mas não muda."""
     if cfg.modo_auth is ModoAuth.ENTRA:
         return concessoes_das_regras(regras_papel(cfg.entra_papeis))
     return [
@@ -74,7 +73,6 @@ def _permissoes_da_instalacao(cfg: ConfiguracaoWeb) -> list[Concessao]:
 
 
 def _permissoes_salvas(estudio: Estudio, modo: ModoAuth) -> Permissoes:
-    """Lidas a cada login. Um arquivo de configuração ilegível não tranca ninguém fora: valem as da instalação."""
     store = estudio.configuracao
     if store is None:
         return sem_permissoes

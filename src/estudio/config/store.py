@@ -121,12 +121,11 @@ class ConfigCustos(_Base):
 class ConfigRepositorio(_Base):
     provedor: repo.ProvedorGit = "nenhum"
     modelo_url: str = ""
-    usuario: str = ""  # só do outro servidor; os demais provedores têm usuário fixo
-    credencial: str | None = None  # cifrada
+    usuario: str = ""
+    credencial: str | None = None
     push_no_aceite: bool = True
 
     def resumo(self) -> dict[str, object]:
-        """Para a auditoria: a credencial entra só como definida ou não."""
         return {**self.model_dump(exclude={"credencial"}), "credencial": self.credencial is not None}
 
 
@@ -239,7 +238,6 @@ _MENSAGENS: dict[str, str] = {
     "provedor": "O provedor não completou a chamada.",
 }
 
-# Falha do `git ls-remote`: trecho da saída do git -> causa. A primeira que casar vence.
 _CAUSAS_GIT: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("indisponivel", ("não terminou em",)),
     ("autenticacao", ("could not read username", "could not read password", "authentication failed", "error: 401",
@@ -619,12 +617,10 @@ class ConfiguracaoStore:
         )
 
     def permissoes(self, *, modo: str | None = None) -> list[perm.Concessao]:
-        """As concessões salvas nesta tela; com `modo`, só as que valem nele."""
         salvas = self._ler().permissoes
         return salvas if modo is None else perm.do_modo(salvas, modo)
 
     def repositorio(self, *, com_credencial: bool = True) -> repo.Repositorio:
-        """O repositório resolvido. A credencial decifrada vai só para o push e o teste, nunca para a tela."""
         r = self._ler().repositorio
         if r.provedor == "nenhum":
             return repo.Repositorio(push_no_aceite=r.push_no_aceite)
@@ -823,10 +819,6 @@ class ConfiguracaoStore:
         return resultado
 
     def testar_repositorio(self, usuario: Usuario, projeto: str) -> ResultadoTeste:
-        """`git ls-remote` na URL do projeto, com a credencial salva. Só lê.
-
-        Só admin, com limite de testes por minuto; cada teste vira um evento `config.testar_repositorio`.
-        """
         _exigir_admin(usuario)
         resultado = self._sem_cota(usuario) or self._testar_repositorio(projeto)
         self._registrar_teste(usuario, "config.testar_repositorio", f"repositorio:{projeto}", resultado)
@@ -851,7 +843,7 @@ class ConfiguracaoStore:
                 ok=False,
                 latencia_ms=_ms(inicio),
                 mensagem=_MENSAGENS_GIT[causa].format(url=url),
-                causa=causa,  # type: ignore[arg-type]
+                causa=causa,
                 detalhe=_limpar(str(e), segredos),
             )
         n = len([ref for ref in refs if ref != "HEAD"])
@@ -996,7 +988,6 @@ class ConfiguracaoStore:
         base: Sequence[perm.Concessao],
         linhas: Sequence[int] | None = None,
     ) -> None:
-        """Troca as concessões do `modo`; as do outro modo de login ficam guardadas. `base`: as da instalação."""
         _exigir_admin(usuario)
         novas = perm.validar(concessoes, modo=modo, base=base, linhas=linhas)
 
@@ -1018,7 +1009,6 @@ class ConfiguracaoStore:
         credencial: str | None = None,
         remover_credencial: bool = False,
     ) -> None:
-        """Credencial: texto troca, `remover_credencial` apaga, nenhum dos dois mantém a salva."""
         if provedor != "nenhum" and provedor not in repo.PROVEDORES_GIT:
             raise ErroConfiguracao(f"provedor de repositório desconhecido: {provedor!r}", campo="provedor")
         modelo = repo.validar_modelo(modelo_url) if provedor != "nenhum" or modelo_url.strip() else ""

@@ -229,7 +229,6 @@
   .pb-linha { grid-template-columns: minmax(0, 1fr) 7.5rem; }
 }
 
-/* ---------- repositório Git ---------- */
 .repo-situacao p { margin: 0 0 var(--e-2); }
 .repo-situacao .config-selos { margin-bottom: var(--e-3); }
 .repo-url { overflow-wrap: anywhere; }
@@ -246,7 +245,6 @@
 .repo-testar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--e-3); }
 .repo-testar .campo { margin: 0; min-width: min(100%, 16rem); }
 
-/* ---------- permissões ---------- */
 .perm-papeis { display: grid; gap: var(--e-2); margin: 0 0 var(--e-4); }
 .perm-papeis > div { display: grid; grid-template-columns: 9rem minmax(0, 1fr); gap: var(--e-3); align-items: baseline; }
 .perm-papeis dd { margin: 0; }

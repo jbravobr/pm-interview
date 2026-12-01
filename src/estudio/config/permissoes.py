@@ -1,13 +1,3 @@
-"""Permissões: quem recebe área, aprovador e administração.
-
-No login de desenvolvimento, por login. No login pelo Entra ID, por grupo (ID do objeto do grupo), por pessoa (ID do
-objeto do usuário, o claim `oid`) ou por app role (o claim `roles`). As permissões desta tela somam-se às da
-instalação (`ESTUDIO_USUARIOS_DEV` ou `ESTUDIO_ENTRA_PAPEIS`), que só mudam por variável de ambiente: o admin da
-instalação nunca perde o acesso por uma configuração salva aqui.
-
-A tabela de transições não é configurável. A regra de separação do aceite vale para todos, inclusive admin.
-"""
-
 from __future__ import annotations
 
 import re
@@ -92,8 +82,6 @@ def validar(
     base: Sequence[Concessao],
     linhas: Sequence[int] | None = None,
 ) -> list[Concessao]:
-    """As concessões do modo, normalizadas. Recusa a que deixaria o Estúdio sem admin ou sem aprovador, contando as
-    da instalação (`base`). `linhas`: o número de cada concessão na tela, para a mensagem de erro."""
     validas: list[Concessao] = []
     vistos: set[tuple[str, str]] = set()
     for linha, c in zip(linhas or range(1, len(concessoes) + 1), concessoes, strict=True):

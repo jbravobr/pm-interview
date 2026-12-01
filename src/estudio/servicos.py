@@ -1785,16 +1785,12 @@ class Estudio:
             aceite, ids, self._enviar(ws, usuario, entrevista_id, aceite.tag, automatico=True)
         )
 
-    # ---------- repositório remoto ----------
-
     def repositorio(self, *, com_credencial: bool = False) -> Repositorio:
-        """O repositório remoto configurado. Sem a configuração salva, nenhum: o origin posto à mão vale."""
         if self.configuracao is None:
             return Repositorio()
         return self.configuracao.repositorio(com_credencial=com_credencial)
 
     def alinhar_remotos(self) -> list[str]:
-        """Põe o origin de cada projeto no modelo de URL, ou tira o gerenciado sem provedor. Devolve os projetos."""
         repositorio = self.repositorio()
         projetos = [p.id for p in self.listar_projetos()]
         for projeto in projetos:
@@ -1802,7 +1798,6 @@ class Estudio:
         return projetos
 
     def origens_com_senha(self) -> list[str]:
-        """Projetos com usuário e senha gravados no endereço do origin, em claro no `.git/config`."""
         return [
             p.id
             for p in self.listar_projetos()
@@ -1812,7 +1807,6 @@ class Estudio:
     def _enviar(
         self, ws: Workspace, usuario: Usuario, entrevista_id: str, tag: str, *, automatico: bool = False
     ) -> Envio:
-        """`automatico`: depois do aceite ou da publicação. Com o push no aceite desligado, fica para o botão."""
         segredos: set[str] = set()
         try:
             repositorio = self.repositorio(com_credencial=True)
@@ -1905,9 +1899,6 @@ class Estudio:
         *,
         chave_rastreador: str,
     ) -> Publicacao:
-        """Opcional, com a entrevista aceita: envia os requisitos aprovados ao rastreador e à wiki e, como o aceite, ao
-        repositório remoto. Não muda a situação da entrevista nem dos requisitos, e pode repetir: as portas são
-        idempotentes."""
         ws = self.workspace(projeto_id)
         with _fase_longa(ws) as travar_se_inalterado:
             entrevista = ws.ler_entrevista(entrevista_id)
