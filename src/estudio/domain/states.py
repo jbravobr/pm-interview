@@ -63,6 +63,9 @@ ENTREVISTA = Maquina[StatusEntrevista](
     }
 )
 
+# Com o desfecho confirmado à espera do aceite, os requisitos da entrevista não mudam de situação.
+ESPERA_O_ACEITE = frozenset({E.ENTENDIMENTO_CONFIRMADO})
+
 REQUISITO = Maquina[StatusRequisito](
     {
         (R.RASCUNHO, "rejeitar"): (R.REJEITADO, frozenset({A})),

@@ -125,7 +125,7 @@ def detalhe(
             continue
     existentes = {q.id for q in ws.listar_requisitos()}
     eventos = [ev for ev in REQUISITO.eventos(r.status, usuario.papeis) if ev in EVENTOS_REQUISITO]
-    travada = estudio.rejeicao_travada(ws, r) if "rejeitar" in eventos else ""
+    travada = estudio.rejeicao_travada(ws, r) if "rejeitar" in eventos else None
     if travada:
         eventos.remove("rejeitar")
     return pagina(

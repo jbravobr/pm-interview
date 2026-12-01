@@ -173,7 +173,7 @@ def test_fluxo_completo_ate_publicar(nav: Navegador, app):
     assert ">Rejeitar</button>" not in pagina and "Aprovar" not in pagina
     assert "o desfecho confirmado não muda até o aceite" in pagina
     r = nav.post(f"{url}/transicoes", {"evento": "rejeitar"})
-    assert r.status_code == 409 and "analisada ou em questionamento" in r.text
+    assert r.status_code == 409 and "o desfecho confirmado não muda até o aceite" in r.text
     r = nav.post(f"{url}/transicoes", {"evento": "validar"})
     assert r.status_code == 409 and "Ação não permitida agora" in r.text and "Traceback" not in r.text
     nav.entrar("carla")

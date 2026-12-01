@@ -297,16 +297,14 @@ def test_quem_participou_nao_aceita_nem_com_papel_de_admin(estudio, ana, area):
 ADMIN = Usuario(login="admin", nome="Administração", papeis=frozenset({Papel.ADMIN}))
 
 
-def test_rejeitar_so_com_a_entrevista_dona_analisada_ou_em_questionamento(estudio, ana, area):
+def test_rejeitar_travado_so_com_o_desfecho_confirmado_esperando_o_aceite(estudio, ana, area):
     projeto, ent, ws = _ate_confirmar(estudio, ana, area, *CASOS[0])
     rid = next(
         r.id for r in estudio.requisitos_da_entrevista(ws, ent) if r.status is StatusRequisito.RASCUNHO
     )
     antes = len(estudio.auditoria(projeto.id).consultar(acao="requisito.transicionar"))
 
-    with pytest.raises(
-        TransicaoInvalida, match="analisada ou em questionamento, e ela está em 'entendimento_confirmado'"
-    ):
+    with pytest.raises(TransicaoInvalida, match="entendimento confirmado: o desfecho confirmado não muda até o aceite"):
         estudio.transicionar_requisito(area, projeto.id, rid, "rejeitar")
 
     assert ws.ler_requisito(rid).status is StatusRequisito.RASCUNHO
@@ -316,6 +314,43 @@ def test_rejeitar_so_com_a_entrevista_dona_analisada_ou_em_questionamento(estudi
     assert (
         estudio.transicionar_requisito(area, projeto.id, rid, "rejeitar").status is StatusRequisito.REJEITADO
     )
+
+
+def test_rejeitar_livre_com_a_dona_de_novo_em_transcricoes_carregadas(estudio, ana, area):
+    projeto = estudio.criar_projeto(ana, nome="Recarga", descricao="x", segmento="PJ", produtos=["giro"])
+    ws = estudio.workspace(projeto.id)
+    ent = estudio.criar_entrevista(
+        ana,
+        projeto.id,
+        titulo="Recarga",
+        area="Crédito PJ",
+        entrevistados=["Área"],
+        produto="giro",
+        segmento="PJ",
+        data="2026-11-20",
+    )
+    conteudo = (SAMPLES / CASOS[0][0]).read_bytes()
+    estudio.carregar_transcricoes(ana, projeto.id, ent.id, [Arquivo("a.txt", conteudo)])
+    estudio.analisar_entrevista(ana, projeto.id, ent.id)
+    estudio.carregar_transcricoes(ana, projeto.id, ent.id, [Arquivo("b.txt", conteudo)])
+    ent = ws.ler_entrevista(ent.id)
+    assert ent.status is StatusEntrevista.TRANSCRICOES_CARREGADAS
+    rid = estudio.requisitos_da_entrevista(ws, ent)[0].id
+
+    assert estudio.rejeicao_travada(ws, ws.ler_requisito(rid)) is None
+    assert estudio.transicionar_requisito(area, projeto.id, rid, "rejeitar").status is StatusRequisito.REJEITADO
+
+
+def test_rejeitar_livre_com_a_dona_aceita(estudio, ana, area, aprovador):
+    projeto, ent, ws = _ate_confirmar(estudio, ana, area, *CASOS[0])
+    estudio.aceitar(aprovador, projeto.id, ent.id)
+    aprovado = next(r for r in estudio.requisitos_da_entrevista(ws, ent) if r.status is StatusRequisito.APROVADO)
+    novo = aprovado.model_copy(update={"id": ws.proximo_id("RF"), "status": StatusRequisito.RASCUNHO})
+    with ws.transacao(ana, "teste: rascunho novo da entrevista aceita") as w:
+        w.salvar_requisito(novo)
+
+    assert estudio.rejeicao_travada(ws, novo) is None
+    assert estudio.transicionar_requisito(area, projeto.id, novo.id, "rejeitar").status is StatusRequisito.REJEITADO
 
 
 def test_quem_confirmou_continua_participante_depois_de_outra_confirmacao(estudio, ana, area, aprovador):

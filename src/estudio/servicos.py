@@ -49,7 +49,7 @@ from estudio.domain.models import (
     UsoLLM,
     Usuario,
 )
-from estudio.domain.states import ENTREVISTA, REQUISITO, TransicaoInvalida
+from estudio.domain.states import ENTREVISTA, ESPERA_O_ACEITE, REQUISITO, TransicaoInvalida
 from estudio.llm import LLM, ConfiguracaoLLM, ErroLLM, ErroProvedor, RespostaLLM, SaidaInvalida, criar_llm
 from estudio.pipeline import definitivos
 from estudio.pipeline.analisar import Analise, Diagrama, Numerador, Renderizador, consolidar, executar_tarefas
@@ -117,7 +117,6 @@ INTERVALO_RASCUNHO = timedelta(seconds=30)  # no máximo um commit de rascunho p
 INTERVALO_FORCADO = timedelta(seconds=5)  # no máximo um commit forçado por usuário e pergunta nesse intervalo
 # Requisito que uma resposta muda, ou cuja decisão ela revoga, perde a aprovação e volta a rascunho pelo `revisar`.
 REVISAR_NA_ALTERACAO = frozenset({StatusRequisito.APROVADO})
-REJEITAR_COM_A_DONA = frozenset({StatusEntrevista.ANALISADA, StatusEntrevista.EM_QUESTIONAMENTO})
 
 
 class AcessoNegado(PermissionError):
@@ -1578,17 +1577,14 @@ class Estudio:
                 )
         return r
 
-    def rejeicao_travada(self, ws: Workspace, requisito: Requisito) -> str:
+    def rejeicao_travada(self, ws: Workspace, requisito: Requisito) -> str | None:
         dona = entrevista_dona(requisito, *self._origens(ws))
-        if dona is None:
-            return ""
-        status = ws.ler_entrevista(dona).status
-        if status in REJEITAR_COM_A_DONA:
-            return ""
+        if dona is None or ws.ler_entrevista(dona).status not in ESPERA_O_ACEITE:
+            return None
         return (
-            f"{requisito.id} só pode ser rejeitado com a entrevista dona {dona} analisada ou em questionamento, e ela "
-            f"está em '{status.value}': o desfecho confirmado não muda até o aceite. Para rejeitar, a área reabre o "
-            "questionamento ou o aprovador devolve a entrevista."
+            f"{requisito.id} não pode ser rejeitado com a entrevista dona {dona} no entendimento confirmado: o "
+            "desfecho confirmado não muda até o aceite. Para rejeitar, a área reabre o questionamento ou o aprovador "
+            "devolve a entrevista."
         )
 
     @staticmethod
