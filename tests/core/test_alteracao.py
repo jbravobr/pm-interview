@@ -334,6 +334,31 @@ def test_alterar_resposta_na_entrevista_aceita_volta_requisito_e_entrevista(estu
     assert {ws.ler_requisito(i).status for i in outros} == {StatusRequisito.APROVADO}
 
 
+def test_aprovado_da_pergunta_reaberta_volta_a_rascunho_quando_ela_e_respondida_de_novo(
+    estudio, llm, ana, area, aprovador
+):
+    projeto, ent, ws = _arvore(estudio, ana)
+    _responder_tudo(estudio, area, projeto, ent, ws)
+    estudio.confirmar_entendimento(area, projeto, ent)
+    estudio.aceitar(aprovador, projeto, ent)
+    r2, r4 = (ws.ler_pergunta(p).afeta[0] for p in (P2, P4))
+    dec2 = ws.ler_pergunta(P2).decisao_id
+    assert dec2 in ws.ler_requisito(r2).decisoes
+
+    av = estudio.avaliar_alteracao(area, projeto, P1, "2", "Mudou a alçada.")
+    assert sorted(av.previsao.reabertas) == [P2, P4]
+    estudio.confirmar_alteracao(area, projeto, av.token)
+
+    assert not ws.ler_decisao(dec2).vigente
+    assert ws.ler_requisito(r2).status is StatusRequisito.APROVADO, "a confirmação não mexe nele"
+    llm.trocar["incorporar_resposta"] = lambda dados: {**dados, "requisitos": []}
+    estudio.responder_perguntas(area, projeto, ent, {P2: "1"})
+
+    assert ws.ler_decisao(ws.ler_pergunta(P2).decisao_id).substitui == dec2
+    assert ws.ler_requisito(r2).status is StatusRequisito.RASCUNHO, "mesmo sem o LLM mudar o texto"
+    assert ws.ler_requisito(r4).status is StatusRequisito.APROVADO, "P4 ainda não foi respondida"
+
+
 def _ent2(estudio, ana, projeto):
     """Segunda entrevista do projeto, com transcrição carregada e ainda não analisada."""
     ent2 = estudio.criar_entrevista(
