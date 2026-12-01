@@ -88,6 +88,15 @@ def credencial(provedor: str, token: str, usuario: str) -> CredencialGit:
     )
 
 
+def sem_controle(texto: str, campo: str, nome: str) -> str:
+    """O texto vai para um header HTTP: CR, LF ou outro caractere de controle abriria um header novo."""
+    if any(ord(c) < 32 or ord(c) == 127 for c in texto):
+        raise ErroConfiguracao(
+            f"{nome} não pode ter caractere de controle, como quebra de linha", campo=campo
+        )
+    return texto
+
+
 def validar_modelo(texto: str) -> str:
     modelo = texto.strip()
 

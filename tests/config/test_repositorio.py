@@ -209,3 +209,24 @@ def test_teste_sem_provedor_pede_a_configuracao(store):
     assert (r.ok, r.causa) == (False, "configuracao")
     with pytest.raises(ConfiguracaoNegada):
         store.testar_repositorio(AREA, "credito-pj")
+
+
+@pytest.mark.parametrize(
+    ("campo", "valor"),
+    [
+        ("credencial", "abc\r\nX-Injetado: 1"),
+        ("credencial", "abc\ndef"),
+        ("credencial", "abc\x00def"),
+        ("usuario_git", "svc\x00estudio"),
+        ("usuario_git", "svc\x7festudio"),
+    ],
+)
+def test_caractere_de_controle_na_credencial_ou_no_usuario_e_recusado(store, campo, valor):
+    _salvar(store, provedor="generico", usuario_git="svc", credencial=TOKEN)
+    antes = store.arquivo.read_bytes()
+
+    with pytest.raises(ErroConfiguracao) as recusa:
+        _salvar(store, provedor="generico", **{"usuario_git": "svc", "credencial": TOKEN, campo: valor})
+
+    assert recusa.value.campo == campo and "controle" in str(recusa.value)
+    assert store.arquivo.read_bytes() == antes

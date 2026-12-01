@@ -1012,10 +1012,12 @@ class ConfiguracaoStore:
         if provedor != "nenhum" and provedor not in repo.PROVEDORES_GIT:
             raise ErroConfiguracao(f"provedor de repositório desconhecido: {provedor!r}", campo="provedor")
         modelo = repo.validar_modelo(modelo_url) if provedor != "nenhum" or modelo_url.strip() else ""
-        usuario_git = usuario_git.strip() if provedor == "generico" else ""
+        usuario_git = repo.sem_controle(
+            usuario_git.strip() if provedor == "generico" else "", "usuario_git", "o usuário"
+        )
         if ":" in usuario_git or any(c.isspace() for c in usuario_git):
             raise ErroConfiguracao("o usuário não pode ter dois-pontos nem espaços", campo="usuario_git")
-        token = (credencial or "").strip()
+        token = repo.sem_controle((credencial or "").strip(), "credencial", "a credencial")
 
         def mudar(doc: Documento) -> dict[str, object]:
             antes = doc.repositorio
