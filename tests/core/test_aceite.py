@@ -263,6 +263,16 @@ def test_reaceite_cria_tag_nova_sem_mover_a_anterior(estudio, llm, confirmada, a
     assert ws.ler_em(f"entrevistas/{ent.id}/aceite.yaml", "aceite/ENT-0001").count(primeiro.tag) == 1
 
 
+def test_tag_fora_do_padrao_no_repositorio_nao_derruba_o_aceite(estudio, confirmada, aprovador):
+    projeto, ent, ws = confirmada
+    _git(ws.dir, "tag", "aceite/ENT-0001-rc1")
+
+    aceite = estudio.aceitar(aprovador, projeto.id, ent.id).aceite
+
+    assert aceite.tag == "aceite/ENT-0001"
+    assert _git(ws.dir, "rev-parse", f"{aceite.tag}^{{commit}}") == ws.head()
+
+
 def test_desfecho_diferente_do_confirmado_bloqueia_o_aceite_antes_do_modelo(
     estudio, llm, confirmada, aprovador, ana
 ):

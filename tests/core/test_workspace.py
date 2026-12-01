@@ -355,6 +355,17 @@ def test_proxima_tag_de_aceite_nunca_reusa_numero(ws, aprovador):
     assert ws.proxima_tag_aceite("ENT-0001") == "aceite/ENT-0001-4"
 
 
+@pytest.mark.parametrize("estranha", ["aceite/ENT-0001-rc1", "aceite/ENT-0001-02", "aceite/ENT-0001-1", "aceite/ENT-0001-"])
+def test_tag_fora_do_padrao_nao_conta_para_a_proxima(ws, aprovador, estranha):
+    with ws.transacao(aprovador, "x", tag="aceite/ENT-0001") as w:
+        w.salvar_requisito(requisito())
+    _git(ws.dir, "tag", estranha)
+    _git(ws.dir, "tag", "aceite/ENT-0001-9x")
+
+    assert ws.tags_de_aceite("ENT-0001") == ["aceite/ENT-0001"]
+    assert ws.proxima_tag_aceite("ENT-0001") == "aceite/ENT-0001-2"
+
+
 @pytest.mark.parametrize(
     "tag",
     [

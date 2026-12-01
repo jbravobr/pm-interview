@@ -6,6 +6,7 @@ A saída do LLM é validada contra eles na fronteira; dentro do sistema, confie 
 
 from __future__ import annotations
 
+import re
 from datetime import datetime
 from enum import StrEnum
 from typing import Annotated, Literal
@@ -13,7 +14,17 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 Id = Annotated[str, Field(pattern=r"^[A-Z]{2,5}-\d{4}$")]
-TAG_ACEITE = r"^aceite/ENT-\d{4}(?:-(?:[2-9]|[1-9]\d{1,3}))?$"
+TAG_ACEITE = r"^aceite/(ENT-\d{4})(?:-([2-9]|[1-9]\d{1,3}))?$"
+_TAG_ACEITE = re.compile(TAG_ACEITE)
+
+
+def tag_aceite(entrevista_id: str, numero: int) -> str:
+    return f"aceite/{entrevista_id}" if numero == 1 else f"aceite/{entrevista_id}-{numero}"
+
+
+def numero_da_tag_aceite(tag: str, entrevista_id: str) -> int | None:
+    m = _TAG_ACEITE.match(tag)
+    return int(m[2] or 1) if m and m[1] == entrevista_id else None
 Slug = Annotated[str, Field(pattern=r"^[a-z0-9][a-z0-9-]{1,62}$")]
 Timestamp = Annotated[str, Field(pattern=r"^\d{2}:\d{2}:\d{2}$")]
 

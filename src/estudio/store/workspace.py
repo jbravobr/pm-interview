@@ -38,6 +38,8 @@ from estudio.domain.models import (
     Transcricao,
     Usuario,
     Workflow,
+    numero_da_tag_aceite,
+    tag_aceite,
 )
 
 M = TypeVar("M", bound=BaseModel)
@@ -241,17 +243,16 @@ class Workspace:
             self._git("push", "-q", "--follow-tags", "origin", "HEAD")
             return True
 
+    def _numeros_de_aceite(self, entrevista_id: str) -> dict[str, int]:
+        listadas = self._git("tag", "--list", f"aceite/{self._id(entrevista_id)}*").split()
+        numeros = {t: numero_da_tag_aceite(t, entrevista_id) for t in listadas}
+        return {t: n for t, n in numeros.items() if n is not None}
+
     def tags_de_aceite(self, entrevista_id: str) -> list[str]:
-        base = f"aceite/{self._id(entrevista_id)}"
-        return [
-            t for t in self._git("tag", "--list", f"{base}*").split() if t == base or t.startswith(f"{base}-")
-        ]
+        return list(self._numeros_de_aceite(entrevista_id))
 
     def proxima_tag_aceite(self, entrevista_id: str) -> str:
-        base = f"aceite/{self._id(entrevista_id)}"
-        numeros = [1 if t == base else int(t.rsplit("-", 1)[1]) for t in self.tags_de_aceite(entrevista_id)]
-        n = max(numeros, default=0) + 1
-        return base if n == 1 else f"{base}-{n}"
+        return tag_aceite(entrevista_id, max(self._numeros_de_aceite(entrevista_id).values(), default=0) + 1)
 
     def criar(self, projeto: Projeto, usuario: Usuario) -> str:
         if projeto.id != self.slug:
