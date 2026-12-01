@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict
 from starlette.datastructures import FormData, UploadFile
 
 from estudio.domain.models import (
+    Aceite,
     Entrevista,
     Pergunta,
     StatusEntrevista,
@@ -21,12 +22,14 @@ from estudio.domain.models import (
 from estudio.domain.states import ENTREVISTA
 from estudio.pipeline.ingest import EXTENSOES
 from estudio.pipeline.questionamento import PENDENTES, RESPONDIDAS, progresso
+from estudio.prompts import ACEITE
 from estudio.servicos import (
     EVENTO_ALTERAR,
     RESPONDER,
     AcessoNegado,
     Arquivo,
     AvaliacaoInvalida,
+    EstadoEnvio,
     Estudio,
     permitido,
 )
@@ -39,7 +42,9 @@ from estudio.web.apresentacao import (
     escolha_do_rascunho,
     evidencia_href,
     itens_bloqueio,
+    linhas_diff,
     passos_entrevista,
+    texto_envio,
 )
 from estudio.web.base import (
     PERGUNTA,
@@ -77,7 +82,10 @@ ETAPAS: dict[str, tuple[str, ...]] = {
     "avaliar_alteracao": ("avaliar_impacto",),
     "confirmar_alteracao": ("incorporar_resposta", "resolver_fato", "gravar"),
     "publicar": ("publicar", "gravar"),
+    "aceitar": (*ACEITE, "gravar"),
+    "enviar": ("enviar",),
 }
+REENVIAR = "Tentar o envio de novo"  # rótulo do link do resultado quando o envio ao remoto falha
 ESPERA_OCUPADO_S = 15
 
 
@@ -116,6 +124,16 @@ def _portao(estudio: Estudio, ws: Workspace, ent: Entrevista, usuario: Usuario) 
         and "confirmar_entendimento" in ENTREVISTA.eventos(ent.status, usuario.papeis)
         and not bloqueios,
     }
+
+
+def _aceite(ws: Workspace, ent: Entrevista) -> Aceite | None:
+    """O aceite que vale: o da entrevista aceita. A aceita antes do registro de aceite não tem um."""
+    if ent.status is not StatusEntrevista.ACEITA:
+        return None
+    try:
+        return ws.ler_aceite(ent.id)
+    except NaoEncontrado:
+        return None
 
 
 def _exigir_evento(ws: Workspace, entrevista_id: str, evento: str, usuario: Usuario) -> Entrevista:
@@ -681,10 +699,9 @@ def aceitar_tela(
     ent = ws.ler_entrevista(entrevista_id)
     eventos = ENTREVISTA.eventos(ent.status, usuario.papeis)
     participou = "aceitar" in eventos and usuario.login in estudio.participantes_da_entrevista(ws, ent)
-    try:
-        desfecho, gravado = ws.ler_desfecho(entrevista_id), True
-    except NaoEncontrado:
-        desfecho, gravado = estudio.desfecho(ws, ent), False
+    desfecho = estudio.desfecho_do_aceite(ws, ent)
+    diff = desfecho.diff if ent.status is StatusEntrevista.ENTENDIMENTO_CONFIRMADO else []
+    aceite = _aceite(ws, ent)
     return pagina(
         request,
         "aceitar.html",
@@ -693,9 +710,10 @@ def aceitar_tela(
             "secao": "entrevistas",
             "e": ent,
             "base": _base(projeto_id, entrevista_id),
-            "desfecho": desfecho,
-            "gravado": gravado,
-            "pode_aceitar": "aceitar" in eventos and not participou,
+            "desfecho": desfecho.texto,
+            "gravado": desfecho.gravado,
+            "divergencia": linhas_diff("\n".join(diff)),
+            "pode_aceitar": "aceitar" in eventos and not participou and not diff,
             "motivo_aceite": PARTICIPOU if participou else "",
             "pode_devolver": "devolver" in eventos,
             "sem_dona": estudio.requisitos_sem_dona(ws, ent) if "aceitar" in eventos else [],
@@ -704,6 +722,10 @@ def aceitar_tela(
                 for r in estudio.requisitos_da_entrevista(ws, ent)
                 if r.status is not StatusRequisito.REJEITADO
             ],
+            "aceite": aceite,
+            "diagramas": [ws.ler_diagrama(d) for d in aceite.diagramas] if aceite else [],
+            "envio": estudio.situacao_envio(projeto_id, entrevista_id) if aceite else None,
+            "pode_enviar": "enviar" in eventos,
             "tarefa_ativa": request.app.state.tarefas.ativa(projeto_id),
         },
     )
@@ -740,13 +762,60 @@ def aceitar(
     estudio: EstudioDep,
 ) -> Response:
     exigir_projeto_livre(request, projeto_id)
-    aprovados = estudio.aceitar(usuario, projeto_id, entrevista_id).aprovados
-    avisar(
-        request,
-        f"Entrevista aceita: {len(aprovados)} requisito(s) aprovado(s). "
-        "Publicar no rastreador e na wiki é opcional.",
+    estudio.verificar_aceite(usuario, projeto_id, entrevista_id)
+    tela = _base(projeto_id, entrevista_id) + "/aceitar"
+
+    def trabalho() -> Resultado:
+        r = estudio.aceitar(usuario, projeto_id, entrevista_id)
+        a = r.aceite
+        return Resultado(
+            f"Entrevista aceita: {len(r.aprovados)} requisito(s) aprovado(s), {len(a.diagramas)} diagrama(s) "
+            f"definitivo(s) e a tag {a.tag}. {texto_envio(r.envio)}",
+            tela,
+            {
+                "ok": r.envio.estado is not EstadoEnvio.FALHOU,
+                "acao": REENVIAR,
+                "tag": a.tag,
+                "aprovados": r.aprovados,
+                "diagramas": a.diagramas,
+                "envio": r.envio.estado.value,
+            },
+        )
+
+    return _em_segundo_plano(
+        request, usuario, projeto_id, entrevista_id, "aceitar", f"Aceite de {entrevista_id}", trabalho
     )
-    return ir(_base(projeto_id, entrevista_id))
+
+
+@router.post("/enviar")
+def enviar(
+    request: Request,
+    projeto_id: ProjetoId,
+    entrevista_id: EntrevistaId,
+    usuario: UsuarioDep,
+    estudio: EstudioDep,
+) -> Response:
+    exigir_projeto_livre(request, projeto_id)
+    _exigir_evento(estudio.workspace(projeto_id), entrevista_id, "enviar", usuario)
+
+    def trabalho() -> Resultado:
+        envio = estudio.enviar(usuario, projeto_id, entrevista_id)
+        return Resultado(
+            texto_envio(envio),
+            _base(projeto_id, entrevista_id) + "/aceitar",
+            {"ok": envio.estado is not EstadoEnvio.FALHOU, "acao": REENVIAR, "envio": envio.estado.value},
+        )
+
+    return _em_segundo_plano(
+        request,
+        usuario,
+        projeto_id,
+        entrevista_id,
+        "enviar",
+        f"Envio de {entrevista_id} ao repositório remoto",
+        trabalho,
+        cancelavel=False,
+    )
 
 
 @router.get("/publicar")

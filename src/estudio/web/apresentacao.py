@@ -35,6 +35,7 @@ from estudio.pipeline.questionamento import (
     SemCriterio,
     aceita_recomendacao,
 )
+from estudio.servicos import Envio, EstadoEnvio
 from estudio.tarefas import EstadoEtapa, EstadoTarefa
 
 # html=False: tag HTML vinda do LLM ou da transcrição sai como texto. O validador de links do markdown-it
@@ -144,8 +145,22 @@ ROTULOS_ETAPAS: dict[str, str] = {
     **TAREFAS_LLM,
     "gravar": "Gravar no repositório do projeto",
     "publicar": "Enviar ao rastreador e à wiki",
+    "enviar": "Enviar ao repositório remoto",
     TAREFA_TESTE: "Chamada de teste ao modelo",
 }
+
+
+def texto_envio(envio: Envio) -> str:
+    """O envio do aceite ao repositório remoto numa frase, para o resultado da tarefa e para a tela de aceite."""
+    match envio.estado:
+        case EstadoEnvio.ENVIADO:
+            return "Repositório e tag enviados ao repositório remoto."
+        case EstadoEnvio.FALHOU:
+            return f"Aceite gravado; envio ao repositório remoto falhou: {envio.erro}. Tente de novo."
+        case EstadoEnvio.SEM_REMOTE:
+            return "O aceite ficou só no repositório local: o projeto não tem repositório remoto configurado."
+        case EstadoEnvio.PENDENTE:
+            return "O aceite ainda não foi enviado ao repositório remoto."
 
 
 def icone_de(valor: object) -> str:
@@ -407,8 +422,9 @@ _PASSOS_POR_PRIORIDADE: dict[str, Passo] = {
     "aceitar": Passo(
         "Aceitar entrevista",
         "Aceite formal de engenharia ou arquitetura, sobre o desfecho que a área confirmou. Aprova de uma vez os "
-        "requisitos em rascunho desta entrevista; os rejeitados ficam como estão. Ou devolva à área com um motivo.",
-        "Na hora.",
+        "requisitos em rascunho desta entrevista, gera os diagramas definitivos e marca a tag do aceite no "
+        "repositório; os rejeitados ficam como estão. Ou devolva à área com um motivo.",
+        "Cerca de 2 minutos com o modelo real, em segundo plano.",
         "file-check",
         "/aceitar",
         post=False,
@@ -420,6 +436,14 @@ _PASSOS_POR_PRIORIDADE: dict[str, Passo] = {
         "Em geral menos de 1 minuto, em segundo plano.",
         "rocket",
         "/publicar",
+        post=False,
+    ),
+    "enviar": Passo(
+        "Ver o aceite",
+        "A tag, os diagramas definitivos e o envio ao repositório remoto. Reenvie, se o envio falhou.",
+        "Na hora.",
+        "git-branch",
+        "/aceitar",
         post=False,
     ),
     "reabrir": Passo(

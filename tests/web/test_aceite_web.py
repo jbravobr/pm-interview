@@ -1,0 +1,111 @@
+"""Tela de aceite: o desfecho divergente bloqueia, o resultado mostra a tag e o envio ao remoto pode ser refeito."""
+
+from __future__ import annotations
+
+import subprocess
+from html import unescape
+
+from core.conftest import rejeitar_conflitos
+from fastapi.testclient import TestClient
+
+from estudio.connectors import ConfiguracaoConectores
+from estudio.domain.models import StatusEntrevista, StatusRequisito
+from estudio.llm import ConfiguracaoLLM
+from estudio.servicos import Arquivo
+from estudio.web.app import criar_app
+from estudio.web.config import ConfiguracaoWeb, usuarios_dev
+
+from .conftest import SAMPLES, Navegador
+from .test_fluxo import concluir
+
+ARQUIVO = "a-capital-giro-pj.txt"
+
+
+def _confirmada(dados):
+    """App com a entrevista ENT-0001 confirmada pela área e a aprovadora `carla` logada."""
+    cfg = ConfiguracaoWeb(_env_file=None, dados=dados, modo_dev=True, usuarios_dev="ana=area,carla=aprovador")
+    app = criar_app(
+        cfg,
+        llm=ConfiguracaoLLM(provedor="fake"),
+        conectores=ConfiguracaoConectores(_env_file=None, fontes=["fake"], rastreador="fake", wiki="fake"),
+    )
+    estudio = app.state.estudio
+    ana = usuarios_dev(cfg.usuarios_dev)["ana"]
+    projeto = estudio.criar_projeto(ana, nome="Aceite", descricao="x", segmento="PJ", produtos=["giro"])
+    ent = estudio.criar_entrevista(
+        ana,
+        projeto.id,
+        titulo="Giro",
+        area="Crédito PJ",
+        entrevistados=["Fábio"],
+        produto="giro",
+        segmento="PJ",
+        data="2026-11-20",
+    )
+    estudio.carregar_transcricoes(
+        ana, projeto.id, ent.id, [Arquivo(ARQUIVO, (SAMPLES / ARQUIVO).read_bytes())]
+    )
+    estudio.analisar_entrevista(ana, projeto.id, ent.id)
+    rodada = estudio.iniciar_questionamento(ana, projeto.id, ent.id)
+    while rodada:
+        rodada = estudio.responder_perguntas(ana, projeto.id, ent.id, {p.id: "sim" for p in rodada.perguntas})
+    rejeitar_conflitos(estudio, ana, projeto.id, ent.id)
+    estudio.confirmar_entendimento(ana, projeto.id, ent.id)
+    nav = Navegador(TestClient(app))
+    nav.entrar("carla")
+    return app, ana, estudio.workspace(projeto.id), nav, f"/projetos/{projeto.id}/entrevistas/{ent.id}"
+
+
+def test_desfecho_divergente_mostra_o_que_mudou_e_so_oferece_devolver(tmp_path):
+    app, ana, ws, nav, base = _confirmada(tmp_path)
+    alvo = next(r for r in ws.listar_requisitos() if r.status is StatusRequisito.RASCUNHO)
+    with ws.transacao(ana, "teste: decisão de outra entrevista muda o título") as w:
+        w.salvar_requisito(alvo.model_copy(update={"titulo": "Título novo depois da confirmação"}))
+
+    tela = nav.get(f"{base}/aceitar").text
+
+    assert "O desfecho mudou depois que a área o confirmou" in tela
+    assert 'class="diff-del"' in tela and 'class="diff-add"' in tela
+    assert f"| {alvo.id} | {alvo.titulo} |" in unescape(tela) and "Título novo depois da confirmação" in tela
+    assert f'action="{base}/aceitar"' not in tela and f'action="{base}/devolver"' in tela
+    r = nav.post(f"{base}/aceitar", follow_redirects=False)
+    assert r.status_code == 409 and "O desfecho mudou depois da confirmação" in r.text
+    assert app.state.tarefas.ativa(ws.slug) is None, "recusado antes de virar tarefa e de chamar o modelo"
+
+
+def test_envio_que_falhou_aparece_na_tela_e_o_reenvio_completa(tmp_path):
+    app, _, ws, nav, base = _confirmada(tmp_path / "dados")
+    remoto = tmp_path / "remoto.git"
+    subprocess.run(["git", "-C", str(ws.dir), "remote", "add", "origin", str(remoto)], check=True)
+
+    r = nav.post(f"{base}/aceitar", follow_redirects=False)
+
+    url = r.headers["location"]
+    t = app.state.tarefas.aguardar(url.rsplit("/", 1)[1], 30)
+    assert t.estado.value == "concluida" and t.resultado["ok"] is False and t.resultado["envio"] == "falhou"
+    assert "Aceite gravado; envio ao repositório remoto falhou: git push falhou" in t.mensagem
+    assert "Tentar o envio de novo" in nav.get(url).text
+    assert ws.ler_entrevista("ENT-0001").status is StatusEntrevista.ACEITA
+    tela = unescape(nav.get(t.link).text)
+    assert "Aceite gravado; envio ao repositório remoto falhou: git push falhou" in tela
+    assert f'action="{base}/enviar"' in tela and "Reenviar ao repositório remoto" in tela
+    nav.entrar("ana")
+    assert nav.post(f"{base}/enviar").status_code == 409, "a área não envia"
+    nav.entrar("carla")
+
+    subprocess.run(["git", "init", "-q", "--bare", str(remoto)], check=True)
+    t, tela = concluir(nav, app, nav.post(f"{base}/enviar", follow_redirects=False))
+
+    assert t.cancelavel is False and t.mensagem == "Repositório e tag enviados ao repositório remoto."
+    assert (
+        "Repositório e tag enviados ao repositório remoto" in tela and f'action="{base}/enviar"' not in tela
+    )
+    na_tag = subprocess.run(
+        ["git", "-C", str(remoto), "rev-parse", "aceite/ENT-0001^{commit}"],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert na_tag.stdout.strip() == ws.head()
+    auditoria = nav.get(f"/projetos/{ws.slug}/auditoria").text
+    assert "Envio ao repositório remoto" in auditoria and "Falhou: git push falhou" in unescape(auditoria)

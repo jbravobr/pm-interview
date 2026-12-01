@@ -13,6 +13,8 @@
   "avaliar_alteracao": "A avaliação do impacto leva até 1 minuto.",
   "confirmar_alteracao": "Aplicar a alteração leva de 1 a 4 minutos com o modelo real.",
   "publicar": "Em geral menos de 1 minuto.",
+  "aceitar": "O aceite leva cerca de 2 minutos com o modelo real: uma chamada por tipo de diagrama definitivo.",
+  "enviar": "Em geral menos de 1 minuto.",
 } %}
 <div class="cabecalho">
   <div class="cabecalho-texto">
@@ -40,7 +42,7 @@
 
   <div data-tarefa-resultado aria-live="polite">
     {% if t.estado.value == "concluida" and t.resultado.get("ok") is false %}
-    <div class="aviso aviso-alerta">{{ ic("triangle-alert") }}<div><p>{{ t.mensagem }}</p>{% if t.link %}<a class="botao secundario" href="{{ t.link }}">{{ ic("arrow-right") }}Voltar e corrigir</a>{% endif %}</div></div>
+    <div class="aviso aviso-alerta">{{ ic("triangle-alert") }}<div><p>{{ t.mensagem }}</p>{% if t.link %}<a class="botao secundario" href="{{ t.link }}">{{ ic("arrow-right") }}{{ t.resultado.get("acao") or "Voltar e corrigir" }}</a>{% endif %}</div></div>
     {% elif t.estado.value == "concluida" %}
     <div class="aviso aviso-sucesso">{{ ic("circle-check") }}<div><p>{{ t.mensagem or "Tarefa concluída." }}</p>{% if t.link %}<a class="botao" href="{{ t.link }}">{{ ic("arrow-right") }}Ver o resultado</a>{% endif %}</div></div>
     {% elif t.estado.value == "falhou" %}
@@ -62,7 +64,7 @@
   {% if not terminada %}
   <div class="tarefa-dicas" data-tarefa-dica>
     <p class="nota">{{ ic("info", "icone-sm") }} {% if t.tipo in duracoes %}{{ duracoes[t.tipo] }} {% endif %}Pode sair desta página: a tarefa continua, e um aviso aparece quando ela terminar.</p>
-    {% if not t.cancelavel %}<p class="nota">{{ ic("lock", "icone-sm") }} Esta tarefa não pode ser cancelada: o envio ao rastreador e à wiki não volta atrás.</p>{% endif %}
+    {% if not t.cancelavel %}<p class="nota">{{ ic("lock", "icone-sm") }} Esta tarefa não pode ser cancelada: {% if t.tipo == "enviar" %}o envio ao repositório remoto não volta atrás{% else %}o envio ao rastreador e à wiki não volta atrás{% endif %}.</p>{% endif %}
   </div>
   {% endif %}
 </section>

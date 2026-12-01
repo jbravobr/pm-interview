@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import ic, csrf_input, id_artefato, selo %}
+{% from "_macros.html" import ic, csrf_input, id_artefato, selo, aviso_custo, diff as mostrar_diff %}
 {% from "_abas.html" import abas_entrevista %}
 {% import "_entrevista.html" as ent %}
 {% block titulo %}Aceitar {{ e.id }}{% endblock %}
@@ -9,7 +9,44 @@
 {{ abas_entrevista(projeto, e, "visao") }}
 {{ ent.aviso_tarefa(tarefa_ativa) }}
 
-{% if gravado %}
+{% if aceite %}
+{% set envio_aviso = {"enviado": ("sucesso", "circle-check"), "falhou": ("erro", "circle-x"), "sem_remote": ("info", "info"), "pendente": ("info", "upload")}[envio.estado.value] %}
+<section class="cartao destacado" aria-labelledby="t-pronto">
+  <div class="cartao-cabeca"><h2 id="t-pronto">{{ ic("git-branch") }}Pronto para desenvolvimento</h2></div>
+  <dl class="dados dados-compactos">
+    <div><dt>Tag</dt><dd><code>{{ aceite.tag }}</code></dd></div>
+    <div><dt>Aceite</dt><dd>{{ aceite.aceito_por }}, {{ aceite.aceito_em.strftime("%d/%m/%Y %H:%M") }} UTC</dd></div>
+    <div><dt>Requisitos aprovados</dt><dd>{{ aceite.requisitos|length }}</dd></div>
+    <div><dt>Diagramas definitivos</dt><dd>{{ diagramas|length }}</dd></div>
+  </dl>
+  {% if diagramas %}
+  <ul class="lista-itens">
+    {% for d in diagramas %}<li><p>{{ id_artefato(d.id, "/projetos/" ~ projeto.id ~ "/diagramas/" ~ d.id) }} {{ d.titulo }}</p></li>{% endfor %}
+  </ul>
+  {% else %}
+  <p class="nota">Nenhum diagrama definitivo: nenhum requisito do desfecho descreve um fluxo.</p>
+  {% endif %}
+  <p class="nota">{{ ic("bot", "icone-sm") }} O <code>AGENTS.md</code> do repositório lista esta entrevista em “Pronto para desenvolvimento”: o agente usa os requisitos aprovados, o desfecho e estes diagramas, lidos na tag.</p>
+  <div class="aviso aviso-{{ envio_aviso[0] }}" role="status">{{ ic(envio_aviso[1]) }}<div>
+    <p>{{ texto_envio(envio) }}{% if envio.em %} Última tentativa em {{ envio.em.strftime("%d/%m/%Y %H:%M") }} UTC.{% endif %}</p>
+    {% if pode_enviar and envio.estado.value in ("falhou", "pendente") %}
+    <form method="post" action="{{ base }}/enviar">
+      {{ csrf_input(csrf) }}
+      <button class="botao secundario" type="submit"{% if tarefa_ativa %} disabled aria-describedby="aviso-tarefa"{% endif %}>{{ ic("upload") }}{% if envio.estado.value == "falhou" %}Reenviar ao repositório remoto{% else %}Enviar ao repositório remoto{% endif %}</button>
+    </form>
+    {% endif %}
+  </div></div>
+</section>
+{% endif %}
+
+{% if divergencia %}
+<div class="aviso aviso-erro" role="alert">{{ ic("triangle-alert") }}<p><strong>O desfecho mudou depois que a área o confirmou.</strong> Um requisito, uma decisão ou um termo desta entrevista mudou desde a confirmação, por exemplo por uma decisão de outra entrevista. O aceite fica bloqueado: devolva à área para ela revisar e confirmar de novo. Abaixo, o que mudou e, depois, o desfecho como a área o confirmou.</p></div>
+<section class="cartao" aria-labelledby="t-divergencia">
+  <div class="cartao-cabeca"><h2 id="t-divergencia">{{ ic("git-compare") }}O que mudou desde a confirmação</h2></div>
+  <p class="legenda-diff nota"><span class="diff-del">− como a área confirmou</span> <span class="diff-add">+ como está agora</span></p>
+  {{ mostrar_diff(divergencia) }}
+</section>
+{% elif gravado %}
 <div class="aviso aviso-info">{{ ic("info") }}<p>Este é o desfecho com que a área concordou ao confirmar o entendimento, como está em <code>entrevistas/{{ e.id }}/desfecho.md</code>. Aceitar aprova de uma vez os requisitos em rascunho listados nele; devolver leva o motivo à área como uma pergunta nova.</p></div>
 {% else %}
 <div class="aviso aviso-alerta" role="status">{{ ic("triangle-alert") }}<p>O entendimento foi confirmado antes de o Estúdio gravar o desfecho. Abaixo, o desfecho montado agora a partir dos requisitos, decisões e fatos da entrevista.</p></div>
@@ -27,10 +64,12 @@
   {% if pode_aceitar %}
   <section class="cartao destacado" aria-labelledby="t-aceitar">
     <div class="cartao-cabeca"><h2 id="t-aceitar">{{ ic("file-check") }}Aceitar</h2></div>
-    <p class="nota">Aprova de uma vez os requisitos em rascunho do desfecho. Os rejeitados ficam como estão. Publicar no rastreador e na wiki é opcional, depois.</p>
+    <p class="nota">Aprova de uma vez os requisitos em rascunho do desfecho e gera, a partir deles e das decisões, os diagramas definitivos. Tudo vai num só commit, marcado pela tag <code>aceite/{{ e.id }}</code>, com o <code>AGENTS.md</code> atualizado. Os rejeitados ficam como estão. Publicar no rastreador e na wiki é opcional, depois.</p>
+    <p class="nota">{{ ic("clock", "icone-sm") }} Cerca de 2 minutos com o modelo real, em segundo plano. Se a geração falhar, nada é aceito.</p>
+    {% call aviso_custo(llm, base ~ "/custo") %}O aceite chama o modelo quatro vezes, uma por tipo de diagrama.{% endcall %}
     <form method="post" action="{{ base }}/aceitar">
       {{ csrf_input(csrf) }}
-      <button class="botao grande" type="submit"{% if tarefa_ativa %} disabled aria-describedby="aviso-tarefa"{% endif %}>{{ ic("file-check") }}Aceitar entrevista</button>
+      <button class="botao grande" type="submit"{% if tarefa_ativa %} disabled aria-describedby="aviso-tarefa"{% endif %} data-confirmar="Os requisitos em rascunho do desfecho são aprovados, o modelo gera os diagramas definitivos e a tag aceite/{{ e.id }} marca o commit. Cerca de 2 minutos com o modelo real." data-confirmar-titulo="Aceitar {{ e.id }}?" data-confirmar-acao="Aceitar">{{ ic("file-check") }}Aceitar entrevista</button>
     </form>
   </section>
   {% endif %}

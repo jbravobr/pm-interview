@@ -52,6 +52,7 @@ templates.env.globals.update(
     sprite=SPRITE,
     campo_csrf=CAMPO_CSRF,
     origem_custo=apresentacao.ORIGEM_CUSTO,
+    texto_envio=apresentacao.texto_envio,
 )
 templates.env.filters.update(
     milhar=apresentacao.milhar,

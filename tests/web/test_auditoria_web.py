@@ -13,6 +13,7 @@ import pytest
 from estudio.domain.models import EventoAuditoria, Papel, UsoLLM, Usuario
 from estudio.servicos import Arquivo
 from estudio.store.auditoria import log_do_projeto
+from estudio.web.auditoria_visao import falhou as falhou_
 from estudio.web.auditoria_visao import resumo, rotulo_acao
 
 from .conftest import SAMPLES, Navegador
@@ -318,3 +319,35 @@ def test_perguntas_e_respostas_mostram_horario_origem_e_resposta_anterior(nav: N
     assert "A área decidiu outra regra." in bloco and "Política revista em comitê." in bloco
     assert "bruno" in bloco and f"/projetos/{p.id}/decisoes/DEC-" in bloco
     assert f'href="/projetos/{p.id}/perguntas/{alvo.id}"' in bloco
+
+
+def test_resumo_do_aceite_com_tag_e_do_envio_ao_remoto():
+    def evento(acao, detalhes):
+        return EventoAuditoria(
+            ts=datetime(2026, 11, 30, 9, 0, tzinfo=UTC),
+            usuario="carla",
+            acao=acao,
+            entrevista_id="ENT-0001",
+            detalhes=detalhes,
+            hash_anterior="0",
+            hash="1",
+        )
+
+    aceite = evento(
+        "entrevista.aceitar",
+        {
+            "aprovados": ["RF-0001", "RF-0002"],
+            "sem_dona": [],
+            "diagramas": ["PRC-0003"],
+            "tag": "aceite/ENT-0001",
+        },
+    )
+    enviado = evento("entrevista.enviar", {"ok": True, "tag": "aceite/ENT-0001"})
+    falhou = evento(
+        "entrevista.enviar", {"ok": False, "tag": "aceite/ENT-0001", "erro": "git push falhou: fatal"}
+    )
+
+    assert resumo(aceite) == "2 requisitos aprovados · 1 diagrama definitivo · tag aceite/ENT-0001"
+    assert rotulo_acao(enviado.acao) == "Envio ao repositório remoto"
+    assert resumo(enviado) == "HEAD e tag aceite/ENT-0001 enviados ao remoto"
+    assert resumo(falhou) == "Falhou: git push falhou: fatal" and falhou_(falhou) and not falhou_(enviado)

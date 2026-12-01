@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import subprocess
 from html import unescape
 
 from core.conftest import rejeitar_conflitos
@@ -189,9 +190,47 @@ def test_fluxo_completo_ate_publicar(nav: Navegador, app):
         for q in estudio.requisitos_da_entrevista(ws, ws.ler_entrevista(ent))
         if q.status is StatusRequisito.RASCUNHO
     ]
-    r = nav.post(f"{base}/aceitar")
-    assert r.status_code == 200 and f"Entrevista aceita: {len(aprovados)} requisito(s) aprovado(s)" in r.text
+    outra = estudio.criar_entrevista(
+        usuarios_dev(app.state.cfg_web.usuarios_dev)["ana"],
+        projeto,
+        titulo="Ainda sem aceite",
+        area="Cartões PF",
+        entrevistados=["Camila"],
+        produto="cartão de crédito",
+        segmento="PF",
+        data="2026-11-21",
+    )
+    r = nav.post(f"{base}/aceitar", follow_redirects=False)
+    t, tela = concluir(nav, app, r)
+    assert t.titulo == f"Aceite de {ent}" and t.link == f"{base}/aceitar"
+    assert t.mensagem.startswith(f"Entrevista aceita: {len(aprovados)} requisito(s) aprovado(s)")
+    assert [e.chave for e in t.etapas] == [
+        "aceite_processos",
+        "aceite_sequencias",
+        "aceite_workflows",
+        "aceite_jornadas",
+        "gravar",
+    ]
     assert ws.ler_entrevista(ent).status is StatusEntrevista.ACEITA
+    aceite = ws.ler_aceite(ent)
+    assert aceite.tag == "aceite/ENT-0001" == t.resultado["tag"] and "<code>aceite/ENT-0001</code>" in tela
+    assert "o projeto não tem repositório remoto configurado" in tela and "Reenviar" not in tela
+    marcado = subprocess.run(
+        ["git", "-C", str(ws.dir), "rev-parse", "aceite/ENT-0001^{commit}"],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert marcado.stdout.strip() == ws.head()
+    pastas = {"PRC": "processos", "SEQ": "sequencias", "WFL": "workflows", "JOR": "jornadas"}
+    na_tag = set(ws.arquivos(aceite.tag))
+    for did in aceite.diagramas:
+        assert f'href="/projetos/{projeto}/diagramas/{did}"' in tela
+        assert {f"{pastas[did[:3]]}/{did}.{x}" for x in ("json", "md")} <= na_tag
+    assert ws.ler_em(f"{pastas[aceite.diagramas[0][:3]]}/{aceite.diagramas[0]}.json", aceite.tag)
+    agents = ws.ler_em("AGENTS.md", aceite.tag)
+    pronto = agents.split("## Pronto para desenvolvimento", 1)[1].split("\n## ", 1)[0]
+    assert f"### {ent} — " in pronto and outra.id not in pronto and "`aceite/ENT-0001`" in pronto
     assert ws.ler_requisito(rid).status is StatusRequisito.APROVADO
     r = nav.post(f"{url}/transicoes", {"evento": "revisar"})
     assert r.status_code == 409 and "quando uma resposta o muda ou revoga a decisão que o sustenta" in r.text
@@ -271,7 +310,8 @@ def test_quem_participou_ve_o_motivo_e_nao_aceita(tmp_path):
 
     nav.entrar("carla")
     assert f'action="{base}/aceitar"' in nav.get(f"{base}/aceitar").text
-    assert "Entrevista aceita" in nav.post(f"{base}/aceitar").text
+    t, _ = concluir(nav, app, nav.post(f"{base}/aceitar", follow_redirects=False))
+    assert t.mensagem.startswith("Entrevista aceita")
 
 
 def test_aprovador_devolve_pela_tela_de_aceite_e_a_area_nao(tmp_path):
@@ -384,7 +424,8 @@ def test_aprovador_ve_aviso_de_requisito_sem_dona_e_o_aceite_nao_o_aprova(tmp_pa
     pagina = nav.get(base).text
     assert "1 requisito(s) em rascunho sem entrevista dona" in pagina
     assert f'href="/projetos/{projeto.id}/requisitos/{r.id}">{r.id}</a>' in pagina
-    assert "Entrevista aceita" in nav.post(f"{base}/aceitar").text
+    t, _ = concluir(nav, app, nav.post(f"{base}/aceitar", follow_redirects=False))
+    assert t.mensagem.startswith("Entrevista aceita")
     assert ws.ler_requisito(r.id).status is StatusRequisito.RASCUNHO
 
 

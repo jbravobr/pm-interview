@@ -61,6 +61,7 @@ ACOES: dict[str, str] = {
     "entrevista.devolver": "Entrevista devolvida à área",
     "entrevista.requisito_revisado": "Aceite desfeito por requisito revisado",
     "entrevista.publicar": "Publicação no rastreador e na wiki",
+    "entrevista.enviar": "Envio ao repositório remoto",
     "transcricao.carregar": "Transcrição carregada",
     "questionamento.iniciar": "Questionamento iniciado",
     "questionamento.rodada": "Rodada de perguntas aberta",
@@ -240,9 +241,20 @@ def _confirmar(d: Mapping[str, object], e: EventoAuditoria) -> str:
 
 
 def _aceitar(d: Mapping[str, object], e: EventoAuditoria) -> str:
-    aprovados = _plural(len(d.get("aprovados") or []), "requisito aprovado", "requisitos aprovados")  # type: ignore[arg-type]
-    sem_dona = len(d.get("sem_dona") or [])  # type: ignore[arg-type]
-    return aprovados + (f" · {milhar(sem_dona)} sem entrevista dona, fora do aceite" if sem_dona else "")
+    partes = [_plural(len(d.get("aprovados") or []), "requisito aprovado", "requisitos aprovados")]  # type: ignore[arg-type]
+    if sem_dona := len(d.get("sem_dona") or []):  # type: ignore[arg-type]
+        partes.append(f"{milhar(sem_dona)} sem entrevista dona, fora do aceite")
+    if "diagramas" in d:
+        partes.append(_plural(len(d["diagramas"]), "diagrama definitivo", "diagramas definitivos"))  # type: ignore[arg-type]
+    if d.get("tag"):
+        partes.append(f"tag {d['tag']}")
+    return " · ".join(partes)
+
+
+def _enviar(d: Mapping[str, object], e: EventoAuditoria) -> str:
+    if d.get("ok"):
+        return f"HEAD e tag {d.get('tag', '—')} enviados ao remoto"
+    return f"Falhou: {_curto(d.get('erro', '—'), 120)}"
 
 
 def _devolver(d: Mapping[str, object], e: EventoAuditoria) -> str:
@@ -322,6 +334,7 @@ RESUMOS: dict[str, Callable[[Mapping[str, object], EventoAuditoria], str]] = {
     "entrevista.devolver": _devolver,
     "entrevista.requisito_revisado": _requisito_revisado,
     "entrevista.publicar": _publicar,
+    "entrevista.enviar": _enviar,
     "transcricao.carregar": _transcricao,
     "questionamento.iniciar": _questionamento_iniciar,
     "questionamento.rodada": _rodada,
