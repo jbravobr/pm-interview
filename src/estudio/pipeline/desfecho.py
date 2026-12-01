@@ -21,7 +21,7 @@ from estudio.domain.models import (
     TermoGlossario,
     TipoRequisito,
 )
-from estudio.store.workspace import tabela
+from estudio.store.workspace import linha, tabela
 
 _TIPOS = {
     TipoRequisito.FUNCIONAL: ("Funcionais", "Funcional"),
@@ -86,15 +86,15 @@ def desfecho_md(
 
 def escrever(d: Desfecho) -> str:
     entrevista = d.entrevista
-    pessoas = ", ".join(e.nome for e in entrevista.entrevistados) or "a área"
+    pessoas = linha(", ".join(e.nome for e in entrevista.entrevistados)) or "a área"
     linhas = [
-        f"# Desfecho da entrevista {entrevista.id} — {entrevista.titulo}",
+        f"# Desfecho da entrevista {entrevista.id} — {linha(entrevista.titulo)}",
         "",
         (
-            f"- **Área:** {entrevista.area} · **Produto:** {entrevista.produto} · "
+            f"- **Área:** {linha(entrevista.area)} · **Produto:** {linha(entrevista.produto)} · "
             f"**Segmento:** {entrevista.segmento.value}"
         ),
-        f"- **Entrevista de** {entrevista.data} com {pessoas}",
+        f"- **Entrevista de** {linha(entrevista.data)} com {pessoas}",
         "",
         (
             "Confirmar o entendimento compartilhado é concordar com este desfecho. O aceite de engenharia ou "

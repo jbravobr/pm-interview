@@ -21,8 +21,8 @@ from estudio.llm.fake import LLMFake
 from estudio.prompts import ler_usuario
 from estudio.servicos import (
     DesfechoDivergente,
-    EstadoEnvio,
     Envio,
+    EstadoEnvio,
     Estudio,
     ParticipouDaEntrevista,
     ProjetoMudou,

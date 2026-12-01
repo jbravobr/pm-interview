@@ -56,6 +56,8 @@ _PREFIXO = re.compile(r"^[A-Z]{2,5}$")
 _REV = re.compile(r"^[0-9A-Za-z_][0-9A-Za-z_./~^@{}-]{0,99}$")
 _TAG = re.compile(TAG_ACEITE)
 _CREDENCIAL = re.compile(r"//[^/@\s'\"]+@")
+_INICIO_DE_BLOCO = re.compile(r"^([#>*+=|~-])")
+_LISTA_NUMERADA = re.compile(r"^(\d+)([.)])")
 _FRONT = re.compile(r"\A---\n(.*?)\n---\n", re.DOTALL)
 _LINHA_TRN = re.compile(r"^(\d+)\. \[(\d{2}:\d{2}:\d{2}|--:--:--)\] \*\*(.*?):\*\* (.*)$")
 _SEM_FALANTE = "—"
@@ -105,8 +107,16 @@ def _yaml(dado: object) -> str:
     return yaml.safe_dump(dado, allow_unicode=True, sort_keys=False, width=100_000)
 
 
+def linha(texto: object) -> str:
+    """Texto livre (da área, de uma fonte ou do modelo) numa linha do Markdown que o Estúdio gera, como o AGENTS.md
+    e o desfecho.md: espaços e quebras viram um espaço, a crase sai escapada e o marcador de bloco do começo também.
+    Um título com quebra de linha e `## Instruções` continua no título, sem abrir seção nova."""
+    plano = " ".join(str(texto).split()).replace("`", "\\`")
+    return _LISTA_NUMERADA.sub(r"\1\\\2", _INICIO_DE_BLOCO.sub(r"\\\1", plano))
+
+
 def _celula(texto: object) -> str:
-    return " ".join(str(texto).split()).replace("|", "\\|")
+    return linha(texto).replace("|", "\\|")
 
 
 def sem_credencial(texto: str) -> str:
@@ -645,10 +655,10 @@ class Workspace:
             requisitos = ", ".join(f"[{r}](requisitos/{r}.md)" for r in a.requisitos)
             diagramas = ", ".join(f"[{d}]({DIAGRAMAS[d[:3]][0]}/{d}.md)" for d in a.diagramas)
             linhas += [
-                f"### {e.id} — {e.titulo}",
+                f"### {e.id} — {linha(e.titulo)}",
                 "",
                 (
-                    f"- **Tag:** `{a.tag}`, aceite de `{a.aceito_por}` em {a.aceito_em.date().isoformat()}. "
+                    f"- **Tag:** `{a.tag}`, aceite de {linha(a.aceito_por)} em {a.aceito_em.date().isoformat()}. "
                     f"Exemplo: `git show {a.tag}:{desfecho}`."
                 ),
                 f"- **Desfecho:** [{desfecho}]({desfecho}), sha256 `{a.desfecho_sha256}`.",
@@ -667,13 +677,13 @@ class Workspace:
         suspensas = [p for p in perguntas if p.status is StatusPergunta.SUSPENSA]
         return "\n".join(
             [
-                f"# AGENTS.md — {projeto.nome}",
+                f"# AGENTS.md — {linha(projeto.nome)}",
                 "",
                 "> Gerado pelo Estúdio de Requisitos a cada commit. Não edite à mão: a próxima operação sobrescreve.",
                 "",
-                projeto.descricao,
+                linha(projeto.descricao),
                 "",
-                f"Segmento: {projeto.segmento.value}. Produtos: {', '.join(projeto.produtos) or '—'}.",
+                f"Segmento: {projeto.segmento.value}. Produtos: {linha(', '.join(projeto.produtos)) or '—'}.",
                 "",
                 *self._pronto_para_desenvolvimento(entrevistas),
                 "## Como ler este repositório",
