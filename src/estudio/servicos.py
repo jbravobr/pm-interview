@@ -265,9 +265,9 @@ class AvaliacaoAlteracao:
     motivo: str  # já redigido
     impacto: Impacto
     previsao: Cascata
-    revisar_certos: list[str]
-    revisar_possiveis: list[str]
-    revisar_reabertas: list[str]
+    revisar_na_confirmacao: list[str]
+    revisar_na_confirmacao_se_mudar: list[str]
+    revisar_quando_reaberta_respondida: list[str]
     assinatura: str
     criada_em: datetime
 
@@ -1312,9 +1312,9 @@ class Estudio:
             motivo=motivo,
             impacto=impacto,
             previsao=previsao,
-            revisar_certos=certos,
-            revisar_possiveis=possiveis,
-            revisar_reabertas=reabertas,
+            revisar_na_confirmacao=certos,
+            revisar_na_confirmacao_se_mudar=possiveis,
+            revisar_quando_reaberta_respondida=reabertas,
             assinatura=assinatura(perguntas),
             criada_em=agora,
         )
