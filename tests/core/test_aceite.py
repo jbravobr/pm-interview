@@ -477,6 +477,17 @@ def test_envio_que_estoura_o_prazo_fica_registrado_e_o_reenvio_completa(
     assert _git(remoto, "rev-parse", f"{r.aceite.tag}^{{commit}}") == ws.head()
 
 
+def test_credencial_do_remoto_com_barra_na_senha_nao_vai_para_a_auditoria(estudio, confirmada, aprovador):
+    projeto, ent, ws = confirmada
+    _git(ws.dir, "remote", "add", "origin", "https://user:s3c/r3tB@127.0.0.1:9/x.git")
+
+    r = estudio.aceitar(aprovador, projeto.id, ent.id)
+
+    assert r.envio.estado is EstadoEnvio.FALHOU and r.envio.erro.startswith("git push falhou")
+    assert "s3c/r3tB" not in r.envio.erro
+    assert "s3c/r3tB" not in ws.arquivo_auditoria.read_text(encoding="utf-8")
+
+
 def test_envio_do_aceite_anterior_nao_vale_para_a_tag_nova(estudio, confirmada, aprovador, area, tmp_path):
     projeto, ent, ws = confirmada
     remoto = tmp_path / "remoto.git"

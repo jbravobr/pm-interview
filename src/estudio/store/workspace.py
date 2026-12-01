@@ -12,11 +12,12 @@ import re
 import subprocess
 import tempfile
 import threading
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Protocol, TypeVar
+from urllib.parse import unquote
 
 import yaml
 from pydantic import BaseModel
@@ -58,7 +59,7 @@ _ID = re.compile(r"^[A-Z]{2,5}-\d{4}$")
 _PREFIXO = re.compile(r"^[A-Z]{2,5}$")
 _REV = re.compile(r"^[0-9A-Za-z_][0-9A-Za-z_./~^@{}-]{0,99}$")
 _TAG = re.compile(TAG_ACEITE)
-_CREDENCIAL = re.compile(r"//[^/@\s'\"]+@")
+_CREDENCIAL = re.compile(r"//\S*@")
 _INICIO_DE_BLOCO = re.compile(r"^([#>*+=|~-])")
 _LISTA_NUMERADA = re.compile(r"^(\d+)([.)])")
 _FRONT = re.compile(r"\A---\n(.*?)\n---\n", re.DOTALL)
@@ -125,8 +126,20 @@ def _celula(texto: object) -> str:
     return (texto if isinstance(texto, Markdown) else linha(texto)).replace("|", "\\|")
 
 
-def sem_credencial(texto: str) -> str:
+def sem_credencial(texto: str, segredos: Iterable[str] = ()) -> str:
+    for segredo in sorted(segredos, key=len, reverse=True):
+        texto = texto.replace(segredo, "***")
     return _CREDENCIAL.sub("//***@", texto)
+
+
+def credenciais(url: str) -> set[str]:
+    _, esquema, resto = url.partition("://")
+    if not esquema or "@" not in resto:
+        return set()
+    usuario_e_senha = resto.rsplit("@", 1)[0]
+    pedacos = [p for p in re.split(r"[:/]", usuario_e_senha) if len(p) >= 3]
+    partes = {usuario_e_senha, *usuario_e_senha.split(":", 1)[1:], *pedacos}
+    return {forma for p in partes for forma in (p, unquote(p)) if forma}
 
 
 def _ambiente_git() -> dict[str, str]:
@@ -141,9 +154,9 @@ def _ambiente_git() -> dict[str, str]:
     return env
 
 
-def _falhou(args: Sequence[str], stderr: str) -> ErroWorkspace:
+def _falhou(args: Sequence[str], stderr: str, segredos: Iterable[str] = ()) -> ErroWorkspace:
     comando = next((a for a in args if not a.startswith("-") and "=" not in a), args[0])
-    return ErroWorkspace(f"git {comando} falhou: {sem_credencial(stderr.strip())[:300]}")
+    return ErroWorkspace(f"git {comando} falhou: {sem_credencial(stderr.strip(), segredos)[:300]}")
 
 
 def partes_mermaid(fonte: str) -> list[str]:
@@ -192,7 +205,7 @@ class Workspace:
             raise _falhou(args, r.stderr)
         return r.stdout
 
-    def _git_remoto(self, *args: str) -> None:
+    def _git_remoto(self, *args: str, segredos: Iterable[str]) -> None:
         with tempfile.TemporaryFile() as erro:
             try:
                 r = subprocess.run(
@@ -208,7 +221,7 @@ class Workspace:
                 raise ErroWorkspace(f"git {args[0]} não terminou em {PRAZO_PUSH_S:g} s") from None
             if r.returncode != 0:
                 erro.seek(0)
-                raise _falhou(args, erro.read().decode("utf-8", errors="replace"))
+                raise _falhou(args, erro.read().decode("utf-8", errors="replace"), segredos)
 
     def _relativo(self, caminho: str) -> str:
         """Valida um caminho relativo ao workspace e devolve a forma POSIX. Bloqueia traversal e `.git`."""
@@ -273,7 +286,9 @@ class Workspace:
                 return False
             ramo = self._git("symbolic-ref", "-q", "HEAD").strip()
             commit = self.head()
-        self._git_remoto("push", "-q", "--follow-tags", "origin", f"{commit}:{ramo}")
+            urls = self._git("config", "--get-regexp", r"^remote\.origin\.(push)?url$").splitlines()
+        segredos = {s for u in urls for s in credenciais(u.partition(" ")[2])}
+        self._git_remoto("push", "-q", "--follow-tags", "origin", f"{commit}:{ramo}", segredos=segredos)
         return True
 
     def _numeros_de_aceite(self, entrevista_id: str) -> dict[str, int]:

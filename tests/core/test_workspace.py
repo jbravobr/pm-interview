@@ -18,7 +18,7 @@ from estudio.domain.models import (
     Workflow,
 )
 from estudio.store import CaminhoInvalido, ErroWorkspace, Workspace, workspace
-from estudio.store.workspace import DIAGRAMAS, linha
+from estudio.store.workspace import DIAGRAMAS, linha, sem_credencial
 
 from .conftest import renderizar_falso
 
@@ -482,6 +482,38 @@ def test_falha_do_push_nao_expoe_a_credencial_do_remote(ws, tmp_path):
     with pytest.raises(ErroWorkspace) as falha:
         ws.push()
     assert "segredo" not in str(falha.value) and "git push falhou" in str(falha.value)
+
+
+@pytest.mark.parametrize(
+    ("usuario_e_senha", "proibidos"),
+    [
+        ("user:s3c/r3tB", ["s3c/r3tB", "s3c", "r3tB"]),
+        ("user:p@ss", ["p@ss", "//ss@"]),
+        ("user:it's", ["it's"]),
+        ("us/er:pw9x", ["pw9x"]),
+        ("t0k3n/abc", ["t0k3n", "abc@"]),
+    ],
+)
+def test_falha_do_push_nao_expoe_senha_com_barra_arroba_ou_aspa(ws, usuario_e_senha, proibidos):
+    _git(ws.dir, "remote", "add", "origin", f"https://{usuario_e_senha}@127.0.0.1:9/x.git")
+    _git(ws.dir, "remote", "set-url", "--push", "origin", f"https://{usuario_e_senha}@127.0.0.1:9/y.git")
+
+    with pytest.raises(ErroWorkspace, match="git push falhou") as falha:
+        ws.push()
+
+    assert not [p for p in proibidos if p in str(falha.value)], str(falha.value)
+
+
+@pytest.mark.parametrize(
+    "texto",
+    [
+        "fatal: unable to access 'https://user:s3c/r3tB@host/x.git/': URL rejected",
+        "fatal: unable to access 'https://user:p@ss@host/x.git/': Bad hostname",
+        "fatal: unable to access 'https://user:it's@host/x.git/': x",
+    ],
+)
+def test_sem_credencial_vai_ate_o_ultimo_arroba_antes_do_host(texto):
+    assert sem_credencial(texto).startswith("fatal: unable to access 'https://***@host/x.git/': ")
 
 
 def test_texto_livre_nao_abre_secao_nem_bloco_no_agents(ws, projeto, ana, aprovador):
