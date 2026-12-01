@@ -19,11 +19,10 @@ Estender o app para que a área inicie uma entrevista por chat, só pela intenç
 
 ## Estado
 
-F0 a F4 prontas, revisadas e commitadas. Última verificação: `uv run pytest -q` = 1125 passed, 95 deselected; ruff limpo; visual 3 passed; `verificar_telas --larguras 1440,390` 91/0. Nada enviado ao remoto. O `decisions.tsv` é a trilha completa; linhas `open` são pendências.
+F0 a F5 prontas, revisadas e commitadas (F5 até `fadc21c`). Última verificação: `uv run pytest -q` = 1132 passed, 95 deselected; ruff limpo; `verificar_telas --larguras 1440,390` 91/0. Nada enviado ao remoto. O `decisions.tsv` é a trilha completa; linhas `open` são pendências.
 
 ## Fases restantes (cada uma só com autorização do usuário)
 
-- **F5:** publicação opcional com texto simples nas telas; `alterar.html` ainda diz "Perdem a validação" (anterior à F1); prévia de impacto da alteração só é exata para requisitos que citam a decisão substituída.
 - **F6 (chat, a maior):** conversa fora do Git em JSONL de acréscimo, com redação e sha256 por turno no log do projeto; máquina `CONVERSA`; tarefas `enquadrar`, `entrevistar` e `ilustrar` (diagrama durante a conversa, como contexto, não como base); fila própria; na análise, a conversa vira `Transcricao(formato="chat")` só com as falas da pessoa. Custo medido de ilustração: US$ 0,14 a 0,21 e 20 a 42 s cada.
 - **F7:** ciclos como entrevista nova; RNF sugerido como pergunta, depois decisão, depois `materializar_rnf`. Nenhum RNF sem decisão.
 - **F8:** README, docs, manual, vídeo (`scripts/video/gravar.py` e `roteiro.yaml` usam eventos removidos na F1), `docs/entra-id.md`, ADR 0001, ROADMAP.
@@ -46,6 +45,8 @@ F0 a F4 prontas, revisadas e commitadas. Última verificação: `uv run pytest -
 - Não fazer push.
 
 ## Pendências abertas relevantes
+
+- Pergunta de fato reaberta e resolvida pela fonte na confirmação deixa requisito aprovado citando decisão não vigente e descendente suspensa presa; `responder` aceita POST de pergunta fora da rodada (`servicos.py:1377`, `servicos.py:1086`). Candidata à F6.
 
 - Recuos do perfil bancário.
 - Itens baixos do painel F2+F3: janela entre commit e tag, URL nua e `___` no AGENTS.md, ação "não é conflito", injeção semântica em texto livre.
