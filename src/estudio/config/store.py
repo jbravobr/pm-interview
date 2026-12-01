@@ -19,7 +19,7 @@ import os
 import threading
 import time
 from collections import deque
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal, get_args
@@ -27,6 +27,7 @@ from typing import Any, Literal, get_args
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl, SecretStr, TypeAdapter, ValidationError
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from estudio.config import permissoes as perm
 from estudio.config import repositorio as repo
 from estudio.config.cofre import Cofre, ErroConfiguracao
 from estudio.config.metadados import (
@@ -138,6 +139,7 @@ class Documento(_Base):
     wiki: str = "fake"
     custos: ConfigCustos = ConfigCustos()
     repositorio: ConfigRepositorio = ConfigRepositorio()
+    permissoes: list[perm.Concessao] = []
 
     def perfil(self, tipo: str) -> PerfilLLM:
         return self.perfis.get(tipo) or PerfilLLM()  # type: ignore[call-overload]
@@ -616,6 +618,11 @@ class ConfiguracaoStore:
             faltando=faltando,
         )
 
+    def permissoes(self, *, modo: str | None = None) -> list[perm.Concessao]:
+        """As concessões salvas nesta tela; com `modo`, só as que valem nele."""
+        salvas = self._ler().permissoes
+        return salvas if modo is None else perm.do_modo(salvas, modo)
+
     def repositorio(self, *, com_credencial: bool = True) -> repo.Repositorio:
         """O repositório resolvido. A credencial decifrada vai só para o push e o teste, nunca para a tela."""
         r = self._ler().repositorio
@@ -979,6 +986,25 @@ class ConfiguracaoStore:
             return {"modelo": modelo, "preco": preco.model_dump() if preco else None}
 
         self._alterar(usuario, f"custos:preco:{modelo}", mudar)
+
+    def salvar_permissoes(
+        self,
+        usuario: Usuario,
+        concessoes: Sequence[perm.Concessao],
+        *,
+        modo: str,
+        base: Sequence[perm.Concessao],
+    ) -> None:
+        """Troca as concessões do `modo`; as do outro modo de login ficam guardadas. `base`: as da instalação."""
+        _exigir_admin(usuario)
+        novas = perm.validar(concessoes, modo=modo, base=base)
+
+        def mudar(doc: Documento) -> dict[str, object]:
+            antes = perm.do_modo(doc.permissoes, modo)
+            doc.permissoes = [c for c in doc.permissoes if c not in antes] + novas
+            return {"antes": [c.resumo() for c in antes], "depois": [c.resumo() for c in novas]}
+
+        self._alterar(usuario, "permissoes", mudar)
 
     def salvar_repositorio(
         self,
