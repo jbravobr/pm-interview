@@ -240,7 +240,9 @@
 .repo-exemplos code { overflow-wrap: anywhere; }
 .repo-exemplos span { font-weight: 600; }
 .ajuda p { margin: 0; }
+.repo-situacao + *, #configurar + #testar { margin-top: var(--e-4); }
 .repo-push { margin: var(--e-4) 0 var(--e-1); }
+.repo-push + .ajuda { margin: 0 0 var(--e-4); }
 .repo-testar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--e-3); }
 .repo-testar .campo { margin: 0; min-width: min(100%, 16rem); }
 
@@ -250,6 +252,7 @@
 .perm-papeis dd { margin: 0; }
 .perm-tabela th[scope="row"] code { overflow-wrap: anywhere; }
 .perm-tipo { font-size: var(--t-xs); color: var(--cor-texto-2); }
+.perm-selos { display: flex; flex-wrap: wrap; gap: var(--e-1); }
 .perm-tabela td { vertical-align: middle; }
 .perm-quem { display: flex; flex-wrap: wrap; gap: var(--e-2); min-width: 16rem; }
 .perm-quem select { flex: 0 1 11rem; }

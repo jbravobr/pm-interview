@@ -39,7 +39,7 @@
     <thead><tr><th scope="col">Quem</th><th scope="col">Papéis</th></tr></thead>
     <tbody>
     {% for c in base %}
-      <tr><th scope="row" data-rotulo="Quem"><span class="perm-tipo">{{ rotulos_quem[c.tipo] }}</span> <code>{{ c.valor }}</code></th><td data-rotulo="Papéis">{{ papeis_de(c.papeis|map(attribute="value")|list) }}</td></tr>
+      <tr><th scope="row" data-rotulo="Quem"><span><span class="perm-tipo">{{ rotulos_quem[c.tipo] }}</span> <code>{{ c.valor }}</code></span></th><td data-rotulo="Papéis"><span class="perm-selos">{{ papeis_de(c.papeis|map(attribute="value")|list) }}</span></td></tr>
     {% endfor %}
     </tbody>
   </table>
@@ -78,7 +78,7 @@
           {% for p in ("area", "aprovador", "admin") %}
           <td data-rotulo="{{ rotulos_papel[p] }}" class="perm-marca"><input type="checkbox" id="{{ id }}-{{ p }}" name="{{ id }}-{{ p }}" value="sim"{% if p in l.papeis %} checked{% endif %}><label class="sr" for="{{ id }}-{{ p }}">{{ rotulos_papel[p] }} na linha {{ l.n }}</label></td>
           {% endfor %}
-          <td data-rotulo="Remover" class="perm-marca">{% if l.valor %}<input type="checkbox" id="{{ id }}-remover" name="{{ id }}-remover" value="sim"{% if l.remover %} checked{% endif %}><label class="sr" for="{{ id }}-remover">Remover a linha {{ l.n }}</label>{% endif %}</td>
+          <td data-rotulo="{{ 'Remover' if l.valor else '' }}" class="perm-marca">{% if l.valor %}<input type="checkbox" id="{{ id }}-remover" name="{{ id }}-remover" value="sim"{% if l.remover %} checked{% endif %}><label class="sr" for="{{ id }}-remover">Remover a linha {{ l.n }}</label>{% endif %}</td>
         </tr>
       {% endfor %}
       </tbody>
