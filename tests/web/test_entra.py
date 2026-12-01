@@ -555,7 +555,9 @@ def test_permissoes_salvas_dao_papel_por_pessoa_grupo_e_app_role_no_proximo_logi
         modo="entra",
         base=app.state.permissoes_base,
     )
-    assert cliente.get("/configuracoes/llm").status_code == 403, "a sessão aberta segue com os papéis do login"
+    assert cliente.get("/configuracoes/llm").status_code == 403, (
+        "a sessão aberta segue com os papéis do login"
+    )
 
     cliente.cookies.clear()
     assert _entrar(cliente, idp).status_code == 303
