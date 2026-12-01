@@ -20,6 +20,7 @@ from estudio.domain.models import (
     Usuario,
 )
 from estudio.domain.states import ENTREVISTA
+from estudio.pipeline.desfecho import diferencas
 from estudio.pipeline.ingest import EXTENSOES
 from estudio.pipeline.questionamento import PENDENTES, RESPONDIDAS, progresso
 from estudio.prompts import ACEITE
@@ -29,6 +30,9 @@ from estudio.servicos import (
     AcessoNegado,
     Arquivo,
     AvaliacaoInvalida,
+    DesfechoConfirmado,
+    DesfechoMontado,
+    DesfechoSemImpressao,
     EstadoEnvio,
     Estudio,
     permitido,
@@ -698,7 +702,14 @@ def aceitar_tela(
     eventos = ENTREVISTA.eventos(ent.status, usuario.papeis)
     participou = "aceitar" in eventos and usuario.login in estudio.participantes_da_entrevista(ws, ent)
     desfecho = estudio.desfecho_do_aceite(ws, ent)
-    diff = desfecho.diff if ent.status is StatusEntrevista.ENTENDIMENTO_CONFIRMADO else []
+    mudancas, diff = [], []
+    if ent.status is StatusEntrevista.ENTENDIMENTO_CONFIRMADO:
+        match desfecho:
+            case DesfechoConfirmado(mudancas=[_, *_]):
+                mudancas = desfecho.mudancas
+                diff = diferencas(desfecho.texto, estudio.desfecho(ws, ent))
+            case DesfechoSemImpressao():
+                diff = desfecho.diff
     aceite = _aceite(ws, ent)
     return pagina(
         request,
@@ -709,9 +720,10 @@ def aceitar_tela(
             "e": ent,
             "base": _base(projeto_id, entrevista_id),
             "desfecho": desfecho.texto,
-            "gravado": desfecho.gravado,
+            "montado": isinstance(desfecho, DesfechoMontado),
+            "mudancas": [(m, _href_do_item(projeto_id, m.id)) for m in mudancas],
             "divergencia": linhas_diff("\n".join(diff)),
-            "pode_aceitar": "aceitar" in eventos and not participou and not diff,
+            "pode_aceitar": "aceitar" in eventos and not participou and not desfecho.divergencias,
             "motivo_aceite": PARTICIPOU if participou else "",
             "pode_devolver": "devolver" in eventos,
             "sem_dona": estudio.requisitos_sem_dona(ws, ent) if "aceitar" in eventos else [],
@@ -727,6 +739,10 @@ def aceitar_tela(
             "tarefa_ativa": request.app.state.tarefas.ativa(projeto_id),
         },
     )
+
+
+def _href_do_item(projeto_id: str, item_id: str) -> str:
+    return f"/projetos/{projeto_id}/{'decisoes' if item_id.startswith('DEC-') else 'requisitos'}/{item_id}"
 
 
 @router.post("/devolver")

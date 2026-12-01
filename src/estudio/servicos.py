@@ -53,7 +53,17 @@ from estudio.domain.states import ENTREVISTA, ESPERA_O_ACEITE, REQUISITO, Transi
 from estudio.llm import LLM, ConfiguracaoLLM, ErroLLM, ErroProvedor, RespostaLLM, SaidaInvalida, criar_llm
 from estudio.pipeline import definitivos
 from estudio.pipeline.analisar import Analise, Diagrama, Numerador, Renderizador, consolidar, executar_tarefas
-from estudio.pipeline.desfecho import Desfecho, diferencas, escrever, selecionar
+from estudio.pipeline.desfecho import (
+    Desfecho,
+    Impressao,
+    Mudanca,
+    diferencas,
+    escrever,
+    impressao,
+    mudancas,
+    selecionar,
+    sha256,
+)
 from estudio.pipeline.impacto import (
     Alteracao,
     Cascata,
@@ -134,11 +144,12 @@ class ConfirmacaoBloqueada(Exception):
 
 
 class DesfechoDivergente(Exception):
-    def __init__(self, entrevista_id: str, diff: Sequence[str]):
-        self.diff = list(diff)
+    def __init__(self, entrevista_id: str, mudancas: Sequence[str]):
+        self.mudancas = list(mudancas)
+        resumo = "; ".join(self.mudancas[:5]) + (f"; e mais {len(self.mudancas) - 5}" if len(self.mudancas) > 5 else "")
         super().__init__(
-            f"{entrevista_id}: o desfecho mudou depois que a área o confirmou ({len(self.diff)} linha(s) diferentes "
-            "de desfecho.md). O aceite fica bloqueado: devolva à área para ela revisar e confirmar de novo."
+            f"{entrevista_id}: o desfecho mudou depois que a área o confirmou ({resumo}). O aceite fica bloqueado: "
+            "devolva à área para ela revisar e confirmar de novo."
         )
 
 
@@ -165,10 +176,39 @@ class Publicacao:
 
 
 @dataclass(frozen=True)
-class DesfechoDoAceite:
+class DesfechoConfirmado:
     texto: str
-    gravado: bool
+    mudancas: list[Mudanca]
+
+    @property
+    def divergencias(self) -> list[str]:
+        return [str(m) for m in self.mudancas]
+
+
+@dataclass(frozen=True)
+class DesfechoSemImpressao:
+    """Legado: confirmada antes da impressão. Compara o texto do desfecho.md, glossário incluído."""
+
+    texto: str
     diff: list[str]
+
+    @property
+    def divergencias(self) -> list[str]:
+        return self.diff
+
+
+@dataclass(frozen=True)
+class DesfechoMontado:
+    """Legado: confirmada antes de o Estúdio gravar o desfecho. O aceite grava este, montado agora."""
+
+    texto: str
+
+    @property
+    def divergencias(self) -> list[str]:
+        return []
+
+
+DesfechoDoAceite = DesfechoConfirmado | DesfechoSemImpressao | DesfechoMontado
 
 
 class EstadoEnvio(StrEnum):
@@ -1472,7 +1512,8 @@ class Estudio:
             perguntas = ws.listar_perguntas(entrevista_id)
             if pendentes := self.bloqueios(ws, entrevista):
                 raise ConfirmacaoBloqueada(entrevista_id, pendentes)
-            desfecho = self.desfecho(ws, entrevista)
+            d = self._desfecho(ws, entrevista)
+            desfecho = escrever(d)
             entrevista = entrevista.model_copy(update={"status": novo})
             with ws.transacao(usuario, f"confirmar({entrevista_id}): entendimento confirmado") as w:
                 w.salvar_entrevista(entrevista)
@@ -1485,7 +1526,8 @@ class Estudio:
                     alvo=entrevista_id,
                     detalhes={
                         "perguntas": len(perguntas),
-                        "desfecho_sha256": hashlib.sha256(desfecho.encode()).hexdigest(),
+                        "desfecho_sha256": sha256(desfecho),
+                        "impressao": impressao(d),
                     },
                 )
         return entrevista
@@ -1611,8 +1653,8 @@ class Estudio:
                 f"{usuario.login} participou de {entrevista.id}: quem participou da entrevista não pode aceitá-la"
             )
         desfecho = self.desfecho_do_aceite(ws, entrevista)
-        if desfecho.diff:
-            raise DesfechoDivergente(entrevista.id, desfecho.diff)
+        if desfecho.divergencias:
+            raise DesfechoDivergente(entrevista.id, desfecho.divergencias)
         return novo, desfecho
 
     def verificar_aceite(self, usuario: Usuario, projeto_id: str, entrevista_id: str) -> None:
@@ -1621,12 +1663,21 @@ class Estudio:
             self._verificar_aceite(ws, usuario, ws.ler_entrevista(entrevista_id))
 
     def desfecho_do_aceite(self, ws: Workspace, entrevista: Entrevista) -> DesfechoDoAceite:
-        atual = self.desfecho(ws, entrevista)
+        atual = self._desfecho(ws, entrevista)
         try:
             gravado = ws.ler_desfecho(entrevista.id)
         except NaoEncontrado:
-            return DesfechoDoAceite(atual, False, [])
-        return DesfechoDoAceite(gravado, True, diferencas(gravado, atual))
+            return DesfechoMontado(escrever(atual))
+        confirmada = self._impressao_confirmada(ws, entrevista)
+        if confirmada is None:
+            return DesfechoSemImpressao(gravado, diferencas(gravado, escrever(atual)))
+        return DesfechoConfirmado(gravado, mudancas(confirmada, impressao(atual)))
+
+    @staticmethod
+    def _impressao_confirmada(ws: Workspace, entrevista: Entrevista) -> Impressao | None:
+        confirmacoes = log_do_projeto(ws).consultar(acao="entrevista.confirmar", entrevista_id=entrevista.id)
+        gravada = confirmacoes[-1].detalhes.get("impressao") if confirmacoes else None
+        return {str(k): str(v) for k, v in gravada.items()} if isinstance(gravada, dict) else None
 
     def _base_do_aceite(self, ws: Workspace, entrevista: Entrevista) -> tuple[Desfecho, list[Diagrama]]:
         d = self._desfecho(ws, entrevista)
@@ -1671,7 +1722,7 @@ class Estudio:
                 tag=ws.proxima_tag_aceite(entrevista_id),
                 aceito_por=usuario.login,
                 aceito_em=self.relogio(),
-                desfecho_sha256=hashlib.sha256(desfecho_aceito.texto.encode()).hexdigest(),
+                desfecho_sha256=sha256(desfecho_aceito.texto),
                 requisitos=[r.id for r in desfecho.requisitos],
                 diagramas=[d.id for d in diagramas],
             )
@@ -1688,7 +1739,7 @@ class Estudio:
                     w.remover_diagrama(velho)
                 for d in diagramas:
                     w.salvar_diagrama(d, artefatos[d.id])
-                if not desfecho_aceito.gravado:
+                if isinstance(desfecho_aceito, DesfechoMontado):
                     w.salvar_desfecho(entrevista_id, desfecho_aceito.texto)
                 w.salvar_aceite(aceite)
                 w.salvar_entrevista(entrevista.model_copy(update={"status": novo}))

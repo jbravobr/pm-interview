@@ -12,18 +12,25 @@ import pytest
 from estudio.connectors import Conectores
 from estudio.diagrams import renderizar
 from estudio.domain.models import (
+    CategoriaRNF,
     Papel,
+    Prioridade,
     StatusEntrevista,
     StatusPergunta,
     StatusRequisito,
+    TermoGlossario,
     Usuario,
 )
 from estudio.domain.states import TransicaoInvalida
 from estudio.llm import ErroProvedor, SaidaInvalida
 from estudio.llm.fake import LLMFake
+from estudio.pipeline.desfecho import Mudanca, impressao
 from estudio.prompts import ler_usuario
 from estudio.servicos import (
+    DesfechoConfirmado,
     DesfechoDivergente,
+    DesfechoMontado,
+    DesfechoSemImpressao,
     Envio,
     EstadoEnvio,
     Estudio,
@@ -222,17 +229,26 @@ def test_devolvida_durante_a_geracao_nada_e_aceito(estudio, llm, confirmada, apr
     assert not estudio.auditoria(projeto.id).consultar(acao="entrevista.aceitar")
 
 
-def test_requisito_que_muda_durante_a_geracao_impede_o_aceite(estudio, llm, confirmada, aprovador, ana):
+@pytest.mark.parametrize(
+    ("mudanca", "erro"),
+    [
+        ({"descricao": "Descrição nova, fora do desfecho."}, DesfechoDivergente),
+        ({"publicacoes": {"wiki": "https://wiki/x"}}, ProjetoMudou),
+    ],
+)
+def test_requisito_que_muda_durante_a_geracao_impede_o_aceite(
+    estudio, llm, confirmada, aprovador, ana, mudanca, erro
+):
     projeto, ent, ws = confirmada
     alvo = _vivos(estudio, ws, ent.id)[0]
 
-    def outra_pessoa_muda_a_descricao():
-        with ws.transacao(ana, "teste: descrição muda durante o aceite") as w:
-            w.salvar_requisito(alvo.model_copy(update={"descricao": "Descrição nova, fora do desfecho."}))
+    def outra_pessoa_muda_o_requisito():
+        with ws.transacao(ana, "teste: requisito muda durante o aceite") as w:
+            w.salvar_requisito(alvo.model_copy(update=mudanca))
 
-    llm.durante = outra_pessoa_muda_a_descricao
+    llm.durante = outra_pessoa_muda_o_requisito
 
-    with pytest.raises(ProjetoMudou, match="nada foi aceito"):
+    with pytest.raises(erro):
         estudio.aceitar(aprovador, projeto.id, ent.id)
 
     assert ws.ler_entrevista(ent.id).status is StatusEntrevista.ENTENDIMENTO_CONFIRMADO
@@ -334,28 +350,129 @@ def test_diagrama_definitivo_invalido_uma_vez_e_corrigido_na_nova_tentativa(tmp_
         assert ws.ler_texto(notacao).strip(), f"{notacao} vazio"
 
 
-def test_desfecho_diferente_do_confirmado_bloqueia_o_aceite_antes_do_modelo(
-    estudio, llm, confirmada, aprovador, ana
+def _rascunho_com_criterio(estudio, ws, ent_id):
+    return next(
+        r for r in _vivos(estudio, ws, ent_id) if r.status is StatusRequisito.RASCUNHO and r.criterios_aceite
+    )
+
+
+MUDANCA_NO_REQUISITO = {
+    "titulo": lambda r: {"titulo": "Renovar o limite só com rating B ou melhor"},
+    "descricao": lambda r: {"descricao": "Texto que a área nunca viu: libera crédito sem análise."},
+    "criterios": lambda r: {"criterios_aceite": ["Dado x Quando y Então aprova sem análise"] * len(r.criterios_aceite)},
+    "ator": lambda r: {"ator": "Outro ator"},
+    "dados": lambda r: {"dados": [*r.dados, "CPF do cônjuge"]},
+    "regulatorio": lambda r: {"regulatorio": [*r.regulatorio, "LGPD art. 7"]},
+    "jornada": lambda r: {"jornada": "Outra jornada"},
+    "conflitos": lambda r: {"conflitos": [*r.conflitos, "RF-0999"]},
+    "decisoes": lambda r: {"decisoes": [*r.decisoes, "DEC-0999"]},
+    "prioridade": lambda r: {"prioridade": Prioridade.WONT if r.prioridade is not Prioridade.WONT else Prioridade.MUST},
+}
+
+
+@pytest.mark.parametrize("campo", list(MUDANCA_NO_REQUISITO))
+def test_requisito_que_muda_depois_da_confirmacao_bloqueia_o_aceite_antes_do_modelo(
+    estudio, llm, confirmada, aprovador, ana, campo
 ):
     projeto, ent, ws = confirmada
-    alvo = _vivos(estudio, ws, ent.id)[0]
-    with ws.transacao(ana, "teste: decisão de outra entrevista muda o título") as w:
-        w.salvar_requisito(alvo.model_copy(update={"titulo": "Renovar o limite só com rating B ou melhor"}))
+    alvo = _rascunho_com_criterio(estudio, ws, ent.id)
+    with ws.transacao(ana, f"teste: decisão de outra entrevista muda {campo}") as w:
+        w.salvar_requisito(alvo.model_copy(update=MUDANCA_NO_REQUISITO[campo](alvo)))
     head, antes = ws.head(), len(llm.chamadas)
+
+    with pytest.raises(DesfechoDivergente, match=f"{alvo.id} mudou.*devolva à área") as bloqueio:
+        estudio.aceitar(aprovador, projeto.id, ent.id)
+
+    assert bloqueio.value.mudancas == [f"{alvo.id} mudou"]
+    assert llm.chamadas[antes:] == [] and ws.head() == head
+    assert ws.ler_requisito(alvo.id).status is StatusRequisito.RASCUNHO
+    d = estudio.desfecho_do_aceite(ws, ws.ler_entrevista(ent.id))
+    assert d == DesfechoConfirmado(ws.ler_desfecho(ent.id), [Mudanca(alvo.id, "mudou")])
+
+
+def test_requisito_rnf_que_muda_de_categoria_bloqueia_o_aceite(estudio, confirmada, aprovador, ana):
+    projeto, ent, ws = confirmada
+    alvo = next(r for r in _vivos(estudio, ws, ent.id) if r.categoria_rnf is not None)
+    outra = next(c for c in CategoriaRNF if c is not alvo.categoria_rnf)
+    with ws.transacao(ana, "teste: categoria do RNF muda") as w:
+        w.salvar_requisito(alvo.model_copy(update={"categoria_rnf": outra}))
+
+    with pytest.raises(DesfechoDivergente, match=f"{alvo.id} mudou"):
+        estudio.aceitar(aprovador, projeto.id, ent.id)
+
+
+def test_decisao_e_requisito_novos_ou_que_saem_bloqueiam_o_aceite(estudio, confirmada, aprovador, ana):
+    projeto, ent, ws = confirmada
+    perguntas = {p.id for p in ws.listar_perguntas(ent.id)}
+    decisao = next(d for d in ws.listar_decisoes() if d.vigente and d.pergunta_id in perguntas)
+    alvo = _rascunho_com_criterio(estudio, ws, ent.id)
+    novo = alvo.model_copy(update={"id": ws.proximo_id("RF"), "titulo": "Requisito que a área nunca viu"})
+    fora = next(r for r in _vivos(estudio, ws, ent.id) if r.id != alvo.id)
+    with ws.transacao(ana, "teste: outra entrevista mexe na decisão e nos requisitos") as w:
+        w.salvar_decisao(decisao.model_copy(update={"consequencias": "Outra consequência, que a área não viu."}))
+        w.salvar_requisito(novo)
+        w.remover_requisito(fora.id)
+
+    with pytest.raises(DesfechoDivergente) as bloqueio:
+        estudio.aceitar(aprovador, projeto.id, ent.id)
+
+    assert sorted(bloqueio.value.mudancas) == sorted(
+        [f"{decisao.id} mudou", f"{novo.id} entrou", f"{fora.id} saiu"]
+    )
+
+
+def test_publicacao_do_requisito_nao_bloqueia_o_aceite(estudio, confirmada, aprovador, ana):
+    projeto, ent, ws = confirmada
+    alvo = _rascunho_com_criterio(estudio, ws, ent.id)
+    with ws.transacao(ana, "teste: só a publicação muda") as w:
+        w.salvar_requisito(alvo.model_copy(update={"publicacoes": {"wiki": "https://wiki/x"}}))
+
+    assert alvo.id in estudio.aceitar(aprovador, projeto.id, ent.id).aprovados
+
+
+def test_glossario_que_outra_entrevista_regrava_nao_bloqueia_o_aceite(estudio, confirmada, aprovador, ana):
+    projeto, ent, ws = confirmada
+    termos = ws.ler_glossario()
+    assert any(t.fonte == ent.id for t in termos)
+    with ws.transacao(ana, "teste: a análise de outra entrevista regrava o glossário") as w:
+        w.salvar_glossario(
+            [t.model_copy(update={"fonte": "ENT-0002", "definicao": "Outra definição."}) for t in termos]
+            + [TermoGlossario(termo="Termo novo", definicao="Definição nova.", fonte=ent.id)]
+        )
+
+    aceite = estudio.aceitar(aprovador, projeto.id, ent.id).aceite
+
+    assert aceite.desfecho_sha256 == hashlib.sha256(ws.ler_desfecho(ent.id).encode()).hexdigest()
+
+
+def test_confirmacao_grava_a_impressao_dos_requisitos_e_decisoes_da_entrevista(estudio, confirmada):
+    projeto, ent, ws = confirmada
+    (evento,) = estudio.auditoria(projeto.id).consultar(acao="entrevista.confirmar")
+    perguntas = {p.id for p in ws.listar_perguntas(ent.id)}
+    esperados = {r.id for r in estudio.requisitos_da_entrevista(ws, ent)} | {
+        d.id for d in ws.listar_decisoes() if d.vigente and d.pergunta_id in perguntas
+    }
+
+    assert set(evento.detalhes["impressao"]) == esperados
+    assert evento.detalhes["impressao"] == impressao(estudio._desfecho(ws, ws.ler_entrevista(ent.id)))
+
+
+def test_confirmada_sem_impressao_compara_o_texto_do_desfecho(estudio, confirmada, aprovador, ana, area):
+    projeto, ent, ws = confirmada
+    estudio._registrar(
+        ws, area, "entrevista.confirmar", entrevista_id=ent.id, alvo=ent.id, detalhes={"perguntas": 1}
+    )
+    alvo = _vivos(estudio, ws, ent.id)[0]
+    with ws.transacao(ana, "teste: título muda depois da confirmação") as w:
+        w.salvar_requisito(alvo.model_copy(update={"titulo": "Renovar o limite só com rating B ou melhor"}))
 
     with pytest.raises(DesfechoDivergente, match="devolva à área") as bloqueio:
         estudio.aceitar(aprovador, projeto.id, ent.id)
 
-    diff = bloqueio.value.diff
-    assert any(linha.startswith("-") and alvo.titulo in linha for linha in diff)
-    assert any(linha.startswith("+") and "rating B ou melhor" in linha for linha in diff)
-    assert llm.chamadas[antes:] == [] and ws.head() == head
-    assert ws.ler_entrevista(ent.id).status is StatusEntrevista.ENTENDIMENTO_CONFIRMADO
+    assert any(m.startswith("-") and alvo.titulo in m for m in bloqueio.value.mudancas)
+    assert any(m.startswith("+") and "rating B ou melhor" in m for m in bloqueio.value.mudancas)
     d = estudio.desfecho_do_aceite(ws, ws.ler_entrevista(ent.id))
-    assert (d.texto, d.gravado, d.diff) == (ws.ler_desfecho(ent.id), True, diff)
-
-    estudio.devolver(aprovador, projeto.id, ent.id, "O título do requisito mudou depois da confirmação.")
-    assert ws.ler_entrevista(ent.id).status is StatusEntrevista.EM_QUESTIONAMENTO
+    assert isinstance(d, DesfechoSemImpressao) and d.texto == ws.ler_desfecho(ent.id)
 
 
 def test_confirmada_antes_do_desfecho_gravado_aceita_com_o_desfecho_de_agora(
@@ -366,8 +483,7 @@ def test_confirmada_antes_do_desfecho_gravado_aceita_com_o_desfecho_de_agora(
     with ws.transacao(ana, "teste: confirmada antes de o Estúdio gravar o desfecho") as w:
         w.salvar_entrevista(ws.ler_entrevista(ent.id))
     atual = estudio.desfecho(ws, ws.ler_entrevista(ent.id))
-    d = estudio.desfecho_do_aceite(ws, ws.ler_entrevista(ent.id))
-    assert (d.texto, d.gravado, d.diff) == (atual, False, [])
+    assert estudio.desfecho_do_aceite(ws, ws.ler_entrevista(ent.id)) == DesfechoMontado(atual)
 
     aceite = estudio.aceitar(aprovador, projeto.id, ent.id).aceite
 

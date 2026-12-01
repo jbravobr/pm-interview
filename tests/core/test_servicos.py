@@ -599,11 +599,10 @@ def test_aceite_e_publicacao_valem_so_para_os_requisitos_da_entrevista_dona(estu
             w.salvar_requisito(r.model_copy(update={"fontes": [*r.fontes, da_1[0].fontes[0]]}))
     rejeitar_conflitos(estudio, area, projeto.id, e2.id)
     e2 = estudio.confirmar_entendimento(area, projeto.id, e2.id)
-    # A decisão da ENT-2 regravou a fonte de um termo do glossário da ENT-1: o desfecho dela mudou.
-    assert estudio.desfecho_do_aceite(ws, ws.ler_entrevista(e1.id)).diff
-    p = estudio.devolver(aprovador, projeto.id, e1.id, "Rever o termo que a outra entrevista redefiniu.")
-    estudio.responder_perguntas(area, projeto.id, e1.id, {p.id: "sim"})
-    e1 = estudio.confirmar_entendimento(area, projeto.id, e1.id)
+    e1 = ws.ler_entrevista(e1.id)
+    assert estudio.desfecho_do_aceite(ws, e1).divergencias == [], (
+        "a análise da ENT-2 regravou a fonte de termos do glossário, que é do projeto: o aceite da ENT-1 segue livre"
+    )
 
     donos_1 = {r.id for r in estudio.requisitos_da_entrevista(ws, e1)}
     donos_2 = {r.id for r in estudio.requisitos_da_entrevista(ws, e2)}

@@ -39,14 +39,21 @@
 </section>
 {% endif %}
 
-{% if divergencia %}
-<div class="aviso aviso-erro" role="alert">{{ ic("triangle-alert") }}<p><strong>O desfecho mudou depois que a área o confirmou.</strong> Um requisito, uma decisão ou um termo desta entrevista mudou desde a confirmação, por exemplo por uma decisão de outra entrevista. O aceite fica bloqueado: devolva à área para ela revisar e confirmar de novo. Abaixo, o que mudou e, depois, o desfecho como a área o confirmou.</p></div>
+{% if mudancas or divergencia %}
+<div class="aviso aviso-erro" role="alert">{{ ic("triangle-alert") }}<p><strong>O desfecho mudou depois que a área o confirmou.</strong> Um requisito ou uma decisão desta entrevista mudou desde a confirmação, por exemplo por uma decisão de outra entrevista. O aceite fica bloqueado: devolva à área para ela revisar e confirmar de novo. Abaixo, o que mudou e, depois, o desfecho como a área o confirmou.</p></div>
 <section class="cartao" aria-labelledby="t-divergencia">
   <div class="cartao-cabeca"><h2 id="t-divergencia">{{ ic("git-compare") }}O que mudou desde a confirmação</h2></div>
+  {% if mudancas %}
+  <ul class="lista-itens" aria-label="Requisitos e decisões que mudaram">
+    {% for m, href in mudancas %}<li><p>{{ id_artefato(m.id, href if m.como != "saiu" else None) }} {{ {"mudou": "mudou depois da confirmação", "entrou": "entrou na entrevista depois da confirmação", "saiu": "saiu da entrevista depois da confirmação"}[m.como] }}</p></li>{% endfor %}
+  </ul>
+  {% endif %}
+  {% if divergencia %}
   <p class="legenda-diff nota"><span class="diff-del">− como a área confirmou</span> <span class="diff-add">+ como está agora</span></p>
   {{ mostrar_diff(divergencia) }}
+  {% endif %}
 </section>
-{% elif gravado %}
+{% elif not montado %}
 <div class="aviso aviso-info">{{ ic("info") }}<p>Este é o desfecho com que a área concordou ao confirmar o entendimento, como está em <code>entrevistas/{{ e.id }}/desfecho.md</code>. Aceitar aprova de uma vez os requisitos em rascunho listados nele; devolver leva o motivo à área como uma pergunta nova.</p></div>
 {% else %}
 <div class="aviso aviso-alerta" role="status">{{ ic("triangle-alert") }}<p>O entendimento foi confirmado antes de o Estúdio gravar o desfecho. Abaixo, o desfecho montado agora a partir dos requisitos, decisões e fatos da entrevista.</p></div>

@@ -1,8 +1,11 @@
 from __future__ import annotations
 
-from collections.abc import Sequence
+import hashlib
+import json
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from difflib import unified_diff
+from typing import Literal, NamedTuple
 
 from estudio.domain.models import (
     Decisao,
@@ -51,6 +54,37 @@ def selecionar(
         [p for p in sorted(perguntas, key=lambda p: p.id) if p.status is StatusPergunta.RESOLVIDA_POR_FONTE],
         [t for t in sorted(glossario, key=lambda t: t.termo.casefold()) if t.fonte in fontes],
     )
+
+
+def sha256(texto: str) -> str:
+    return hashlib.sha256(texto.encode()).hexdigest()
+
+
+Impressao = dict[str, str]
+
+
+def impressao(d: Desfecho) -> Impressao:
+    itens = [
+        *(r.model_dump(mode="json", exclude={"status", "publicacoes"}) for r in (*d.requisitos, *d.rejeitados)),
+        *(x.model_dump(mode="json") for x in d.decisoes),
+    ]
+    return {i["id"]: sha256(json.dumps(i, ensure_ascii=False, sort_keys=True)) for i in itens}
+
+
+class Mudanca(NamedTuple):
+    id: str
+    como: Literal["mudou", "entrou", "saiu"]
+
+    def __str__(self) -> str:
+        return f"{self.id} {self.como}"
+
+
+def mudancas(confirmada: Mapping[str, str], atual: Mapping[str, str]) -> list[Mudanca]:
+    return [
+        Mudanca(i, "saiu" if i not in atual else "entrou" if i not in confirmada else "mudou")
+        for i in sorted(confirmada.keys() | atual.keys())
+        if confirmada.get(i) != atual.get(i)
+    ]
 
 
 def diferencas(gravado: str, atual: str, limite: int = 20) -> list[str]:
@@ -113,6 +147,16 @@ def escrever(d: Desfecho) -> str:
             [[r.id, _TIPOS[r.tipo][1], r.titulo] for r in d.rejeitados],
         ),
         "",
+        "## Conteúdo dos requisitos",
+    ]
+    for tipo in _TIPOS:
+        for r in d.requisitos:
+            if r.tipo is tipo:
+                linhas += ["", *_conteudo(r)]
+    if not d.requisitos:
+        linhas += ["", "_Nenhum._"]
+    linhas += [
+        "",
         "## Decisões vigentes",
         "",
         tabela(
@@ -135,3 +179,33 @@ def escrever(d: Desfecho) -> str:
         ),
     ]
     return "\n".join(linhas) + "\n"
+
+
+def _conteudo(r: Requisito) -> list[str]:
+    tipo = _TIPOS[r.tipo][1] + (f" ({r.categoria_rnf.value})" if r.categoria_rnf else "")
+    atributos = [
+        (
+            f"- **Tipo:** {tipo} · **Prioridade:** {r.prioridade.value} · **Segmento:** {r.segmento.value} · "
+            f"**Produto:** {linha(r.produto)}"
+        ),
+        f"- **Ator:** {linha(r.ator)}" + (f" · **Jornada:** {linha(r.jornada)}" if r.jornada else ""),
+    ]
+    listas = [
+        ("Dados", r.dados),
+        ("Regulatório", r.regulatorio),
+        ("Decisões", r.decisoes),
+        ("Possíveis conflitos", r.conflitos),
+    ]
+    atributos += [f"- **{nome}:** {'; '.join(linha(v) for v in valores)}" for nome, valores in listas if valores]
+    criterios = [c for c in r.criterios_aceite if c.strip()]
+    return [
+        f"### {r.id} — {linha(r.titulo)}",
+        "",
+        *atributos,
+        "",
+        linha(r.descricao),
+        "",
+        "**Critérios de aceite**",
+        "",
+        *([f"{n}. {linha(c)}" for n, c in enumerate(criterios, start=1)] or ["_Nenhum._"]),
+    ]

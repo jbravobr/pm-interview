@@ -166,8 +166,8 @@ def _responder_tudo(estudio, usuario, projeto, ent, ws):
 
 
 def _reaceitar(estudio, aprovador, area, projeto, ent, ws):
-    """Outra entrevista mudou o desfecho desta, já confirmada: a análise dela regravou a fonte dos termos do
-    glossário. O aceite fica bloqueado até a devolução e uma nova confirmação da área."""
+    """Outra entrevista mudou um requisito desta, já confirmada. O aceite fica bloqueado até a devolução e uma
+    nova confirmação da área."""
     with pytest.raises(DesfechoDivergente, match="devolva à área"):
         estudio.aceitar(aprovador, projeto, ent)
     estudio.devolver(aprovador, projeto, ent, "O desfecho mudou depois da confirmação.")
@@ -494,7 +494,9 @@ def test_decisao_de_outra_entrevista_devolve_a_dona_aceita_ao_entendimento_confi
     }
     assert "dora" in estudio.participantes_da_entrevista(ws, ws.ler_entrevista(ent1))
 
-    assert estudio.aceitar(aprovador, projeto, ent1).aprovados == [rid]
+    assert _reaceitar(estudio, aprovador, area, projeto, ent1, ws).aprovados == [rid], (
+        "a área da ENT-1 não viu o requisito que a decisão da ENT-2 mudou"
+    )
     assert ws.ler_requisito(rid).status is StatusRequisito.APROVADO
     assert ws.ler_entrevista(ent1).status is StatusEntrevista.ACEITA
 
