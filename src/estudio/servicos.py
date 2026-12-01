@@ -18,6 +18,7 @@ from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
+from enum import StrEnum
 from pathlib import Path
 
 from estudio.config import ConfiguracaoStore
@@ -175,10 +176,25 @@ class DesfechoDoAceite:
     diff: list[str]  # o que mudou do gravado para o de agora; vazio quando são iguais
 
 
+class EstadoEnvio(StrEnum):
+    ENVIADO = "enviado"
+    FALHOU = "falhou"
+    SEM_REMOTE = "sem_remote"  # o workspace não tem `origin`: o aceite fica só no repositório local
+    PENDENTE = "pendente"  # há `origin`, e nenhum envio desta entrevista ainda
+
+
+@dataclass(frozen=True)
+class Envio:
+    estado: EstadoEnvio
+    erro: str = ""
+    em: datetime | None = None
+
+
 @dataclass(frozen=True)
 class ResultadoAceite:
     aceite: Aceite
     aprovados: list[str]  # os que estavam em rascunho e o aceite aprovou
+    envio: Envio
 
 
 @dataclass(frozen=True)
@@ -292,7 +308,10 @@ def substituidos_na_reanalise(
     return req, diag
 
 
-ACOES_DO_APROVADOR = frozenset({"entrevista.aceitar", "entrevista.publicar", "entrevista.devolver"})
+ACAO_ENVIAR = "entrevista.enviar"
+ACOES_DO_APROVADOR = frozenset(
+    {"entrevista.aceitar", "entrevista.publicar", "entrevista.devolver", ACAO_ENVIAR}
+)
 
 
 def _do_aprovador(e: EventoAuditoria) -> bool:
@@ -302,8 +321,8 @@ def _do_aprovador(e: EventoAuditoria) -> bool:
 def participantes(eventos: Iterable[EventoAuditoria], entrevista_id: str) -> frozenset[str]:
     """Logins que participaram da entrevista, lidos do log de auditoria: todo evento da entrevista conta, para
     sempre. Ficam de fora `sistema`, que responde os fatos pelas fontes, e o trabalho do aprovador (o aceite, as
-    chamadas ao modelo que geram os diagramas dele, a publicação e a devolução), que é revisão e não o impede de
-    aceitar de novo depois de uma alteração ou de a área responder."""
+    chamadas ao modelo que geram os diagramas dele, o envio ao remoto, a publicação e a devolução), que é revisão e
+    não o impede de aceitar de novo depois de uma alteração ou de a área responder."""
     return frozenset(
         e.usuario
         for e in eventos
@@ -1658,7 +1677,9 @@ class Estudio:
                     f"{entrevista_id}: os requisitos, as decisões ou os diagramas da entrevista mudaram enquanto o "
                     "modelo gerava os diagramas definitivos; nada foi aceito. Aceite de novo"
                 )
-            diagramas = definitivos.numerar(gerados, (r.id for r in desfecho.requisitos), Numerador(ws.proximo_id))
+            diagramas = definitivos.numerar(
+                gerados, (r.id for r in desfecho.requisitos), Numerador(ws.proximo_id)
+            )
             artefatos = {d.id: self.renderizar(d) for d in diagramas}
             aprovados = [
                 r.model_copy(update={"status": REQUISITO.disparar(r.status, "aprovar", usuario.papeis)})
@@ -1709,7 +1730,44 @@ class Estudio:
                         "tag": aceite.tag,
                     },
                 )
-        return ResultadoAceite(aceite, ids)
+        return ResultadoAceite(aceite, ids, self._enviar(ws, usuario, entrevista_id, aceite.tag))
+
+    def _enviar(self, ws: Workspace, usuario: Usuario, entrevista_id: str, tag: str) -> Envio:
+        """Push do HEAD e das tags ao `origin`, se houver. A falha não desfaz nada: fica no evento e volta na tela,
+        que oferece o reenvio."""
+        if not ws.tem_remote():
+            return Envio(EstadoEnvio.SEM_REMOTE)
+        try:
+            ws.push()
+            envio = Envio(EstadoEnvio.ENVIADO, em=self.relogio())
+        except ErroWorkspace as e:
+            envio = Envio(EstadoEnvio.FALHOU, str(e), self.relogio())
+        detalhes: dict[str, object] = {"ok": envio.estado is EstadoEnvio.ENVIADO, "tag": tag}
+        if envio.erro:
+            detalhes["erro"] = envio.erro
+        self._registrar(
+            ws, usuario, ACAO_ENVIAR, entrevista_id=entrevista_id, alvo=entrevista_id, detalhes=detalhes
+        )
+        return envio
+
+    def enviar(self, usuario: Usuario, projeto_id: str, entrevista_id: str) -> Envio:
+        """Reenvia ao remoto o repositório da entrevista aceita, depois de uma falha."""
+        ws = self.workspace(projeto_id)
+        ENTREVISTA.disparar(ws.ler_entrevista(entrevista_id).status, "enviar", usuario.papeis)
+        notificar("enviar")
+        return self._enviar(ws, usuario, entrevista_id, ws.ler_aceite(entrevista_id).tag)
+
+    def situacao_envio(self, projeto_id: str, entrevista_id: str) -> Envio:
+        """O último envio da entrevista ao remoto, como a tela de aceite o mostra."""
+        ws = self.workspace(projeto_id)
+        if not ws.tem_remote():
+            return Envio(EstadoEnvio.SEM_REMOTE)
+        envios = self.auditoria(projeto_id).consultar(acao=ACAO_ENVIAR, entrevista_id=entrevista_id)
+        if not envios:
+            return Envio(EstadoEnvio.PENDENTE)
+        ultimo = envios[-1]
+        estado = EstadoEnvio.ENVIADO if ultimo.detalhes.get("ok") else EstadoEnvio.FALHOU
+        return Envio(estado, str(ultimo.detalhes.get("erro", "")), ultimo.ts)
 
     def _desfecho(self, ws: Workspace, entrevista: Entrevista) -> Desfecho:
         return selecionar(

@@ -21,6 +21,8 @@ from estudio.llm.fake import LLMFake
 from estudio.prompts import ler_usuario
 from estudio.servicos import (
     DesfechoDivergente,
+    EstadoEnvio,
+    Envio,
     Estudio,
     ParticipouDaEntrevista,
     ProjetoMudou,
@@ -347,3 +349,61 @@ def test_agents_lista_so_a_entrevista_aceita_com_a_tag_e_os_artefatos(
     assert "_Nenhuma entrevista aceita ainda._" in _pronto(ws.ler_texto("AGENTS.md")), (
         "voltou ao questionamento"
     )
+
+
+def test_aceite_sem_remote_fica_so_no_repositorio_local(estudio, confirmada, aprovador):
+    projeto, ent, _ = confirmada
+
+    r = estudio.aceitar(aprovador, projeto.id, ent.id)
+
+    assert r.envio == Envio(EstadoEnvio.SEM_REMOTE)
+    assert not estudio.auditoria(projeto.id).consultar(acao="entrevista.enviar")
+    assert estudio.situacao_envio(projeto.id, ent.id).estado is EstadoEnvio.SEM_REMOTE
+
+
+def test_aceite_envia_o_head_e_a_tag_ao_origin(estudio, confirmada, aprovador, tmp_path):
+    projeto, ent, ws = confirmada
+    remoto = tmp_path / "remoto.git"
+    _git(tmp_path, "init", "-q", "--bare", str(remoto))
+    _git(ws.dir, "remote", "add", "origin", str(remoto))
+
+    r = estudio.aceitar(aprovador, projeto.id, ent.id)
+
+    assert r.envio.estado is EstadoEnvio.ENVIADO
+    assert (
+        _git(remoto, "rev-parse", f"{r.aceite.tag}^{{commit}}")
+        == ws.head()
+        == _git(remoto, "rev-parse", "main")
+    )
+    (evento,) = estudio.auditoria(projeto.id).consultar(acao="entrevista.enviar")
+    assert (evento.usuario, evento.entrevista_id, evento.alvo) == ("carla", ent.id, ent.id)
+    assert evento.detalhes == {"ok": True, "tag": r.aceite.tag}
+    assert estudio.situacao_envio(projeto.id, ent.id).estado is EstadoEnvio.ENVIADO
+
+
+def test_falha_do_envio_nao_desfaz_o_aceite_e_o_reenvio_completa(
+    estudio, confirmada, aprovador, area, tmp_path
+):
+    projeto, ent, ws = confirmada
+    remoto = tmp_path / "ainda-nao-existe.git"
+    _git(ws.dir, "remote", "add", "origin", str(remoto))
+
+    r = estudio.aceitar(aprovador, projeto.id, ent.id)
+
+    assert r.envio.estado is EstadoEnvio.FALHOU and r.envio.erro.startswith("git push falhou")
+    assert ws.ler_entrevista(ent.id).status is StatusEntrevista.ACEITA
+    assert _git(ws.dir, "rev-parse", f"{r.aceite.tag}^{{commit}}") == ws.head()
+    (falha,) = estudio.auditoria(projeto.id).consultar(acao="entrevista.enviar")
+    assert falha.detalhes == {"ok": False, "tag": r.aceite.tag, "erro": r.envio.erro}
+    situacao = estudio.situacao_envio(projeto.id, ent.id)
+    assert (situacao.estado, situacao.erro) == (EstadoEnvio.FALHOU, r.envio.erro)
+    with pytest.raises(TransicaoInvalida, match="não podem disparar 'enviar'"):
+        estudio.enviar(area, projeto.id, ent.id)
+
+    _git(tmp_path, "init", "-q", "--bare", str(remoto))
+    envio = estudio.enviar(aprovador, projeto.id, ent.id)
+
+    assert envio.estado is EstadoEnvio.ENVIADO
+    assert _git(remoto, "rev-parse", f"{r.aceite.tag}^{{commit}}") == ws.head()
+    assert estudio.situacao_envio(projeto.id, ent.id).estado is EstadoEnvio.ENVIADO
+    assert "carla" not in estudio.participantes_da_entrevista(ws, ws.ler_entrevista(ent.id))

@@ -54,6 +54,8 @@ ENTREVISTA = Maquina[StatusEntrevista](
         (E.ENTENDIMENTO_CONFIRMADO, "devolver"): (E.EM_QUESTIONAMENTO, frozenset({P})),
         # publicar é opcional e repetível: não muda o estado
         (E.ACEITA, "publicar"): (E.ACEITA, frozenset({P})),
+        # reenviar o repositório ao remoto depois de uma falha: também não muda o estado
+        (E.ACEITA, "enviar"): (E.ACEITA, frozenset({P})),
         # outra entrevista levou um requisito desta de volta a rascunho: a aceita espera um novo aceite
         (E.ACEITA, "requisito_revisado"): (E.ENTENDIMENTO_CONFIRMADO, frozenset({A})),
         # alterar uma resposta já dada reabre o questionamento a partir do galho alterado

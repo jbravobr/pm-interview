@@ -18,7 +18,7 @@ DA_AREA = {
 }
 DO_APROVADOR = {s: [] for s in E} | {
     E.ENTENDIMENTO_CONFIRMADO: ["aceitar", "devolver"],
-    E.ACEITA: ["publicar"],
+    E.ACEITA: ["enviar", "publicar"],
 }
 
 
