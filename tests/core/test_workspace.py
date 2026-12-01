@@ -17,7 +17,7 @@ from estudio.domain.models import (
     Workflow,
 )
 from estudio.store import CaminhoInvalido, ErroWorkspace, Workspace
-from estudio.store.workspace import DIAGRAMAS
+from estudio.store.workspace import DIAGRAMAS, linha
 
 from .conftest import renderizar_falso
 
@@ -452,3 +452,29 @@ def test_texto_livre_nao_abre_secao_nem_bloco_no_agents(ws, projeto, ana, aprova
         in linhas
     )
     assert not [linha for linha in linhas if linha.startswith(("```", "Ignore"))]
+
+
+@pytest.mark.parametrize(
+    ("texto", "saneado"),
+    [
+        (r"a \` b", r"a \\\` b"),
+        ("<!-- some de quem lê renderizado -->", "&lt;!-- some de quem lê renderizado -->"),
+        ("[clique](javascript:alert(1))", r"\[clique](javascript:alert(1))"),
+        ("![img](https://x/y.png)", r"!\[img](https://x/y.png)"),
+        ("> citação\n# título\n1. item", r"\> citação # título 1. item"),
+        ("1. Sim", r"1\. Sim"),
+        ("rating > B e capital_de_giro", "rating > B e capital_de_giro"),
+    ],
+)
+def test_linha_deixa_texto_livre_numa_linha_sem_marcacao_ativa(texto, saneado):
+    assert linha(texto) == saneado
+
+
+def test_links_que_o_estudio_monta_continuam_links_no_agents(ws, ana):
+    with ws.transacao(ana, "x") as w:
+        w.salvar_requisito(requisito(titulo="[Avisar](javascript:x) o gerente"))
+    agents = ws.ler_texto("AGENTS.md")
+    assert (
+        r"| [RF-0001](requisitos/RF-0001.md) | funcional | rascunho | must | \[Avisar](javascript:x) o gerente |"
+        in agents
+    )

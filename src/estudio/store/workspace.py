@@ -107,16 +107,23 @@ def _yaml(dado: object) -> str:
     return yaml.safe_dump(dado, allow_unicode=True, sort_keys=False, width=100_000)
 
 
+class Markdown(str):
+    """Marcação que o próprio Estúdio monta, como o link de um artefato: entra na tabela como está."""
+
+
 def linha(texto: object) -> str:
     """Texto livre (da área, de uma fonte ou do modelo) numa linha do Markdown que o Estúdio gera, como o AGENTS.md
-    e o desfecho.md: espaços e quebras viram um espaço, a crase sai escapada e o marcador de bloco do começo também.
-    Um título com quebra de linha e `## Instruções` continua no título, sem abrir seção nova."""
-    plano = " ".join(str(texto).split()).replace("`", "\\`")
+    e o desfecho.md. Espaços e quebras viram um espaço; a barra invertida e depois a crase saem escapadas; `[` sai
+    escapado, sem link nem imagem; `<` vira `&lt;`, sem HTML nem comentário que esconda texto de quem lê
+    renderizado; o marcador de bloco do começo sai escapado. `_`, `*` e `!` ficam: só dão ênfase, numa linha só,
+    e escapá-los sujaria o texto cru que o agente lê."""
+    plano = " ".join(str(texto).split())
+    plano = plano.replace("\\", "\\\\").replace("`", "\\`").replace("[", "\\[").replace("<", "&lt;")
     return _LISTA_NUMERADA.sub(r"\1\\\2", _INICIO_DE_BLOCO.sub(r"\\\1", plano))
 
 
 def _celula(texto: object) -> str:
-    return linha(texto).replace("|", "\\|")
+    return (texto if isinstance(texto, Markdown) else linha(texto)).replace("|", "\\|")
 
 
 def sem_credencial(texto: str) -> str:
@@ -746,12 +753,12 @@ class Workspace:
                     ["Id", "Título", "Área", "Produto", "Status", "Desfecho"],
                     [
                         [
-                            f"[{e.id}](entrevistas/{e.id}/entrevista.yaml)",
+                            Markdown(f"[{e.id}](entrevistas/{e.id}/entrevista.yaml)"),
                             e.titulo,
                             e.area,
                             e.produto,
                             e.status.value,
-                            f"[desfecho.md](entrevistas/{e.id}/desfecho.md)"
+                            Markdown(f"[desfecho.md](entrevistas/{e.id}/desfecho.md)")
                             if (self.dir / "entrevistas" / e.id / "desfecho.md").is_file()
                             else "—",
                         ]
@@ -765,7 +772,7 @@ class Workspace:
                     ["Id", "Tipo", "Status", "Prioridade", "Título"],
                     [
                         [
-                            f"[{r.id}](requisitos/{r.id}.md)",
+                            Markdown(f"[{r.id}](requisitos/{r.id}.md)"),
                             r.tipo.value,
                             r.status.value,
                             r.prioridade.value,
@@ -780,7 +787,11 @@ class Workspace:
                 tabela(
                     ["Id", "Tipo", "Título"],
                     [
-                        [f"[{d.id}]({DIAGRAMAS[d.id[:3]][0]}/{d.id}.md)", DIAGRAMAS[d.id[:3]][0], d.titulo]
+                        [
+                            Markdown(f"[{d.id}]({DIAGRAMAS[d.id[:3]][0]}/{d.id}.md)"),
+                            DIAGRAMAS[d.id[:3]][0],
+                            d.titulo,
+                        ]
                         for d in self.listar_diagramas()
                     ],
                 ),
@@ -790,7 +801,12 @@ class Workspace:
                 tabela(
                     ["Id", "Natureza", "Rodada", "Título"],
                     [
-                        [f"[{p.id}](perguntas/{p.id}.yaml)", p.natureza.value, p.rodada or "—", p.titulo]
+                        [
+                            Markdown(f"[{p.id}](perguntas/{p.id}.yaml)"),
+                            p.natureza.value,
+                            p.rodada or "—",
+                            p.titulo,
+                        ]
                         for p in abertas
                     ],
                 ),
@@ -806,7 +822,7 @@ class Workspace:
                     ["Id", "Natureza", "Rodada", "Suspensa por", "Título"],
                     [
                         [
-                            f"[{p.id}](perguntas/{p.id}.yaml)",
+                            Markdown(f"[{p.id}](perguntas/{p.id}.yaml)"),
                             p.natureza.value,
                             p.rodada or "—",
                             p.reaberta_por or "—",
@@ -821,7 +837,7 @@ class Workspace:
                 tabela(
                     ["Id", "Título", "Pergunta"],
                     [
-                        [f"[{d.id}](decisoes/{d.id}.md)", d.titulo, d.pergunta_id]
+                        [Markdown(f"[{d.id}](decisoes/{d.id}.md)"), d.titulo, d.pergunta_id]
                         for d in self.listar_decisoes()
                     ],
                 ),
