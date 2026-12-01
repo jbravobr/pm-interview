@@ -50,7 +50,7 @@ from estudio.domain.models import (
     Usuario,
 )
 from estudio.domain.states import ENTREVISTA, REQUISITO, TransicaoInvalida
-from estudio.llm import LLM, ConfiguracaoLLM, ErroLLM, ErroProvedor, RespostaLLM, criar_llm
+from estudio.llm import LLM, ConfiguracaoLLM, ErroLLM, ErroProvedor, RespostaLLM, SaidaInvalida, criar_llm
 from estudio.pipeline import definitivos
 from estudio.pipeline.analisar import Analise, Diagrama, Numerador, Renderizador, consolidar, executar_tarefas
 from estudio.pipeline.desfecho import Desfecho, diferencas, escrever, selecionar
@@ -1644,7 +1644,7 @@ class Estudio:
             base = self._base_do_aceite(ws, entrevista)
         desfecho, ilustracoes = base
         llm = self._llm_auditado(usuario, ws, entrevista_id)
-        gerados = definitivos.gerar(desfecho, ilustracoes, llm, dominio=self.dominio)
+        gerados = definitivos.gerar(desfecho, ilustracoes, llm, dominio=self.dominio, renderizar=self.renderizar)
         notificar("gravar")
         with ws.exclusivo():
             entrevista = ws.ler_entrevista(entrevista_id)
@@ -1658,6 +1658,8 @@ class Estudio:
                 gerados, (r.id for r in desfecho.requisitos), Numerador(ws.proximo_id)
             )
             artefatos = {d.id: self.renderizar(d) for d in diagramas}
+            if erros := definitivos.falhas(artefatos.items()):
+                raise SaidaInvalida("aceite", erros)
             aprovados = [
                 r.model_copy(update={"status": REQUISITO.disparar(r.status, "aprovar", usuario.papeis)})
                 for r in desfecho.requisitos

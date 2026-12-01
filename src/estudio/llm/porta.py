@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Protocol, TypeVar
 
@@ -61,11 +62,21 @@ class SaidaInvalida(ErroLLM):
         self.erros = erros
 
 
-def gerar_validado(llm: LLM, tarefa: str, sistema: str, usuario: str, modelo: type[M]) -> M:
-    """Chama o LLM e valida com o modelo da tarefa. Uma nova tentativa com os erros, depois `SaidaInvalida`."""
+def gerar_validado(
+    llm: LLM,
+    tarefa: str,
+    sistema: str,
+    usuario: str,
+    modelo: type[M],
+    verificar: Callable[[M], list[str]] = lambda _: [],
+) -> M:
+    """Chama o LLM e valida com o modelo da tarefa e com `verificar`. Uma nova tentativa com os erros, depois
+    `SaidaInvalida`."""
     schema = modelo.model_json_schema()
     try:
-        return modelo.model_validate(llm.gerar_json(tarefa, sistema, usuario, schema).dados)
+        saida = modelo.model_validate(llm.gerar_json(tarefa, sistema, usuario, schema).dados)
+        if not (erros := verificar(saida)):
+            return saida
     except (ValidationError, RespostaMalformada) as e:
         erros = _erros(e)
     log.warning("tarefa %s: saída inválida (%d erros), nova tentativa", tarefa, len(erros))
@@ -79,9 +90,12 @@ def gerar_validado(llm: LLM, tarefa: str, sistema: str, usuario: str, modelo: ty
         ]
     )
     try:
-        return modelo.model_validate(llm.gerar_json(tarefa, sistema, correcao, schema).dados)
+        saida = modelo.model_validate(llm.gerar_json(tarefa, sistema, correcao, schema).dados)
     except (ValidationError, RespostaMalformada) as e:
         raise SaidaInvalida(tarefa, _erros(e)) from e
+    if erros := verificar(saida):
+        raise SaidaInvalida(tarefa, erros)
+    return saida
 
 
 def _erros(e: ValidationError | RespostaMalformada) -> list[str]:

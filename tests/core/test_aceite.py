@@ -1,5 +1,7 @@
 """Aceite da entrevista: diagramas definitivos do desfecho, tag no mesmo commit e falha fechada."""
 
+import copy
+import dataclasses
 import hashlib
 import subprocess
 from collections.abc import Callable
@@ -8,6 +10,7 @@ from datetime import UTC, datetime
 import pytest
 
 from estudio.connectors import Conectores
+from estudio.diagrams import renderizar
 from estudio.domain.models import (
     Papel,
     StatusEntrevista,
@@ -16,7 +19,7 @@ from estudio.domain.models import (
     Usuario,
 )
 from estudio.domain.states import TransicaoInvalida
-from estudio.llm import ErroProvedor
+from estudio.llm import ErroProvedor, SaidaInvalida
 from estudio.llm.fake import LLMFake
 from estudio.prompts import ler_usuario
 from estudio.servicos import (
@@ -273,6 +276,62 @@ def test_tag_fora_do_padrao_no_repositorio_nao_derruba_o_aceite(estudio, confirm
 
     assert aceite.tag == "aceite/ENT-0001"
     assert _git(ws.dir, "rev-parse", f"{aceite.tag}^{{commit}}") == ws.head()
+
+
+class LLMComProcessoInvalido(LLMQueGuarda):
+    def __init__(self, vezes: int) -> None:
+        super().__init__()
+        self.vezes = vezes
+
+    def gerar_json(self, tarefa, sistema, usuario, schema):
+        r = super().gerar_json(tarefa, sistema, usuario, schema)
+        if tarefa != "aceite_processos" or self.vezes == 0:
+            return r
+        self.vezes -= 1
+        dados = copy.deepcopy(r.dados)
+        processo = dados["processos"][0]
+        processo["nos"] = [n for n in processo["nos"] if n["id"] != "n8"]
+        processo["fluxos"] = [f for f in processo["fluxos"] if f["id"] != "f7"]
+        return dataclasses.replace(r, dados=dados)
+
+
+def _com_renderizador_real(tmp_path, llm, ana, area):
+    estudio = Estudio(
+        tmp_path,
+        llm,
+        renderizar,
+        Conectores([FonteDocs()], Rastreador(), WikiFalsa()),
+        dominio="bancario",
+        relogio=lambda: T0,
+    )
+    return estudio, *_ate_confirmar(estudio, ana, area, *CASOS[0])
+
+
+def test_diagrama_definitivo_invalido_duas_vezes_nao_aceita_nada(tmp_path, ana, area, aprovador):
+    llm = LLMComProcessoInvalido(vezes=2)
+    estudio, projeto, ent, ws = _com_renderizador_real(tmp_path, llm, ana, area)
+    head = ws.head()
+
+    with pytest.raises(SaidaInvalida, match="aceite_processos"):
+        estudio.aceitar(aprovador, projeto.id, ent.id)
+
+    tentativas = [u for t, _, u in llm.recebido if t == "aceite_processos"]
+    assert len(tentativas) == 2 and "# Erros de validação da sua resposta anterior" in tentativas[1]
+    assert ws.head() == head and _git(ws.dir, "tag", "--list") == ""
+    assert ws.ler_entrevista(ent.id).status is StatusEntrevista.ENTENDIMENTO_CONFIRMADO
+    assert not estudio.auditoria(projeto.id).consultar(acao="entrevista.aceitar")
+
+
+def test_diagrama_definitivo_invalido_uma_vez_e_corrigido_na_nova_tentativa(tmp_path, ana, area, aprovador):
+    llm = LLMComProcessoInvalido(vezes=1)
+    estudio, projeto, ent, ws = _com_renderizador_real(tmp_path, llm, ana, area)
+
+    aceite = estudio.aceitar(aprovador, projeto.id, ent.id).aceite
+
+    assert [t for t, _, _ in llm.recebido if t == "aceite_processos"] == ["aceite_processos"] * 2
+    for did in aceite.diagramas:
+        notacao = f"{workspace.DIAGRAMAS[did[:3]][0]}/{did}.{'bpmn' if did.startswith('PRC') else 'mmd'}"
+        assert ws.ler_texto(notacao).strip(), f"{notacao} vazio"
 
 
 def test_desfecho_diferente_do_confirmado_bloqueia_o_aceite_antes_do_modelo(
