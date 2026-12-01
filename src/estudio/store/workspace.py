@@ -7,6 +7,7 @@ O git roda por subprocess com argumentos em lista, sem shell e sem a configuraç
 
 from __future__ import annotations
 
+import base64
 import os
 import re
 import subprocess
@@ -16,11 +17,11 @@ from collections.abc import Iterable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
-from typing import Protocol, TypeVar
-from urllib.parse import unquote
+from typing import Literal, Protocol, TypeVar
+from urllib.parse import unquote, urlsplit
 
 import yaml
-from pydantic import BaseModel
+from pydantic import BaseModel, SecretStr
 
 from estudio.domain.models import (
     TAG_ACEITE,
@@ -67,6 +68,7 @@ _LINHA_TRN = re.compile(r"^(\d+)\. \[(\d{2}:\d{2}:\d{2}|--:--:--)\] \*\*(.*?):\*
 _SEM_FALANTE = "—"
 AUDITORIA = "auditoria/eventos.jsonl"
 PRAZO_PUSH_S = 120
+_MARCA_ORIGIN = "remote.origin.estudio"
 # Sequência grande vem em partes, cada uma aberta por esta linha de comentário (`estudio.diagrams.mermaid`).
 _PARTE_MERMAID = re.compile(r"^(?=%% Parte \d+ de \d+$)", re.MULTILINE)
 
@@ -142,7 +144,44 @@ def credenciais(url: str) -> set[str]:
     return {forma for p in partes for forma in (p, unquote(p)) if forma}
 
 
-def _ambiente_git() -> dict[str, str]:
+@dataclass(frozen=True)
+class Origin:
+    """O remoto `origin` do workspace. `gerenciado`: o Estúdio o pôs pelo modelo de URL das Configurações."""
+
+    url: str
+    pushurls: tuple[str, ...]
+    gerenciado: bool
+
+    @property
+    def com_credencial(self) -> bool:
+        """Usuário e senha gravados no endereço, em claro no `.git/config`."""
+        return any(credenciais(u) for u in (self.url, *self.pushurls))
+
+
+@dataclass(frozen=True)
+class CredencialGit:
+    """Credencial do repositório remoto. Chega ao git só como `http.<origem>.extraHeader` no ambiente do processo
+    (`GIT_CONFIG_COUNT`), nunca na URL, no `.git/config` ou num argumento, que aparece na lista de processos.
+
+    `Basic` manda `usuario:token` em base64; o Azure Repos aceita o usuário vazio. `Bearer` manda só o token.
+    """
+
+    esquema: Literal["Basic", "Bearer"]
+    token: SecretStr
+    usuario: str = ""
+
+    def cabecalho(self) -> str:
+        token = self.token.get_secret_value()
+        if self.esquema == "Bearer":
+            return f"Authorization: Bearer {token}"
+        return "Authorization: Basic " + base64.b64encode(f"{self.usuario}:{token}".encode()).decode("ascii")
+
+    def segredos(self) -> set[str]:
+        valor = self.cabecalho().partition(": ")[2]
+        return {self.token.get_secret_value(), valor, valor.split(" ", 1)[1]}
+
+
+def _ambiente_git(credencial: CredencialGit | None = None, url: str = "") -> dict[str, str]:
     env = {
         **os.environ,
         "GIT_CONFIG_GLOBAL": os.devnull,
@@ -151,12 +190,58 @@ def _ambiente_git() -> dict[str, str]:
     }
     if "GIT_SSH" not in os.environ:
         env["GIT_SSH_COMMAND"] = f"{os.environ.get('GIT_SSH_COMMAND', 'ssh')} -o BatchMode=yes"
+    if credencial is not None:
+        # O header vale só para o servidor do remoto: um redirecionamento ou submódulo de outro host não o recebe.
+        partes = urlsplit(url)
+        origem = f"{partes.scheme}://{partes.netloc.rpartition('@')[2]}/"
+        env |= {
+            "GIT_CONFIG_COUNT": "1",
+            "GIT_CONFIG_KEY_0": f"http.{origem}.extraHeader",
+            "GIT_CONFIG_VALUE_0": credencial.cabecalho(),
+        }
     return env
 
 
+def _rodar_remoto(args: Sequence[str], env: dict[str, str], segredos: Iterable[str], cwd: Path) -> str:
+    """Comando que fala com o remoto: com prazo, sem prompt, e a saída em arquivo, não em pipe. Um processo neto
+    (`git-remote-https`) que herdasse o pipe prenderia o `run` depois do prazo."""
+    with tempfile.TemporaryFile() as saida, tempfile.TemporaryFile() as erro:
+        try:
+            r = subprocess.run(
+                ["git", *args],
+                stdin=subprocess.DEVNULL,
+                stdout=saida,
+                stderr=erro,
+                env=env,
+                cwd=cwd,
+                timeout=PRAZO_PUSH_S,
+                check=False,
+            )
+        except subprocess.TimeoutExpired:
+            raise ErroWorkspace(f"git {_comando(args)} não terminou em {PRAZO_PUSH_S:g} s") from None
+        if r.returncode != 0:
+            erro.seek(0)
+            raise _falhou(args, erro.read().decode("utf-8", errors="replace"), segredos)
+        saida.seek(0)
+        return saida.read().decode("utf-8", errors="replace")
+
+
+def listar_remoto(url: str, credencial: CredencialGit | None) -> list[str]:
+    """`git ls-remote` na URL: os nomes das referências (ramos e tags). Repositório vazio devolve `[]`."""
+    segredos = credencial.segredos() if credencial is not None else set()
+    with tempfile.TemporaryDirectory() as fora_de_repositorio:
+        saida = _rodar_remoto(
+            ["ls-remote", url], _ambiente_git(credencial, url), segredos, Path(fora_de_repositorio)
+        )
+    return [linha.split("\t", 1)[1] for linha in saida.splitlines() if "\t" in linha]
+
+
+def _comando(args: Sequence[str]) -> str:
+    return next((a for a in args if not a.startswith("-") and "=" not in a), args[0])
+
+
 def _falhou(args: Sequence[str], stderr: str, segredos: Iterable[str] = ()) -> ErroWorkspace:
-    comando = next((a for a in args if not a.startswith("-") and "=" not in a), args[0])
-    return ErroWorkspace(f"git {comando} falhou: {sem_credencial(stderr.strip(), segredos)[:300]}")
+    return ErroWorkspace(f"git {_comando(args)} falhou: {sem_credencial(stderr.strip(), segredos)[:300]}")
 
 
 def partes_mermaid(fonte: str) -> list[str]:
@@ -204,24 +289,6 @@ class Workspace:
         if r.returncode != 0:
             raise _falhou(args, r.stderr)
         return r.stdout
-
-    def _git_remoto(self, *args: str, segredos: Iterable[str]) -> None:
-        with tempfile.TemporaryFile() as erro:
-            try:
-                r = subprocess.run(
-                    ["git", "-C", str(self.dir), *args],
-                    stdin=subprocess.DEVNULL,
-                    stdout=subprocess.DEVNULL,
-                    stderr=erro,
-                    env=_ambiente_git(),
-                    timeout=PRAZO_PUSH_S,
-                    check=False,
-                )
-            except subprocess.TimeoutExpired:
-                raise ErroWorkspace(f"git {args[0]} não terminou em {PRAZO_PUSH_S:g} s") from None
-            if r.returncode != 0:
-                erro.seek(0)
-                raise _falhou(args, erro.read().decode("utf-8", errors="replace"), segredos)
 
     def _relativo(self, caminho: str) -> str:
         """Valida um caminho relativo ao workspace e devolve a forma POSIX. Bloqueia traversal e `.git`."""
@@ -280,15 +347,54 @@ class Workspace:
     def tem_remote(self) -> bool:
         return "origin" in self._git("remote").split()
 
-    def push(self) -> bool:
+    def origin(self) -> Origin | None:
+        with self._trava:
+            linhas = self._git("config", "--local", "--list").splitlines()
+        pares = [linha.partition("=")[::2] for linha in linhas if linha.startswith("remote.origin.")]
+        if not pares:
+            return None
+        valores = lambda chave: [v for k, v in pares if k == chave]
+        return Origin(
+            next(iter(valores("remote.origin.url")), ""),
+            tuple(valores("remote.origin.pushurl")),
+            valores(_MARCA_ORIGIN) == ["gerenciado"],
+        )
+
+    def alinhar_origin(self, url: str | None) -> None:
+        """Põe o `origin` em `url` e o marca como gerenciado. `None` tira o gerenciado; o posto à mão fica."""
+        with self._trava:
+            atual = self.origin()
+            if url is None:
+                if atual is not None and atual.gerenciado:
+                    self._git("remote", "remove", "origin")
+                return
+            if atual == Origin(url, (), gerenciado=True):
+                return
+            if atual is None:
+                self._git("remote", "add", "origin", url)
+            else:
+                self._git("remote", "set-url", "origin", url)
+                if atual.pushurls:
+                    self._git("config", "--unset-all", "remote.origin.pushurl")
+            self._git("config", _MARCA_ORIGIN, "gerenciado")
+
+    def push(self, credencial: CredencialGit | None = None) -> bool:
         with self._trava:
             if not self.tem_remote():
                 return False
             ramo = self._git("symbolic-ref", "-q", "HEAD").strip()
             commit = self.head()
-            urls = self._git("config", "--get-regexp", r"^remote\.origin\.(push)?url$").splitlines()
-        segredos = {s for u in urls for s in credenciais(u.partition(" ")[2])}
-        self._git_remoto("push", "-q", "--follow-tags", "origin", f"{commit}:{ramo}", segredos=segredos)
+            pares = [
+                u.partition(" ")[::2]
+                for u in self._git("config", "--get-regexp", r"^remote\.origin\.(push)?url$").splitlines()
+            ]
+        segredos = {s for _, u in pares for s in credenciais(u)}
+        _rodar_remoto(
+            ["push", "-q", "--follow-tags", "origin", f"{commit}:{ramo}"],
+            _ambiente_git(credencial, dict(pares).get("remote.origin.url", "")),
+            segredos | (credencial.segredos() if credencial else set()),
+            self.dir,
+        )
         return True
 
     def _numeros_de_aceite(self, entrevista_id: str) -> dict[str, int]:
