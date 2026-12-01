@@ -6,9 +6,10 @@ import subprocess
 
 import pytest
 from core.servidor_git import servidor_git
+from pydantic import SecretStr
 
 from estudio.config import ConfiguracaoNegada, ErroConfiguracao
-from estudio.config.repositorio import Repositorio
+from estudio.config.repositorio import Repositorio, TrocarCredencial
 
 from .conftest import ADMIN, AREA
 
@@ -16,9 +17,13 @@ AZURE = "https://dev.azure.com/minha-org/requisitos/_git/{projeto}"
 TOKEN = "pat-do-azure-0a1b2c3d"
 
 
+def _token(texto: str = TOKEN) -> TrocarCredencial:
+    return TrocarCredencial(SecretStr(texto))
+
+
 def _salvar(store, **kw):
     dados = {"provedor": "azure_repos", "modelo_url": AZURE, "push_no_aceite": True, **kw}
-    store.salvar_repositorio(ADMIN, **dados)
+    return store.salvar_repositorio(ADMIN, **dados)
 
 
 @pytest.mark.parametrize(
@@ -39,7 +44,7 @@ def _salvar(store, **kw):
     ],
 )
 def test_modelo_de_url_invalido_e_recusado_e_nada_muda(store, modelo, trecho):
-    _salvar(store, credencial=TOKEN)
+    _salvar(store, credencial=_token())
     antes = store.arquivo.read_bytes()
 
     with pytest.raises(ErroConfiguracao) as recusa:
@@ -65,7 +70,7 @@ def test_modelo_de_url_valido_monta_o_origin_de_cada_projeto(store, modelo):
 
 
 def test_credencial_fica_cifrada_e_nunca_volta_a_tela(store):
-    _salvar(store, credencial=TOKEN)
+    _salvar(store, credencial=_token())
 
     visao = store.visao_repositorio()
     assert visao.credencial_definida is True
@@ -76,7 +81,7 @@ def test_credencial_fica_cifrada_e_nunca_volta_a_tela(store):
     _salvar(store)
     assert store.repositorio().credencial.token.get_secret_value() == TOKEN, "sem credencial nova, mantém"
 
-    _salvar(store, remover_credencial=True)
+    _salvar(store, credencial="remover")
     assert store.repositorio().credencial is None and store.visao_repositorio().credencial_definida is False
 
 
@@ -91,7 +96,7 @@ def test_credencial_fica_cifrada_e_nunca_volta_a_tela(store):
     ],
 )
 def test_formato_do_header_segue_o_provedor(store, provedor, usuario, esperado):
-    _salvar(store, provedor=provedor, usuario_git=usuario, credencial=TOKEN)
+    _salvar(store, provedor=provedor, usuario_git=usuario, credencial=_token())
 
     assert store.repositorio().credencial.cabecalho() == f"Authorization: {esperado}"
 
@@ -99,7 +104,7 @@ def test_formato_do_header_segue_o_provedor(store, provedor, usuario, esperado):
 def test_provedor_nenhum_nao_gerencia_o_origin_e_guarda_o_push_no_aceite(store):
     assert store.repositorio() == Repositorio()
 
-    _salvar(store, credencial=TOKEN, push_no_aceite=False)
+    _salvar(store, credencial=_token(), push_no_aceite=False)
     _salvar(store, provedor="nenhum", modelo_url="", push_no_aceite=False)
 
     r = store.repositorio()
@@ -107,7 +112,7 @@ def test_provedor_nenhum_nao_gerencia_o_origin_e_guarda_o_push_no_aceite(store):
 
 
 def test_mudanca_vira_evento_com_antes_e_depois_sem_a_credencial(store):
-    _salvar(store, credencial=TOKEN)
+    _salvar(store, credencial=_token())
     _salvar(
         store,
         provedor="github",
@@ -133,9 +138,10 @@ def test_mudanca_vira_evento_com_antes_e_depois_sem_a_credencial(store):
         "provedor": "github",
         "modelo_url": "https://github.com/org/{projeto}.git",
         "usuario": "maria-dev",
-        "credencial": True,
+        "credencial": False,
         "push_no_aceite": False,
     }
+    assert segundo.detalhes["credencial"] == "descartada"
     assert TOKEN not in json.dumps([primeiro.detalhes, segundo.detalhes])
 
 
@@ -146,14 +152,16 @@ def test_so_admin_muda_o_repositorio(store):
 
 def test_github_pede_o_usuario_dono_do_token(store):
     with pytest.raises(ErroConfiguracao) as recusa:
-        _salvar(store, provedor="github", modelo_url="https://github.com/org/{projeto}.git", credencial=TOKEN)
+        _salvar(
+            store, provedor="github", modelo_url="https://github.com/org/{projeto}.git", credencial=_token()
+        )
 
     assert recusa.value.campo == "usuario_git" and "usuário do GitHub" in str(recusa.value)
 
 
 def test_usuario_do_outro_servidor_sem_dois_pontos(store):
     with pytest.raises(ErroConfiguracao) as recusa:
-        _salvar(store, provedor="generico", usuario_git="svc:x", credencial=TOKEN)
+        _salvar(store, provedor="generico", usuario_git="svc:x", credencial=_token())
     assert recusa.value.campo == "usuario_git"
 
 
@@ -169,7 +177,7 @@ def git_local(tmp_path):
 
 
 def _apontar(store, srv, token=TOKEN):
-    _salvar(store, modelo_url=srv.url("{projeto}.git"), credencial=token)
+    _salvar(store, modelo_url=srv.url("{projeto}.git"), credencial=_token(token))
 
 
 def test_teste_acessa_o_repositorio_do_projeto(store, git_local, tmp_path):
@@ -192,6 +200,40 @@ def test_teste_acessa_o_repositorio_do_projeto(store, git_local, tmp_path):
 
 
 @pytest.mark.parametrize(
+    ("provedor", "modelo", "usuario"),
+    [
+        ("azure_repos", "https://dev.azure.com.servidor-proprio.example/x/{projeto}", ""),
+        ("azure_repos", "https://dev.azure.com:8443/minha-org/requisitos/_git/{projeto}", ""),
+        ("generico", AZURE, ""),
+        ("nenhum", "", ""),
+    ],
+    ids=["outro-host", "outra-porta", "outro-provedor", "sem-provedor"],
+)
+def test_trocar_servidor_ou_provedor_descarta_a_credencial_salva(store, provedor, modelo, usuario):
+    _salvar(store, credencial=_token())
+
+    resultado = store.salvar_repositorio(
+        ADMIN, provedor=provedor, modelo_url=modelo, usuario_git=usuario, push_no_aceite=True
+    )
+
+    assert resultado == "descartada"
+    assert store.visao_repositorio().credencial_definida is False and store.repositorio().credencial is None
+    (*_, evento) = store.auditoria.consultar(acao="config.alterar")
+    assert evento.detalhes["credencial"] == "descartada"
+
+
+def test_testar_depois_de_trocar_o_servidor_nao_leva_o_token_ao_servidor_novo(store, git_local):
+    _salvar(store, credencial=_token())
+    assert _salvar(store, modelo_url=AZURE.replace("requisitos", "produtos")) == "mantida"
+    assert store.repositorio().credencial.token.get_secret_value() == TOKEN
+
+    _salvar(store, modelo_url=git_local.url("{projeto}.git"))
+    store.testar_repositorio(ADMIN, "credito-pj")
+
+    assert git_local.recebidos and BASIC not in git_local.recebidos
+
+
+@pytest.mark.parametrize(
     ("caso", "causa", "trecho"),
     [
         ("token-errado", "autenticacao", "recusou a credencial"),
@@ -204,9 +246,9 @@ def test_teste_que_falha_explica_a_causa_sem_o_token(store, git_local, caso, cau
     if caso == "token-errado":
         _apontar(store, git_local, token="token-que-o-servidor-recusa")
     elif caso == "sem-repositorio":
-        _salvar(store, modelo_url=git_local.url("outro-{projeto}.git"), credencial=TOKEN)
+        _salvar(store, modelo_url=git_local.url("outro-{projeto}.git"), credencial=_token())
     else:
-        _salvar(store, modelo_url="http://127.0.0.1:9/{projeto}.git", credencial=TOKEN)
+        _salvar(store, modelo_url="http://127.0.0.1:9/{projeto}.git", credencial=_token())
 
     r = store.testar_repositorio(ADMIN, "credito-pj")
 
@@ -235,11 +277,19 @@ def test_teste_sem_provedor_pede_a_configuracao(store):
     ],
 )
 def test_caractere_de_controle_na_credencial_ou_no_usuario_e_recusado(store, campo, valor):
-    _salvar(store, provedor="generico", usuario_git="svc", credencial=TOKEN)
+    _salvar(store, provedor="generico", usuario_git="svc", credencial=_token())
     antes = store.arquivo.read_bytes()
 
     with pytest.raises(ErroConfiguracao) as recusa:
-        _salvar(store, provedor="generico", **{"usuario_git": "svc", "credencial": TOKEN, campo: valor})
+        _salvar(
+            store,
+            provedor="generico",
+            **{
+                "usuario_git": "svc",
+                "credencial": _token(),
+                campo: _token(valor) if campo == "credencial" else valor,
+            },
+        )
 
     assert recusa.value.campo == campo and "controle" in str(recusa.value)
     assert store.arquivo.read_bytes() == antes

@@ -25,8 +25,10 @@ import uvicorn
 from core.conftest import rejeitar_conflitos
 from fastapi import FastAPI
 from playwright.sync_api import Browser, Error, Page, sync_playwright
+from pydantic import SecretStr
 
 from estudio.config.permissoes import Concessao
+from estudio.config.repositorio import TrocarCredencial
 from estudio.connectors import ConfiguracaoConectores
 from estudio.domain.models import Entrevistado, Papel, Segmento, StatusPergunta, StatusRequisito
 from estudio.llm import PRECOS_PADRAO, ConfiguracaoLLM, precificar
@@ -97,7 +99,7 @@ def _configurar_instalacao(est: Estudio) -> None:
         admin,
         provedor="azure_repos",
         modelo_url=MODELO_REPOSITORIO,
-        credencial="pat-de-demonstracao",
+        credencial=TrocarCredencial(SecretStr("pat-de-demonstracao")),
         push_no_aceite=False,
     )
     base = [Concessao(tipo="login", valor=u.login, papeis=u.papeis) for u in U.values()]

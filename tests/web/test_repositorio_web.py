@@ -79,3 +79,17 @@ def test_origin_com_senha_posto_a_mao_aparece_como_inseguro(app, nav):
     tela = nav.get("/configuracoes/repositorio").text
 
     assert "Senha gravada no endereço" in tela and projeto in tela and "s3nha" not in tela
+
+
+def test_trocar_o_servidor_descarta_a_credencial_e_a_tela_avisa(app, nav):
+    nav.entrar("admin")
+    nav.post("/configuracoes/repositorio", _form(credencial=TOKEN))
+    assert "a credencial salva é descartada" in unescape(nav.get("/configuracoes/repositorio").text)
+
+    r = nav.post(
+        "/configuracoes/repositorio", _form(modelo_url="https://git.outro-servidor.example/{projeto}.git")
+    )
+
+    tela = unescape(r.text)
+    assert "A credencial salva foi descartada" in tela and "Falta a credencial" in tela
+    assert app.state.estudio.configuracao.visao_repositorio().credencial_definida is False

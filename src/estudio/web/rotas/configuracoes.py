@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends, Request
 from fastapi import Path as PathParam
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 from markupsafe import Markup
+from pydantic import SecretStr
 
 from estudio import progresso
 from estudio.config import (
@@ -24,7 +25,7 @@ from estudio.config import (
     ResultadoTeste,
 )
 from estudio.config.permissoes import QUEM_POR_MODO, ROTULOS_PAPEL, ROTULOS_QUEM, Concessao, TipoQuem
-from estudio.config.repositorio import MARCADOR, PROVEDORES_GIT
+from estudio.config.repositorio import MARCADOR, PROVEDORES_GIT, AcaoCredencial, TrocarCredencial
 from estudio.domain.models import Papel, Usuario
 from estudio.llm import PRECOS_PADRAO, TAREFA_TESTE, Preco
 from estudio.servicos import Estudio
@@ -631,14 +632,17 @@ def salvar_repositorio(request: Request, admin: AdminDep, estudio: EstudioDep) -
     store = _store(estudio)
     form = _form(request)
     provedor = form.get("provedor", "nenhum")
+    token = form.get("credencial", "").strip()
+    credencial: AcaoCredencial = "remover" if form.get("remover_credencial") else "manter"
+    if token:
+        credencial = TrocarCredencial(SecretStr(token))
     try:
-        store.salvar_repositorio(
+        mudanca = store.salvar_repositorio(
             admin,
             provedor=provedor,
             modelo_url=form.get("modelo_url", ""),
             usuario_git=form.get("usuario_git", ""),
-            credencial=form.get("credencial") or None,
-            remover_credencial=bool(form.get("remover_credencial")),
+            credencial=credencial,
             push_no_aceite=form.get("push_no_aceite") == "sim",
         )
     except ErroConfiguracao as e:
@@ -649,6 +653,13 @@ def salvar_repositorio(request: Request, admin: AdminDep, estudio: EstudioDep) -
         avisar(request, "Repositório salvo: os aceites ficam só neste servidor.")
     else:
         avisar(request, f"Repositório salvo. O endereço de {len(projetos)} projeto(s) já segue o modelo.")
+    if mudanca == "descartada":
+        avisar(
+            request,
+            "A credencial salva foi descartada porque o provedor ou o servidor mudou: ela não vai a outro "
+            "servidor. Cole a credencial deste servidor e salve de novo.",
+            "alerta",
+        )
     return ir("/configuracoes/repositorio")
 
 

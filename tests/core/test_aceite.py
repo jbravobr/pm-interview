@@ -9,8 +9,10 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 
 import pytest
+from pydantic import SecretStr
 
 from estudio.config import ConfiguracaoStore
+from estudio.config.repositorio import TrocarCredencial
 from estudio.connectors import Conectores
 from estudio.diagrams import renderizar
 from estudio.domain.models import (
@@ -732,7 +734,7 @@ def _configurar(estudio, tmp_path, modelo: str, *, push: bool = True, provedor: 
         provedor=provedor,
         modelo_url=modelo,
         usuario_git="maria-dev" if provedor == "github" else "",
-        credencial=TOKEN,
+        credencial=TrocarCredencial(SecretStr(TOKEN)),
         push_no_aceite=push,
     )
 

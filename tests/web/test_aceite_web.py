@@ -8,7 +8,9 @@ from html import unescape
 
 from core.conftest import rejeitar_conflitos
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 
+from estudio.config.repositorio import TrocarCredencial
 from estudio.connectors import ConfiguracaoConectores
 from estudio.domain.models import Papel, StatusEntrevista, StatusRequisito, Usuario
 from estudio.llm import ConfiguracaoLLM
@@ -163,7 +165,7 @@ def test_push_no_aceite_desligado_diz_que_fica_local_e_mantem_o_botao_de_enviar(
         admin,
         provedor="generico",
         modelo_url="http://127.0.0.1:9/{projeto}.git",
-        credencial="x",
+        credencial=TrocarCredencial(SecretStr("x")),
         push_no_aceite=False,
     )
     assert "O envio automático está desligado" in unescape(nav.get(f"{base}/aceitar").text)

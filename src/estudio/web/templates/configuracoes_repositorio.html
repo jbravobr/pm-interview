@@ -80,6 +80,7 @@
         <div class="opcao segredo-remover"><input type="checkbox" id="repositorio-credencial-remover" name="remover_credencial" value="sim" data-remover-segredo="repositorio-credencial"><label for="repositorio-credencial-remover">Remover a credencial salva</label></div>
         {% endif %}
         <div class="ajuda" id="repositorio-credencial-ajuda">
+          {% if visao.credencial_definida %}<p>Ao trocar o provedor ou o servidor do endereço, a credencial salva é descartada, para não ir a outro servidor: cole a credencial de novo.</p>{% endif %}
           <p>O que gerar em cada provedor:</p>
           <ul class="repo-exemplos">{% for d in provedores.values() %}<li><span>{{ d.rotulo }}:</span> {{ d.credencial }}{% if d.documentacao %} <a href="{{ d.documentacao }}" target="_blank" rel="noopener noreferrer">Como gerar{{ ic("external-link", "icone-sm") }}<span class="sr"> no {{ d.rotulo }} (abre em nova aba)</span></a>{% endif %}</li>{% endfor %}</ul>
         </div>

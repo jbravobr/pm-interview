@@ -20,8 +20,19 @@ from estudio.config.cofre import ErroConfiguracao
 from estudio.store.workspace import SLUG, CredencialGit
 
 ProvedorGit = Literal["nenhum", "azure_repos", "github", "gitlab", "generico"]
+MudancaCredencial = Literal["mantida", "trocada", "removida", "descartada"]
 MARCADOR = "{projeto}"
 _LOCAIS = {"localhost", "127.0.0.1", "::1"}
+_PORTAS = {"http": 80, "https": 443}
+
+
+@dataclass(frozen=True)
+class TrocarCredencial:
+    token: SecretStr
+
+
+# O que fazer com a credencial salva: manter, remover ou trocar pela nova.
+AcaoCredencial = Literal["manter", "remover"] | TrocarCredencial
 
 
 @dataclass(frozen=True)
@@ -105,6 +116,14 @@ def sem_controle(texto: str, campo: str, nome: str) -> str:
             f"{nome} não pode ter caractere de controle, como quebra de linha", campo=campo
         )
     return texto
+
+
+def servidor(modelo: str) -> tuple[str, str, int] | None:
+    """Esquema, host e porta do modelo: a origem a que o header da credencial vai."""
+    if not modelo:
+        return None
+    partes = urlsplit(modelo)
+    return partes.scheme, (partes.hostname or "").lower(), partes.port or _PORTAS.get(partes.scheme, 0)
 
 
 def validar_modelo(texto: str) -> str:

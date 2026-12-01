@@ -1006,9 +1006,9 @@ class ConfiguracaoStore:
         modelo_url: str,
         push_no_aceite: bool,
         usuario_git: str = "",
-        credencial: str | None = None,
-        remover_credencial: bool = False,
-    ) -> None:
+        credencial: repo.AcaoCredencial = "manter",
+    ) -> repo.MudancaCredencial:
+        """Trocar o provedor ou o servidor do modelo descarta a credencial salva: ela não vai a outro servidor."""
         if provedor != "nenhum" and provedor not in repo.PROVEDORES_GIT:
             raise ErroConfiguracao(f"provedor de repositório desconhecido: {provedor!r}", campo="provedor")
         modelo = repo.validar_modelo(modelo_url) if provedor != "nenhum" or modelo_url.strip() else ""
@@ -1023,7 +1023,14 @@ class ConfiguracaoStore:
                 f"informe o usuário do {repo.PROVEDORES_GIT[provedor].rotulo} dono do token",
                 campo="usuario_git",
             )
-        token = repo.sem_controle((credencial or "").strip(), "credencial", "a credencial")
+        token = ""
+        if isinstance(credencial, repo.TrocarCredencial):
+            token = repo.sem_controle(
+                credencial.token.get_secret_value().strip(), "credencial", "a credencial"
+            )
+            if not token:
+                raise ErroConfiguracao("cole o token da credencial", campo="credencial")
+        mudanca: list[repo.MudancaCredencial] = []
 
         def mudar(doc: Documento) -> dict[str, object]:
             antes = doc.repositorio
@@ -1035,15 +1042,23 @@ class ConfiguracaoStore:
                     "push_no_aceite": push_no_aceite,
                 }
             )
-            mudou = "mantida"
+            outro_servidor = (antes.provedor, repo.servidor(antes.modelo_url)) != (
+                provedor,
+                repo.servidor(modelo),
+            )
+            mudou: repo.MudancaCredencial = "mantida"
             if token:
                 depois.credencial, mudou = self._cofre_aberto().cifrar(token), "trocada"
-            elif remover_credencial and antes.credencial is not None:
+            elif antes.credencial is not None and credencial == "remover":
                 depois.credencial, mudou = None, "removida"
+            elif antes.credencial is not None and outro_servidor:
+                depois.credencial, mudou = None, "descartada"
             doc.repositorio = depois
+            mudanca.append(mudou)
             return {"antes": antes.resumo(), "depois": depois.resumo(), "credencial": mudou}
 
         self._alterar(usuario, "repositorio", mudar)
+        return mudanca[0]
 
     def _aplicar(
         self,
