@@ -148,3 +148,20 @@ def test_admin_revogado_perde_o_papel_na_sessao_aberta_e_nao_o_devolve_a_si(app)
     assert (r.status_code, r.headers["location"]) == (303, "/entrar")
     assert store.permissoes() == []
     assert bob.get("/configuracoes/permissoes", follow_redirects=False).headers["location"] == "/entrar"
+
+
+def test_muitas_linhas_salvam_e_a_tela_explica_o_limite(app, nav):
+    nav.entrar("admin")
+    store = app.state.estudio.configuracao
+    cem = [{"tipo": "login", "valor": f"pessoa-{i:03d}", "area": "sim"} for i in range(100)]
+
+    r = nav.post("/configuracoes/permissoes", _linhas(*cem, *[{"tipo": "login", "valor": ""}] * 3))
+
+    assert r.status_code == 200 and len(store.permissoes()) == 100
+    assert "até 500 linhas" in r.text
+
+    demais = [{"valor": f"p-{i:04d}", "area": "sim"} for i in range(501)]
+    r = nav.post("/configuracoes/permissoes", _linhas(*demais))
+
+    assert r.status_code == 400 and "Nada foi salvo" in r.text and "A tela aceita até 500 linhas" in r.text
+    assert len(store.permissoes()) == 100

@@ -84,7 +84,11 @@
       </tbody>
     </table>
     </div>
-    <p class="nota">Para incluir mais gente do que cabe nas linhas vazias, salve: outras linhas vazias aparecem.</p>
+    {% if no_limite %}
+    <p class="nota">{{ ic("triangle-alert", "icone-sm") }} A tela chegou ao limite de {{ max_linhas }} linhas: remova uma linha para incluir outra.</p>
+    {% else %}
+    <p class="nota">Para incluir mais gente do que cabe nas linhas vazias, salve: outras linhas vazias aparecem, até {{ max_linhas }} linhas.</p>
+    {% endif %}
     <div class="botoes"><button class="botao" type="submit">{{ ic("check") }}Salvar as permissões</button></div>
   </form>
 </section>

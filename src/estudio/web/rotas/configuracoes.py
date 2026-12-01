@@ -43,6 +43,8 @@ SESSAO_TESTE_CONEXAO = "teste_conexao"
 SESSAO_TESTE_REPOSITORIO = "teste_repositorio"
 LINHAS_EM_BRANCO = 3
 MAX_LINHAS = 500
+# Cada linha de permissão manda tipo, valor, remover e uma caixa por papel; o formulário, csrf, linhas e versao.
+CAMPOS_POR_ROTA = {"/configuracoes/permissoes": MAX_LINHAS * (3 + len(ROTULOS_PAPEL)) + 3}
 TipoDescritor = Annotated[str, PathParam(pattern=r"^[a-z][a-z0-9_]{1,40}$")]
 TarefaId = Annotated[str, PathParam(pattern=r"^[0-9a-f]{32}$")]
 
@@ -704,9 +706,13 @@ def _modo(request: Request) -> str:
 
 def _linhas_do_form(form: Mapping[str, str], modo: str) -> list[LinhaPermissao]:
     try:
-        total = min(int(form.get("linhas") or 0), MAX_LINHAS)
+        total = int(form.get("linhas") or 0)
     except ValueError:
         total = 0
+    if total > MAX_LINHAS:
+        raise ErroConfiguracao(
+            f"a tela aceita até {MAX_LINHAS} linhas, e chegaram {total}; remova as que sobram", campo="linhas"
+        )
     linhas = []
     for n in range(1, total + 1):
         prefixo = f"linha-{n}-"
@@ -751,7 +757,8 @@ def _tela_permissoes(
             for n, c in enumerate(_store(estudio).permissoes(modo=modo), start=1)
         ]
     em_branco = [
-        LinhaPermissao(len(linhas) + k, QUEM_POR_MODO[modo][0]) for k in range(1, LINHAS_EM_BRANCO + 1)
+        LinhaPermissao(len(linhas) + k, QUEM_POR_MODO[modo][0])
+        for k in range(1, min(LINHAS_EM_BRANCO, MAX_LINHAS - len(linhas)) + 1)
     ]
     return pagina(
         request,
@@ -765,6 +772,8 @@ def _tela_permissoes(
             tipos=[(t, ROTULOS_QUEM[t]) for t in QUEM_POR_MODO[modo]],
             rotulos_quem=ROTULOS_QUEM,
             rotulos_papel={p.value: r for p, r in ROTULOS_PAPEL.items()},
+            max_linhas=MAX_LINHAS,
+            no_limite=not em_branco,
             erro=erro,
         ),
         status,
@@ -779,8 +788,9 @@ def permissoes(request: Request, admin: AdminDep, estudio: EstudioDep) -> Respon
 @router.post("/permissoes")
 def salvar_permissoes(request: Request, admin: AdminDep, estudio: EstudioDep) -> Response:
     modo = _modo(request)
-    linhas = _linhas_do_form(_form(request), modo)
+    linhas: list[LinhaPermissao] | None = None
     try:
+        linhas = _linhas_do_form(_form(request), modo)
         concessoes, numeros = _concessoes(linhas)
         _store(estudio).salvar_permissoes(
             admin, concessoes, modo=modo, base=request.app.state.permissoes_base, linhas=numeros

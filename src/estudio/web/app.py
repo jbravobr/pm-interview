@@ -128,7 +128,7 @@ def criar_app(
         docs_url=None,
         redoc_url=None,
         openapi_url=None,
-        dependencies=[Depends(protegida(cfg.max_arquivos))],
+        dependencies=[Depends(protegida(cfg.max_arquivos, configuracoes.CAMPOS_POR_ROTA))],
     )
     app.state.estudio = estudio
     app.state.autenticacao = autenticacao

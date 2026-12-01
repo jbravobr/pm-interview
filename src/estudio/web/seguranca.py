@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Mapping
 
 from starlette.datastructures import FormData
 from starlette.requests import Request
@@ -15,6 +16,7 @@ log = logging.getLogger("estudio.web")
 CAMPO_CSRF = "csrf"
 CABECALHO_CSRF = "x-csrf-token"
 METODOS_SEGUROS = frozenset({"GET", "HEAD", "OPTIONS"})
+MAX_CAMPOS = 200
 
 _DIRETIVAS = (
     "default-src 'self'",
@@ -152,13 +154,16 @@ async def _responder(send: Send, status: int, texto: str) -> None:
     await send({"type": "http.response.body", "body": corpo})
 
 
-def protegida(max_arquivos: int):
-    """Dependência global: todo POST lê o formulário com limites e confere o token CSRF da sessão."""
+def protegida(max_arquivos: int, campos_por_rota: Mapping[str, int] | None = None):
+    """Dependência global: todo POST lê o formulário com limites e confere o token CSRF da sessão. Uma rota de
+    formulário maior que `MAX_CAMPOS` declara o próprio limite em `campos_por_rota`."""
+    limites = dict(campos_por_rota or {})
 
     async def proteger(request: Request) -> None:
         if request.method in METODOS_SEGUROS:
             return
-        form: FormData = await request.form(max_files=max_arquivos, max_fields=200)
+        campos = limites.get(request.url.path, MAX_CAMPOS)
+        form: FormData = await request.form(max_files=max_arquivos, max_fields=campos)
         enviado = request.headers.get(CABECALHO_CSRF) or form.get(CAMPO_CSRF)
         if not isinstance(enviado, str) or not csrf_confere(request.session, enviado):
             raise CsrfInvalido("token CSRF ausente ou inválido")
