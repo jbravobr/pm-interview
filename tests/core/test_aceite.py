@@ -865,3 +865,13 @@ def test_publicar_com_remoto_que_falha_registra_a_falha_e_mantem_a_publicacao(
     assert ws.historico()[0].mensagem.startswith(f"publicar({ent.id})")
     (falha,) = estudio.auditoria(projeto.id).consultar(acao="entrevista.enviar")
     assert falha.detalhes == {"ok": False, "tag": aceite.tag, "erro": pub.envio.erro}
+
+
+def test_situacao_do_envio_so_le_e_nao_grava_no_git_config(estudio, confirmada, aprovador, tmp_path):
+    projeto, ent, ws = confirmada
+    estudio.aceitar(aprovador, projeto.id, ent.id)
+    _configurar(estudio, tmp_path, "https://dev.azure.com/org/requisitos/_git/{projeto}", push=False)
+    antes = (ws.dir / ".git" / "config").read_bytes()
+
+    assert estudio.situacao_envio(projeto.id, ent.id) == Envio(EstadoEnvio.PENDENTE)
+    assert (ws.dir / ".git" / "config").read_bytes() == antes

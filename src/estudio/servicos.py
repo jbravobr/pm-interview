@@ -1863,10 +1863,18 @@ class Estudio:
         notificar("enviar")
         return self._enviar(ws, usuario, entrevista_id, ws.ler_aceite(entrevista_id).tag)
 
+    @staticmethod
+    def _destino(ws: Workspace, repositorio: Repositorio) -> str | None:
+        """Para onde o próximo envio vai, só lendo: o modelo configurado ou, sem provedor, o origin posto à mão."""
+        if (url := repositorio.url(ws.slug)) is not None:
+            return url
+        origin = ws.origin()
+        return origin.url if origin is not None and not origin.gerenciado else None
+
     def situacao_envio(self, projeto_id: str, entrevista_id: str) -> Envio:
+        """Só lê: o origin segue a configuração ao salvá-la, ao criar o projeto e antes de cada envio."""
         ws = self.workspace(projeto_id)
-        self._alinhar(ws, self.repositorio())
-        if not ws.tem_remote():
+        if self._destino(ws, self.repositorio()) is None:
             return Envio(EstadoEnvio.SEM_REMOTE)
         tag = ws.ler_aceite(entrevista_id).tag
         envios = [
