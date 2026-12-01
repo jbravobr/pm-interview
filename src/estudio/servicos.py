@@ -8,6 +8,7 @@ rastreador e wiki) chegam por injeção.
 from __future__ import annotations
 
 import hashlib
+import logging
 import re
 import secrets
 import threading
@@ -101,8 +102,9 @@ from estudio.store.auditoria import (
 )
 from estudio.store.custos import Custos, MediaAnalise, ResumoCusto, media_por_analise
 from estudio.store.rascunhos import Pendentes, RascunhoPendente
-from estudio.store.workspace import SLUG, ErroWorkspace, NaoEncontrado, Workspace
+from estudio.store.workspace import SLUG, ErroWorkspace, NaoEncontrado, Workspace, sem_credencial
 
+log = logging.getLogger(__name__)
 A = Papel.AREA
 # Eventos do requisito que só rodam dentro de outro caso de uso, nunca por `transicionar_requisito`.
 SO_NO_CASO_DE_USO = {
@@ -1715,6 +1717,9 @@ class Estudio:
             envio = Envio(EstadoEnvio.ENVIADO, em=self.relogio())
         except ErroWorkspace as e:
             envio = Envio(EstadoEnvio.FALHOU, str(e), self.relogio())
+        except Exception as e:
+            log.exception("envio de %s ao remoto falhou", entrevista_id)
+            envio = Envio(EstadoEnvio.FALHOU, sem_credencial(f"{type(e).__name__}: {e}")[:300], self.relogio())
         detalhes: dict[str, object] = {"ok": envio.estado is EstadoEnvio.ENVIADO, "tag": tag}
         if envio.erro:
             detalhes["erro"] = envio.erro

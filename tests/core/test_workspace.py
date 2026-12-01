@@ -415,6 +415,22 @@ def test_push_leva_o_head_e_as_tags_ao_origin(ws, aprovador, tmp_path):
     assert _git(remoto, "rev-parse", "main") == ws.head()
 
 
+def _remoto_que_recusa_em_latin1(tmp_path):
+    remoto = tmp_path / "recusa.git"
+    _git(tmp_path, "init", "-q", "--bare", str(remoto))
+    (remoto / "hooks" / "pre-receive").write_bytes(b"#!/bin/sh\nprintf 'rejeitado: n\\351o\\n' >&2\nexit 1\n")
+    return remoto
+
+
+def test_push_recusado_com_mensagem_fora_do_utf8_vira_erro_do_workspace(ws, aprovador, tmp_path):
+    _git(ws.dir, "remote", "add", "origin", str(_remoto_que_recusa_em_latin1(tmp_path)))
+
+    with pytest.raises(ErroWorkspace, match="git push falhou") as falha:
+        ws.push()
+
+    assert "rejeitado: n�o" in str(falha.value)
+
+
 def test_falha_do_push_nao_expoe_a_credencial_do_remote(ws, tmp_path):
     inexistente = tmp_path / "nao-existe.git"
     _git(ws.dir, "remote", "add", "origin", f"file://usuario:segredo@{inexistente.as_posix()}")

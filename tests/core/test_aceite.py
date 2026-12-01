@@ -27,6 +27,7 @@ from estudio.servicos import (
     ParticipouDaEntrevista,
     ProjetoMudou,
 )
+from estudio.store.workspace import Workspace
 
 from .conftest import renderizar_falso
 from .test_servicos import CASOS, FonteDocs, Rastreador, WikiFalsa, _ate_confirmar
@@ -417,6 +418,41 @@ def test_falha_do_envio_nao_desfaz_o_aceite_e_o_reenvio_completa(
     assert _git(remoto, "rev-parse", f"{r.aceite.tag}^{{commit}}") == ws.head()
     assert estudio.situacao_envio(projeto.id, ent.id).estado is EstadoEnvio.ENVIADO
     assert "carla" not in estudio.participantes_da_entrevista(ws, ws.ler_entrevista(ent.id))
+
+
+def test_remoto_que_responde_fora_do_utf8_registra_a_falha_do_envio(estudio, confirmada, aprovador, tmp_path):
+    projeto, ent, ws = confirmada
+    remoto = tmp_path / "recusa.git"
+    _git(tmp_path, "init", "-q", "--bare", str(remoto))
+    (remoto / "hooks" / "pre-receive").write_bytes(b"#!/bin/sh\nprintf 'rejeitado: n\\351o\\n' >&2\nexit 1\n")
+    _git(ws.dir, "remote", "add", "origin", str(remoto))
+
+    r = estudio.aceitar(aprovador, projeto.id, ent.id)
+
+    assert r.envio.estado is EstadoEnvio.FALHOU and "rejeitado: n�o" in r.envio.erro
+    assert ws.ler_entrevista(ent.id).status is StatusEntrevista.ACEITA
+    (falha,) = estudio.auditoria(projeto.id).consultar(acao="entrevista.enviar")
+    assert falha.detalhes == {"ok": False, "tag": r.aceite.tag, "erro": r.envio.erro}
+
+
+def test_erro_inesperado_no_envio_fica_registrado_e_o_aceite_continua_gravado(
+    estudio, confirmada, aprovador, tmp_path, monkeypatch
+):
+    projeto, ent, ws = confirmada
+    _git(ws.dir, "remote", "add", "origin", str(tmp_path / "remoto.git"))
+
+    def quebra(self):
+        raise OSError("disco cheio")
+
+    monkeypatch.setattr(Workspace, "push", quebra)
+
+    r = estudio.aceitar(aprovador, projeto.id, ent.id)
+
+    assert r.envio.estado is EstadoEnvio.FALHOU and "disco cheio" in r.envio.erro
+    assert ws.ler_entrevista(ent.id).status is StatusEntrevista.ACEITA
+    (falha,) = estudio.auditoria(projeto.id).consultar(acao="entrevista.enviar")
+    assert falha.detalhes["ok"] is False and falha.detalhes["erro"] == r.envio.erro
+    assert estudio.situacao_envio(projeto.id, ent.id).estado is EstadoEnvio.FALHOU
 
 
 def test_envio_do_aceite_anterior_nao_vale_para_a_tag_nova(estudio, confirmada, aprovador, area, tmp_path):
