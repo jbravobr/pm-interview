@@ -32,6 +32,7 @@ from estudio.domain.models import (
     Projeto,
     Requisito,
     SegmentoTranscricao,
+    StatusEntrevista,
     StatusPergunta,
     TermoGlossario,
     Transcricao,
@@ -233,7 +234,9 @@ class Workspace:
 
     def tags_de_aceite(self, entrevista_id: str) -> list[str]:
         base = f"aceite/{self._id(entrevista_id)}"
-        return [t for t in self._git("tag", "--list", f"{base}*").split() if t == base or t.startswith(f"{base}-")]
+        return [
+            t for t in self._git("tag", "--list", f"{base}*").split() if t == base or t.startswith(f"{base}-")
+        ]
 
     def proxima_tag_aceite(self, entrevista_id: str) -> str:
         """`aceite/ENT-0001` no primeiro aceite, `-2`, `-3`... nos seguintes: uma tag nunca se move nem volta."""
@@ -618,8 +621,46 @@ class Workspace:
 
     # ---------- AGENTS.md ----------
 
+    def _pronto_para_desenvolvimento(self, entrevistas: Sequence[Entrevista]) -> list[str]:
+        """O que o agente usa: cada entrevista aceita, com a tag e os artefatos do aceite."""
+        aceites = {a.entrevista_id: a for a in self.listar_aceites()}
+        prontas = [
+            (e, aceites[e.id]) for e in entrevistas if e.status is StatusEntrevista.ACEITA and e.id in aceites
+        ]
+        linhas = [
+            "## Pronto para desenvolvimento",
+            "",
+            (
+                "Insumo de desenvolvimento são só as entrevistas desta seção, cada uma lida na tag do aceite dela "
+                "(`git show <tag>:<caminho>`, ou `git worktree add <pasta> <tag>`): os requisitos com status "
+                "`aprovado` listados, o desfecho e os diagramas definitivos. Requisito em `rascunho` ou `rejeitado`, "
+                "diagrama da análise e entrevista fora desta seção não são insumo."
+            ),
+            "",
+        ]
+        if not prontas:
+            return [*linhas, "_Nenhuma entrevista aceita ainda._", ""]
+        for e, a in prontas:
+            desfecho = f"entrevistas/{e.id}/desfecho.md"
+            requisitos = ", ".join(f"[{r}](requisitos/{r}.md)" for r in a.requisitos)
+            diagramas = ", ".join(f"[{d}]({DIAGRAMAS[d[:3]][0]}/{d}.md)" for d in a.diagramas)
+            linhas += [
+                f"### {e.id} — {e.titulo}",
+                "",
+                (
+                    f"- **Tag:** `{a.tag}`, aceite de `{a.aceito_por}` em {a.aceito_em.date().isoformat()}. "
+                    f"Exemplo: `git show {a.tag}:{desfecho}`."
+                ),
+                f"- **Desfecho:** [{desfecho}]({desfecho}), sha256 `{a.desfecho_sha256}`.",
+                f"- **Requisitos aprovados:** {requisitos or 'nenhum'}.",
+                f"- **Diagramas definitivos:** {diagramas or 'nenhum'}.",
+                "",
+            ]
+        return linhas
+
     def _agents_md(self) -> str:
         projeto = self.ler_projeto()
+        entrevistas = self.listar_entrevistas()
         requisitos = self.listar_requisitos()
         perguntas = self.listar_perguntas()
         abertas = [p for p in perguntas if p.status is StatusPergunta.ABERTA]
@@ -634,6 +675,7 @@ class Workspace:
                 "",
                 f"Segmento: {projeto.segmento.value}. Produtos: {', '.join(projeto.produtos) or '—'}.",
                 "",
+                *self._pronto_para_desenvolvimento(entrevistas),
                 "## Como ler este repositório",
                 "",
                 (
@@ -659,7 +701,12 @@ class Workspace:
                 (
                     "- `entrevistas/<ENT>/desfecho.md`: o desfecho com que a área concordou ao confirmar o entendimento "
                     "(requisitos por tipo, decisões vigentes, fatos das fontes e glossário), e que o aceite aprova. "
-                    "Regravado a cada confirmação; o sha256 dele fica no evento `entrevista.confirmar`."
+                    "Regravado a cada confirmação; o sha256 dele fica nos eventos `entrevista.confirmar` e "
+                    "`entrevista.aceitar`."
+                ),
+                (
+                    "- `entrevistas/<ENT>/aceite.yaml`: o último aceite da entrevista, com a tag, os requisitos "
+                    "aprovados e os diagramas definitivos (contrato `estudio.domain.models.Aceite`)."
                 ),
                 (
                     "- `perguntas/<id>.yaml` e `decisoes/<id>.md` (ADR): o questionamento com a área. Toda decisão aponta "
@@ -698,7 +745,7 @@ class Workspace:
                             if (self.dir / "entrevistas" / e.id / "desfecho.md").is_file()
                             else "—",
                         ]
-                        for e in self.listar_entrevistas()
+                        for e in entrevistas
                     ],
                 ),
                 "",

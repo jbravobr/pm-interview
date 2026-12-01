@@ -300,3 +300,50 @@ def test_confirmada_antes_do_desfecho_gravado_aceita_com_o_desfecho_de_agora(
 
     assert ws.ler_em(f"entrevistas/{ent.id}/desfecho.md", aceite.tag) == atual
     assert aceite.desfecho_sha256 == hashlib.sha256(atual.encode()).hexdigest()
+
+
+def _pronto(agents: str) -> str:
+    return agents.split("## Pronto para desenvolvimento\n", 1)[1].split("\n## ", 1)[0]
+
+
+def test_agents_lista_so_a_entrevista_aceita_com_a_tag_e_os_artefatos(
+    estudio, confirmada, aprovador, ana, area
+):
+    projeto, ent, ws = confirmada
+    outra = estudio.criar_entrevista(
+        ana,
+        projeto.id,
+        titulo="Ainda em aberto",
+        area="Crédito PJ",
+        entrevistados=["Gil"],
+        produto="capital de giro",
+        segmento="PJ",
+        data="2026-11-21",
+    )
+    assert "_Nenhuma entrevista aceita ainda._" in _pronto(ws.ler_texto("AGENTS.md"))
+
+    aceite = estudio.aceitar(aprovador, projeto.id, ent.id).aceite
+
+    agents = ws.ler_texto("AGENTS.md")
+    pronto = _pronto(agents)
+    assert f"### {ent.id} — {ent.titulo}" in pronto and outra.id not in pronto
+    assert f"`{aceite.tag}`" in pronto and "git show aceite/ENT-0001:" in pronto
+    assert f"[entrevistas/{ent.id}/desfecho.md](entrevistas/{ent.id}/desfecho.md)" in pronto
+    pastas = {"PRC": "processos", "SEQ": "sequencias", "WFL": "workflows", "JOR": "jornadas"}
+    for rid in aceite.requisitos:
+        assert f"[{rid}](requisitos/{rid}.md)" in pronto
+    for did in aceite.diagramas:
+        assert f"[{did}]({pastas[did[:3]]}/{did}.md)" in pronto
+    rejeitados = [r.id for r in ws.listar_requisitos() if r.status is StatusRequisito.REJEITADO]
+    assert rejeitados and not [r for r in rejeitados if f"[{r}]" in pronto]
+    assert all(regra in pronto for regra in ("`aprovado`", "`rascunho`", "`rejeitado`", "não são insumo"))
+    assert ws.ler_em("AGENTS.md", aceite.tag) == agents, "a tag leva o AGENTS.md que a lista"
+    assert agents.index("## Pronto para desenvolvimento") < agents.index("## Como ler este repositório")
+
+    p = next(
+        q for q in ws.listar_perguntas(ent.id) if q.status is StatusPergunta.RESPONDIDA and len(q.opcoes) >= 2
+    )
+    estudio.alterar_resposta(area, projeto.id, p.id, "2", "A área mudou de ideia.")
+    assert "_Nenhuma entrevista aceita ainda._" in _pronto(ws.ler_texto("AGENTS.md")), (
+        "voltou ao questionamento"
+    )
