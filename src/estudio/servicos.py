@@ -1832,9 +1832,9 @@ class Estudio:
                         "publicacoes": {r.id: dict(r.publicacoes) for r in publicados},
                     },
                 )
-            return Publicacao(
-                [r.id for r in publicados],
-                [r.publicacoes["rastreador"] for r in publicados],
-                [r.publicacoes["wiki"] for r in publicados],
-                ws.push(),
-            )
+        return Publicacao(
+            [r.id for r in publicados],
+            [r.publicacoes["rastreador"] for r in publicados],
+            [r.publicacoes["wiki"] for r in publicados],
+            ws.push(),
+        )

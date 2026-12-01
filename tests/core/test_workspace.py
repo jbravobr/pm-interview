@@ -1,5 +1,6 @@
 import subprocess
 import threading
+import time
 from datetime import UTC, datetime
 
 import pytest
@@ -16,7 +17,7 @@ from estudio.domain.models import (
     Transcricao,
     Workflow,
 )
-from estudio.store import CaminhoInvalido, ErroWorkspace, Workspace
+from estudio.store import CaminhoInvalido, ErroWorkspace, Workspace, workspace
 from estudio.store.workspace import DIAGRAMAS, linha
 
 from .conftest import renderizar_falso
@@ -413,6 +414,50 @@ def test_push_leva_o_head_e_as_tags_ao_origin(ws, aprovador, tmp_path):
 
     assert _git(remoto, "rev-parse", "aceite/ENT-0001^{commit}") == ws.head()
     assert _git(remoto, "rev-parse", "main") == ws.head()
+
+
+def _remoto_com_push_lento(ws, tmp_path, segundos):
+    remoto = tmp_path / "lento.git"
+    _git(tmp_path, "init", "-q", "--bare", str(remoto))
+    _git(ws.dir, "remote", "add", "origin", str(remoto))
+    (ws.dir / ".git" / "hooks" / "pre-push").write_bytes(f"#!/bin/sh\nsleep {segundos}\n".encode())
+    return remoto
+
+
+def test_push_que_nao_termina_no_prazo_vira_erro_do_workspace(ws, aprovador, tmp_path, monkeypatch):
+    _remoto_com_push_lento(ws, tmp_path, 8)
+    monkeypatch.setattr(workspace, "PRAZO_PUSH_S", 1)
+    inicio = time.monotonic()
+
+    with pytest.raises(ErroWorkspace, match="git push não terminou em 1 s"):
+        ws.push()
+
+    assert time.monotonic() - inicio < 6
+
+
+def test_push_roda_fora_da_trava_sem_prompt_de_ssh_e_leva_o_commit_lido_sob_ela(ws, aprovador, tmp_path, monkeypatch):
+    remoto = tmp_path / "remoto.git"
+    _git(tmp_path, "init", "-q", "--bare", str(remoto))
+    _git(ws.dir, "remote", "add", "origin", str(remoto))
+    with ws.transacao(aprovador, "aceitar(ENT-0001)", tag="aceite/ENT-0001") as w:
+        w.salvar_requisito(requisito())
+    original = subprocess.run
+    vistos = []
+
+    def espiao(args, **kw):
+        if "push" in args:
+            vistos.append((ws.exclusivo()._is_owned(), kw["env"].get("GIT_SSH_COMMAND", ""), args[-1]))
+        return original(args, **kw)
+
+    monkeypatch.setattr(subprocess, "run", espiao)
+
+    assert ws.push() is True
+
+    ((travado, ssh, refspec),) = vistos
+    assert travado is False
+    assert ssh.endswith("-o BatchMode=yes")
+    assert refspec == f"{ws.head()}:refs/heads/main"
+    assert _git(remoto, "rev-parse", "aceite/ENT-0001^{commit}") == ws.head() == _git(remoto, "rev-parse", "main")
 
 
 def _remoto_que_recusa_em_latin1(tmp_path):

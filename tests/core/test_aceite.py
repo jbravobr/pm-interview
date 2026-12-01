@@ -27,6 +27,7 @@ from estudio.servicos import (
     ParticipouDaEntrevista,
     ProjetoMudou,
 )
+from estudio.store import workspace
 from estudio.store.workspace import Workspace
 
 from .conftest import renderizar_falso
@@ -453,6 +454,27 @@ def test_erro_inesperado_no_envio_fica_registrado_e_o_aceite_continua_gravado(
     (falha,) = estudio.auditoria(projeto.id).consultar(acao="entrevista.enviar")
     assert falha.detalhes["ok"] is False and falha.detalhes["erro"] == r.envio.erro
     assert estudio.situacao_envio(projeto.id, ent.id).estado is EstadoEnvio.FALHOU
+
+
+def test_envio_que_estoura_o_prazo_fica_registrado_e_o_reenvio_completa(
+    estudio, confirmada, aprovador, tmp_path, monkeypatch
+):
+    projeto, ent, ws = confirmada
+    remoto = tmp_path / "remoto.git"
+    _git(tmp_path, "init", "-q", "--bare", str(remoto))
+    _git(ws.dir, "remote", "add", "origin", str(remoto))
+    gancho = ws.dir / ".git" / "hooks" / "pre-push"
+    gancho.write_bytes(b"#!/bin/sh\nsleep 8\n")
+    monkeypatch.setattr(workspace, "PRAZO_PUSH_S", 1)
+
+    r = estudio.aceitar(aprovador, projeto.id, ent.id)
+
+    assert (r.envio.estado, r.envio.erro) == (EstadoEnvio.FALHOU, "git push não terminou em 1 s")
+    assert ws.ler_entrevista(ent.id).status is StatusEntrevista.ACEITA
+    assert estudio.situacao_envio(projeto.id, ent.id).estado is EstadoEnvio.FALHOU
+    gancho.unlink()
+    assert estudio.enviar(aprovador, projeto.id, ent.id).estado is EstadoEnvio.ENVIADO
+    assert _git(remoto, "rev-parse", f"{r.aceite.tag}^{{commit}}") == ws.head()
 
 
 def test_envio_do_aceite_anterior_nao_vale_para_a_tag_nova(estudio, confirmada, aprovador, area, tmp_path):

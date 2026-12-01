@@ -10,6 +10,7 @@ from __future__ import annotations
 import os
 import re
 import subprocess
+import tempfile
 import threading
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
@@ -64,6 +65,7 @@ _FRONT = re.compile(r"\A---\n(.*?)\n---\n", re.DOTALL)
 _LINHA_TRN = re.compile(r"^(\d+)\. \[(\d{2}:\d{2}:\d{2}|--:--:--)\] \*\*(.*?):\*\* (.*)$")
 _SEM_FALANTE = "—"
 AUDITORIA = "auditoria/eventos.jsonl"
+PRAZO_PUSH_S = 120
 # Sequência grande vem em partes, cada uma aberta por esta linha de comentário (`estudio.diagrams.mermaid`).
 _PARTE_MERMAID = re.compile(r"^(?=%% Parte \d+ de \d+$)", re.MULTILINE)
 
@@ -127,6 +129,23 @@ def sem_credencial(texto: str) -> str:
     return _CREDENCIAL.sub("//***@", texto)
 
 
+def _ambiente_git() -> dict[str, str]:
+    env = {
+        **os.environ,
+        "GIT_CONFIG_GLOBAL": os.devnull,
+        "GIT_CONFIG_NOSYSTEM": "1",
+        "GIT_TERMINAL_PROMPT": "0",
+    }
+    if "GIT_SSH" not in os.environ:
+        env["GIT_SSH_COMMAND"] = f"{os.environ.get('GIT_SSH_COMMAND', 'ssh')} -o BatchMode=yes"
+    return env
+
+
+def _falhou(args: Sequence[str], stderr: str) -> ErroWorkspace:
+    comando = next((a for a in args if not a.startswith("-") and "=" not in a), args[0])
+    return ErroWorkspace(f"git {comando} falhou: {sem_credencial(stderr.strip())[:300]}")
+
+
 def partes_mermaid(fonte: str) -> list[str]:
     """A notação `.mmd` em diagramas completos, um por parte. Sem marcador de parte, a fonte inteira."""
     return [p.rstrip() + "\n" for p in _PARTE_MERMAID.split(fonte) if p.strip()]
@@ -160,25 +179,36 @@ class Workspace:
         return self.dir / AUDITORIA
 
     def _git(self, *args: str) -> str:
-        env = {
-            **os.environ,
-            "GIT_CONFIG_GLOBAL": os.devnull,
-            "GIT_CONFIG_NOSYSTEM": "1",
-            "GIT_TERMINAL_PROMPT": "0",
-        }
         r = subprocess.run(
             ["git", "-C", str(self.dir), *args],
             capture_output=True,
             text=True,
             encoding="utf-8",
             errors="replace",
-            env=env,
+            env=_ambiente_git(),
             check=False,
         )
         if r.returncode != 0:
-            comando = next((a for a in args if not a.startswith("-") and "=" not in a), args[0])
-            raise ErroWorkspace(f"git {comando} falhou: {sem_credencial(r.stderr.strip())[:300]}")
+            raise _falhou(args, r.stderr)
         return r.stdout
+
+    def _git_remoto(self, *args: str) -> None:
+        with tempfile.TemporaryFile() as erro:
+            try:
+                r = subprocess.run(
+                    ["git", "-C", str(self.dir), *args],
+                    stdin=subprocess.DEVNULL,
+                    stdout=subprocess.DEVNULL,
+                    stderr=erro,
+                    env=_ambiente_git(),
+                    timeout=PRAZO_PUSH_S,
+                    check=False,
+                )
+            except subprocess.TimeoutExpired:
+                raise ErroWorkspace(f"git {args[0]} não terminou em {PRAZO_PUSH_S:g} s") from None
+            if r.returncode != 0:
+                erro.seek(0)
+                raise _falhou(args, erro.read().decode("utf-8", errors="replace"))
 
     def _relativo(self, caminho: str) -> str:
         """Valida um caminho relativo ao workspace e devolve a forma POSIX. Bloqueia traversal e `.git`."""
@@ -241,8 +271,10 @@ class Workspace:
         with self._trava:
             if not self.tem_remote():
                 return False
-            self._git("push", "-q", "--follow-tags", "origin", "HEAD")
-            return True
+            ramo = self._git("symbolic-ref", "-q", "HEAD").strip()
+            commit = self.head()
+        self._git_remoto("push", "-q", "--follow-tags", "origin", f"{commit}:{ramo}")
+        return True
 
     def _numeros_de_aceite(self, entrevista_id: str) -> dict[str, int]:
         listadas = self._git("tag", "--list", f"aceite/{self._id(entrevista_id)}*").split()
