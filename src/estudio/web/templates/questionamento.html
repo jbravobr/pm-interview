@@ -164,7 +164,7 @@
     {% if bloqueios %}
     <ul class="lista-itens bloqueios" aria-label="Bloqueios do portão">
       {% for b in bloqueios %}
-      <li>{{ ic(b.icone) }}{% for i, href in b.ids %}{{ id_artefato(i, href) }} {% endfor %}<span>{{ b.texto }}</span></li>
+      <li>{{ ic(b.icone) }}{% for link in b.ids %}{{ id_artefato(link.id, link.href) }} {% endfor %}<span>{{ b.texto }}</span></li>
       {% endfor %}
     </ul>
     {% endif %}

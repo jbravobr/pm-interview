@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import NamedTuple
 
 from markdown_it import MarkdownIt
 from markdown_it.renderer import RendererHTML
@@ -492,19 +493,24 @@ def passos_entrevista(eventos: Sequence[str], questionando: bool, pode_confirmar
     ]
 
 
+class Link(NamedTuple):
+    id: str
+    href: str
+
+
 @dataclass(frozen=True)
 class ItemBloqueio:
     icone: str
-    ids: list[tuple[str, str]]
+    ids: list[Link]
     texto: str
 
 
 def itens_bloqueio(bloqueios: Sequence[Bloqueio], projeto_id: str) -> list[ItemBloqueio]:
-    def requisito(i: str) -> tuple[str, str]:
-        return i, f"/projetos/{projeto_id}/requisitos/{i}"
+    def requisito(i: str) -> Link:
+        return Link(i, f"/projetos/{projeto_id}/requisitos/{i}")
 
-    def pergunta(i: str) -> tuple[str, str]:
-        return i, f"/projetos/{projeto_id}/perguntas/{i}"
+    def pergunta(i: str) -> Link:
+        return Link(i, f"/projetos/{projeto_id}/perguntas/{i}")
 
     itens = []
     for b in bloqueios:

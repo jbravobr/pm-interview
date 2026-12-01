@@ -242,12 +242,17 @@ def _confirmar(d: Mapping[str, object], e: EventoAuditoria) -> str:
     return f"{_plural(int(d.get('perguntas') or 0), 'pergunta conferida', 'perguntas conferidas')}"  # type: ignore[call-overload]
 
 
+def _ids(d: Mapping[str, object], chave: str) -> list[str]:
+    valor = d.get(chave)
+    return [str(v) for v in valor] if isinstance(valor, list) else []
+
+
 def _aceitar(d: Mapping[str, object], e: EventoAuditoria) -> str:
-    partes = [_plural(len(d.get("aprovados") or []), "requisito aprovado", "requisitos aprovados")]
-    if sem_dona := len(d.get("sem_dona") or []):
+    partes = [_plural(len(_ids(d, "aprovados")), "requisito aprovado", "requisitos aprovados")]
+    if sem_dona := len(_ids(d, "sem_dona")):
         partes.append(f"{milhar(sem_dona)} sem entrevista dona, fora do aceite")
     if "diagramas" in d:
-        partes.append(_plural(len(d["diagramas"]), "diagrama definitivo", "diagramas definitivos"))
+        partes.append(_plural(len(_ids(d, "diagramas")), "diagrama definitivo", "diagramas definitivos"))
     if d.get("tag"):
         partes.append(f"tag {d['tag']}")
     return " · ".join(partes)
