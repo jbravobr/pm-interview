@@ -146,7 +146,9 @@ class ConfirmacaoBloqueada(Exception):
 class DesfechoDivergente(Exception):
     def __init__(self, entrevista_id: str, mudancas: Sequence[str]):
         self.mudancas = list(mudancas)
-        resumo = "; ".join(self.mudancas[:5]) + (f"; e mais {len(self.mudancas) - 5}" if len(self.mudancas) > 5 else "")
+        resumo = "; ".join(self.mudancas[:5]) + (
+            f"; e mais {len(self.mudancas) - 5}" if len(self.mudancas) > 5 else ""
+        )
         super().__init__(
             f"{entrevista_id}: o desfecho mudou depois que a área o confirmou ({resumo}). O aceite fica bloqueado: "
             "devolva à área para ela revisar e confirmar de novo."
@@ -1710,7 +1712,9 @@ class Estudio:
             base = self._base_do_aceite(ws, entrevista)
         desfecho, ilustracoes = base
         llm = self._llm_auditado(usuario, ws, entrevista_id)
-        gerados = definitivos.gerar(desfecho, ilustracoes, llm, dominio=self.dominio, renderizar=self.renderizar)
+        gerados = definitivos.gerar(
+            desfecho, ilustracoes, llm, dominio=self.dominio, renderizar=self.renderizar
+        )
         notificar("gravar")
         with ws.exclusivo():
             entrevista = ws.ler_entrevista(entrevista_id)
@@ -1787,7 +1791,9 @@ class Estudio:
             envio = Envio(EstadoEnvio.FALHOU, str(e), self.relogio())
         except Exception as e:
             log.exception("envio de %s ao remoto falhou", entrevista_id)
-            envio = Envio(EstadoEnvio.FALHOU, sem_credencial(f"{type(e).__name__}: {e}")[:300], self.relogio())
+            envio = Envio(
+                EstadoEnvio.FALHOU, sem_credencial(f"{type(e).__name__}: {e}")[:300], self.relogio()
+            )
         detalhes: dict[str, object] = {"ok": envio.estado is EstadoEnvio.ENVIADO, "tag": tag}
         if envio.erro:
             detalhes["erro"] = envio.erro

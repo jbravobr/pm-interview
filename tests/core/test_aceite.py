@@ -360,14 +360,18 @@ def _rascunho_com_criterio(estudio, ws, ent_id):
 MUDANCA_NO_REQUISITO = {
     "titulo": lambda r: {"titulo": "Renovar o limite só com rating B ou melhor"},
     "descricao": lambda r: {"descricao": "Texto que a área nunca viu: libera crédito sem análise."},
-    "criterios": lambda r: {"criterios_aceite": ["Dado x Quando y Então aprova sem análise"] * len(r.criterios_aceite)},
+    "criterios": lambda r: {
+        "criterios_aceite": ["Dado x Quando y Então aprova sem análise"] * len(r.criterios_aceite)
+    },
     "ator": lambda r: {"ator": "Outro ator"},
     "dados": lambda r: {"dados": [*r.dados, "CPF do cônjuge"]},
     "regulatorio": lambda r: {"regulatorio": [*r.regulatorio, "LGPD art. 7"]},
     "jornada": lambda r: {"jornada": "Outra jornada"},
     "conflitos": lambda r: {"conflitos": [*r.conflitos, "RF-0999"]},
     "decisoes": lambda r: {"decisoes": [*r.decisoes, "DEC-0999"]},
-    "prioridade": lambda r: {"prioridade": Prioridade.WONT if r.prioridade is not Prioridade.WONT else Prioridade.MUST},
+    "prioridade": lambda r: {
+        "prioridade": Prioridade.WONT if r.prioridade is not Prioridade.WONT else Prioridade.MUST
+    },
 }
 
 
@@ -410,7 +414,9 @@ def test_decisao_e_requisito_novos_ou_que_saem_bloqueiam_o_aceite(estudio, confi
     novo = alvo.model_copy(update={"id": ws.proximo_id("RF"), "titulo": "Requisito que a área nunca viu"})
     fora = next(r for r in _vivos(estudio, ws, ent.id) if r.id != alvo.id)
     with ws.transacao(ana, "teste: outra entrevista mexe na decisão e nos requisitos") as w:
-        w.salvar_decisao(decisao.model_copy(update={"consequencias": "Outra consequência, que a área não viu."}))
+        w.salvar_decisao(
+            decisao.model_copy(update={"consequencias": "Outra consequência, que a área não viu."})
+        )
         w.salvar_requisito(novo)
         w.remover_requisito(fora.id)
 

@@ -65,7 +65,10 @@ Impressao = dict[str, str]
 
 def impressao(d: Desfecho) -> Impressao:
     itens = [
-        *(r.model_dump(mode="json", exclude={"status", "publicacoes"}) for r in (*d.requisitos, *d.rejeitados)),
+        *(
+            r.model_dump(mode="json", exclude={"status", "publicacoes"})
+            for r in (*d.requisitos, *d.rejeitados)
+        ),
         *(x.model_dump(mode="json") for x in d.decisoes),
     ]
     return {i["id"]: sha256(json.dumps(i, ensure_ascii=False, sort_keys=True)) for i in itens}
@@ -196,7 +199,9 @@ def _conteudo(r: Requisito) -> list[str]:
         ("Decisões", r.decisoes),
         ("Possíveis conflitos", r.conflitos),
     ]
-    atributos += [f"- **{nome}:** {'; '.join(linha(v) for v in valores)}" for nome, valores in listas if valores]
+    atributos += [
+        f"- **{nome}:** {'; '.join(linha(v) for v in valores)}" for nome, valores in listas if valores
+    ]
     criterios = [c for c in r.criterios_aceite if c.strip()]
     return [
         f"### {r.id} — {linha(r.titulo)}",

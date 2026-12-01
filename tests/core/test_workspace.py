@@ -356,7 +356,9 @@ def test_proxima_tag_de_aceite_nunca_reusa_numero(ws, aprovador):
     assert ws.proxima_tag_aceite("ENT-0001") == "aceite/ENT-0001-4"
 
 
-@pytest.mark.parametrize("estranha", ["aceite/ENT-0001-rc1", "aceite/ENT-0001-02", "aceite/ENT-0001-1", "aceite/ENT-0001-"])
+@pytest.mark.parametrize(
+    "estranha", ["aceite/ENT-0001-rc1", "aceite/ENT-0001-02", "aceite/ENT-0001-1", "aceite/ENT-0001-"]
+)
 def test_tag_fora_do_padrao_nao_conta_para_a_proxima(ws, aprovador, estranha):
     with ws.transacao(aprovador, "x", tag="aceite/ENT-0001") as w:
         w.salvar_requisito(requisito())
@@ -435,7 +437,9 @@ def test_push_que_nao_termina_no_prazo_vira_erro_do_workspace(ws, aprovador, tmp
     assert time.monotonic() - inicio < 6
 
 
-def test_push_roda_fora_da_trava_sem_prompt_de_ssh_e_leva_o_commit_lido_sob_ela(ws, aprovador, tmp_path, monkeypatch):
+def test_push_roda_fora_da_trava_sem_prompt_de_ssh_e_leva_o_commit_lido_sob_ela(
+    ws, aprovador, tmp_path, monkeypatch
+):
     remoto = tmp_path / "remoto.git"
     _git(tmp_path, "init", "-q", "--bare", str(remoto))
     _git(ws.dir, "remote", "add", "origin", str(remoto))
@@ -457,7 +461,11 @@ def test_push_roda_fora_da_trava_sem_prompt_de_ssh_e_leva_o_commit_lido_sob_ela(
     assert travado is False
     assert ssh.endswith("-o BatchMode=yes")
     assert refspec == f"{ws.head()}:refs/heads/main"
-    assert _git(remoto, "rev-parse", "aceite/ENT-0001^{commit}") == ws.head() == _git(remoto, "rev-parse", "main")
+    assert (
+        _git(remoto, "rev-parse", "aceite/ENT-0001^{commit}")
+        == ws.head()
+        == _git(remoto, "rev-parse", "main")
+    )
 
 
 def _remoto_que_recusa_em_latin1(tmp_path):

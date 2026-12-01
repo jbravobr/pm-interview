@@ -67,7 +67,9 @@ def test_desfecho_divergente_mostra_o_que_mudou_e_so_oferece_devolver(tmp_path):
     tela = nav.get(f"{base}/aceitar").text
 
     assert "O desfecho mudou depois que a área o confirmou" in tela
-    assert f'href="/projetos/{ws.slug}/requisitos/{alvo.id}">{alvo.id}</a> mudou depois da confirmação' in tela
+    assert (
+        f'href="/projetos/{ws.slug}/requisitos/{alvo.id}">{alvo.id}</a> mudou depois da confirmação' in tela
+    )
     assert 'class="diff-del"' in tela and 'class="diff-add"' in tela
     assert f"| {alvo.id} | {alvo.titulo} |" in unescape(tela) and "Título novo depois da confirmação" in tela
     assert f'action="{base}/aceitar"' not in tela and f'action="{base}/devolver"' in tela
