@@ -1,6 +1,9 @@
 """Formato do header por provedor (todos `Authorization: Basic base64(usuario:token)`):
 
 - Azure Repos: usuário vazio, `:PAT`. https://learn.microsoft.com/azure/devops/organizations/accounts/use-personal-access-tokens-to-authenticate
+- GitHub: o usuário do GitHub e o token no lugar da senha; sem usuário, o GitHub recusa. `x-access-token` é o
+  usuário do token de instalação de GitHub App, não do token pessoal. Seção "Using a personal access token on the
+  command line" de https://docs.github.com/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens
 - GitLab: "qualquer texto não vazio" como usuário, o token como senha.
   https://docs.gitlab.com/user/profile/personal_access_tokens/
 """
@@ -22,10 +25,17 @@ _LOCAIS = {"localhost", "127.0.0.1", "::1"}
 
 
 @dataclass(frozen=True)
+class UsuarioPedido:
+    """O usuário vem da tela. Sem `obrigatorio`, a credencial sem usuário vai como `Bearer`."""
+
+    obrigatorio: bool
+
+
+@dataclass(frozen=True)
 class DescritorGit:
     rotulo: str
     exemplo: str
-    usuario: str | None
+    usuario: str | UsuarioPedido
     credencial: str
     documentacao: str
 
@@ -41,7 +51,7 @@ PROVEDORES_GIT: dict[str, DescritorGit] = {
     "github": DescritorGit(
         "GitHub",
         "https://github.com/minha-organizacao/{projeto}.git",
-        "x-access-token",
+        UsuarioPedido(obrigatorio=True),
         "Um token de acesso (fine-grained) com a permissão Contents: Read and write.",
         "https://docs.github.com/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens",
     ),
@@ -55,7 +65,7 @@ PROVEDORES_GIT: dict[str, DescritorGit] = {
     "generico": DescritorGit(
         "Outro servidor (https)",
         "https://git.minha-empresa.com.br/requisitos/{projeto}.git",
-        None,
+        UsuarioPedido(obrigatorio=False),
         "O token ou a senha de uma conta que possa ler e gravar nos repositórios.",
         "",
     ),
@@ -79,7 +89,7 @@ class Repositorio:
 
 def credencial(provedor: str, token: str, usuario: str) -> CredencialGit:
     fixo = PROVEDORES_GIT[provedor].usuario
-    if fixo is not None:
+    if isinstance(fixo, str):
         return CredencialGit("Basic", SecretStr(token), fixo)
     return (
         CredencialGit("Basic", SecretStr(token), usuario)

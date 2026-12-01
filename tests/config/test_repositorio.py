@@ -84,7 +84,7 @@ def test_credencial_fica_cifrada_e_nunca_volta_a_tela(store):
     ("provedor", "usuario", "esperado"),
     [
         ("azure_repos", "", f"Basic {base64.b64encode(f':{TOKEN}'.encode()).decode()}"),
-        ("github", "", f"Basic {base64.b64encode(f'x-access-token:{TOKEN}'.encode()).decode()}"),
+        ("github", "maria-dev", f"Basic {base64.b64encode(f'maria-dev:{TOKEN}'.encode()).decode()}"),
         ("gitlab", "", f"Basic {base64.b64encode(f'oauth2:{TOKEN}'.encode()).decode()}"),
         ("generico", "svc-estudio", f"Basic {base64.b64encode(f'svc-estudio:{TOKEN}'.encode()).decode()}"),
         ("generico", "", f"Bearer {TOKEN}"),
@@ -108,7 +108,13 @@ def test_provedor_nenhum_nao_gerencia_o_origin_e_guarda_o_push_no_aceite(store):
 
 def test_mudanca_vira_evento_com_antes_e_depois_sem_a_credencial(store):
     _salvar(store, credencial=TOKEN)
-    _salvar(store, provedor="github", modelo_url="https://github.com/org/{projeto}.git", push_no_aceite=False)
+    _salvar(
+        store,
+        provedor="github",
+        modelo_url="https://github.com/org/{projeto}.git",
+        usuario_git="maria-dev",
+        push_no_aceite=False,
+    )
 
     primeiro, segundo = [
         e for e in store.auditoria.consultar(acao="config.alterar") if e.alvo == "repositorio"
@@ -126,7 +132,7 @@ def test_mudanca_vira_evento_com_antes_e_depois_sem_a_credencial(store):
     assert segundo.detalhes["depois"] == {
         "provedor": "github",
         "modelo_url": "https://github.com/org/{projeto}.git",
-        "usuario": "",
+        "usuario": "maria-dev",
         "credencial": True,
         "push_no_aceite": False,
     }
@@ -136,6 +142,13 @@ def test_mudanca_vira_evento_com_antes_e_depois_sem_a_credencial(store):
 def test_so_admin_muda_o_repositorio(store):
     with pytest.raises(ConfiguracaoNegada):
         store.salvar_repositorio(AREA, provedor="azure_repos", modelo_url=AZURE, push_no_aceite=True)
+
+
+def test_github_pede_o_usuario_dono_do_token(store):
+    with pytest.raises(ErroConfiguracao) as recusa:
+        _salvar(store, provedor="github", modelo_url="https://github.com/org/{projeto}.git", credencial=TOKEN)
+
+    assert recusa.value.campo == "usuario_git" and "usuário do GitHub" in str(recusa.value)
 
 
 def test_usuario_do_outro_servidor_sem_dois_pontos(store):

@@ -728,7 +728,12 @@ def _configurar(estudio, tmp_path, modelo: str, *, push: bool = True, provedor: 
     if estudio.configuracao is None:
         estudio.configuracao = ConfiguracaoStore(tmp_path, env_file=None)
     estudio.configuracao.salvar_repositorio(
-        ADMIN, provedor=provedor, modelo_url=modelo, credencial=TOKEN, push_no_aceite=push
+        ADMIN,
+        provedor=provedor,
+        modelo_url=modelo,
+        usuario_git="maria-dev" if provedor == "github" else "",
+        credencial=TOKEN,
+        push_no_aceite=push,
     )
 
 

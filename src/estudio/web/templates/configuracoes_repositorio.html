@@ -86,10 +86,10 @@
       </div>
 
       <div class="campo">
-        <label for="repositorio-usuario_git">Usuário <span class="opcional">(só para outro servidor)</span></label>
+        <label for="repositorio-usuario_git">Usuário <span class="opcional">(GitHub e outro servidor)</span></label>
         <input id="repositorio-usuario_git" type="text" name="usuario_git" value="{{ digitado.get('usuario_git', visao.usuario) }}" autocomplete="off" spellcheck="false" autocapitalize="off"
           aria-describedby="repositorio-usuario_git-ajuda{% if erro_em == 'usuario_git' %} repositorio-usuario_git-erro{% endif %}"{% if erro_em == "usuario_git" %} aria-invalid="true" autofocus{% endif %}>
-        <p class="ajuda" id="repositorio-usuario_git-ajuda">Com usuário, o Estúdio envia usuário e token. Sem usuário, envia só o token. Azure Repos, GitHub e GitLab não precisam deste campo.</p>
+        <p class="ajuda" id="repositorio-usuario_git-ajuda">GitHub: o usuário do GitHub dono do token; sem ele, o GitHub recusa o token. Outro servidor: com usuário, o Estúdio envia usuário e token; sem usuário, só o token. Azure Repos e GitLab não precisam deste campo.</p>
         {% if erro_em == "usuario_git" %}<p class="erro-campo" id="repositorio-usuario_git-erro">{{ ic("circle-x", "icone-sm") }}{{ erro.no_campo }}</p>{% endif %}
       </div>
     </div>
