@@ -42,6 +42,8 @@ TELAS = [
     ("historico", "ana", "/projetos/{projeto}/historico"),
     ("config-llm", "admin", "/configuracoes/llm"),
     ("config-conexoes", "admin", "/configuracoes/conexoes"),
+    ("config-repositorio", "admin", "/configuracoes/repositorio"),
+    ("config-permissoes", "admin", "/configuracoes/permissoes"),
     ("config-precos", "admin", "/configuracoes/custos"),
     ("auditoria-global", "admin", "/configuracoes/auditoria"),
 ]

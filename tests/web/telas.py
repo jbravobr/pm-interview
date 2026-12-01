@@ -26,8 +26,9 @@ from core.conftest import rejeitar_conflitos
 from fastapi import FastAPI
 from playwright.sync_api import Browser, Error, Page, sync_playwright
 
+from estudio.config.permissoes import Concessao
 from estudio.connectors import ConfiguracaoConectores
-from estudio.domain.models import Entrevistado, Segmento, StatusPergunta, StatusRequisito
+from estudio.domain.models import Entrevistado, Papel, Segmento, StatusPergunta, StatusRequisito
 from estudio.llm import PRECOS_PADRAO, ConfiguracaoLLM, precificar
 from estudio.pipeline.questionamento import fronteira
 from estudio.servicos import Arquivo, Estudio
@@ -39,6 +40,8 @@ SAMPLES = RAIZ / "samples" / "transcricoes"
 AXE = Path(__file__).with_name("vendor") / "axe-core" / "axe.min.js"
 U = usuarios_dev(USUARIOS_DEV_PADRAO)
 GRAVES = ("serious", "critical")
+# Repositório configurado com o envio automático desligado: nenhuma tela nem fluxo fala com a rede.
+MODELO_REPOSITORIO = "https://dev.azure.com/banco-demo/requisitos/_git/{projeto}"
 
 
 class LLMDemo:
@@ -84,10 +87,36 @@ def _responder_tudo(est: Estudio, usuario, projeto: str, ent: str) -> None:
         est.responder_perguntas(usuario, projeto, ent, {p.id: "sim" for p in abertas})
 
 
+def _configurar_instalacao(est: Estudio) -> None:
+    """Repositório Git do Azure Repos sem envio automático e duas permissões salvas na tela, além das de
+    `ESTUDIO_USUARIOS_DEV`."""
+    if est.configuracao is None:
+        return
+    admin = U["admin"]
+    est.configuracao.salvar_repositorio(
+        admin,
+        provedor="azure_repos",
+        modelo_url=MODELO_REPOSITORIO,
+        credencial="pat-de-demonstracao",
+        push_no_aceite=False,
+    )
+    base = [Concessao(tipo="login", valor=u.login, papeis=u.papeis) for u in U.values()]
+    est.configuracao.salvar_permissoes(
+        admin,
+        [
+            Concessao(tipo="login", valor="diego", papeis=frozenset({Papel.AREA, Papel.APROVADOR})),
+            Concessao(tipo="login", valor="erica", papeis=frozenset({Papel.ADMIN})),
+        ],
+        modo="dev",
+        base=base,
+    )
+
+
 def montar_cenario(est: Estudio) -> dict[str, str]:
     """Crédito PJ com ENT-0001 em questionamento (rascunho pendente) e ENT-0002 analisada; Cartões PF com ENT-0001
     devolvida uma vez, aceita e publicada, com o envio ao remoto que falhou; ENT-0002 confirmada à espera do aceite;
-    e ENT-0003 confirmada, com um requisito que mudou depois da confirmação: o desfecho diverge."""
+    e ENT-0003 confirmada, com um requisito que mudou depois da confirmação: o desfecho diverge. No fim, o
+    repositório Git e as permissões das Configurações (`_configurar_instalacao`)."""
     ana, bruno, carla = U["ana"], U["bruno"], U["carla"]
     a = est.criar_projeto(
         ana,
@@ -230,6 +259,7 @@ def montar_cenario(est: Estudio) -> dict[str, str]:
         check=True,
     )
     est.enviar(carla, b.id, eb.id)
+    _configurar_instalacao(est)
     requisito = est.workspace(a.id).listar_requisitos()[0].id
     diagrama = est.workspace(a.id).listar_diagramas()[0].id
     return {
