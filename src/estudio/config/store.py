@@ -616,12 +616,16 @@ class ConfiguracaoStore:
             faltando=faltando,
         )
 
-    def repositorio(self) -> repo.Repositorio:
-        """O repositório resolvido, com a credencial decifrada: só para o push e o teste, nunca para a tela."""
+    def repositorio(self, *, com_credencial: bool = True) -> repo.Repositorio:
+        """O repositório resolvido. A credencial decifrada vai só para o push e o teste, nunca para a tela."""
         r = self._ler().repositorio
         if r.provedor == "nenhum":
             return repo.Repositorio(push_no_aceite=r.push_no_aceite)
-        token = self._cofre_aberto().decifrar(r.credencial).get_secret_value() if r.credencial else None
+        token = (
+            self._cofre_aberto().decifrar(r.credencial).get_secret_value()
+            if r.credencial and com_credencial
+            else None
+        )
         return repo.Repositorio(
             r.provedor,
             r.modelo_url,

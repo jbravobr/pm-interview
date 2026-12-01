@@ -1,5 +1,6 @@
 """Aceite da entrevista: diagramas definitivos do desfecho, tag no mesmo commit e falha fechada."""
 
+import base64
 import copy
 import dataclasses
 import hashlib
@@ -9,6 +10,7 @@ from datetime import UTC, datetime
 
 import pytest
 
+from estudio.config import ConfiguracaoStore
 from estudio.connectors import Conectores
 from estudio.diagrams import renderizar
 from estudio.domain.models import (
@@ -39,9 +41,10 @@ from estudio.servicos import (
     ProjetoMudou,
 )
 from estudio.store import workspace
-from estudio.store.workspace import Workspace
+from estudio.store.workspace import Origin, Workspace
 
 from .conftest import renderizar_falso
+from .servidor_git import servidor_git
 from .test_servicos import CASOS, FonteDocs, Rastreador, WikiFalsa, _ate_confirmar
 
 T0 = datetime(2026, 11, 30, 9, 0, tzinfo=UTC)
@@ -712,3 +715,131 @@ def test_envio_do_aceite_anterior_nao_vale_para_a_tag_nova(estudio, confirmada, 
     assert estudio.enviar(aprovador, projeto.id, ent.id).estado is EstadoEnvio.ENVIADO
     assert _git(remoto, "rev-parse", "aceite/ENT-0001-2^{commit}") == ws.head()
     assert estudio.situacao_envio(projeto.id, ent.id).estado is EstadoEnvio.ENVIADO
+
+
+# ---------- repositório configurado: origin pelo modelo, credencial só no header ----------
+
+TOKEN = "pat-do-cofre-5e6f7a"
+BASIC = "Basic " + base64.b64encode(f":{TOKEN}".encode()).decode()
+ADMIN = Usuario(login="admin", nome="Administração", papeis=frozenset({Papel.ADMIN}))
+
+
+def _configurar(estudio, tmp_path, modelo: str, *, push: bool = True, provedor: str = "azure_repos") -> None:
+    if estudio.configuracao is None:
+        estudio.configuracao = ConfiguracaoStore(tmp_path, env_file=None)
+    estudio.configuracao.salvar_repositorio(
+        ADMIN, provedor=provedor, modelo_url=modelo, credencial=TOKEN, push_no_aceite=push
+    )
+
+
+def _espiar_push(monkeypatch) -> list[tuple[list[str], dict[str, str]]]:
+    original = subprocess.run
+    vistos: list[tuple[list[str], dict[str, str]]] = []
+
+    def espiao(args, **kw):
+        if "push" in args:
+            vistos.append((list(args), dict(kw["env"])))
+        return original(args, **kw)
+
+    monkeypatch.setattr(subprocess, "run", espiao)
+    return vistos
+
+
+def test_aceite_envia_ao_repositorio_configurado_com_a_credencial_so_no_header(
+    estudio, confirmada, aprovador, tmp_path, monkeypatch
+):
+    projeto, ent, ws = confirmada
+    with servidor_git(tmp_path / "servidor", BASIC) as srv:
+        remoto = srv.criar(f"{projeto.id}.git")
+        _configurar(estudio, tmp_path, srv.url("{projeto}.git"))
+        vistos = _espiar_push(monkeypatch)
+
+        r = estudio.aceitar(aprovador, projeto.id, ent.id)
+
+    assert r.envio.estado is EstadoEnvio.ENVIADO
+    assert _git(remoto, "rev-parse", f"{r.aceite.tag}^{{commit}}") == ws.head()
+    assert srv.recebidos and set(srv.recebidos) == {BASIC}
+    assert ws.origin() == Origin(srv.url(f"{projeto.id}.git"), (), gerenciado=True)
+    ((argv, env),) = vistos
+    assert env["GIT_CONFIG_VALUE_0"] == f"Authorization: {BASIC}"
+    for onde in (" ".join(argv), (ws.dir / ".git" / "config").read_text(encoding="utf-8")):
+        assert TOKEN not in onde and BASIC.split()[-1] not in onde
+    assert TOKEN not in ws.arquivo_auditoria.read_text(encoding="utf-8")
+
+
+def test_credencial_recusada_no_envio_fica_registrada_sem_o_token(estudio, confirmada, aprovador, tmp_path):
+    projeto, ent, ws = confirmada
+    with servidor_git(tmp_path / "servidor", "Basic outra-coisa") as srv:
+        srv.criar(f"{projeto.id}.git")
+        _configurar(estudio, tmp_path, srv.url("{projeto}.git"))
+
+        r = estudio.aceitar(aprovador, projeto.id, ent.id)
+
+    assert r.envio.estado is EstadoEnvio.FALHOU and r.envio.erro.startswith("git push falhou")
+    assert TOKEN not in r.envio.erro and BASIC.split()[-1] not in r.envio.erro
+    assert TOKEN not in ws.arquivo_auditoria.read_text(encoding="utf-8")
+
+
+def test_push_no_aceite_desligado_deixa_o_aceite_local_e_o_envio_manual_completa(
+    estudio, confirmada, aprovador, tmp_path
+):
+    projeto, ent, ws = confirmada
+    with servidor_git(tmp_path / "servidor", BASIC) as srv:
+        remoto = srv.criar(f"{projeto.id}.git")
+        _configurar(estudio, tmp_path, srv.url("{projeto}.git"), push=False)
+
+        r = estudio.aceitar(aprovador, projeto.id, ent.id)
+
+        assert r.envio == Envio(EstadoEnvio.PENDENTE)
+        assert srv.recebidos == [] and ws.tem_remote() is True
+        assert not estudio.auditoria(projeto.id).consultar(acao="entrevista.enviar")
+        assert estudio.situacao_envio(projeto.id, ent.id) == Envio(EstadoEnvio.PENDENTE)
+        assert estudio.repositorio().push_no_aceite is False
+
+        assert estudio.enviar(aprovador, projeto.id, ent.id).estado is EstadoEnvio.ENVIADO
+
+    assert _git(remoto, "rev-parse", f"{r.aceite.tag}^{{commit}}") == ws.head()
+    assert estudio.situacao_envio(projeto.id, ent.id).estado is EstadoEnvio.ENVIADO
+
+
+def test_provedor_nenhum_tira_o_origin_gerenciado_e_o_aceite_volta_a_so_local(
+    estudio, confirmada, aprovador, tmp_path
+):
+    projeto, ent, ws = confirmada
+    _configurar(estudio, tmp_path, "https://dev.azure.com/org/requisitos/_git/{projeto}")
+    assert estudio.alinhar_remotos() == [projeto.id]
+    assert ws.origin().url == f"https://dev.azure.com/org/requisitos/_git/{projeto.id}"
+
+    _configurar(estudio, tmp_path, "", provedor="nenhum")
+    r = estudio.aceitar(aprovador, projeto.id, ent.id)
+
+    assert r.envio == Envio(EstadoEnvio.SEM_REMOTE) and ws.origin() is None
+
+
+def test_projeto_novo_nasce_com_o_origin_do_modelo(estudio, ana, tmp_path):
+    _configurar(estudio, tmp_path, "https://github.com/minha-org/{projeto}.git", provedor="github")
+
+    p = estudio.criar_projeto(
+        ana, nome="Cartões PF", descricao="Contestação.", segmento="PF", produtos=["cartão"]
+    )
+
+    assert estudio.workspace(p.id).origin() == Origin(
+        f"https://github.com/minha-org/{p.id}.git", (), gerenciado=True
+    )
+
+
+def test_origin_com_senha_posto_a_mao_aparece_como_inseguro(estudio, confirmada, tmp_path):
+    projeto, _, ws = confirmada
+    _git(ws.dir, "remote", "add", "origin", "https://user:s3nha@git.exemplo.com/x.git")
+
+    assert estudio.origens_com_senha() == [projeto.id]
+
+
+def test_separacao_do_aceite_vale_para_admin(estudio, confirmada, area):
+    projeto, ent, _ = confirmada
+    admin_que_respondeu = Usuario(login=area.login, nome=area.nome, papeis=frozenset({Papel.ADMIN}))
+
+    with pytest.raises(ParticipouDaEntrevista):
+        estudio.aceitar(admin_que_respondeu, projeto.id, ent.id)
+    assert estudio.aceitar(ADMIN, projeto.id, ent.id).aceite.aceito_por == "admin"
+

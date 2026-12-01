@@ -23,6 +23,7 @@ from enum import StrEnum
 from pathlib import Path
 
 from estudio.config import ConfiguracaoStore
+from estudio.config.repositorio import Repositorio
 from estudio.connectors import (
     Conectores,
     ConfiguracaoConectores,
@@ -804,6 +805,7 @@ class Estudio:
         )
         ws = Workspace(self.raiz / "workspaces", projeto.id)
         ws.criar(projeto, usuario)
+        ws.alinhar_origin(self.repositorio().url(projeto.id))
         self._registrar(
             ws,
             usuario,
@@ -1779,20 +1781,55 @@ class Estudio:
                         "tag": aceite.tag,
                     },
                 )
-        return ResultadoAceite(aceite, ids, self._enviar(ws, usuario, entrevista_id, aceite.tag))
+        return ResultadoAceite(
+            aceite, ids, self._enviar(ws, usuario, entrevista_id, aceite.tag, automatico=True)
+        )
 
-    def _enviar(self, ws: Workspace, usuario: Usuario, entrevista_id: str, tag: str) -> Envio:
-        if not ws.tem_remote():
-            return Envio(EstadoEnvio.SEM_REMOTE)
+    # ---------- repositório remoto ----------
+
+    def repositorio(self, *, com_credencial: bool = False) -> Repositorio:
+        """O repositório remoto configurado. Sem a configuração salva, nenhum: o origin posto à mão vale."""
+        if self.configuracao is None:
+            return Repositorio()
+        return self.configuracao.repositorio(com_credencial=com_credencial)
+
+    def alinhar_remotos(self) -> list[str]:
+        """Põe o origin de cada projeto no modelo de URL, ou tira o gerenciado sem provedor. Devolve os projetos."""
+        repositorio = self.repositorio()
+        projetos = [p.id for p in self.listar_projetos()]
+        for projeto in projetos:
+            self.workspace(projeto).alinhar_origin(repositorio.url(projeto))
+        return projetos
+
+    def origens_com_senha(self) -> list[str]:
+        """Projetos com usuário e senha gravados no endereço do origin, em claro no `.git/config`."""
+        return [
+            p.id
+            for p in self.listar_projetos()
+            if (origin := self.workspace(p.id).origin()) is not None and origin.com_credencial
+        ]
+
+    def _enviar(
+        self, ws: Workspace, usuario: Usuario, entrevista_id: str, tag: str, *, automatico: bool = False
+    ) -> Envio:
+        """`automatico`: depois do aceite ou da publicação. Com o push no aceite desligado, fica para o botão."""
+        segredos: set[str] = set()
         try:
-            ws.push()
+            repositorio = self.repositorio(com_credencial=True)
+            credencial = repositorio.credencial
+            segredos = credencial.segredos() if credencial is not None else set()
+            ws.alinhar_origin(repositorio.url(ws.slug))
+            if automatico and not repositorio.push_no_aceite:
+                return Envio(EstadoEnvio.PENDENTE if ws.tem_remote() else EstadoEnvio.SEM_REMOTE)
+            if not ws.push(credencial):
+                return Envio(EstadoEnvio.SEM_REMOTE)
             envio = Envio(EstadoEnvio.ENVIADO, em=self.relogio())
         except ErroWorkspace as e:
             envio = Envio(EstadoEnvio.FALHOU, str(e), self.relogio())
         except Exception as e:
             log.exception("envio de %s ao remoto falhou", entrevista_id)
             envio = Envio(
-                EstadoEnvio.FALHOU, sem_credencial(f"{type(e).__name__}: {e}")[:300], self.relogio()
+                EstadoEnvio.FALHOU, sem_credencial(f"{type(e).__name__}: {e}", segredos)[:300], self.relogio()
             )
         detalhes: dict[str, object] = {"ok": envio.estado is EstadoEnvio.ENVIADO, "tag": tag}
         if envio.erro:
@@ -1810,6 +1847,7 @@ class Estudio:
 
     def situacao_envio(self, projeto_id: str, entrevista_id: str) -> Envio:
         ws = self.workspace(projeto_id)
+        ws.alinhar_origin(self.repositorio().url(projeto_id))
         if not ws.tem_remote():
             return Envio(EstadoEnvio.SEM_REMOTE)
         tag = ws.ler_aceite(entrevista_id).tag
