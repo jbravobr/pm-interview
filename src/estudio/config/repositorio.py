@@ -22,6 +22,7 @@ from estudio.store.workspace import SLUG, CredencialGit
 ProvedorGit = Literal["nenhum", "azure_repos", "github", "gitlab", "generico"]
 MudancaCredencial = Literal["mantida", "trocada", "removida", "descartada"]
 MARCADOR = "{projeto}"
+MAX_MODELO = 300
 _LOCAIS = {"localhost", "127.0.0.1", "::1"}
 _PORTAS = {"http": 80, "https": 443}
 
@@ -134,6 +135,8 @@ def validar_modelo(texto: str) -> str:
 
     if not modelo:
         raise recusar(f"é obrigatório; use, por exemplo, {PROVEDORES_GIT['azure_repos'].exemplo}")
+    if len(modelo) > MAX_MODELO:
+        raise recusar(f"passa de {MAX_MODELO} caracteres")
     if any(c.isspace() or ord(c) < 32 for c in modelo):
         raise recusar("não pode ter espaços")
     try:

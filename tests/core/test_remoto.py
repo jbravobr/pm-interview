@@ -12,7 +12,14 @@ import pytest
 from pydantic import SecretStr
 
 from estudio.store import ErroWorkspace, Workspace, workspace
-from estudio.store.workspace import CredencialGit, Origin, PrazoEsgotado, _ambiente_git, listar_remoto
+from estudio.store.workspace import (
+    CredencialGit,
+    FalhaRemota,
+    Origin,
+    PrazoEsgotado,
+    _ambiente_git,
+    listar_remoto,
+)
 
 from .servidor_git import servidor_git
 
@@ -166,11 +173,11 @@ def test_redirecionamento_para_outro_servidor_nao_leva_a_credencial(ws, tmp_path
         for operacao in (lambda: listar_remoto(url, credencial), lambda: ws.push(credencial)):
             try:
                 operacao()
-            except ErroWorkspace as e:
-                falhas.append(str(e))
+            except FalhaRemota as e:
+                falhas.append(e.causa)
 
     assert BASIC_AZURE not in outro.recebidos, "o header do servidor configurado não vai a outro servidor"
-    assert len(falhas) == 2 and all("302" in f for f in falhas), falhas
+    assert falhas == ["redirecionado", "redirecionado"]
 
 
 def test_prazo_esgotado_encerra_o_git_e_os_auxiliares_dele(monkeypatch):

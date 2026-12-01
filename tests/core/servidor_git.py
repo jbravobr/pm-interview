@@ -124,3 +124,33 @@ def servidor_git(raiz: Path, esperado: str) -> Iterator[ServidorGit]:
         http.shutdown()
         http.server_close()
         fio.join(5)
+
+
+@contextmanager
+def servidor_fixo(status: int, corpo: bytes = b"", cabecalhos: dict[str, str] | None = None) -> Iterator[str]:
+    """Responde a todo pedido com o mesmo status, corpo e cabeçalhos. Devolve a base `http://127.0.0.1:<porta>`."""
+
+    class Fixo(BaseHTTPRequestHandler):
+        def log_message(self, *_: object) -> None:
+            pass
+
+        def do_GET(self) -> None:
+            self.send_response(status)
+            for nome, valor in (cabecalhos or {}).items():
+                self.send_header(nome, valor)
+            self.send_header("Content-Type", "text/plain")
+            self.send_header("Content-Length", str(len(corpo)))
+            self.end_headers()
+            self.wfile.write(corpo)
+
+        do_POST = do_GET
+
+    http = ThreadingHTTPServer(("127.0.0.1", 0), Fixo)
+    fio = threading.Thread(target=http.serve_forever, daemon=True)
+    fio.start()
+    try:
+        yield f"http://127.0.0.1:{http.server_address[1]}"
+    finally:
+        http.shutdown()
+        http.server_close()
+        fio.join(5)

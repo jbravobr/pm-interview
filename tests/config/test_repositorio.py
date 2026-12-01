@@ -2,10 +2,11 @@
 
 import base64
 import json
+import logging
 import subprocess
 
 import pytest
-from core.servidor_git import servidor_git
+from core.servidor_git import servidor_fixo, servidor_git
 from pydantic import SecretStr
 
 from estudio.config import ConfiguracaoNegada, ErroConfiguracao
@@ -41,6 +42,7 @@ def _salvar(store, **kw):
         ("https://dev.azure.com/org/p/_git/{projeto}?ref=x", "?"),
         ("https://dev.azure.com/org/p/_git/{projeto} x", "espaços"),
         ("https:///org/{projeto}", "nome do servidor"),
+        ("https://dev.azure.com/" + "a" * 300 + "/{projeto}", "300 caracteres"),
     ],
 )
 def test_modelo_de_url_invalido_e_recusado_e_nada_muda(store, modelo, trecho):
@@ -257,6 +259,25 @@ def test_teste_que_falha_explica_a_causa_sem_o_token(store, git_local, caso, cau
         "token-que-o-servidor-recusa" not in f"{r.mensagem} {r.detalhe}"
         and TOKEN not in f"{r.mensagem} {r.detalhe}"
     )
+
+
+def test_teste_mostra_so_a_causa_e_o_que_o_servidor_respondeu_fica_so_no_log(store, caplog):
+    with servidor_fixo(500, b"remote-SEGREDO-INTERNO db_password=hunter2") as base:
+        _salvar(store, provedor="generico", modelo_url=base + "/{projeto}.git", credencial=_token())
+        with caplog.at_level(logging.WARNING):
+            r = store.testar_repositorio(ADMIN, "credito-pj")
+
+    assert (r.ok, r.causa, r.detalhe) == (False, "provedor", None)
+    assert "SEGREDO-INTERNO" not in r.model_dump_json() and "log" in r.mensagem
+    assert "SEGREDO-INTERNO" in caplog.text and TOKEN not in caplog.text
+
+
+def test_teste_que_redireciona_diz_que_o_endereco_redireciona(store):
+    with servidor_fixo(302, cabecalhos={"Location": "http://localhost:9/outro.git"}) as base:
+        _salvar(store, provedor="generico", modelo_url=base + "/{projeto}.git", credencial=_token())
+        r = store.testar_repositorio(ADMIN, "credito-pj")
+
+    assert (r.ok, r.causa) == (False, "redirecionado") and "endereço final" in r.mensagem
 
 
 def test_teste_sem_provedor_pede_a_configuracao(store):

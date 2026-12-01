@@ -8,6 +8,7 @@ O git roda por subprocess com argumentos em lista, sem shell e sem a configuraç
 from __future__ import annotations
 
 import base64
+import logging
 import os
 import re
 import subprocess
@@ -46,6 +47,7 @@ from estudio.domain.models import (
 )
 from estudio.store.processos import rodar_com_prazo
 
+log = logging.getLogger("estudio.store")
 M = TypeVar("M", bound=BaseModel)
 Diagrama = ProcessoBPMN | DiagramaSequencia | Workflow | Jornada
 
@@ -89,8 +91,45 @@ class NaoEncontrado(ErroWorkspace):
     pass
 
 
-class PrazoEsgotado(ErroWorkspace):
-    pass
+CausaRemota = Literal[
+    "autenticacao", "nao_encontrado", "redirecionado", "recusado", "rede", "indisponivel", "provedor"
+]  # fmt: skip
+_CAUSAS_REMOTAS: tuple[tuple[CausaRemota, tuple[str, ...]], ...] = (
+    ("redirecionado", ("error: 301", "error: 302", "error: 303", "error: 307", "error: 308")),
+    ("autenticacao", ("could not read username", "could not read password", "authentication failed", "error: 401",
+                      "error: 403", "access denied", "permission")),
+    ("nao_encontrado", ("not found", "error: 404", "does not exist", "does not appear to be a git repository")),
+    ("recusado", ("[remote rejected]", "[rejected]", "hook declined")),
+    ("rede", ("could not resolve", "failed to connect", "couldn't connect", "connection refused", "timed out", "ssl",
+              "certificate")),
+)  # fmt: skip
+_FRASES_REMOTAS: dict[CausaRemota, str] = {
+    "autenticacao": "o servidor recusou a credencial",
+    "nao_encontrado": "o servidor não achou o repositório",
+    "redirecionado": "o servidor redirecionou para outro endereço, e o Estúdio não segue redirecionamento",
+    "recusado": "o servidor recusou o envio (ramo protegido, regra do repositório ou histórico diferente)",
+    "rede": "sem conexão com o servidor",
+    "indisponivel": "o servidor não respondeu a tempo",
+    "provedor": "o servidor devolveu um erro; o detalhe ficou no log do Estúdio",
+}
+
+
+class FalhaRemota(ErroWorkspace):
+    """O git falhou ao falar com o remoto. A mensagem diz só a causa: o que o servidor respondeu fica no log."""
+
+    def __init__(self, comando: str, causa: CausaRemota, mensagem: str = ""):
+        super().__init__(mensagem or f"git {comando} falhou: {_FRASES_REMOTAS[causa]}")
+        self.causa: CausaRemota = causa
+
+
+class PrazoEsgotado(FalhaRemota):
+    def __init__(self, comando: str):
+        super().__init__(comando, "indisponivel", f"git {comando} não terminou em {PRAZO_PUSH_S:g} s")
+
+
+def causa_remota(stderr: str) -> CausaRemota:
+    texto = stderr.lower()
+    return next((causa for causa, trechos in _CAUSAS_REMOTAS if any(t in texto for t in trechos)), "provedor")
 
 
 class Artefatos(Protocol):
@@ -215,10 +254,14 @@ def _rodar_remoto(args: Sequence[str], env: dict[str, str], segredos: Iterable[s
             cwd=cwd,
         )
         if codigo is None:
-            raise PrazoEsgotado(f"git {_comando(args)} não terminou em {PRAZO_PUSH_S:g} s")
+            raise PrazoEsgotado(_comando(args))
         if codigo != 0:
             erro.seek(0)
-            raise _falhou(args, erro.read().decode("utf-8", errors="replace"), segredos)
+            texto = erro.read().decode("utf-8", errors="replace")
+            causa = causa_remota(texto)
+            detalhe = " ".join(sem_credencial(texto, segredos).split())[:2000]
+            log.warning("git %s falhou (%s): %s", _comando(args), causa, detalhe)
+            raise FalhaRemota(_comando(args), causa)
         saida.seek(0)
         return saida.read().decode("utf-8", errors="replace")
 

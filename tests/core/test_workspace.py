@@ -1,3 +1,4 @@
+import logging
 import subprocess
 import threading
 import time
@@ -18,7 +19,7 @@ from estudio.domain.models import (
     Workflow,
 )
 from estudio.store import CaminhoInvalido, ErroWorkspace, Workspace, workspace
-from estudio.store.workspace import DIAGRAMAS, linha, sem_credencial
+from estudio.store.workspace import DIAGRAMAS, FalhaRemota, linha, sem_credencial
 
 from .conftest import renderizar_falso
 
@@ -475,13 +476,18 @@ def _remoto_que_recusa_em_latin1(tmp_path):
     return remoto
 
 
-def test_push_recusado_com_mensagem_fora_do_utf8_vira_erro_do_workspace(ws, aprovador, tmp_path):
+def test_push_recusado_diz_a_causa_e_a_mensagem_do_servidor_vai_so_para_o_log(
+    ws, aprovador, tmp_path, caplog
+):
     _git(ws.dir, "remote", "add", "origin", str(_remoto_que_recusa_em_latin1(tmp_path)))
 
-    with pytest.raises(ErroWorkspace, match="git push falhou") as falha:
+    with caplog.at_level(logging.WARNING), pytest.raises(FalhaRemota) as falha:
         ws.push()
 
-    assert "rejeitado: n�o" in str(falha.value)
+    assert falha.value.causa == "recusado" and str(falha.value).startswith(
+        "git push falhou: o servidor recusou"
+    )
+    assert "rejeitado" not in str(falha.value) and "rejeitado: n�o" in caplog.text
 
 
 def test_falha_do_push_nao_expoe_a_credencial_do_remote(ws, tmp_path):

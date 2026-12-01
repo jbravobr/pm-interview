@@ -636,7 +636,8 @@ def test_remoto_que_responde_fora_do_utf8_registra_a_falha_do_envio(estudio, con
 
     r = estudio.aceitar(aprovador, projeto.id, ent.id)
 
-    assert r.envio.estado is EstadoEnvio.FALHOU and "rejeitado: n�o" in r.envio.erro
+    assert r.envio.estado is EstadoEnvio.FALHOU and "o servidor recusou o envio" in r.envio.erro
+    assert "rejeitado" not in r.envio.erro, "o texto do servidor fica no log, não na tela nem no repositório"
     assert ws.ler_entrevista(ent.id).status is StatusEntrevista.ACEITA
     (falha,) = estudio.auditoria(projeto.id).consultar(acao="entrevista.enviar")
     assert falha.detalhes == {"ok": False, "tag": r.aceite.tag, "erro": r.envio.erro}

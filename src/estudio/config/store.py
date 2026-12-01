@@ -59,7 +59,7 @@ from estudio.llm import (
 )
 from estudio.llm._http import sem_token
 from estudio.store.auditoria import LogAuditoria, log_global
-from estudio.store.workspace import ErroWorkspace, PrazoEsgotado, listar_remoto, trava_de
+from estudio.store.workspace import CausaRemota, FalhaRemota, listar_remoto, trava_de
 
 ARQUIVO = Path("config") / "conexoes.json"
 MASCARA = "••••••••"
@@ -215,7 +215,7 @@ class VisaoConfiguracao(_Visao):
 
 Causa = Literal[
     "configuracao", "autenticacao", "nao_encontrado", "limite_taxa", "indisponivel", "rede", "resposta_invalida",
-    "provedor",
+    "provedor", "redirecionado", "recusado",
 ]  # fmt: skip
 
 
@@ -238,27 +238,18 @@ _MENSAGENS: dict[str, str] = {
     "provedor": "O provedor não completou a chamada.",
 }
 
-_CAUSAS_GIT: tuple[tuple[str, tuple[str, ...]], ...] = (
-    ("autenticacao", ("could not read username", "could not read password", "authentication failed", "error: 401",
-                      "error: 403", "access denied", "permission")),
-    ("nao_encontrado", ("not found", "error: 404", "does not exist", "does not appear to be a git repository")),
-    ("rede", ("could not resolve", "failed to connect", "couldn't connect", "connection refused", "timed out", "ssl",
-              "certificate")),
-)  # fmt: skip
-_MENSAGENS_GIT: dict[str, str] = {
+_MENSAGENS_GIT: dict[CausaRemota, str] = {
     "autenticacao": "O servidor recusou a credencial. Confira se o token está certo, se não venceu e se pode ler e "
     "gravar no repositório.",
     "nao_encontrado": "O servidor não achou o repositório {url}. Crie um repositório com o nome do projeto ou "
     "confira o endereço.",
     "rede": "Sem conexão com o servidor. Confira o endereço, o proxy e a rede.",
     "indisponivel": "O servidor não respondeu a tempo. Tente de novo em instantes.",
-    "provedor": "O git não conseguiu ler o repositório {url}.",
+    "redirecionado": "O servidor respondeu com um redirecionamento para outro endereço. O Estúdio não segue "
+    "redirecionamento, para não levar a credencial a outro servidor: use no modelo o endereço final do repositório.",
+    "recusado": "O servidor recusou a operação no repositório {url}.",
+    "provedor": "O git não conseguiu ler o repositório {url}. O detalhe técnico ficou no log do Estúdio.",
 }
-
-
-def _causa_git(erro: str) -> str:
-    texto = erro.lower()
-    return next((causa for causa, trechos in _CAUSAS_GIT if any(t in texto for t in trechos)), "provedor")
 
 
 # ---------- ambiente ----------
@@ -835,15 +826,12 @@ class ConfiguracaoStore:
             return ResultadoTeste(
                 ok=False, latencia_ms=_ms(inicio), mensagem=_frase(str(e)), causa="configuracao"
             )
-        except ErroWorkspace as e:
-            segredos = r.credencial.segredos() if r.credencial else set()
-            causa = "indisponivel" if isinstance(e, PrazoEsgotado) else _causa_git(str(e))
+        except FalhaRemota as e:
             return ResultadoTeste(
                 ok=False,
                 latencia_ms=_ms(inicio),
-                mensagem=_MENSAGENS_GIT[causa].format(url=url),
-                causa=causa,
-                detalhe=_limpar(str(e), segredos),
+                mensagem=_MENSAGENS_GIT[e.causa].format(url=url),
+                causa=e.causa,
             )
         n = len([ref for ref in refs if ref != "HEAD"])
         conteudo = (

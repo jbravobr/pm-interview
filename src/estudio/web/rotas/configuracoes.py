@@ -74,6 +74,8 @@ CAUSAS: dict[str, tuple[str, str]] = {
     "rede": ("Sem conexão com o endereço", "plug"),
     "resposta_invalida": ("Resposta fora do formato esperado", "circle-help"),
     "provedor": ("O provedor não completou a chamada", "circle-x"),
+    "redirecionado": ("O endereço redireciona para outro", "route"),
+    "recusado": ("O servidor recusou a operação", "ban"),
 }
 CAMPOS_PRECO: list[tuple[str, str]] = [
     ("entrada", "Entrada"),
