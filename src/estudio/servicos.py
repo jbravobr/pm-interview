@@ -1733,7 +1733,12 @@ class Estudio:
         ws = self.workspace(projeto_id)
         if not ws.tem_remote():
             return Envio(EstadoEnvio.SEM_REMOTE)
-        envios = self.auditoria(projeto_id).consultar(acao=ACAO_ENVIAR, entrevista_id=entrevista_id)
+        tag = ws.ler_aceite(entrevista_id).tag
+        envios = [
+            e
+            for e in self.auditoria(projeto_id).consultar(acao=ACAO_ENVIAR, entrevista_id=entrevista_id)
+            if e.detalhes.get("tag") == tag
+        ]
         if not envios:
             return Envio(EstadoEnvio.PENDENTE)
         ultimo = envios[-1]

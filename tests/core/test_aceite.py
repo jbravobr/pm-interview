@@ -417,3 +417,28 @@ def test_falha_do_envio_nao_desfaz_o_aceite_e_o_reenvio_completa(
     assert _git(remoto, "rev-parse", f"{r.aceite.tag}^{{commit}}") == ws.head()
     assert estudio.situacao_envio(projeto.id, ent.id).estado is EstadoEnvio.ENVIADO
     assert "carla" not in estudio.participantes_da_entrevista(ws, ws.ler_entrevista(ent.id))
+
+
+def test_envio_do_aceite_anterior_nao_vale_para_a_tag_nova(estudio, confirmada, aprovador, area, tmp_path):
+    projeto, ent, ws = confirmada
+    remoto = tmp_path / "remoto.git"
+    _git(tmp_path, "init", "-q", "--bare", str(remoto))
+    _git(ws.dir, "remote", "add", "origin", str(remoto))
+    assert estudio.aceitar(aprovador, projeto.id, ent.id).envio.estado is EstadoEnvio.ENVIADO
+    p = next(
+        q for q in ws.listar_perguntas(ent.id) if q.status is StatusPergunta.RESPONDIDA and len(q.opcoes) >= 2
+    )
+    estudio.alterar_resposta(area, projeto.id, p.id, "2", "A área mudou de ideia.")
+    while abertas := [q for q in ws.listar_perguntas(ent.id) if q.status is StatusPergunta.ABERTA]:
+        estudio.responder_perguntas(area, projeto.id, ent.id, {q.id: "sim" for q in abertas})
+    estudio.confirmar_entendimento(area, projeto.id, ent.id)
+    _git(ws.dir, "remote", "remove", "origin")
+    segundo = estudio.aceitar(aprovador, projeto.id, ent.id)
+    assert segundo.envio.estado is EstadoEnvio.SEM_REMOTE and segundo.aceite.tag == "aceite/ENT-0001-2"
+
+    _git(ws.dir, "remote", "add", "origin", str(remoto))
+
+    assert estudio.situacao_envio(projeto.id, ent.id) == Envio(EstadoEnvio.PENDENTE)
+    assert estudio.enviar(aprovador, projeto.id, ent.id).estado is EstadoEnvio.ENVIADO
+    assert _git(remoto, "rev-parse", "aceite/ENT-0001-2^{commit}") == ws.head()
+    assert estudio.situacao_envio(projeto.id, ent.id).estado is EstadoEnvio.ENVIADO
