@@ -595,7 +595,7 @@ def test_aceite_envia_o_head_e_a_tag_ao_origin(estudio, confirmada, aprovador, t
     )
     (evento,) = estudio.auditoria(projeto.id).consultar(acao="entrevista.enviar")
     assert (evento.usuario, evento.entrevista_id, evento.alvo) == ("carla", ent.id, ent.id)
-    assert evento.detalhes == {"ok": True, "tag": r.aceite.tag}
+    assert evento.detalhes == {"ok": True, "tag": r.aceite.tag, "destino": str(remoto)}
     assert estudio.situacao_envio(projeto.id, ent.id).estado is EstadoEnvio.ENVIADO
 
 
@@ -612,7 +612,7 @@ def test_falha_do_envio_nao_desfaz_o_aceite_e_o_reenvio_completa(
     assert ws.ler_entrevista(ent.id).status is StatusEntrevista.ACEITA
     assert _git(ws.dir, "rev-parse", f"{r.aceite.tag}^{{commit}}") == ws.head()
     (falha,) = estudio.auditoria(projeto.id).consultar(acao="entrevista.enviar")
-    assert falha.detalhes == {"ok": False, "tag": r.aceite.tag, "erro": r.envio.erro}
+    assert falha.detalhes == {"ok": False, "tag": r.aceite.tag, "destino": str(remoto), "erro": r.envio.erro}
     situacao = estudio.situacao_envio(projeto.id, ent.id)
     assert (situacao.estado, situacao.erro) == (EstadoEnvio.FALHOU, r.envio.erro)
     with pytest.raises(TransicaoInvalida, match="não podem disparar 'enviar'"):
@@ -640,7 +640,7 @@ def test_remoto_que_responde_fora_do_utf8_registra_a_falha_do_envio(estudio, con
     assert "rejeitado" not in r.envio.erro, "o texto do servidor fica no log, não na tela nem no repositório"
     assert ws.ler_entrevista(ent.id).status is StatusEntrevista.ACEITA
     (falha,) = estudio.auditoria(projeto.id).consultar(acao="entrevista.enviar")
-    assert falha.detalhes == {"ok": False, "tag": r.aceite.tag, "erro": r.envio.erro}
+    assert falha.detalhes == {"ok": False, "tag": r.aceite.tag, "destino": str(remoto), "erro": r.envio.erro}
 
 
 def test_erro_inesperado_no_envio_fica_registrado_e_o_aceite_continua_gravado(
@@ -864,7 +864,12 @@ def test_publicar_com_remoto_que_falha_registra_a_falha_e_mantem_a_publicacao(
     assert pub.envio.estado is EstadoEnvio.FALHOU and pub.envio.erro.startswith("git push falhou")
     assert ws.historico()[0].mensagem.startswith(f"publicar({ent.id})")
     (falha,) = estudio.auditoria(projeto.id).consultar(acao="entrevista.enviar")
-    assert falha.detalhes == {"ok": False, "tag": aceite.tag, "erro": pub.envio.erro}
+    assert falha.detalhes == {
+        "ok": False,
+        "tag": aceite.tag,
+        "destino": str(tmp_path / "ainda-nao-existe.git"),
+        "erro": pub.envio.erro,
+    }
 
 
 def test_situacao_do_envio_so_le_e_nao_grava_no_git_config(estudio, confirmada, aprovador, tmp_path):
@@ -909,3 +914,20 @@ def test_troca_de_servidor_no_meio_do_envio_nao_leva_o_token_antigo_ao_servidor_
 
     assert BASIC not in novo.recebidos, "o token do servidor antigo não vai ao novo"
     assert envio.estado is EstadoEnvio.ENVIADO and _git(remoto, "rev-parse", "main") == ws.head()
+
+
+def test_envio_vale_so_para_o_destino_a_que_foi_feito(estudio, confirmada, aprovador, tmp_path):
+    projeto, ent, _ = confirmada
+    with servidor_git(tmp_path / "servidor", BASIC) as srv:
+        srv.criar(f"{projeto.id}.git")
+        _configurar(estudio, tmp_path, srv.url("{projeto}.git"))
+
+        assert estudio.aceitar(aprovador, projeto.id, ent.id).envio.estado is EstadoEnvio.ENVIADO
+
+    (evento,) = estudio.auditoria(projeto.id).consultar(acao="entrevista.enviar")
+    assert evento.detalhes["destino"] == srv.url(f"{projeto.id}.git")
+    assert estudio.situacao_envio(projeto.id, ent.id).estado is EstadoEnvio.ENVIADO
+
+    _configurar(estudio, tmp_path, "https://dev.azure.com/org/outro/_git/{projeto}", push=False)
+
+    assert estudio.situacao_envio(projeto.id, ent.id) == Envio(EstadoEnvio.PENDENTE)

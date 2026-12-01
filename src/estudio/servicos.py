@@ -1844,12 +1844,14 @@ class Estudio:
         self, ws: Workspace, usuario: Usuario, entrevista_id: str, tag: str, *, automatico: bool = False
     ) -> Envio:
         segredos: set[str] = set()
+        destino: str | None = None
         try:
             repositorio = self.repositorio(com_credencial=True)
             credencial = repositorio.credencial
             segredos = credencial.segredos() if credencial is not None else set()
             url = repositorio.url(ws.slug)
             self._alinhar(ws, repositorio, usuario)
+            destino = self._destino(ws, repositorio)
             if automatico and not repositorio.push_no_aceite:
                 return Envio(EstadoEnvio.PENDENTE if url or ws.tem_remote() else EstadoEnvio.SEM_REMOTE)
             # A URL e a credencial vêm da mesma leitura da configuração: o push não relê o `.git/config`, que
@@ -1865,6 +1867,8 @@ class Estudio:
                 EstadoEnvio.FALHOU, sem_credencial(f"{type(e).__name__}: {e}", segredos)[:300], self.relogio()
             )
         detalhes: dict[str, object] = {"ok": envio.estado is EstadoEnvio.ENVIADO, "tag": tag}
+        if destino is not None:
+            detalhes["destino"] = sem_credencial(destino)
         if envio.erro:
             detalhes["erro"] = envio.erro
         self._registrar(
@@ -1887,15 +1891,17 @@ class Estudio:
         return origin.url if origin is not None and not origin.gerenciado else None
 
     def situacao_envio(self, projeto_id: str, entrevista_id: str) -> Envio:
-        """Só lê: o origin segue a configuração ao salvá-la, ao criar o projeto e antes de cada envio."""
+        """Só lê: o origin segue a configuração ao salvá-la, ao criar o projeto e antes de cada envio. Conta só o
+        envio feito ao destino de agora: trocar o endereço faz a tag voltar a pendente."""
         ws = self.workspace(projeto_id)
-        if self._destino(ws, self.repositorio()) is None:
+        destino = self._destino(ws, self.repositorio())
+        if destino is None:
             return Envio(EstadoEnvio.SEM_REMOTE)
         tag = ws.ler_aceite(entrevista_id).tag
         envios = [
             e
             for e in self.auditoria(projeto_id).consultar(acao=ACAO_ENVIAR, entrevista_id=entrevista_id)
-            if e.detalhes.get("tag") == tag
+            if e.detalhes.get("tag") == tag and e.detalhes.get("destino") == sem_credencial(destino)
         ]
         if not envios:
             return Envio(EstadoEnvio.PENDENTE)
