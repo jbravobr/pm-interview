@@ -130,8 +130,10 @@ def test_previa_separa_os_requisitos_pelo_momento_em_que_voltam_a_rascunho(nav: 
     assert "na confirmação" in secao("certos")
     assert "Na confirmação, perdem a aprovação se a incorporação da nova resposta os mudar" in secao("possiveis")
     assert "Continuam aprovados" not in secao("reabertas")
-    assert "quando a área responder de novo" in secao("reabertas")
+    assert "voltam a rascunho se ela for respondida de novo" in secao("reabertas")
+    assert "a área" not in secao("reabertas")
     assert "1 requisito(s) voltam a rascunho" in previa
+    assert "voltam se a pergunta reaberta que cada um cita for respondida de novo." in previa
 
 
 def test_alterar_depois_de_aceita_pela_web(nav: Navegador, app):
