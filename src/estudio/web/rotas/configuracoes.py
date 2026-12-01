@@ -617,6 +617,7 @@ def _tela_repositorio(
             projetos=projetos,
             exemplo=repositorio.url(projetos[0].id) if projetos else None,
             com_senha=estudio.origens_com_senha(),
+            manuais=list(estudio.origens_manuais()),
             teste=request.session.pop(SESSAO_TESTE_REPOSITORIO, None),
             erro=erro,
         ),
@@ -650,7 +651,7 @@ def salvar_repositorio(request: Request, admin: AdminDep, estudio: EstudioDep) -
     except ErroConfiguracao as e:
         digitado = {k: form.get(k, "") for k in ("provedor", "modelo_url", "usuario_git", "push_no_aceite")}
         return _tela_repositorio(request, estudio, ErroTela.de(e, "repositorio", digitado), 400)
-    alinhamento = estudio.alinhar_remotos()
+    alinhamento = estudio.alinhar_remotos(admin)
     if provedor == "nenhum":
         avisar(request, "Repositório salvo: os aceites ficam só neste servidor.")
     else:

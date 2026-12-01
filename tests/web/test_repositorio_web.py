@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import json
 import subprocess
 from html import unescape
 
@@ -108,3 +109,32 @@ def test_projeto_que_falha_no_alinhamento_nao_impede_os_outros_e_aparece_na_tela
     assert "Não deu para ajustar o endereço remoto de 1 projeto" in tela and preso in tela
     assert estudio.workspace(livre).origin().url == AZURE.replace("{projeto}", livre)
     assert estudio.workspace(preso).origin() is None
+
+
+def test_origin_posto_a_mao_e_avisado_antes_e_o_anterior_fica_na_auditoria(app, nav):
+    projeto = _projeto(app)
+    ws = app.state.estudio.workspace(projeto)
+    subprocess.run(
+        ["git", "-C", str(ws.dir), "remote", "add", "origin", "https://u:s3nha@git.x.com/r.git"], check=True
+    )
+    subprocess.run(
+        ["git", "-C", str(ws.dir), "remote", "set-url", "--push", "origin", "git@git.x.com:r.git"], check=True
+    )
+    nav.entrar("admin")
+
+    tela = unescape(nav.get("/configuracoes/repositorio").text)
+    assert (
+        "1 projeto tem um endereço remoto posto à mão" in tela and "registra o anterior na auditoria" in tela
+    )
+
+    nav.post("/configuracoes/repositorio", _form(credencial=TOKEN))
+
+    (evento,) = app.state.estudio.auditoria(projeto).consultar(acao="projeto.trocar_origin")
+    assert evento.usuario == "admin"
+    assert evento.detalhes == {
+        "anterior": ["https://***@git.x.com/r.git"],
+        "pushurls_anteriores": ["git@git.x.com:r.git"],
+        "novo": AZURE.replace("{projeto}", projeto),
+    }
+    assert "s3nha" not in json.dumps(evento.detalhes)
+    assert "posto à mão" not in unescape(nav.get("/configuracoes/repositorio").text)

@@ -36,6 +36,13 @@
   {% endif %}
 </section>
 
+{% if manuais %}
+<div class="aviso aviso-info" role="status" id="origens-manuais">{{ ic("info") }}<div>
+  <p><strong>{{ manuais|length }} {{ "projeto tem um endereço remoto posto à mão" if manuais|length == 1 else "projetos têm um endereço remoto posto à mão" }}</strong>, fora do Estúdio: {% for p in manuais %}<code>{{ p }}</code>{% if not loop.last %}, {% endif %}{% endfor %}.</p>
+  <p>Ao salvar com um provedor, o Estúdio troca esse endereço pelo do modelo e registra o anterior na auditoria de cada projeto, sem usuário nem senha.</p>
+</div></div>
+{% endif %}
+
 {% if com_senha %}
 <div class="aviso aviso-alerta" role="status">{{ ic("shield-alert") }}<div>
   <p><strong>Senha gravada no endereço do repositório remoto.</strong> {% if com_senha|length == 1 %}O projeto{% else %}Os projetos{% endif %} {% for p in com_senha %}<code>{{ p }}</code>{% if not loop.last %}, {% endif %}{% endfor %} {% if com_senha|length == 1 %}tem{% else %}têm{% endif %} usuário e senha escritos no endereço, em texto aberto no disco deste servidor. O envio continua funcionando, mas é inseguro.</p>

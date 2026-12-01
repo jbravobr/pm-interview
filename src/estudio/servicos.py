@@ -113,7 +113,7 @@ from estudio.store.auditoria import (
 )
 from estudio.store.custos import Custos, MediaAnalise, ResumoCusto, media_por_analise
 from estudio.store.rascunhos import Pendentes, RascunhoPendente
-from estudio.store.workspace import SLUG, ErroWorkspace, NaoEncontrado, Workspace, sem_credencial
+from estudio.store.workspace import SLUG, ErroWorkspace, NaoEncontrado, Origin, Workspace, sem_credencial
 
 log = logging.getLogger(__name__)
 A = Papel.AREA
@@ -363,6 +363,7 @@ def substituidos_na_reanalise(
 
 
 ACAO_ENVIAR = "entrevista.enviar"
+ACAO_TROCAR_ORIGIN = "projeto.trocar_origin"
 ACOES_DO_APROVADOR = frozenset(
     {"entrevista.aceitar", "entrevista.publicar", "entrevista.devolver", ACAO_ENVIAR}
 )
@@ -820,7 +821,7 @@ class Estudio:
             alvo=projeto.id,
             detalhes={"nome": nome, "segmento": projeto.segmento.value, "produtos": produtos},
         )
-        self._alinhar(ws, self.repositorio())
+        self._alinhar(ws, self.repositorio(), usuario)
         return projeto
 
     def criar_entrevista(
@@ -1798,22 +1799,32 @@ class Estudio:
             return Repositorio()
         return self.configuracao.repositorio(com_credencial=com_credencial)
 
-    @staticmethod
-    def _alinhar(ws: Workspace, repositorio: Repositorio) -> None:
+    def _alinhar(self, ws: Workspace, repositorio: Repositorio, usuario: Usuario) -> None:
+        """Um origin posto à mão que dá lugar ao do modelo fica na auditoria do projeto, sem credencial."""
         url = repositorio.url(ws.slug)
         if url is None:
             ws.tirar_origin_gerenciado()
-        else:
-            ws.alinhar_origin(url)
+        elif (anterior := ws.alinhar_origin(url)) is not None:
+            self._registrar(
+                ws,
+                usuario,
+                ACAO_TROCAR_ORIGIN,
+                alvo=ws.slug,
+                detalhes={
+                    "anterior": [sem_credencial(u) for u in (anterior.url, *anterior.outras_urls) if u],
+                    "pushurls_anteriores": [sem_credencial(u) for u in anterior.pushurls],
+                    "novo": url,
+                },
+            )
 
-    def alinhar_remotos(self) -> Alinhamento:
+    def alinhar_remotos(self, usuario: Usuario) -> Alinhamento:
         """Um projeto que falha não para os outros: o motivo vai para o log e para `falhas`."""
         repositorio = self.repositorio()
         alinhados: list[str] = []
         falhas: dict[str, str] = {}
         for p in self.listar_projetos():
             try:
-                self._alinhar(self.workspace(p.id), repositorio)
+                self._alinhar(self.workspace(p.id), repositorio, usuario)
             except ErroWorkspace as e:
                 log.warning("o origin de %s não seguiu a configuração: %s", p.id, e)
                 falhas[p.id] = str(e)
@@ -1821,12 +1832,13 @@ class Estudio:
                 alinhados.append(p.id)
         return Alinhamento(alinhados, falhas)
 
+    def origens_manuais(self) -> dict[str, Origin]:
+        """O origin de cada projeto que o tem posto à mão, fora do Estúdio."""
+        origens = {p.id: self.workspace(p.id).origin() for p in self.listar_projetos()}
+        return {p: o for p, o in origens.items() if o is not None and not o.gerenciado}
+
     def origens_com_senha(self) -> list[str]:
-        return [
-            p.id
-            for p in self.listar_projetos()
-            if (origin := self.workspace(p.id).origin()) is not None and origin.com_credencial
-        ]
+        return [p for p, origin in self.origens_manuais().items() if origin.com_credencial]
 
     def _enviar(
         self, ws: Workspace, usuario: Usuario, entrevista_id: str, tag: str, *, automatico: bool = False
@@ -1836,7 +1848,7 @@ class Estudio:
             repositorio = self.repositorio(com_credencial=True)
             credencial = repositorio.credencial
             segredos = credencial.segredos() if credencial is not None else set()
-            self._alinhar(ws, repositorio)
+            self._alinhar(ws, repositorio, usuario)
             if automatico and not repositorio.push_no_aceite:
                 return Envio(EstadoEnvio.PENDENTE if ws.tem_remote() else EstadoEnvio.SEM_REMOTE)
             if not ws.push(credencial):

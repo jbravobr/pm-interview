@@ -53,6 +53,7 @@ OUTROS = Familia("outros", "Outros", "circle-dot", "neutro")
 
 ACOES: dict[str, str] = {
     "projeto.criar": "Projeto criado",
+    "projeto.trocar_origin": "Endereço remoto posto à mão substituído",
     "entrevista.criar": "Entrevista criada",
     "entrevista.analisar": "Transcrições analisadas",
     "entrevista.confirmar": "Entendimento confirmado",
@@ -339,6 +340,9 @@ def _generico(d: Mapping[str, object], e: EventoAuditoria) -> str:
 
 RESUMOS: dict[str, Callable[[Mapping[str, object], EventoAuditoria], str]] = {
     "projeto.criar": _projeto_criar,
+    "projeto.trocar_origin": lambda d, e: (
+        f"{', '.join(d.get('anterior') or ['—'])} deu lugar a {d.get('novo')}"
+    ),
     "entrevista.criar": _entrevista_criar,
     "entrevista.analisar": _entrevista_analisar,
     "entrevista.confirmar": _confirmar,

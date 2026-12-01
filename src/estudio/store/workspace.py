@@ -402,12 +402,14 @@ class Workspace:
             tuple(urls[1:]),
         )
 
-    def alinhar_origin(self, url: str) -> None:
-        """O origin passa a ser só `url`, com a marca de gerenciado. Várias URLs ou pushurls viram essa uma."""
+    def alinhar_origin(self, url: str) -> Origin | None:
+        """O origin passa a ser só `url`, com a marca de gerenciado. Várias URLs ou pushurls viram essa uma.
+
+        Devolve o origin posto à mão que saiu, para a auditoria."""
         with self._trava:
             atual = self.origin()
             if atual == Origin(url, (), gerenciado=True):
-                return
+                return None
             if atual is None:
                 self._git("remote", "add", "origin", url)
             else:
@@ -415,6 +417,7 @@ class Workspace:
                 if atual.pushurls:
                     self._git("config", "--unset-all", "remote.origin.pushurl")
             self._git("config", "--replace-all", _MARCA_ORIGIN, "gerenciado")
+        return atual if atual is not None and not atual.gerenciado else None
 
     def tirar_origin_gerenciado(self) -> None:
         """Sem provedor configurado: o origin que o Estúdio pôs sai; um posto à mão fica."""
