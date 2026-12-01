@@ -24,7 +24,14 @@ from estudio.config import (
     PerfilVisao,
     ResultadoTeste,
 )
-from estudio.config.permissoes import QUEM_POR_MODO, ROTULOS_PAPEL, ROTULOS_QUEM, Concessao, TipoQuem
+from estudio.config.permissoes import (
+    QUEM_POR_MODO,
+    ROTULOS_PAPEL,
+    ROTULOS_QUEM,
+    Concessao,
+    TipoQuem,
+    VersaoAntiga,
+)
 from estudio.config.repositorio import MARCADOR, PROVEDORES_GIT, AcaoCredencial, TrocarCredencial
 from estudio.domain.models import Papel, Usuario
 from estudio.llm import PRECOS_PADRAO, TAREFA_TESTE, Preco
@@ -705,10 +712,12 @@ def _modo(request: Request) -> str:
 
 
 def _linhas_do_form(form: Mapping[str, str], modo: str) -> list[LinhaPermissao]:
-    try:
-        total = int(form.get("linhas") or 0)
-    except ValueError:
-        total = 0
+    """Sem `linhas` ou `versao` o formulário chegou cortado: salvar apagaria as permissões que não vieram."""
+    if "versao" not in form or not form.get("linhas", "").isdigit():
+        raise ErroConfiguracao(
+            "o formulário chegou incompleto. Recarregue a página e salve de novo", campo="linhas"
+        )
+    total = int(form["linhas"])
     if total > MAX_LINHAS:
         raise ErroConfiguracao(
             f"a tela aceita até {MAX_LINHAS} linhas, e chegaram {total}; remova as que sobram", campo="linhas"
@@ -749,7 +758,9 @@ def _tela_permissoes(
     linhas: Sequence[LinhaPermissao] | None = None,
     erro: ErroTela | None = None,
     status: int = 200,
+    versao: str | None = None,
 ) -> Response:
+    """Com `linhas` (o que a pessoa digitou), a tela volta com a `versao` em que ela se baseou."""
     modo = _modo(request)
     if linhas is None:
         linhas = [
@@ -774,6 +785,7 @@ def _tela_permissoes(
             rotulos_papel={p.value: r for p, r in ROTULOS_PAPEL.items()},
             max_linhas=MAX_LINHAS,
             no_limite=not em_branco,
+            versao=versao if versao is not None else _store(estudio).versao_permissoes(modo),
             erro=erro,
         ),
         status,
@@ -788,14 +800,23 @@ def permissoes(request: Request, admin: AdminDep, estudio: EstudioDep) -> Respon
 @router.post("/permissoes")
 def salvar_permissoes(request: Request, admin: AdminDep, estudio: EstudioDep) -> Response:
     modo = _modo(request)
+    form = _form(request)
     linhas: list[LinhaPermissao] | None = None
     try:
-        linhas = _linhas_do_form(_form(request), modo)
+        linhas = _linhas_do_form(form, modo)
         concessoes, numeros = _concessoes(linhas)
         _store(estudio).salvar_permissoes(
-            admin, concessoes, modo=modo, base=request.app.state.permissoes_base, linhas=numeros
+            admin,
+            concessoes,
+            modo=modo,
+            base=request.app.state.permissoes_base,
+            linhas=numeros,
+            versao=form["versao"],
         )
+    except VersaoAntiga as e:
+        return _tela_permissoes(request, estudio, None, ErroTela.de(e, "permissoes"), 409)
     except ErroConfiguracao as e:
-        return _tela_permissoes(request, estudio, linhas, ErroTela.de(e, "permissoes"), 400)
+        versao = form.get("versao") if linhas is not None else None
+        return _tela_permissoes(request, estudio, linhas, ErroTela.de(e, "permissoes"), 400, versao)
     avisar(request, "Permissões salvas. Já valem, também para quem está dentro.")
     return ir("/configuracoes/permissoes")

@@ -610,6 +610,9 @@ class ConfiguracaoStore:
         salvas = self._ler().permissoes
         return salvas if modo is None else perm.do_modo(salvas, modo)
 
+    def versao_permissoes(self, modo: str) -> str:
+        return perm.versao(self.permissoes(modo=modo))
+
     def repositorio(self, *, com_credencial: bool = True) -> repo.Repositorio:
         r = self._ler().repositorio
         if r.provedor == "nenhum":
@@ -974,12 +977,20 @@ class ConfiguracaoStore:
         modo: str,
         base: Sequence[perm.Concessao],
         linhas: Sequence[int] | None = None,
+        versao: str | None = None,
     ) -> None:
+        """Com `versao`, a lida pela tela, recusa salvar por cima de quem salvou depois dela."""
         _exigir_admin(usuario)
         novas = perm.validar(concessoes, modo=modo, base=base, linhas=linhas)
 
         def mudar(doc: Documento) -> dict[str, object]:
             antes = perm.do_modo(doc.permissoes, modo)
+            if versao is not None and versao != perm.versao(antes):
+                raise perm.VersaoAntiga(
+                    "Outra pessoa salvou as permissões depois que você abriu esta tela. A lista abaixo é a de "
+                    "agora: refaça a sua mudança sobre ela e salve de novo",
+                    campo="versao",
+                )
             doc.permissoes = [c for c in doc.permissoes if c not in antes] + novas
             return {"antes": [c.resumo() for c in antes], "depois": [c.resumo() for c in novas]}
 

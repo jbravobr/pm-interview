@@ -3,6 +3,8 @@ requisição."""
 
 from __future__ import annotations
 
+import re
+
 from fastapi.testclient import TestClient
 
 from estudio.config.permissoes import Concessao
@@ -51,8 +53,13 @@ def test_permissao_salva_nao_tira_o_papel_da_instalacao(app, nav):
 # ---------- tela de permissões ----------
 
 
-def _linhas(*linhas: dict[str, str]) -> dict[str, str]:
-    form = {"linhas": str(len(linhas))}
+_VERSAO = re.compile(r'name="versao" value="([^"]*)"')
+
+
+def _linhas(nav: Navegador, *linhas: dict[str, str]) -> dict[str, str]:
+    """O formulário como a tela o monta: abre a página, lê a versão das permissões e preenche as linhas."""
+    versao = _VERSAO.search(nav.get("/configuracoes/permissoes").text)
+    form = {"linhas": str(len(linhas)), "versao": versao.group(1) if versao else ""}
     for n, linha in enumerate(linhas, start=1):
         form |= {f"linha-{n}-{k}": v for k, v in linha.items()}
     return form
@@ -75,7 +82,9 @@ def test_tela_mostra_a_instalacao_explica_os_papeis_e_quando_valem(nav):
 def test_so_admin_abre_e_salva_permissoes(nav):
     nav.entrar("carla")
     assert nav.get("/configuracoes/permissoes").status_code == 403
-    assert nav.post("/configuracoes/permissoes", _linhas({"valor": "x1", "area": "sim"})).status_code == 403
+    assert (
+        nav.post("/configuracoes/permissoes", _linhas(nav, {"valor": "x1", "area": "sim"})).status_code == 403
+    )
 
 
 def test_salvar_inclui_e_remove_linhas_e_audita(app, nav):
@@ -83,14 +92,14 @@ def test_salvar_inclui_e_remove_linhas_e_audita(app, nav):
 
     r = nav.post(
         "/configuracoes/permissoes",
-        _linhas({"valor": "diego", "area": "sim", "aprovador": "sim"}, {"valor": ""}),
+        _linhas(nav, {"valor": "diego", "area": "sim", "aprovador": "sim"}, {"valor": ""}),
         follow_redirects=False,
     )
 
     assert r.status_code == 303
     store = app.state.estudio.configuracao
     assert [(c.valor, sorted(c.papeis)) for c in store.permissoes()] == [("diego", ["aprovador", "area"])]
-    nav.post("/configuracoes/permissoes", _linhas({"valor": "diego", "area": "sim", "remover": "sim"}))
+    nav.post("/configuracoes/permissoes", _linhas(nav, {"valor": "diego", "area": "sim", "remover": "sim"}))
     assert store.permissoes() == []
     eventos = [e for e in store.auditoria.consultar(acao="config.alterar") if e.alvo == "permissoes"]
     assert len(eventos) == 2 and eventos[-1].detalhes["depois"] == []
@@ -106,13 +115,15 @@ def test_configuracao_sem_aprovador_e_recusada_na_tela(tmp_path):
     nav = Navegador(TestClient(app))
     nav.entrar("admin")
 
-    r = nav.post("/configuracoes/permissoes", _linhas({"valor": "diego", "area": "sim"}))
+    r = nav.post("/configuracoes/permissoes", _linhas(nav, {"valor": "diego", "area": "sim"}))
 
     assert r.status_code == 400 and "Nada foi salvo" in r.text
     assert "Ninguém ficaria com o papel Aprovador" in r.text
     assert app.state.estudio.configuracao.permissoes() == []
     assert (
-        nav.post("/configuracoes/permissoes", _linhas({"valor": "diego", "aprovador": "sim"})).status_code
+        nav.post(
+            "/configuracoes/permissoes", _linhas(nav, {"valor": "diego", "aprovador": "sim"})
+        ).status_code
         == 200
     )
 
@@ -122,7 +133,9 @@ def test_linha_invalida_volta_destacada_com_o_que_foi_digitado(nav):
 
     r = nav.post(
         "/configuracoes/permissoes",
-        _linhas({"valor": "ok-1", "area": "sim", "remover": "sim"}, {"valor": "Maria Silva", "area": "sim"}),
+        _linhas(
+            nav, {"valor": "ok-1", "area": "sim", "remover": "sim"}, {"valor": "Maria Silva", "area": "sim"}
+        ),
     )
 
     assert r.status_code == 400 and "Linha 2: o login usa letras minúsculas" in r.text
@@ -132,17 +145,19 @@ def test_linha_invalida_volta_destacada_com_o_que_foi_digitado(nav):
 def test_admin_revogado_perde_o_papel_na_sessao_aberta_e_nao_o_devolve_a_si(app):
     chefe, bob = Navegador(TestClient(app)), Navegador(TestClient(app))
     chefe.entrar("admin")
-    chefe.post("/configuracoes/permissoes", _linhas({"valor": "bob", "admin": "sim"}))
+    chefe.post("/configuracoes/permissoes", _linhas(chefe, {"valor": "bob", "admin": "sim"}))
     bob.entrar("bob")
     assert bob.get("/configuracoes/permissoes").status_code == 200
 
-    chefe.post("/configuracoes/permissoes", _linhas({"valor": "bob", "admin": "sim", "remover": "sim"}))
+    chefe.post(
+        "/configuracoes/permissoes", _linhas(chefe, {"valor": "bob", "admin": "sim", "remover": "sim"})
+    )
 
     store = app.state.estudio.configuracao
     assert store.permissoes() == []
     r = bob.post(
         "/configuracoes/permissoes",
-        _linhas({"valor": "bob", "admin": "sim", "aprovador": "sim", "area": "sim"}),
+        _linhas(chefe, {"valor": "bob", "admin": "sim", "aprovador": "sim", "area": "sim"}),
         follow_redirects=False,
     )
     assert (r.status_code, r.headers["location"]) == (303, "/entrar")
@@ -155,13 +170,49 @@ def test_muitas_linhas_salvam_e_a_tela_explica_o_limite(app, nav):
     store = app.state.estudio.configuracao
     cem = [{"tipo": "login", "valor": f"pessoa-{i:03d}", "area": "sim"} for i in range(100)]
 
-    r = nav.post("/configuracoes/permissoes", _linhas(*cem, *[{"tipo": "login", "valor": ""}] * 3))
+    r = nav.post("/configuracoes/permissoes", _linhas(nav, *cem, *[{"tipo": "login", "valor": ""}] * 3))
 
     assert r.status_code == 200 and len(store.permissoes()) == 100
     assert "até 500 linhas" in r.text
 
     demais = [{"valor": f"p-{i:04d}", "area": "sim"} for i in range(501)]
-    r = nav.post("/configuracoes/permissoes", _linhas(*demais))
+    r = nav.post("/configuracoes/permissoes", _linhas(nav, *demais))
 
     assert r.status_code == 400 and "Nada foi salvo" in r.text and "A tela aceita até 500 linhas" in r.text
     assert len(store.permissoes()) == 100
+
+
+def test_salvar_sem_a_contagem_de_linhas_nao_apaga_nada(app, nav):
+    nav.entrar("admin")
+    nav.post("/configuracoes/permissoes", _linhas(nav, {"valor": "diego", "area": "sim", "aprovador": "sim"}))
+    store = app.state.estudio.configuracao
+
+    r = nav.post("/configuracoes/permissoes", {})
+
+    assert r.status_code == 400 and "Nada foi salvo" in r.text and "chegou incompleto" in r.text
+    assert [c.valor for c in store.permissoes()] == ["diego"]
+
+
+def test_salvar_por_cima_de_quem_salvou_depois_de_a_tela_abrir_da_conflito(app):
+    ana_admin, outro_admin = Navegador(TestClient(app)), Navegador(TestClient(app))
+    ana_admin.entrar("admin")
+    outro_admin.entrar("admin")
+    store = app.state.estudio.configuracao
+    aberta = _linhas(ana_admin, {"valor": "diego", "area": "sim"})
+    outro_admin.post(
+        "/configuracoes/permissoes", _linhas(outro_admin, {"valor": "erica", "aprovador": "sim"})
+    )
+
+    r = ana_admin.post("/configuracoes/permissoes", aberta)
+
+    assert (
+        r.status_code == 409 and "Nada foi salvo" in r.text and "Outra pessoa salvou as permissões" in r.text
+    )
+    assert [c.valor for c in store.permissoes()] == ["erica"] and 'value="erica"' in r.text
+    assert (
+        ana_admin.post(
+            "/configuracoes/permissoes", _linhas(ana_admin, {"valor": "diego", "area": "sim"})
+        ).status_code
+        == 200
+    )
+    assert [c.valor for c in store.permissoes()] == ["diego"]

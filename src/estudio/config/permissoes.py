@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import hashlib
+import json
 import re
 from collections.abc import Sequence
 from typing import Literal
@@ -37,6 +39,10 @@ _SEM_PAPEL = {
 }
 
 
+class VersaoAntiga(ErroConfiguracao):
+    pass
+
+
 class Concessao(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -50,6 +56,12 @@ class Concessao(BaseModel):
 
 def do_modo(concessoes: Sequence[Concessao], modo: str) -> list[Concessao]:
     return [c for c in concessoes if c.tipo in QUEM_POR_MODO[modo]]
+
+
+def versao(concessoes: Sequence[Concessao]) -> str:
+    """Muda a cada alteração salva. A tela leva a versão que leu, e salvar com uma versão antiga dá conflito."""
+    dados = json.dumps([c.resumo() for c in concessoes], ensure_ascii=False)
+    return hashlib.sha256(dados.encode()).hexdigest()[:16]
 
 
 def _valor(c: Concessao, linha: int, modo: str) -> str:

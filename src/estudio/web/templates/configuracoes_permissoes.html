@@ -55,6 +55,7 @@
   <form method="post" action="/configuracoes/permissoes" novalidate>
     {{ csrf_input(csrf) }}
     <input type="hidden" name="linhas" value="{{ linhas|length }}">
+    <input type="hidden" name="versao" value="{{ versao }}">
     <div class="tabela-rolavel" tabindex="0" role="region" aria-label="Permissões desta tela">
     <table class="tabela tabela-cartoes perm-tabela perm-editavel">
       <caption class="sr">Permissões definidas nesta tela: quem e quais papéis</caption>
