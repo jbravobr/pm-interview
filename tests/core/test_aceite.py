@@ -646,7 +646,7 @@ def test_erro_inesperado_no_envio_fica_registrado_e_o_aceite_continua_gravado(
     projeto, ent, ws = confirmada
     _git(ws.dir, "remote", "add", "origin", str(tmp_path / "remoto.git"))
 
-    def quebra(self):
+    def quebra(self, credencial=None):
         raise OSError("disco cheio")
 
     monkeypatch.setattr(Workspace, "push", quebra)
