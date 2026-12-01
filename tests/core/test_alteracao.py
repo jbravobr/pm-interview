@@ -385,6 +385,34 @@ def test_possivel_que_cita_a_decisao_de_uma_reaberta_tambem_volta_quando_ela_e_r
     assert ws.ler_requisito(r2).status is StatusRequisito.RASCUNHO
 
 
+def test_aprovado_da_pergunta_suspensa_volta_a_rascunho_se_ela_for_reaberta_e_respondida(
+    estudio, llm, ana, area, aprovador
+):
+    projeto, ent, ws = _arvore(estudio, ana)
+    _responder_tudo(estudio, area, projeto, ent, ws)
+    estudio.confirmar_entendimento(area, projeto, ent)
+    estudio.aceitar(aprovador, projeto, ent)
+    r3 = ws.ler_pergunta(P3).afeta[0]
+    llm.veredictos = {P2: "reabrir", P3: "manter", P4: "manter", P5: "manter"}
+
+    av = estudio.avaliar_alteracao(area, projeto, P1, "2", "Mudou a alçada.")
+    assert P3 in av.previsao.suspensas
+    assert r3 not in [
+        *av.revisar_na_confirmacao,
+        *av.revisar_na_confirmacao_se_mudar,
+        *av.revisar_quando_reaberta_respondida,
+    ], "a prévia não tem como saber se a suspensa será reaberta"
+    estudio.confirmar_alteracao(area, projeto, av.token)
+    llm.trocar["incorporar_resposta"] = lambda dados: {**dados, "requisitos": []}
+    llm.veredictos = {P3: "reabrir", P5: "manter"}
+    estudio.responder_perguntas(area, projeto, ent, {P2: "1"})
+    assert ws.ler_pergunta(P3).status is StatusPergunta.ABERTA
+    assert ws.ler_requisito(r3).status is StatusRequisito.APROVADO
+    estudio.responder_perguntas(area, projeto, ent, {P3: "1"})
+
+    assert ws.ler_requisito(r3).status is StatusRequisito.RASCUNHO
+
+
 def _ent2(estudio, ana, projeto):
     """Segunda entrevista do projeto, com transcrição carregada e ainda não analisada."""
     ent2 = estudio.criar_entrevista(

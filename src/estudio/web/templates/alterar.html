@@ -63,7 +63,7 @@
 
   <div class="grade-2 impacto-listas">
     {% if prev.reabertas %}<div><h3 id="t-reabertas">{{ ic("rotate-ccw") }}Serão reabertas</h3>{{ lista_impacto(prev.reabertas.keys()|list, "t-reabertas", "reabertas") }}</div>{% endif %}
-    {% if prev.suspensas %}<div><h3 id="t-suspensas">{{ ic("circle-pause") }}Ficam suspensas</h3><p class="nota">Têm resposta, mas dependem de uma pergunta reaberta. Voltam a valer, ou são reabertas, quando ela for respondida de novo.</p>{{ lista_impacto(prev.suspensas, "t-suspensas", "suspensas") }}</div>{% endif %}
+    {% if prev.suspensas %}<div><h3 id="t-suspensas">{{ ic("circle-pause") }}Ficam suspensas</h3><p class="nota">Têm resposta, mas dependem de uma pergunta reaberta. Voltam a valer, ou são reabertas, quando ela for respondida de novo. Requisitos aprovados que citam a decisão de uma suspensa voltam a rascunho se ela for reaberta e respondida de novo.</p>{{ lista_impacto(prev.suspensas, "t-suspensas", "suspensas") }}</div>{% endif %}
     {% if prev.mantidas %}<div><h3 id="t-mantidas">{{ ic("circle-check") }}Serão mantidas</h3>{{ lista_impacto(prev.mantidas, "t-mantidas", "mantidas") }}</div>{% endif %}
     {% if prev.retomadas %}<div><h3 id="t-retomadas">{{ ic("circle-play") }}Voltam a valer</h3>{{ lista_impacto(prev.retomadas, "t-retomadas", "mantidas") }}</div>{% endif %}
     {% if av.impacto.novas %}

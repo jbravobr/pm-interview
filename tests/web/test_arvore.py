@@ -122,6 +122,12 @@ def test_previa_separa_os_requisitos_pelo_momento_em_que_voltam_a_rascunho(nav: 
         return previa.split(f'id="t-revisar-{rotulo}"')[1].split("</div>")[0]
 
     assert "PRG-0004" in previa.split('id="t-reabertas"')[1].split("</ul>")[0]
+    suspensas = previa.split('id="t-suspensas"')[1].split("</div>")[0]
+    assert "PRG-0006" in suspensas
+    assert (
+        "Requisitos aprovados que citam a decisão de uma suspensa voltam a rascunho se ela for reaberta"
+        " e respondida de novo." in suspensas
+    )
     assert re.search(r"Voltam a rascunho</span>.*?kpi-valor\">1<", previa, re.DOTALL)
     assert "validação" not in previa
     grupos = {"certos": certo.id, "possiveis": possivel.id, "reabertas": reaberta.id}
