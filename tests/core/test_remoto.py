@@ -2,6 +2,10 @@
 
 import base64
 import subprocess
+import threading
+from collections.abc import Iterator
+from contextlib import contextmanager
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 from pydantic import SecretStr
@@ -70,7 +74,8 @@ def test_push_leva_a_credencial_so_no_header_do_processo(ws, tmp_path, monkeypat
     assert srv.recebidos and set(srv.recebidos) == {BASIC_AZURE}, "todo pedido leva o header"
     ((argv, env),) = vistos
     assert not [a for a in argv if TOKEN in a or BASIC_AZURE.split()[-1] in a], argv
-    assert env["GIT_CONFIG_COUNT"] == "1"
+    assert env["GIT_CONFIG_COUNT"] == "2"
+    assert (env["GIT_CONFIG_KEY_1"], env["GIT_CONFIG_VALUE_1"]) == ("http.followRedirects", "false")
     assert env["GIT_CONFIG_KEY_0"] == f"http.{srv.base}/.extraHeader"
     assert env["GIT_CONFIG_VALUE_0"] == f"Authorization: {BASIC_AZURE}"
     configuracao = (ws.dir / ".git" / "config").read_text(encoding="utf-8")
@@ -102,6 +107,50 @@ def test_listar_remoto_le_as_referencias_com_a_credencial(ws, tmp_path, monkeypa
     for argv, env in vistos:
         assert not [a for a in argv if TOKEN in a or BASIC_AZURE.split()[-1] in a]
         assert env["GIT_CONFIG_VALUE_0"] == f"Authorization: {BASIC_AZURE}"
+
+
+@contextmanager
+def _redirecionador(destino: str) -> Iterator[str]:
+    """Servidor em `localhost` que responde 302 a tudo, apontando para o mesmo caminho em `destino`."""
+
+    class Redireciona(BaseHTTPRequestHandler):
+        def log_message(self, *_: object) -> None:
+            pass
+
+        def do_GET(self) -> None:
+            self.send_response(302)
+            self.send_header("Location", destino + self.path)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+        do_POST = do_GET
+
+    http = ThreadingHTTPServer(("127.0.0.1", 0), Redireciona)
+    fio = threading.Thread(target=http.serve_forever, daemon=True)
+    fio.start()
+    try:
+        yield f"http://localhost:{http.server_address[1]}"
+    finally:
+        http.shutdown()
+        http.server_close()
+        fio.join(5)
+
+
+def test_redirecionamento_para_outro_servidor_nao_leva_a_credencial(ws, tmp_path):
+    credencial = CredencialGit("Basic", SecretStr(TOKEN))
+    with servidor_git(tmp_path / "outro", None) as outro, _redirecionador(outro.base) as configurado:
+        outro.criar("credito-pj.git")
+        url = f"{configurado}/credito-pj.git"
+        _git(ws.dir, "remote", "add", "origin", url)
+        falhas = []
+        for operacao in (lambda: listar_remoto(url, credencial), lambda: ws.push(credencial)):
+            try:
+                operacao()
+            except ErroWorkspace as e:
+                falhas.append(str(e))
+
+    assert BASIC_AZURE not in outro.recebidos, "o header do servidor configurado não vai a outro servidor"
+    assert len(falhas) == 2 and all("302" in f for f in falhas), falhas
 
 
 GERENCIADO = "https://dev.azure.com/minha-org/requisitos/_git/credito-pj"
