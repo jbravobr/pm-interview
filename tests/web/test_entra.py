@@ -386,10 +386,30 @@ def test_usuario_sem_papel_recebe_403_amigavel(cliente, idp, eventos, claims):
     ],
     ids=["claim-names", "hasgroups"],
 )
-def test_overage_de_grupos_recusa_e_recomenda_app_roles(cliente, idp, overage):
-    idp.claims = {"roles": ["Estudio.Aprovador"], **overage}
+def test_overage_de_grupos_sem_papel_por_outra_regra_recusa_e_recomenda_app_roles(cliente, idp, overage):
+    idp.claims = {"roles": ["Outro.Role"], **overage}
     r = _entrar(cliente, idp)
     assert r.status_code == 403 and "overage de grupos" in r.text and "app role" in r.text
+
+
+def test_overage_de_grupos_nao_tranca_quem_tem_papel_por_app_role_ou_pessoa(tmp_path, idp, eventos):
+    app = _app(_cfg(tmp_path, entra_papeis="aprovador=Estudio.Aprovador,admin=Estudio.Admin"), idp, eventos)
+    cliente = TestClient(app, base_url="https://testserver")
+    admin = Usuario(login="admin", nome="Administração", papeis=frozenset({Papel.ADMIN}))
+    app.state.estudio.configuracao.salvar_permissoes(
+        admin,
+        [
+            Concessao(tipo="grupo", valor=GRUPO_AREA, papeis=frozenset({Papel.AREA})),
+            Concessao(tipo="usuario", valor=OID, papeis=frozenset({Papel.APROVADOR})),
+        ],
+        modo="entra",
+        base=app.state.permissoes_base,
+    )
+    idp.claims = {"roles": ["Estudio.Admin"], "hasgroups": True}
+
+    assert _entrar(cliente, idp).status_code == 303
+    assert sorted(_sessao(cliente)["usuario"]["papeis"]) == ["admin", "aprovador"]
+    assert cliente.get("/configuracoes/llm").status_code == 200
 
 
 def test_overage_nao_importa_quando_os_papeis_vem_so_de_app_roles(tmp_path, idp, eventos):

@@ -283,20 +283,22 @@ def login_de(identidade: Identidade) -> str:
 
 
 def usuario_de(identidade: Identidade, regras: tuple[RegraPapel, ...]) -> Usuario:
+    """No overage o token vem sem `groups`: valem só as regras de app role e de pessoa, e a recusa por overage
+    vem apenas quando elas não dão papel nenhum."""
     login = login_de(identidade)
-    if identidade.overage and any(r.claim == "groups" for r in regras):
-        raise SemAcesso(
-            "Sua conta está em grupos demais para caber no token do Entra ID (overage de grupos), e o Estúdio "
-            "não consulta o Microsoft Graph. Peça ao administrador para dar o papel por app role "
-            "(claim roles) em vez de grupo.",
-            login=login,
-        )
     presentes = {
         "groups": {g.lower() for g in identidade.groups},
         "roles": identidade.roles,
         "oid": {identidade.oid.lower()},
     }
     papeis = frozenset(r.papel for r in regras if r.valor in presentes[r.claim])
+    if not papeis and identidade.overage and any(r.claim == "groups" for r in regras):
+        raise SemAcesso(
+            "Sua conta está em grupos demais para caber no token do Entra ID (overage de grupos), e o Estúdio "
+            "não consulta o Microsoft Graph. Peça ao administrador para dar o papel por app role "
+            "(claim roles) em vez de grupo.",
+            login=login,
+        )
     if not papeis:
         raise SemAcesso(
             "Você entrou com a conta corporativa, mas ela não tem papel no Estúdio de Requisitos. Peça ao "
