@@ -1278,7 +1278,8 @@ class Estudio:
             raise ValueError(f"{pergunta_id}: informe o motivo da alteração")
         ws = self.workspace(projeto_id)
         p = ws.ler_pergunta(pergunta_id)
-        ENTREVISTA.disparar(ws.ler_entrevista(p.entrevista_id).status, EVENTO_ALTERAR, usuario.papeis)
+        entrevista = ws.ler_entrevista(p.entrevista_id)
+        ENTREVISTA.disparar(entrevista.status, EVENTO_ALTERAR, usuario.papeis)
         decidido = validar_alteracao(p, nova)
         perguntas = ws.listar_perguntas(p.entrevista_id)
         abaixo = descendentes(perguntas, p.id)
@@ -1294,7 +1295,8 @@ class Estudio:
         previsao = aplicar_impacto(
             perguntas, [(p.id, v) for v in impacto.veredictos], por=usuario.login, agora=agora
         )
-        aprovados = [r for r in ws.listar_requisitos() if r.status in REVISAR_NA_ALTERACAO]
+        requisitos = ws.listar_requisitos()
+        aprovados = [r for r in requisitos if r.status in REVISAR_NA_ALTERACAO]
         certos = [r.id for r in aprovados if p.decisao_id in r.decisoes]
         possiveis = [r.id for r in aprovados if r.id in p.afeta and r.id not in certos]
         revogadas = {q.decisao_id for q in perguntas if q.id in previsao.reabertas}
@@ -1313,7 +1315,7 @@ class Estudio:
             revisar_na_confirmacao=certos,
             revisar_na_confirmacao_se_mudar=possiveis,
             revisar_quando_reaberta_respondida=reabertas,
-            assinatura=assinatura(perguntas),
+            assinatura=assinatura(perguntas, requisitos, entrevista.status),
             criada_em=agora,
         )
         self._registrar_impacto(
@@ -1348,9 +1350,10 @@ class Estudio:
             entrevista = ws.ler_entrevista(av.entrevista_id)
             novo = ENTREVISTA.disparar(entrevista.status, EVENTO_ALTERAR, usuario.papeis)
             perguntas = ws.listar_perguntas(av.entrevista_id)
-            if assinatura(perguntas) != av.assinatura:
+            if assinatura(perguntas, ws.listar_requisitos(), entrevista.status) != av.assinatura:
                 raise AvaliacaoInvalida(
-                    "as perguntas mudaram depois da avaliação: avalie a alteração de novo"
+                    "as perguntas, os requisitos ou a entrevista mudaram depois da avaliação:"
+                    " avalie a alteração de novo"
                 )
             agora = self.relogio()
             numerar = Numerador(ws.proximo_id)

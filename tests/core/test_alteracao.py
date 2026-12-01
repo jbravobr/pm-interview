@@ -632,6 +632,40 @@ def test_confirmacao_recusa_token_vencido_de_outro_ou_de_arvore_que_mudou(estudi
         estudio.confirmar_alteracao(area, projeto, av.token)
 
 
+def test_confirmacao_recusa_previa_feita_antes_do_aceite(estudio, ana, area, aprovador):
+    projeto, ent, ws = _arvore(estudio, ana)
+    _responder_tudo(estudio, area, projeto, ent, ws)
+    estudio.confirmar_entendimento(area, projeto, ent)
+    r6 = ws.ler_pergunta(P6).afeta[0]
+    av = estudio.avaliar_alteracao(area, projeto, P6, "2", "Mudou.")
+    assert av.revisar_na_confirmacao == av.revisar_na_confirmacao_se_mudar == []
+    estudio.aceitar(aprovador, projeto, ent)
+
+    with pytest.raises(AvaliacaoInvalida, match="mudaram depois da avaliação"):
+        estudio.confirmar_alteracao(area, projeto, av.token)
+    assert ws.ler_requisito(r6).status is StatusRequisito.APROVADO
+    assert ws.ler_entrevista(ent).status is StatusEntrevista.ACEITA
+    assert len(ws.ler_pergunta(P6).historico) == 0
+
+
+@pytest.mark.parametrize("muda", ["requisito", "entrevista"])
+def test_confirmacao_recusa_previa_se_muda_o_status_de_requisito_ou_da_entrevista(estudio, ana, area, muda):
+    projeto, ent, ws = _arvore(estudio, ana)
+    _responder_tudo(estudio, area, projeto, ent, ws)
+    av = estudio.avaliar_alteracao(area, projeto, P6, "2", "Mudou.")
+    with ws.transacao(ana, f"teste: muda o status do {muda}") as w:
+        if muda == "requisito":
+            r = w.ler_requisito(w.ler_pergunta(P1).afeta[0])
+            w.salvar_requisito(r.model_copy(update={"status": StatusRequisito.REJEITADO}))
+        else:
+            e = w.ler_entrevista(ent)
+            w.salvar_entrevista(e.model_copy(update={"status": StatusEntrevista.ENTENDIMENTO_CONFIRMADO}))
+
+    with pytest.raises(AvaliacaoInvalida, match="mudaram depois da avaliação"):
+        estudio.confirmar_alteracao(area, projeto, av.token)
+    assert len(ws.ler_pergunta(P6).historico) == 0
+
+
 def test_alteracao_recusa_pergunta_sem_resposta_resposta_igual_e_motivo_vazio(estudio, ana, area):
     projeto, ent, _ws = _arvore(estudio, ana)
     with pytest.raises(ValueError, match="não tem resposta vigente"):
