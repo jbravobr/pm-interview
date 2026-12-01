@@ -27,6 +27,7 @@ from typing import Any, Literal, get_args
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl, SecretStr, TypeAdapter, ValidationError
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from estudio.config import repositorio as repo
 from estudio.config.cofre import Cofre, ErroConfiguracao
 from estudio.config.metadados import (
     DESCRITORES_CONEXAO,
@@ -57,7 +58,7 @@ from estudio.llm import (
 )
 from estudio.llm._http import sem_token
 from estudio.store.auditoria import LogAuditoria, log_global
-from estudio.store.workspace import trava_de
+from estudio.store.workspace import ErroWorkspace, listar_remoto, trava_de
 
 ARQUIVO = Path("config") / "conexoes.json"
 MASCARA = "••••••••"
@@ -116,6 +117,18 @@ class ConfigCustos(_Base):
     precos: dict[str, Preco] = {}
 
 
+class ConfigRepositorio(_Base):
+    provedor: repo.ProvedorGit = "nenhum"
+    modelo_url: str = ""
+    usuario: str = ""  # só do outro servidor; os demais provedores têm usuário fixo
+    credencial: str | None = None  # cifrada
+    push_no_aceite: bool = True
+
+    def resumo(self) -> dict[str, object]:
+        """Para a auditoria: a credencial entra só como definida ou não."""
+        return {**self.model_dump(exclude={"credencial"}), "credencial": self.credencial is not None}
+
+
 class Documento(_Base):
     versao: Literal[1] = 1
     llm_ativo: TipoLLM
@@ -124,6 +137,7 @@ class Documento(_Base):
     rastreador: str = "fake"
     wiki: str = "fake"
     custos: ConfigCustos = ConfigCustos()
+    repositorio: ConfigRepositorio = ConfigRepositorio()
 
     def perfil(self, tipo: str) -> PerfilLLM:
         return self.perfis.get(tipo) or PerfilLLM()  # type: ignore[call-overload]
@@ -164,6 +178,15 @@ class ConexaoVisao(_Visao):
     papeis: list[Papel]
     habilitada: bool
     campos: list[CampoVisao]
+    faltando: list[str]
+
+
+class RepositorioVisao(_Visao):
+    provedor: str
+    modelo_url: str
+    usuario: str
+    credencial_definida: bool
+    push_no_aceite: bool
     faltando: list[str]
 
 
@@ -213,6 +236,31 @@ _MENSAGENS: dict[str, str] = {
     "resposta_invalida": "O serviço respondeu, mas fora do formato esperado.",
     "provedor": "O provedor não completou a chamada.",
 }
+
+# Falha do `git ls-remote`: trecho da saída do git -> causa. A primeira que casar vence.
+_CAUSAS_GIT: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("indisponivel", ("não terminou em",)),
+    ("autenticacao", ("could not read username", "could not read password", "authentication failed", "error: 401",
+                      "error: 403", "access denied", "permission")),
+    ("nao_encontrado", ("not found", "error: 404", "does not exist", "does not appear to be a git repository")),
+    ("rede", ("could not resolve", "failed to connect", "couldn't connect", "connection refused", "timed out", "ssl",
+              "certificate")),
+)  # fmt: skip
+_MENSAGENS_GIT: dict[str, str] = {
+    "autenticacao": "O servidor recusou a credencial. Confira se o token está certo, se não venceu e se pode ler e "
+    "gravar no repositório.",
+    "nao_encontrado": "O servidor não achou o repositório {url}. Crie um repositório com o nome do projeto ou "
+    "confira o endereço.",
+    "rede": "Sem conexão com o servidor. Confira o endereço, o proxy e a rede.",
+    "indisponivel": "O servidor não respondeu a tempo. Tente de novo em instantes.",
+    "provedor": "O git não conseguiu ler o repositório {url}.",
+}
+
+
+def _causa_git(erro: str) -> str:
+    texto = erro.lower()
+    return next((causa for causa, trechos in _CAUSAS_GIT if any(t in texto for t in trechos)), "provedor")
+
 
 # ---------- ambiente ----------
 
@@ -556,6 +604,31 @@ class ConfiguracaoStore:
         linhas |= {m: PrecoVisao(modelo=m, preco=p, origem="arquivo") for m, p in doc.custos.precos.items()}
         return sorted(linhas.values(), key=lambda linha: linha.modelo)
 
+    def visao_repositorio(self) -> RepositorioVisao:
+        r = self._ler().repositorio
+        faltando = ["a credencial"] if r.provedor != "nenhum" and r.credencial is None else []
+        return RepositorioVisao(
+            provedor=r.provedor,
+            modelo_url=r.modelo_url,
+            usuario=r.usuario,
+            credencial_definida=r.credencial is not None,
+            push_no_aceite=r.push_no_aceite,
+            faltando=faltando,
+        )
+
+    def repositorio(self) -> repo.Repositorio:
+        """O repositório resolvido, com a credencial decifrada: só para o push e o teste, nunca para a tela."""
+        r = self._ler().repositorio
+        if r.provedor == "nenhum":
+            return repo.Repositorio(push_no_aceite=r.push_no_aceite)
+        token = self._cofre_aberto().decifrar(r.credencial).get_secret_value() if r.credencial else None
+        return repo.Repositorio(
+            r.provedor,
+            r.modelo_url,
+            repo.credencial(r.provedor, token, r.usuario) if token else None,
+            r.push_no_aceite,
+        )
+
     def tabela_precos(self) -> dict[str, Preco]:
         return {**PRECOS_PADRAO, **self._ler().custos.precos}
 
@@ -738,6 +811,50 @@ class ConfiguracaoStore:
             )
         return resultado
 
+    def testar_repositorio(self, usuario: Usuario, projeto: str) -> ResultadoTeste:
+        """`git ls-remote` na URL do projeto, com a credencial salva. Só lê.
+
+        Só admin, com limite de testes por minuto; cada teste vira um evento `config.testar_repositorio`.
+        """
+        _exigir_admin(usuario)
+        resultado = self._sem_cota(usuario) or self._testar_repositorio(projeto)
+        self._registrar_teste(usuario, "config.testar_repositorio", f"repositorio:{projeto}", resultado)
+        return resultado
+
+    def _testar_repositorio(self, projeto: str) -> ResultadoTeste:
+        inicio = time.monotonic()
+        try:
+            r = self.repositorio()
+            url = r.url(projeto)
+            if url is None:
+                raise ErroConfiguracao("escolha o provedor e salve o endereço do repositório antes de testar")
+            refs = listar_remoto(url, r.credencial)
+        except ErroConfiguracao as e:
+            return ResultadoTeste(
+                ok=False, latencia_ms=_ms(inicio), mensagem=_frase(str(e)), causa="configuracao"
+            )
+        except ErroWorkspace as e:
+            segredos = r.credencial.segredos() if r.credencial else set()
+            causa = _causa_git(str(e))
+            return ResultadoTeste(
+                ok=False,
+                latencia_ms=_ms(inicio),
+                mensagem=_MENSAGENS_GIT[causa].format(url=url),
+                causa=causa,  # type: ignore[arg-type]
+                detalhe=_limpar(str(e), segredos),
+            )
+        n = len([ref for ref in refs if ref != "HEAD"])
+        conteudo = (
+            (f"{n} ramo ou tag." if n == 1 else f"{n} ramos e tags.")
+            if n
+            else "o repositório está vazio e recebe o primeiro envio no próximo aceite."
+        )
+        return ResultadoTeste(
+            ok=True,
+            latencia_ms=_ms(inicio),
+            mensagem=f"O Estúdio acessou {url} em {_ms(inicio)} ms: {conteudo}",
+        )
+
     def _registrar_teste(self, usuario: Usuario, acao: str, alvo: str, r: ResultadoTeste) -> None:
         self.auditoria.registrar(
             usuario.login,
@@ -859,6 +976,46 @@ class ConfiguracaoStore:
 
         self._alterar(usuario, f"custos:preco:{modelo}", mudar)
 
+    def salvar_repositorio(
+        self,
+        usuario: Usuario,
+        *,
+        provedor: str,
+        modelo_url: str,
+        push_no_aceite: bool,
+        usuario_git: str = "",
+        credencial: str | None = None,
+        remover_credencial: bool = False,
+    ) -> None:
+        """Credencial: texto troca, `remover_credencial` apaga, nenhum dos dois mantém a salva."""
+        if provedor != "nenhum" and provedor not in repo.PROVEDORES_GIT:
+            raise ErroConfiguracao(f"provedor de repositório desconhecido: {provedor!r}", campo="provedor")
+        modelo = repo.validar_modelo(modelo_url) if provedor != "nenhum" or modelo_url.strip() else ""
+        usuario_git = usuario_git.strip() if provedor == "generico" else ""
+        if ":" in usuario_git or any(c.isspace() for c in usuario_git):
+            raise ErroConfiguracao("o usuário não pode ter dois-pontos nem espaços", campo="usuario_git")
+        token = (credencial or "").strip()
+
+        def mudar(doc: Documento) -> dict[str, object]:
+            antes = doc.repositorio
+            depois = antes.model_copy(
+                update={
+                    "provedor": provedor,
+                    "modelo_url": modelo,
+                    "usuario": usuario_git,
+                    "push_no_aceite": push_no_aceite,
+                }
+            )
+            mudou = "mantida"
+            if token:
+                depois.credencial, mudou = self._cofre_aberto().cifrar(token), "trocada"
+            elif remover_credencial and antes.credencial is not None:
+                depois.credencial, mudou = None, "removida"
+            doc.repositorio = depois
+            return {"antes": antes.resumo(), "depois": depois.resumo(), "credencial": mudou}
+
+        self._alterar(usuario, "repositorio", mudar)
+
     def _aplicar(
         self,
         desc: Descritor,
@@ -917,6 +1074,11 @@ def _validar_campo(desc: Descritor, nome: str, tipo: str, opcoes: list[str], val
             ) from None
     elif tipo == "selecao" and valor not in opcoes:
         raise ErroConfiguracao(f"{desc.rotulo}: {rotulo} aceita {', '.join(opcoes)}", campo=nome)
+
+
+def _frase(texto: str) -> str:
+    texto = texto.strip().rstrip(".")
+    return f"{texto[:1].upper()}{texto[1:]}."
 
 
 def _ms(inicio: float) -> int:
