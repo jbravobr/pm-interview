@@ -81,6 +81,7 @@ ACOES: dict[str, str] = {
     "config.alterar": "Configuração alterada",
     "config.testar_llm": "Teste do modelo de linguagem",
     "config.testar_conexao": "Teste de conexão",
+    "config.testar_repositorio": "Teste do repositório Git",
     "auth.login": "Entrada no Estúdio",
     "auth.login_falhou": "Entrada recusada",
     "auth.logout": "Saída do Estúdio",
@@ -302,6 +303,11 @@ def _config_alterar(d: Mapping[str, object], e: EventoAuditoria) -> str:
         )
     if "de" in d and "para" in d:
         return f"De {d['de'] or '—'} para {d['para']}"
+    if e.alvo == "permissoes" and isinstance(d.get("depois"), list):
+        return f"Permissões: {len(d.get('antes') or [])} linha(s) antes, {len(d['depois'])} depois"
+    if e.alvo == "repositorio" and isinstance(d.get("depois"), dict):
+        antes, depois = d.get("antes") or {}, d["depois"]
+        return f"Repositório: {antes.get('provedor', '—')} para {depois.get('provedor')}; credencial {d.get('credencial')}"
     campos = ", ".join(sorted(d)) or "sem campos"
     return f"{e.alvo or 'Configuração'}: {campos}"
 
@@ -361,6 +367,7 @@ RESUMOS: dict[str, Callable[[Mapping[str, object], EventoAuditoria], str]] = {
     "config.alterar": _config_alterar,
     "config.testar_llm": _config_teste,
     "config.testar_conexao": _config_teste,
+    "config.testar_repositorio": _config_teste,
     "auth.login": _login,
     "auth.login_falhou": _login_falhou,
     "auth.logout": _logout,
@@ -392,7 +399,14 @@ _ROTAS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"^PRG-\d{4}$"), "perguntas"),
 )
 _TRANSCRICAO = re.compile(r"^TRN-\d{4}$")
-_ABA_CONFIG = {"llm": "llm", "conexao": "conexoes", "publicacao": "conexoes", "custos": "custos"}
+_ABA_CONFIG = {
+    "llm": "llm",
+    "conexao": "conexoes",
+    "publicacao": "conexoes",
+    "custos": "custos",
+    "repositorio": "repositorio",
+    "permissoes": "permissoes",
+}
 _RELACIONADOS = (
     "decisao_id",
     "decisao_anterior",

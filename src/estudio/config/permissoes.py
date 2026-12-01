@@ -70,6 +70,8 @@ def _valor(c: Concessao, linha: int, modo: str) -> str:
         opcoes = ", ".join(ROTULOS_QUEM[t].lower() for t in QUEM_POR_MODO[modo])
         raise recusar(f"{_NOME_DO_MODO[modo]}, use {opcoes}")
     valor = c.valor.strip()
+    if not valor:
+        raise recusar(f"preencha {ROTULOS_QUEM[c.tipo].lower()}, ou desmarque os papéis")
     if c.tipo == "login" and not _LOGIN.match(valor := valor.lower()):
         raise recusar("o login usa letras minúsculas, números e hífen, como maria-silva")
     if c.tipo in ("grupo", "usuario") and not _GUID.match(valor := valor.lower()):
@@ -83,12 +85,18 @@ def _valor(c: Concessao, linha: int, modo: str) -> str:
     return valor
 
 
-def validar(concessoes: Sequence[Concessao], *, modo: str, base: Sequence[Concessao]) -> list[Concessao]:
+def validar(
+    concessoes: Sequence[Concessao],
+    *,
+    modo: str,
+    base: Sequence[Concessao],
+    linhas: Sequence[int] | None = None,
+) -> list[Concessao]:
     """As concessões do modo, normalizadas. Recusa a que deixaria o Estúdio sem admin ou sem aprovador, contando as
-    da instalação (`base`)."""
+    da instalação (`base`). `linhas`: o número de cada concessão na tela, para a mensagem de erro."""
     validas: list[Concessao] = []
     vistos: set[tuple[str, str]] = set()
-    for linha, c in enumerate(concessoes, start=1):
+    for linha, c in zip(linhas or range(1, len(concessoes) + 1), concessoes, strict=True):
         valor = _valor(c, linha, modo)
         if (c.tipo, valor) in vistos:
             raise ErroConfiguracao(

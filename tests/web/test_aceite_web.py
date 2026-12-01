@@ -10,7 +10,7 @@ from core.conftest import rejeitar_conflitos
 from fastapi.testclient import TestClient
 
 from estudio.connectors import ConfiguracaoConectores
-from estudio.domain.models import StatusEntrevista, StatusRequisito
+from estudio.domain.models import Papel, StatusEntrevista, StatusRequisito, Usuario
 from estudio.llm import ConfiguracaoLLM
 from estudio.pipeline.desfecho import sha256
 from estudio.servicos import Arquivo
@@ -154,3 +154,23 @@ def test_confirmar_com_o_desfecho_de_uma_tela_velha_e_recusado(tmp_path):
     atual = _sha_da_tela(nav.get(f"{base}/confirmar").text)
     assert nav.post(f"{base}/confirmar", {"desfecho": atual}).status_code == 200
     assert ws.ler_entrevista("ENT-0001").status is StatusEntrevista.ENTENDIMENTO_CONFIRMADO
+
+
+def test_push_no_aceite_desligado_diz_que_fica_local_e_mantem_o_botao_de_enviar(tmp_path):
+    app, _, _, nav, base = _confirmada(tmp_path / "dados")
+    admin = Usuario(login="admin", nome="Administração", papeis=frozenset({Papel.ADMIN}))
+    app.state.estudio.configuracao.salvar_repositorio(
+        admin,
+        provedor="generico",
+        modelo_url="http://127.0.0.1:9/{projeto}.git",
+        credencial="x",
+        push_no_aceite=False,
+    )
+    assert "O envio automático está desligado" in unescape(nav.get(f"{base}/aceitar").text)
+
+    t, _ = concluir(nav, app, nav.post(f"{base}/aceitar", follow_redirects=False))
+
+    assert t.resultado["envio"] == "pendente" and "O envio automático está desligado" in t.mensagem
+    tela = unescape(nav.get(f"{base}/aceitar").text)
+    assert "O envio automático está desligado" in tela
+    assert f'action="{base}/enviar"' in tela and "Enviar ao repositório remoto" in tela

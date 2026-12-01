@@ -994,10 +994,11 @@ class ConfiguracaoStore:
         *,
         modo: str,
         base: Sequence[perm.Concessao],
+        linhas: Sequence[int] | None = None,
     ) -> None:
         """Troca as concessões do `modo`; as do outro modo de login ficam guardadas. `base`: as da instalação."""
         _exigir_admin(usuario)
-        novas = perm.validar(concessoes, modo=modo, base=base)
+        novas = perm.validar(concessoes, modo=modo, base=base, linhas=linhas)
 
         def mudar(doc: Documento) -> dict[str, object]:
             antes = perm.do_modo(doc.permissoes, modo)

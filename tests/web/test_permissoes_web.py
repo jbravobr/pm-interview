@@ -2,8 +2,16 @@
 
 from __future__ import annotations
 
+from fastapi.testclient import TestClient
+
 from estudio.config.permissoes import Concessao
+from estudio.connectors import ConfiguracaoConectores
 from estudio.domain.models import Papel, Usuario
+from estudio.llm import ConfiguracaoLLM
+from estudio.web.app import criar_app
+from estudio.web.config import ConfiguracaoWeb
+
+from .conftest import Navegador
 
 ADMIN = Usuario(login="admin", nome="Administração", papeis=frozenset({Papel.ADMIN}))
 
@@ -39,3 +47,84 @@ def test_permissao_salva_nao_tira_o_papel_da_instalacao(app, nav):
     nav.entrar("admin")
 
     assert nav.get("/configuracoes/llm").status_code == 200
+
+
+# ---------- tela de permissões ----------
+
+
+def _linhas(*linhas: dict[str, str]) -> dict[str, str]:
+    form = {"linhas": str(len(linhas))}
+    for n, linha in enumerate(linhas, start=1):
+        form |= {f"linha-{n}-{k}": v for k, v in linha.items()}
+    return form
+
+
+def test_tela_mostra_a_instalacao_explica_os_papeis_e_quando_valem(nav):
+    nav.entrar("admin")
+
+    tela = nav.get("/configuracoes/permissoes").text
+
+    assert "Definidas na instalação" in tela and "ESTUDIO_USUARIOS_DEV" in tela
+    for login in ("ana", "bruno", "carla", "admin"):
+        assert f"<code>{login}</code>" in tela
+    assert "próximo login" in tela
+    assert (
+        "Quem participou de uma entrevista não pode aceitá-la, nem quem tem o papel de administração" in tela
+    )
+
+
+def test_so_admin_abre_e_salva_permissoes(nav):
+    nav.entrar("carla")
+    assert nav.get("/configuracoes/permissoes").status_code == 403
+    assert nav.post("/configuracoes/permissoes", _linhas({"valor": "x1", "area": "sim"})).status_code == 403
+
+
+def test_salvar_inclui_e_remove_linhas_e_audita(app, nav):
+    nav.entrar("admin")
+
+    r = nav.post(
+        "/configuracoes/permissoes",
+        _linhas({"valor": "diego", "area": "sim", "aprovador": "sim"}, {"valor": ""}),
+        follow_redirects=False,
+    )
+
+    assert r.status_code == 303
+    store = app.state.estudio.configuracao
+    assert [(c.valor, sorted(c.papeis)) for c in store.permissoes()] == [("diego", ["aprovador", "area"])]
+    nav.post("/configuracoes/permissoes", _linhas({"valor": "diego", "area": "sim", "remover": "sim"}))
+    assert store.permissoes() == []
+    eventos = [e for e in store.auditoria.consultar(acao="config.alterar") if e.alvo == "permissoes"]
+    assert len(eventos) == 2 and eventos[-1].detalhes["depois"] == []
+
+
+def test_configuracao_sem_aprovador_e_recusada_na_tela(tmp_path):
+    cfg = ConfiguracaoWeb(_env_file=None, dados=tmp_path, modo_dev=True, usuarios_dev="admin=admin,ana=area")
+    app = criar_app(
+        cfg,
+        llm=ConfiguracaoLLM(provedor="fake"),
+        conectores=ConfiguracaoConectores(_env_file=None, fontes=["fake"], rastreador="fake", wiki="fake"),
+    )
+    nav = Navegador(TestClient(app))
+    nav.entrar("admin")
+
+    r = nav.post("/configuracoes/permissoes", _linhas({"valor": "diego", "area": "sim"}))
+
+    assert r.status_code == 400 and "Nada foi salvo" in r.text
+    assert "Ninguém ficaria com o papel Aprovador" in r.text
+    assert app.state.estudio.configuracao.permissoes() == []
+    assert (
+        nav.post("/configuracoes/permissoes", _linhas({"valor": "diego", "aprovador": "sim"})).status_code
+        == 200
+    )
+
+
+def test_linha_invalida_volta_destacada_com_o_que_foi_digitado(nav):
+    nav.entrar("admin")
+
+    r = nav.post(
+        "/configuracoes/permissoes",
+        _linhas({"valor": "ok-1", "area": "sim", "remover": "sim"}, {"valor": "Maria Silva", "area": "sim"}),
+    )
+
+    assert r.status_code == 400 and "Linha 2: o login usa letras minúsculas" in r.text
+    assert 'value="Maria Silva"' in r.text and 'aria-invalid="true"' in r.text

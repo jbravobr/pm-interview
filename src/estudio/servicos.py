@@ -805,7 +805,6 @@ class Estudio:
         )
         ws = Workspace(self.raiz / "workspaces", projeto.id)
         ws.criar(projeto, usuario)
-        ws.alinhar_origin(self.repositorio().url(projeto.id))
         self._registrar(
             ws,
             usuario,
@@ -813,6 +812,7 @@ class Estudio:
             alvo=projeto.id,
             detalhes={"nome": nome, "segmento": projeto.segmento.value, "produtos": produtos},
         )
+        ws.alinhar_origin(self.repositorio().url(projeto.id))
         return projeto
 
     def criar_entrevista(

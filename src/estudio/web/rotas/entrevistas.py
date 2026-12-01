@@ -738,6 +738,7 @@ def aceitar_tela(
             "aceite": aceite,
             "diagramas": [ws.ler_diagrama(d) for d in aceite.diagramas] if aceite else [],
             "envio": estudio.situacao_envio(projeto_id, entrevista_id) if aceite else None,
+            "envio_automatico": estudio.repositorio().push_no_aceite,
             "pode_enviar": "enviar" in eventos,
             "tarefa_ativa": request.app.state.tarefas.ativa(projeto_id),
         },
@@ -792,7 +793,7 @@ def aceitar(
         a = r.aceite
         return Resultado(
             f"Entrevista aceita: {len(r.aprovados)} requisito(s) aprovado(s), {len(a.diagramas)} diagrama(s) "
-            f"definitivo(s) e a tag {a.tag}. {texto_envio(r.envio)}",
+            f"definitivo(s) e a tag {a.tag}. {texto_envio(r.envio, estudio.repositorio().push_no_aceite)}",
             tela,
             {
                 "ok": r.envio.estado is not EstadoEnvio.FALHOU,
@@ -885,7 +886,8 @@ def publicar(
     def trabalho() -> Resultado:
         pub = estudio.publicar(usuario, projeto_id, entrevista_id, chave_rastreador=f.chave_rastreador)
         return Resultado(
-            f"{len(pub.requisitos)} requisito(s) publicado(s) no rastreador e na wiki. {texto_envio(pub.envio)}",
+            f"{len(pub.requisitos)} requisito(s) publicado(s) no rastreador e na wiki. "
+            f"{texto_envio(pub.envio, estudio.repositorio().push_no_aceite)}",
             _base(projeto_id, entrevista_id) + "/publicar",
             {"requisitos": pub.requisitos, "envio": pub.envio.estado.value},
         )
