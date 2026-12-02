@@ -402,20 +402,32 @@ def test_ciclo_cujo_modelo_repete_ids_dos_vigentes_e_analisado_sem_nova_chamada(
 
 
 @pytest.mark.parametrize(
-    ("ligacao", "erro"),
+    ("ligacao", "fica", "aviso"),
     [
-        ({"pergunta": "PRG-0002", "vigentes": ["RF-0007"]}, "RF-0007 não está em requisitos_vigentes"),
-        ({"pergunta": "PRG-0099", "vigentes": ["RF-0001"]}, "PRG-0099 não está entre as perguntas"),
+        (
+            {"pergunta": "PRG-0002", "vigentes": ["RF-0007"]},
+            [],
+            "ligação de PRG-0002 descartada: RF-0007 fora de requisitos_vigentes",
+        ),
+        (
+            {"pergunta": "PRG-0099", "vigentes": ["RF-0001"]},
+            [],
+            "ligação de PRG-0099 descartada: a pergunta não está nesta resposta",
+        ),
+        (
+            {"pergunta": "PRG-0001", "vigentes": ["RF-0001", "RF-0007"]},
+            [{"pergunta": "PRG-0001", "vigentes": ["RF-0001"]}],
+            "vigente RF-0007 descartado da ligação de PRG-0001: fora de requisitos_vigentes",
+        ),
     ],
 )
-def test_ligacao_fora_dos_vigentes_ou_das_perguntas_sai_com_aviso_e_as_perguntas_ficam(ligacao, erro):
+def test_ligacao_fora_dos_vigentes_ou_das_perguntas_sai_com_aviso_e_as_perguntas_ficam(ligacao, fica, aviso):
     valida = {"pergunta": "PRG-0002", "vigentes": ["RF-0001"]}
     bruto = _bruto_com_ligacoes([valida, ligacao])
 
     assert bruto.perguntas and bruto.falhas == []
-    assert [lig.model_dump() for lig in bruto.ligacoes] == [valida]
-    (aviso,) = bruto.avisos
-    assert erro in aviso
+    assert [lig.model_dump() for lig in bruto.ligacoes] == [valida, *fica]
+    assert bruto.avisos == [aviso]
     assert aviso in consolidar(bruto, proximo_id=lambda p: f"{p}-0009", renderizar=renderizar_falso).avisos
 
 

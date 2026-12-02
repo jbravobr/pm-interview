@@ -151,13 +151,24 @@ def erros_das_ligacoes(saida: SaidaPerguntas, vigentes: Collection[str]) -> list
 
 def podar_ligacoes(saida: SaidaPerguntas, vigentes: Collection[str]) -> tuple[SaidaPerguntas, list[str]]:
     perguntas = {p.id for p in saida.perguntas}
-    validas = [
-        lig.model_copy(update={"vigentes": [v for v in lig.vigentes if v in vigentes]})
-        for lig in saida.ligacoes
-        if lig.pergunta in perguntas
-    ]
-    avisos = [f"{e}; ligação descartada" for e in erros_das_ligacoes(saida, vigentes)]
-    return saida.model_copy(update={"ligacoes": [lig for lig in validas if lig.vigentes]}), avisos
+    validas: list[Ligacao] = []
+    avisos: list[str] = []
+    for lig in saida.ligacoes:
+        ficam = [v for v in lig.vigentes if v in vigentes]
+        fora = [v for v in lig.vigentes if v not in vigentes]
+        if lig.pergunta not in perguntas:
+            avisos.append(f"ligação de {lig.pergunta} descartada: a pergunta não está nesta resposta")
+        elif not ficam:
+            avisos.append(
+                f"ligação de {lig.pergunta} descartada: {', '.join(fora)} fora de requisitos_vigentes"
+            )
+        else:
+            avisos += [
+                f"vigente {v} descartado da ligação de {lig.pergunta}: fora de requisitos_vigentes"
+                for v in fora
+            ]
+            validas.append(lig.model_copy(update={"vigentes": ficam}))
+    return saida.model_copy(update={"ligacoes": validas}), avisos
 
 
 def contexto_vigentes(vigentes: Sequence[Requisito]) -> list[dict]:
