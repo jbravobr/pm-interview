@@ -975,14 +975,15 @@ class Estudio:
     def conversas(self) -> Conversas:
         return Conversas(self.raiz / "conversas", self.relogio)
 
+    def _conversa(self, ws: Workspace, entrevista_id: str) -> Conversa:
+        return conversa_de(self.conversas.ler(ws, entrevista_id))
+
     def conversa(self, projeto_id: str, entrevista_id: str) -> Conversa:
-        ws = self.workspace(projeto_id)
-        with ws.exclusivo():
-            return conversa_de(self.conversas.ler(ws.slug, entrevista_id))
+        return self._conversa(self.workspace(projeto_id), entrevista_id)
 
     def _turno(self, ws: Workspace, usuario: Usuario, entrevista_id: str, turno: Turno) -> Conversa:
         with ws.exclusivo():
-            c = aplicar(conversa_de(self.conversas.ler(ws.slug, entrevista_id)), turno, usuario.papeis)
+            c = aplicar(self._conversa(ws, entrevista_id), turno, usuario.papeis)
             self.conversas.acrescentar(ws, usuario.login, entrevista_id, turno)
         return c
 
@@ -1024,7 +1025,7 @@ class Estudio:
                 texto=intencao_redigida.texto,
                 pii_removidas=intencao_redigida.total,
             )
-            aplicar(conversa_de(self.conversas.ler(ws.slug, entrevista.id)), abertura, usuario.papeis)
+            aplicar(self._conversa(ws, entrevista.id), abertura, usuario.papeis)
             entrevista = entrevista.model_copy(update={"status": novo})
             with ws.transacao(
                 usuario, f"entrevista({entrevista.id}): abre a conversa com o entrevistador"
@@ -1053,7 +1054,7 @@ class Estudio:
         ws = self.workspace(projeto_id)
         turno = TurnoEnquadramento(ts=self.relogio(), por=usuario.login, enquadramento=enquadramento)
         with ws.exclusivo():
-            aplicar(conversa_de(self.conversas.ler(ws.slug, entrevista_id)), turno, usuario.papeis)
+            aplicar(self._conversa(ws, entrevista_id), turno, usuario.papeis)
             entrevista = ws.ler_entrevista(entrevista_id).model_copy(
                 update=enquadramento.model_dump(include={"titulo", "area", "produto", "segmento"})
             )
@@ -1148,7 +1149,7 @@ class Estudio:
     def _expirar(self, projeto_id: str, entrevista_id: str, agora: datetime) -> bool:
         ws = self.workspace(projeto_id)
         with ws.exclusivo():
-            c = conversa_de(self.conversas.ler(ws.slug, entrevista_id))
+            c = self._conversa(ws, entrevista_id)
             fim = expira_em(c, self.prazo_conversa)
             entrevista = ws.ler_entrevista(entrevista_id)
             if fim is None or fim > agora or entrevista.status is not StatusEntrevista.EM_ENTREVISTA:
@@ -1186,8 +1187,7 @@ class Estudio:
         ws = self.workspace(projeto_id)
         ENTREVISTA.disparar(ws.ler_entrevista(entrevista_id).status, "analisar_conversa", usuario.papeis)
         with ws.exclusivo():
-            self.conversas.conferir(ws, entrevista_id)
-            c = conversa_de(self.conversas.ler(ws.slug, entrevista_id))
+            c = self._conversa(ws, entrevista_id)
             if c.status is not StatusConversa.SUFICIENTE:
                 raise TransicaoInvalida(
                     "a conversa ainda não terminou: a análise começa quando você concorda em encerrar"

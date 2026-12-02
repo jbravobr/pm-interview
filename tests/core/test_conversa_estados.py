@@ -135,5 +135,5 @@ def test_ilustracao_nao_muda_quem_fala_agora():
 def test_conversa_gravada_e_lida_de_volta_pelo_mesmo_redutor(ws, conversas):
     for t in (ABERTURA, PROPOSTA, CONFIRMA, _pergunta()):
         conversas.acrescentar(ws, "ana", "ENT-0001", t)
-    c = conversa_de(conversas.ler(ws.slug, "ENT-0001"))
+    c = conversa_de(conversas.ler(ws, "ENT-0001"))
     assert (c.status, c.aguardando, c.enquadramento) == (C.ELICITANDO, False, ENQ)

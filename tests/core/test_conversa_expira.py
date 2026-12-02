@@ -91,7 +91,7 @@ def test_conversa_parada_alem_do_prazo_expira_e_a_entrevista_volta_a_criada(estu
 
     estudio.iniciar_conversa(ana, pid, "Recomeço a conversa com a intenção de novo.", ent)
     estudio.responder_conversa(ana, pid, ent)
-    estudio.conversas.conferir(ws, ent)
+    estudio.conversas.ler(ws, ent)
     assert estudio.conversa(pid, ent).status is StatusConversa.ENQUADRANDO
 
 

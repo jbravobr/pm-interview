@@ -28,7 +28,8 @@ from estudio.pipeline.conversa import transcricao_da_conversa
 from estudio.pipeline.fontes import verificar_requisitos
 from estudio.pipeline.tarefas import SaidaIlustrar
 from estudio.servicos import AcessoNegado, Estudio
-from estudio.store.conversas import ConversaAdulterada
+from estudio.store.auditoria import LogAuditoria
+from estudio.store.conversas import ACAO_TURNO, ConversaAdulterada
 from estudio.tarefas import FalhaTarefa, FilaTurnos, SituacaoTurno
 
 from .conftest import AGORA, renderizar_falso
@@ -391,3 +392,73 @@ def test_modelo_invalido_volta_com_os_erros_do_desenho(tmp_path, ana, corrige):
         with pytest.raises(SaidaInvalida):
             estudio.ilustrar_conversa(ana, pid, ent)
         assert estudio.conversa(pid, ent).ilustracoes == []
+
+
+def _cair_no_proximo_turno(monkeypatch) -> None:
+    original = LogAuditoria.registrar
+    armado = [True]
+
+    def registrar(self, usuario, acao, **kw):
+        if armado[0] and acao == ACAO_TURNO:
+            armado[0] = False
+            raise OSError("queda entre a linha da conversa e o evento da auditoria")
+        return original(self, usuario, acao, **kw)
+
+    monkeypatch.setattr(LogAuditoria, "registrar", registrar)
+
+
+def test_queda_entre_a_fala_e_o_evento_descarta_a_fala_sem_chamar_o_entrevistador(
+    estudio, ana, pid, monkeypatch
+):
+    ent = _elicitando(estudio, ana, pid)
+    _cair_no_proximo_turno(monkeypatch)
+    with pytest.raises(OSError):
+        estudio.falar(ana, pid, ent, "Fala que caiu antes do evento.")
+    chamadas = list(estudio.llm.chamadas)
+    assert estudio.responder_conversa(ana, pid, ent) is None
+    assert estudio.llm.chamadas == chamadas
+    assert not estudio.conversa(pid, ent).aguardando
+    estudio.falar(ana, pid, ent, FALAS[0])
+    assert isinstance(estudio.responder_conversa(ana, pid, ent), TurnoPergunta)
+
+
+def test_queda_no_encerramento_deixa_encerrar_de_novo_e_analisar(estudio, ana, pid, monkeypatch):
+    ent = _elicitando(estudio, ana, pid)
+    for texto in FALAS:
+        estudio.falar(ana, pid, ent, texto)
+        estudio.responder_conversa(ana, pid, ent)
+    _cair_no_proximo_turno(monkeypatch)
+    with pytest.raises(OSError):
+        estudio.encerrar_conversa(ana, pid, ent)
+    assert estudio.conversa(pid, ent).propoe_encerrar
+    estudio.encerrar_conversa(ana, pid, ent)
+    estudio.analisar_conversa(ana, pid, ent)
+    assert estudio.workspace(pid).ler_entrevista(ent).status is StatusEntrevista.ANALISADA
+
+
+def test_gravacao_interrompida_no_meio_da_linha_nao_derruba_a_conversa(estudio, ana, pid):
+    ent = _elicitando(estudio, ana, pid)
+    with estudio.conversas.arquivo(pid, ent).open("ab") as f:
+        f.write(b'{"tipo":"fala","ts":"2026-12-01T10:00:00Z","por":"ana"')
+    c = estudio.conversa(pid, ent)
+    assert (c.status, c.aguardando) == (StatusConversa.ELICITANDO, False)
+    estudio.falar(ana, pid, ent, FALAS[0])
+    assert isinstance(estudio.responder_conversa(ana, pid, ent), TurnoPergunta)
+
+
+@pytest.mark.parametrize("estrago", ["conteudo", "linha apagada"])
+def test_conversa_que_nao_confere_nao_paga_a_chamada_do_entrevistador(estudio, ana, pid, estrago):
+    ent = _elicitando(estudio, ana, pid)
+    estudio.falar(ana, pid, ent, FALAS[0])
+    estudio.responder_conversa(ana, pid, ent)
+    estudio.falar(ana, pid, ent, FALAS[2])
+    arquivo = estudio.conversas.arquivo(pid, ent)
+    linhas = arquivo.read_bytes().splitlines(keepends=True)
+    if estrago == "conteudo":
+        arquivo.write_bytes(b"".join(linhas).replace(b"dois dias", b"dez dias"))
+    else:
+        arquivo.write_bytes(b"".join(linhas[:-3] + linhas[-1:]))
+    chamadas = list(estudio.llm.chamadas)
+    with pytest.raises(ConversaAdulterada):
+        estudio.responder_conversa(ana, pid, ent)
+    assert estudio.llm.chamadas == chamadas
