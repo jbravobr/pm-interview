@@ -122,6 +122,7 @@ def iniciar(
     estudio: EstudioDep,
 ) -> Response:
     exigir_projeto_livre(request, projeto_id)
+    _exigir_vez(request, projeto_id, entrevista_id)
     f: NovaConversa = campos(request, NovaConversa)
     estudio.abrir_conversa(usuario, projeto_id, entrevista_id, f.intencao)
     _responder(request, usuario, estudio, projeto_id, entrevista_id)

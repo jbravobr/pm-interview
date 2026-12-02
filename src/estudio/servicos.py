@@ -1002,9 +1002,17 @@ class Estudio:
     def conversa(self, projeto_id: str, entrevista_id: str) -> Conversa:
         return self._conversa(self.workspace(projeto_id), entrevista_id)
 
-    def _turno(self, ws: Workspace, usuario: Usuario, entrevista_id: str, turno: Turno) -> Conversa:
+    def _turno(
+        self, ws: Workspace, usuario: Usuario, entrevista_id: str, turno: Turno, base: Conversa | None = None
+    ) -> Conversa:
         with ws.exclusivo():
-            c = aplicar(self._conversa(ws, entrevista_id), turno, usuario.papeis)
+            atual = self._conversa(ws, entrevista_id)
+            if base is not None and atual.turnos != base.turnos:
+                raise TurnoForaDeOrdem(
+                    f"a conversa de {entrevista_id} mudou enquanto o entrevistador respondia: a resposta foi "
+                    "descartada"
+                )
+            c = aplicar(atual, turno, usuario.papeis)
             self.conversas.acrescentar(ws, usuario.login, entrevista_id, turno)
         return c
 
@@ -1137,7 +1145,7 @@ class Estudio:
                 propoe_encerrar=s.basta,
                 ilustrar=s.ilustrar,
             )
-        self._turno(ws, usuario, entrevista_id, turno)
+        self._turno(ws, usuario, entrevista_id, turno, base=c)
         return turno
 
     def ilustrar_conversa(self, usuario: Usuario, projeto_id: str, entrevista_id: str) -> TurnoIlustracao:
@@ -1153,7 +1161,7 @@ class Estudio:
             dominio=self.dominio,
         )
         turno = TurnoIlustracao(ts=self.relogio(), legenda=s.legenda, diagrama=s.diagrama)
-        self._turno(ws, usuario, entrevista_id, turno)
+        self._turno(ws, usuario, entrevista_id, turno, base=c)
         return turno
 
     def conversas_em_andamento(self, projeto_id: str) -> list[ConversaEmAndamento | ConversaSemLeitura]:

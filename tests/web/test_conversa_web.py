@@ -356,3 +356,23 @@ def test_so_o_admin_ve_e_usa_o_descarte_da_conversa(nav: Navegador, app):
     assert ws.ler_entrevista("ENT-0001").status is StatusEntrevista.CRIADA
     nav.entrar("ana")
     assert f'action="{CONVERSA}/iniciar"' in nav.get(CONVERSA).text
+
+
+def test_abrir_conversa_com_resposta_velha_em_andamento_e_recusado(nav: Navegador, app):
+    nav.entrar("ana")
+    _projeto(nav)
+    nav.post(
+        f"{BASE}/entrevistas",
+        data={"titulo": "Renovação", "area": "Crédito PJ", "produto": "capital de giro", "segmento": "PJ",
+              "data": "2026-11-30"},
+    )  # fmt: skip
+    solta = threading.Event()
+    app.state.conversas.submeter("credito-pj/ENT-0001", lambda: solta.wait(5))
+    try:
+        r = nav.post(f"{CONVERSA}/iniciar", data={"intencao": INTENCAO}, follow_redirects=False)
+        assert r.status_code == 409 and "Aguarde o entrevistador" in unescape(r.text)
+    finally:
+        solta.set()
+        _esperar(app)
+    ws = app.state.estudio.workspace("credito-pj")
+    assert ws.ler_entrevista("ENT-0001").status is StatusEntrevista.CRIADA

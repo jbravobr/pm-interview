@@ -1,3 +1,4 @@
+import threading
 from datetime import timedelta
 from pathlib import Path
 
@@ -6,7 +7,9 @@ import pytest
 from estudio.connectors import Conectores
 from estudio.connectors.fake import RastreadorFake, WikiFake
 from estudio.domain.models import Segmento, StatusConversa, StatusEntrevista, TurnoAbertura
+from estudio.domain.states import TransicaoInvalida
 from estudio.llm.fake import LLMFake
+from estudio.pipeline.conversa import TurnoForaDeOrdem
 from estudio.servicos import PRAZO_CONVERSA, ConversaSemLeitura, Estudio
 from estudio.store.conversas import ACAO_APAGADA, Conversas
 
@@ -209,3 +212,41 @@ def test_conversa_que_nao_chegou_a_abrir_aparece_e_expira_contando_da_criacao(
     assert ws.ler_entrevista(e.id).status is StatusEntrevista.CRIADA
     estudio.abrir_conversa(ana, pid, e.id, INTENCAO)
     assert estudio.conversa(pid, e.id).aguardando
+
+
+def test_resposta_da_conversa_que_expirou_nao_cai_na_conversa_nova(estudio, ana, pid, relogio):
+    llm, porta, entrou = estudio.llm, threading.Event(), threading.Event()
+
+    class Lento:
+        info = llm.info
+
+        def gerar_json(self, *a):
+            entrou.set()
+            porta.wait(10)
+            return llm.gerar_json(*a)
+
+    estudio.llm = Lento()
+    ent = estudio.iniciar_conversa(
+        ana, pid, "Quero que o cliente PF conteste a compra do cartão pelo app."
+    ).id
+    erros: list[TransicaoInvalida] = []
+
+    def responder() -> None:
+        try:
+            estudio.responder_conversa(ana, pid, ent)
+        except TransicaoInvalida as e:
+            erros.append(e)
+
+    velho = threading.Thread(target=responder)
+    velho.start()
+    try:
+        assert entrou.wait(5)
+        relogio.agora = AGORA + 2 * PRAZO_CONVERSA
+        assert estudio.expirar_conversas() == [(pid, ent)]
+        estudio.abrir_conversa(ana, pid, ent, INTENCAO)
+    finally:
+        porta.set()
+        velho.join(10)
+    assert [type(e) for e in erros] == [TurnoForaDeOrdem]
+    c = estudio.conversa(pid, ent)
+    assert [t.tipo for t in c.turnos] == ["abertura"] and "renove o capital de giro" in c.intencao
