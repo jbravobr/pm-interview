@@ -844,3 +844,37 @@ def test_descarte_com_a_pagina_que_nao_mostrou_a_ultima_fala_e_recusado(app, mon
     assert r.status_code == 409 and "mudou desde que a página foi aberta" in unescape(r.text)
     assert estudio.conversa("credito-pj", "ENT-0001") == antes
     assert estudio.workspace("credito-pj").ler_entrevista("ENT-0001").status is StatusEntrevista.EM_ENTREVISTA
+
+
+def test_resposta_pedida_entre_o_turno_e_a_conversa_mostra_espera_e_nao_falta_de_resposta(app, monkeypatch):
+    ana, bruno = Navegador(TestClient(app)), Navegador(TestClient(app))
+    ana.entrar("ana")
+    _ate_elicitar(ana, app)
+    bruno.entrar("bruno")
+    pagina_da_ana = ana.get(CONVERSA).text
+    estudio = app.state.estudio
+    porta = threading.Event()
+    responder = estudio.responder_conversa
+
+    def segurar(*a, **kw):
+        porta.wait(10)
+        return responder(*a, **kw)
+
+    monkeypatch.setattr(estudio, "responder_conversa", segurar)
+    ler = type(estudio).conversa
+
+    def deixar_a_fala_entrar_e_ler(self, projeto_id, entrevista_id):
+        monkeypatch.setattr(type(estudio), "conversa", ler)
+        assert _na_conversa(ana, "falas", {"texto": FALAS[0]}, pagina_da_ana).status_code == 303
+        return ler(self, projeto_id, entrevista_id)
+
+    monkeypatch.setattr(type(estudio), "conversa", deixar_a_fala_entrar_e_ler)
+    try:
+        html = unescape(bruno.get(CONVERSA).text)
+        assert app.state.conversas.estado("credito-pj/ENT-0001").ativo
+    finally:
+        porta.set()
+    _esperar(app)
+    assert FALAS[0] in html
+    assert "O entrevistador não respondeu" not in html and "data-esperando" in html
+    assert f'action="{CONVERSA}/responder"' not in html

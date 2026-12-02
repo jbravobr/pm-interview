@@ -175,13 +175,15 @@ def conversa(
 ) -> Response:
     ws = estudio.workspace(projeto_id)
     ent = ws.ler_entrevista(entrevista_id)
-    turno = request.app.state.conversas.estado(_chave(projeto_id, entrevista_id))
+    chave = _chave(projeto_id, entrevista_id)
+    turno = request.app.state.conversas.estado(chave)
     versao_registrada = _versao_registrada(estudio, projeto_id, entrevista_id)
     try:
         c, ilegivel = estudio.conversa(projeto_id, entrevista_id), None
     except ConversaIlegivel as e:
         c, ilegivel = Conversa(), str(e)
-    vez = _vez(turno, c)
+    depois = request.app.state.conversas.estado(chave)
+    vez = _vez(depois if depois is not None and depois.ativo else turno, c)
     if formato == "json":
         return JSONResponse({"versao": vez.versao, "esperando": vez.situacao is Situacao.OCUPADO})
     eventos = CONVERSA.eventos(c.status, usuario.papeis)
