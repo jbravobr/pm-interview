@@ -395,6 +395,30 @@ def test_quem_demanda_no_ciclo_nao_aceita_a_dona_que_recebe_a_decisao_do_ciclo(
     assert rid in estudio.aceitar(aprovador, projeto, aceita).aprovados
 
 
+def test_resposta_do_ciclo_nao_muda_o_vigente_que_a_dona_rejeitou_depois_da_analise(
+    estudio, area, aprovador, ana, projeto, aceita, caplog
+):
+    ws = estudio.workspace(projeto)
+    (rid,) = [r.id for r in ws.listar_requisitos() if r.titulo == FALAS[0]]
+    ciclo = _analisada_por_chat(estudio, ana, projeto, FALAS_CICLO, ciclo_de=aceita)
+    (sobre,) = [p.id for p in ws.listar_perguntas(ciclo) if rid in p.afeta]
+    na_dona = next(p.id for p in ws.listar_perguntas(aceita) if rid in p.afeta)
+    estudio.alterar_resposta(area, projeto, na_dona, "2", "A área mudou de ideia.")
+    estudio.transicionar_requisito(area, projeto, rid, "rejeitar")
+    _responder_tudo(estudio, area, projeto, aceita, ws)
+    estudio.confirmar_entendimento(area, projeto, aceita)
+    estudio.aceitar(aprovador, projeto, aceita)
+    rejeitado = ws.ler_requisito(rid)
+    assert rejeitado.status is StatusRequisito.REJEITADO
+
+    estudio.iniciar_questionamento(area, projeto, ciclo)
+    _responder_tudo(estudio, area, projeto, ciclo, ws)
+
+    assert ws.ler_requisito(rid) == rejeitado
+    assert ws.ler_entrevista(aceita).status is StatusEntrevista.ACEITA
+    assert any(rid in m and sobre in m for m in caplog.messages)
+
+
 def _sugerida(pid, eid, categoria, status, decisao) -> Pergunta:
     return pergunta_de_rnf(
         pid, eid, RNFSugerido.model_validate({**SUGESTAO, "categoria_rnf": categoria}), []

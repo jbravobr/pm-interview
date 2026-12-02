@@ -1770,6 +1770,21 @@ class Estudio:
         if substituida is not None:
             ids += [r.id for r in ws.listar_requisitos() if substituida.id in r.decisoes and r.id not in ids]
         afetados = {a.id: a for a in (itens.get(i) or self.ler_item(ws, i) for i in ids) if a is not None}
+        origens = self._origens(ws)
+        for rejeitado in [
+            a
+            for a in afetados.values()
+            if isinstance(a, Requisito)
+            and a.status is StatusRequisito.REJEITADO
+            and entrevista_dona(a, *origens) != pergunta.entrevista_id
+        ]:
+            log.warning(
+                "%s: %s, de outra entrevista, está rejeitado e não muda pela decisão %s",
+                pergunta.id,
+                rejeitado.id,
+                decisao.id,
+            )
+            del afetados[rejeitado.id]
         inc = incorporar(
             decisao,
             list(afetados.values()),
