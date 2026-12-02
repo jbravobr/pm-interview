@@ -5,12 +5,15 @@ from datetime import timedelta
 from html import unescape
 
 from estudio.connectors import ConfiguracaoConectores
-from estudio.domain.models import StatusEntrevista
+from estudio.domain.models import Papel, Segmento, StatusEntrevista, Usuario
 from estudio.llm import ConfiguracaoLLM, ErroProvedor
+from estudio.servicos import Arquivo
+from estudio.tarefas import EstadoTarefa, Resultado
+from estudio.web import app as app_web
 from estudio.web.app import criar_app
 from estudio.web.config import ConfiguracaoWeb
 
-from .conftest import Navegador
+from .conftest import SAMPLES, Navegador
 from .test_fluxo import concluir
 
 INTENCAO = "Quero que o cliente PJ renove o capital de giro pelo app, sem ir à agência."
@@ -222,3 +225,76 @@ def test_conversa_ilegivel_nao_derruba_a_pagina_do_projeto_nem_a_da_conversa(nav
         html = unescape(conversa.text)
         assert "Conversa ilegível" in html and "não casa com a auditoria" in html
         assert 'name="texto"' not in html and f'action="{CONVERSA}/ilustrar"' not in html
+
+
+def test_expiracao_espera_a_tarefa_longa_do_projeto_terminar(tmp_path, monkeypatch):
+    monkeypatch.setattr(app_web, "INTERVALO_EXPIRACAO", timedelta(milliseconds=20))
+    app = criar_app(
+        ConfiguracaoWeb(_env_file=None, dados=tmp_path, modo_dev=True),
+        llm=ConfiguracaoLLM(provedor="fake"),
+        conectores=ConfiguracaoConectores(_env_file=None, fontes=["fake"], rastreador="fake", wiki="fake"),
+    )
+    estudio = app.state.estudio
+    ana = Usuario(login="ana", nome="Ana Souza", papeis=frozenset({Papel.AREA}))
+    porta, entrou = threading.Event(), threading.Event()
+    try:
+        pid = estudio.criar_projeto(
+            ana, nome="Crédito PJ", descricao="x", segmento=Segmento.PJ, produtos=["capital de giro"]
+        ).id
+        abandonada = estudio.iniciar_conversa(ana, pid, INTENCAO).id
+        ent = estudio.criar_entrevista(
+            ana, pid, titulo="Capital de giro", area="Crédito", entrevistados=["A"], produto="capital de giro",
+            segmento="PJ", data="2026-11-20",
+        ).id  # fmt: skip
+        nome = "a-capital-giro-pj.txt"
+        estudio.carregar_transcricoes(ana, pid, ent, [Arquivo(nome, (SAMPLES / nome).read_bytes())])
+        estudio.analisar_entrevista(ana, pid, ent)
+        rodada = estudio.iniciar_questionamento(ana, pid, ent)
+        llm = estudio.llm
+
+        class Lento:
+            info = llm.info
+
+            def gerar_json(self, tarefa, *a):
+                if tarefa == "incorporar_resposta" and not porta.is_set():
+                    entrou.set()
+                    porta.wait(30)
+                return llm.gerar_json(tarefa, *a)
+
+        estudio.llm = Lento()
+
+        def responder() -> Resultado:
+            estudio.responder_perguntas(ana, pid, ent, {p.id: "Sim." for p in rodada.perguntas})
+            return Resultado("ok")
+
+        t = app.state.tarefas.submeter(
+            tipo="responder", titulo="Respostas", usuario="ana", projeto_id=pid, entrevista_id=ent,
+            etapas=[], trabalho=responder,
+        )  # fmt: skip
+        assert entrou.wait(10)
+        voltas = threading.Semaphore(0)
+        varrer = estudio.expirar_conversas
+
+        def contar(*a, **kw):
+            try:
+                return varrer(*a, **kw)
+            finally:
+                voltas.release()
+
+        estudio.expirar_conversas = contar
+        real = estudio.relogio
+        estudio.relogio = lambda: real() + 2 * estudio.prazo_conversa
+        assert voltas.acquire(timeout=10) and voltas.acquire(timeout=10)
+        porta.set()
+        assert app.state.tarefas.aguardar(t.id, 30).estado is EstadoTarefa.CONCLUIDA
+        ws = estudio.workspace(pid)
+        for _ in range(500):
+            if ws.ler_entrevista(abandonada).status is StatusEntrevista.CRIADA:
+                break
+            voltas.acquire(timeout=1)
+        assert ws.ler_entrevista(abandonada).status is StatusEntrevista.CRIADA
+    finally:
+        porta.set()
+        app.state.parar_expiracao.set()
+        app.state.tarefas.encerrar()
+        app.state.conversas.encerrar()

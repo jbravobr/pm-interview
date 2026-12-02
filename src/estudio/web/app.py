@@ -95,10 +95,13 @@ def _falha(e: BaseException) -> FalhaTarefa:
     return FalhaTarefa(status=status, titulo=titulo, detalhe=detalhe)
 
 
-def _expirar_conversas(estudio: Estudio, parar: threading.Event) -> None:
+def _expirar_conversas(estudio: Estudio, tarefas: Executor, parar: threading.Event) -> None:
+    def ocupado(projeto_id: str) -> bool:
+        return tarefas.ativa(projeto_id) is not None
+
     while True:
         try:
-            estudio.expirar_conversas()
+            estudio.expirar_conversas(ocupado)
         except Exception:
             log.exception("a expiração das conversas falhou; tenta de novo na próxima volta")
         if parar.wait(INTERVALO_EXPIRACAO.total_seconds()):
@@ -161,7 +164,7 @@ def criar_app(
     app.state.parar_expiracao = threading.Event()
     threading.Thread(
         target=_expirar_conversas,
-        args=(estudio, app.state.parar_expiracao),
+        args=(estudio, app.state.tarefas, app.state.parar_expiracao),
         name="estudio-expira-conversas",
         daemon=True,
     ).start()

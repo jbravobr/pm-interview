@@ -376,8 +376,9 @@ def _agora() -> datetime:
 
 @contextmanager
 def _fase_longa(ws: Workspace) -> Iterator[Callable[[], None]]:
-    inicio = ws.head()
     trava = ws.exclusivo()
+    with trava:
+        inicio = ws.head()
     travada = False
 
     def travar_se_inalterado() -> None:
@@ -1159,7 +1160,7 @@ class Estudio:
                 andamento.append(ConversaEmAndamento(e, c.status, len(c.turnos), c.ultima_atividade, fim))
         return andamento
 
-    def expirar_conversas(self) -> list[Expirada]:
+    def expirar_conversas(self, ocupado: Callable[[str], bool] = lambda _: False) -> list[Expirada]:
         agora = self.relogio()
         expiradas = []
         for projeto_id in self._projetos():
@@ -1172,15 +1173,19 @@ class Estudio:
                 if not isinstance(a, ConversaEmAndamento) or a.expira_em is None or a.expira_em > agora:
                     continue
                 try:
-                    if self._expirar(projeto_id, a.entrevista.id, agora):
+                    if self._expirar(projeto_id, a.entrevista.id, agora, ocupado):
                         expiradas.append(Expirada(projeto_id, a.entrevista.id))
                 except Exception:
                     log.exception("a conversa de %s/%s não expirou", projeto_id, a.entrevista.id)
         return expiradas
 
-    def _expirar(self, projeto_id: str, entrevista_id: str, agora: datetime) -> bool:
+    def _expirar(
+        self, projeto_id: str, entrevista_id: str, agora: datetime, ocupado: Callable[[str], bool]
+    ) -> bool:
         ws = self.workspace(projeto_id)
         with ws.exclusivo():
+            if ocupado(projeto_id):
+                return False
             c = self._conversa(ws, entrevista_id)
             fim = expira_em(c, self.prazo_conversa)
             entrevista = ws.ler_entrevista(entrevista_id)
