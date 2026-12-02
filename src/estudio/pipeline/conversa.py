@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime
@@ -97,6 +98,14 @@ class Conversa:
     def ultima_atividade(self) -> datetime | None:
         return self.turnos[-1].ts if self.turnos else None
 
+    @property
+    def versao(self) -> str:
+        """Quantos turnos e de qual conversa: a abertura distingue uma conversa da que veio depois do descarte."""
+        if not self.turnos:
+            return "0"
+        abertura = hashlib.sha256(self.turnos[0].model_dump_json().encode()).hexdigest()[:16]
+        return f"{len(self.turnos)}-{abertura}"
+
 
 def _exigir(condicao: bool, motivo: str) -> None:
     if not condicao:
@@ -108,6 +117,14 @@ _EVENTO: dict[type, str] = {
     TurnoFala: "falar",
     TurnoEncerramento: "encerrar",
 }
+
+
+def exigir_versao(c: Conversa, versao: str | None) -> None:
+    _exigir(
+        versao is None or versao == c.versao,
+        "a conversa mudou desde que a página foi aberta: nada foi gravado. Recarregue a página para ver a "
+        "conversa atual",
+    )
 
 
 def exigir_ilustravel(c: Conversa) -> None:

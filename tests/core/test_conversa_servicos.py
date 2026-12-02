@@ -24,7 +24,7 @@ from estudio.domain.models import (
 from estudio.domain.states import TransicaoInvalida
 from estudio.llm import ErroProvedor, SaidaInvalida
 from estudio.llm.fake import LLMFake
-from estudio.pipeline.conversa import transcricao_da_conversa
+from estudio.pipeline.conversa import TurnoForaDeOrdem, transcricao_da_conversa
 from estudio.pipeline.fontes import verificar_requisitos
 from estudio.pipeline.tarefas import SaidaEntrevistar, SaidaIlustrar
 from estudio.servicos import AcessoNegado, Estudio
@@ -541,3 +541,37 @@ def test_analise_recusa_conversa_cuja_auditoria_teve_a_cadeia_quebrada(estudio, 
         estudio.analisar_conversa(ana, pid, ent)
     assert ws.head() == head and ws.ler_entrevista(ent).status is StatusEntrevista.EM_ENTREVISTA
     assert ws.listar_transcricoes(ent) == []
+
+
+def test_turno_da_pessoa_com_a_versao_de_outra_conversa_e_recusado_sem_gravar(estudio, ana, area, pid):
+    ent = estudio.iniciar_conversa(ana, pid, INTENCAO).id
+    estudio.responder_conversa(ana, pid, ent)
+    na_proposta = estudio.conversa(pid, ent).versao
+    estudio.confirmar_enquadramento(ana, pid, ent, ENQ, versao=na_proposta)
+    estudio.responder_conversa(ana, pid, ent)
+    elicitando = estudio.conversa(pid, ent).versao
+    estudio.descartar_conversa(ADMIN, pid, ent, "Conversa presa; a área recomeça.")
+
+    estudio.abrir_conversa(area, pid, ent, INTENCAO)
+    estudio.responder_conversa(area, pid, ent)
+    with pytest.raises(TurnoForaDeOrdem, match="mudou desde que a página foi aberta"):
+        estudio.confirmar_enquadramento(ana, pid, ent, ENQ, versao=na_proposta)
+    estudio.confirmar_enquadramento(area, pid, ent, ENQ, versao=estudio.conversa(pid, ent).versao)
+    estudio.responder_conversa(area, pid, ent)
+    nova = estudio.conversa(pid, ent)
+    assert len(nova.turnos) == 4 and nova.versao != elicitando
+
+    ws = estudio.workspace(pid)
+    head, chamadas = ws.head(), list(estudio.llm.chamadas)
+    pedidos = [
+        lambda: estudio.falar(ana, pid, ent, "Fala digitada na conversa descartada.", versao=elicitando),
+        lambda: estudio.encerrar_conversa(ana, pid, ent, versao=elicitando),
+        lambda: estudio.ilustrar_conversa(ana, pid, ent, versao=elicitando),
+        lambda: estudio.responder_conversa(ana, pid, ent, versao=elicitando),
+    ]
+    for pedido in pedidos:
+        with pytest.raises(TurnoForaDeOrdem, match="mudou desde que a página foi aberta"):
+            pedido()
+    assert estudio.conversa(pid, ent) == nova
+    assert ws.head() == head and estudio.llm.chamadas == chamadas
+    estudio.falar(area, pid, ent, FALAS[0], versao=nova.versao)

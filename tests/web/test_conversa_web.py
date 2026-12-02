@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 import threading
 from datetime import UTC, datetime, timedelta
 from html import unescape
@@ -25,8 +26,24 @@ FALAS = (
     "O limite renovado não pode passar do limite anterior.",
     "Na exceção, a área de crédito decide e registra o motivo.",
 )
+ENQUADRAMENTO = {"titulo": "Renovação de capital de giro pelo app", "area": "Crédito PJ",
+                 "produto": "capital de giro", "segmento": "PJ"}  # fmt: skip
 BASE = "/projetos/credito-pj"
 CONVERSA = f"{BASE}/entrevistas/ENT-0001/conversa"
+
+
+_VERSAO = re.compile(r'name="versao" value="([^"]*)"')
+
+
+def _versao(html: str) -> str:
+    m = _VERSAO.search(html)
+    return m.group(1) if m else ""
+
+
+def _na_conversa(nav: Navegador, acao: str, dados: dict | None = None, pagina: str | None = None):
+    """Manda o formulário da conversa com a versão da página aberta, como o navegador faria."""
+    versao = _versao(pagina if pagina is not None else nav.get(CONVERSA).text)
+    return nav.post(f"{CONVERSA}/{acao}", data={**(dados or {}), "versao": versao}, follow_redirects=False)
 
 
 def _projeto(nav: Navegador) -> None:
@@ -47,12 +64,7 @@ def _ate_elicitar(nav: Navegador, app) -> None:
     r = nav.post(f"{BASE}/conversas", data={"intencao": INTENCAO}, follow_redirects=False)
     assert r.status_code == 303 and r.headers["location"].startswith(CONVERSA), r.text
     _esperar(app)
-    r = nav.post(
-        f"{CONVERSA}/enquadramento",
-        data={"titulo": "Renovação de capital de giro pelo app", "area": "Crédito PJ", "produto": "capital de giro",
-              "segmento": "PJ"},
-        follow_redirects=False,
-    )  # fmt: skip
+    r = _na_conversa(nav, "enquadramento", ENQUADRAMENTO)
     assert r.status_code == 303, r.text
     _esperar(app)
 
@@ -70,12 +82,7 @@ def test_area_entrevista_por_chat_ate_a_analise(nav: Navegador, app):
     assert INTENCAO in html and "Proponho este enquadramento" in html
     assert 'name="produto"' in html and 'value="capital de giro"' in html
 
-    r = nav.post(
-        f"{CONVERSA}/enquadramento",
-        data={"titulo": "Renovação de capital de giro pelo app", "area": "Crédito PJ", "produto": "capital de giro",
-              "segmento": "PJ"},
-        follow_redirects=False,
-    )  # fmt: skip
+    r = _na_conversa(nav, "enquadramento", ENQUADRAMENTO)
     assert r.status_code == 303
     _esperar(app)
     html = unescape(nav.get(CONVERSA).text)
@@ -83,14 +90,14 @@ def test_area_entrevista_por_chat_ate_a_analise(nav: Navegador, app):
     assert "Renovação de capital de giro pelo app" in unescape(nav.get(f"{BASE}/entrevistas/ENT-0001").text)
 
     for fala in FALAS:
-        assert nav.post(f"{CONVERSA}/falas", data={"texto": fala}, follow_redirects=False).status_code == 303
+        assert _na_conversa(nav, "falas", {"texto": fala}).status_code == 303
         _esperar(app)
     html = unescape(nav.get(CONVERSA).text)
     assert all(f in html for f in FALAS)
     assert "O entrevistador propõe encerrar" in html and f'action="{CONVERSA}/encerrar"' in html
     assert "O gerente PJ precisa aprovar" in html.split("O que já foi levantado", 1)[1]
 
-    t, _ = concluir(nav, app, nav.post(f"{CONVERSA}/encerrar", follow_redirects=False))
+    t, _ = concluir(nav, app, _na_conversa(nav, "encerrar"))
     assert t.tipo == "analisar_conversa"
     ws = app.state.estudio.workspace("credito-pj")
     assert ws.ler_entrevista("ENT-0001").status is StatusEntrevista.ANALISADA
@@ -107,9 +114,7 @@ def test_estado_em_json_diz_quando_o_entrevistador_esta_respondendo(nav: Navegad
     app.state.conversas.submeter("credito-pj/ENT-0001", lambda: solta.wait(5))
     ocupada = nav.get(f"{CONVERSA}?formato=json").json()
     assert ocupada["esperando"] is True
-    r = nav.post(
-        f"{CONVERSA}/falas", data={"texto": "Fala com o entrevistador ocupado."}, follow_redirects=False
-    )
+    r = _na_conversa(nav, "falas", {"texto": "Fala com o entrevistador ocupado."})
     assert r.status_code == 409 and "Aguarde o entrevistador" in unescape(r.text)
     solta.set()
     _esperar(app)
@@ -130,13 +135,13 @@ def test_falha_do_entrevistador_aparece_e_a_pessoa_pede_de_novo(nav: Navegador, 
             raise ErroProvedor("provedor fora do ar", status=503)
 
     estudio.llm = Fora()
-    nav.post(f"{CONVERSA}/falas", data={"texto": FALAS[0]}, follow_redirects=False)
+    _na_conversa(nav, "falas", {"texto": FALAS[0]})
     _esperar(app)
     html = unescape(nav.get(CONVERSA).text)
     assert "O entrevistador não respondeu" in html and f'action="{CONVERSA}/responder"' in html
     assert 'name="texto"' not in html
     estudio.llm = llm
-    assert nav.post(f"{CONVERSA}/responder", follow_redirects=False).status_code == 303
+    assert _na_conversa(nav, "responder").status_code == 303
     _esperar(app)
     assert "Que regras, limites ou prazos" in unescape(nav.get(CONVERSA).text)
 
@@ -147,7 +152,7 @@ def test_aprovador_le_a_conversa_mas_nao_fala(nav: Navegador, app):
     nav.entrar("carla")
     html = unescape(nav.get(CONVERSA).text)
     assert INTENCAO in html and 'name="texto"' not in html
-    assert nav.post(f"{CONVERSA}/falas", data={"texto": "Fala do aprovador."}).status_code == 409
+    assert _na_conversa(nav, "falas", {"texto": "Fala do aprovador."}).status_code == 409
     assert nav.post(f"{BASE}/conversas", data={"intencao": INTENCAO}).status_code == 403
 
 
@@ -173,12 +178,12 @@ def test_entrevista_criada_pelo_formulario_tambem_abre_a_conversa(nav: Navegador
 def test_ilustracao_pedida_aparece_no_chat_com_o_visor_de_diagramas(nav: Navegador, app):
     nav.entrar("ana")
     _ate_elicitar(nav, app)
-    nav.post(f"{CONVERSA}/falas", data={"texto": FALAS[0]}, follow_redirects=False)
+    _na_conversa(nav, "falas", {"texto": FALAS[0]})
     _esperar(app)
     html = unescape(nav.get(CONVERSA).text)
     assert "O entrevistador sugere um diagrama" in html and f'action="{CONVERSA}/ilustrar"' in html
 
-    assert nav.post(f"{CONVERSA}/ilustrar", follow_redirects=False).status_code == 303
+    assert _na_conversa(nav, "ilustrar").status_code == 303
     _esperar(app)
     html = unescape(nav.get(CONVERSA).text)
     assert 'id="visor"' in html and f'data-fonte="{CONVERSA}/ilustracoes/1/fonte"' in html
@@ -252,12 +257,12 @@ def test_cadeia_quebrada_na_auditoria_barra_a_analise_com_mensagem_propria(nav: 
     nav.entrar("ana")
     _ate_elicitar(nav, app)
     for fala in FALAS:
-        assert nav.post(f"{CONVERSA}/falas", data={"texto": fala}, follow_redirects=False).status_code == 303
+        assert _na_conversa(nav, "falas", {"texto": fala}).status_code == 303
         _esperar(app)
     log = app.state.estudio.workspace("credito-pj").arquivo_auditoria
     log.write_bytes(log.read_bytes().replace(b"projeto.criar", b"projeto.criaR", 1))
 
-    r = nav.post(f"{CONVERSA}/encerrar", follow_redirects=False)
+    r = _na_conversa(nav, "encerrar")
     assert r.status_code == 303, r.text
     t = app.state.tarefas.aguardar(r.headers["location"].rsplit("/", 1)[1], 30)
     assert t.estado is EstadoTarefa.FALHOU
@@ -370,7 +375,7 @@ def test_resposta_que_nao_entra_na_fila_avisa_em_vez_de_calar(nav: Navegador, ap
     nav.entrar("ana")
     _ate_elicitar(nav, app)
     monkeypatch.setattr(app.state.conversas, "submeter", lambda chave, trabalho: False)
-    r = nav.post(f"{CONVERSA}/falas", data={"texto": FALAS[0]}, follow_redirects=False)
+    r = _na_conversa(nav, "falas", {"texto": FALAS[0]})
     assert r.status_code == 409 and "ficou gravad" in unescape(r.text)
 
 
@@ -443,9 +448,41 @@ def test_falha_do_pedido_de_diagrama_aparece_e_a_conversa_segue(nav: Navegador, 
             return llm.gerar_json(tarefa, *a)
 
     estudio.llm = SemDiagrama()
-    assert nav.post(f"{CONVERSA}/ilustrar", follow_redirects=False).status_code == 303
+    assert _na_conversa(nav, "ilustrar").status_code == 303
     _esperar(app)
     html = unescape(nav.get(CONVERSA).text)
     assert "O diagrama pedido não chegou: Falha no modelo de linguagem" in html
     assert 'name="texto"' in html and "O entrevistador não respondeu" not in html
     assert nav.get(f"{CONVERSA}?formato=json").json()["esperando"] is False
+
+
+def test_formulario_da_aba_velha_nao_cai_na_conversa_nova(app):
+    ana, bruno, admin = (Navegador(TestClient(app)) for _ in range(3))
+    ana.entrar("ana")
+    _ate_elicitar(ana, app)
+    aba_velha = ana.get(CONVERSA).text
+    assert 'name="texto"' in aba_velha
+    admin.entrar("admin")
+    r = admin.post(
+        f"{CONVERSA}/descartar", data={"motivo": "Conversa presa; a área recomeça."}, follow_redirects=False
+    )
+    assert r.status_code == 303, r.text
+    bruno.entrar("bruno")
+    assert (
+        bruno.post(f"{CONVERSA}/iniciar", data={"intencao": INTENCAO}, follow_redirects=False).status_code
+        == 303
+    )
+    _esperar(app)
+    assert _na_conversa(bruno, "enquadramento", ENQUADRAMENTO).status_code == 303
+    _esperar(app)
+    estudio = app.state.estudio
+    nova = estudio.conversa("credito-pj", "ENT-0001")
+
+    for acao, dados in (("falas", {"texto": "Fala digitada na conversa descartada."}), ("encerrar", None),
+                        ("ilustrar", None), ("responder", None)):  # fmt: skip
+        r = _na_conversa(ana, acao, dados, pagina=aba_velha)
+        assert r.status_code == 409, (acao, r.status_code)
+        assert "mudou desde que a página foi aberta" in unescape(r.text)
+    _esperar(app)
+    assert estudio.conversa("credito-pj", "ENT-0001") == nova
+    assert all(t.por == "bruno" for t in nova.turnos if isinstance(t, TurnoFala))

@@ -102,11 +102,15 @@ class Descarte(Formulario):
     motivo: Annotated[str, Field(min_length=5, max_length=500)]
 
 
-class Fala(Formulario):
+class Versao(Formulario):
+    versao: Annotated[str, Field(max_length=80)]
+
+
+class Fala(Versao):
     texto: Annotated[str, Field(min_length=1, max_length=4000)]
 
 
-class Enquadrar(Formulario):
+class Enquadrar(Versao):
     titulo: Annotated[str, Field(min_length=5, max_length=140)]
     area: Texto
     produto: Texto

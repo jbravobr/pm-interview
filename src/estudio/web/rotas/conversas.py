@@ -10,7 +10,7 @@ from fastapi.responses import JSONResponse, Response
 
 from estudio.domain.models import Enquadramento, ProcessoBPMN, Segmento, StatusConversa, Usuario
 from estudio.domain.states import CONVERSA, ENTREVISTA, TransicaoInvalida
-from estudio.pipeline.conversa import Conversa, exigir_ilustravel
+from estudio.pipeline.conversa import Conversa, exigir_ilustravel, exigir_versao
 from estudio.servicos import CRIAR, AcessoNegado, Estudio, expira_em, permitido
 from estudio.store.conversas import ConversaIlegivel
 from estudio.store.workspace import NaoEncontrado
@@ -27,7 +27,7 @@ from estudio.web.base import (
     pagina,
     url_tarefa,
 )
-from estudio.web.formularios import Descarte, Enquadrar, Fala, NovaConversa
+from estudio.web.formularios import Descarte, Enquadrar, Fala, NovaConversa, Versao
 from estudio.web.rotas.entrevistas import ETAPAS, resultado_da_analise
 
 router = APIRouter(prefix="/projetos/{projeto_id}")
@@ -64,7 +64,7 @@ class Vez:
 
 def _vez(request: Request, c: Conversa, projeto_id: str, entrevista_id: str) -> Vez:
     estado = request.app.state.conversas.estado(_chave(projeto_id, entrevista_id))
-    versao = f"{len(c.turnos)}:{estado.situacao.value if estado else ''}"
+    versao = f"{c.versao}:{estado.situacao.value if estado else ''}"
     falha = estado.falha if estado is not None else None
     if estado is not None and estado.ativo:
         return Vez(Situacao.OCUPADO, None, versao)
@@ -82,11 +82,16 @@ def _exigir_vez(request: Request, projeto_id: str, entrevista_id: str) -> None:
 
 
 def _responder(
-    request: Request, usuario: Usuario, estudio: Estudio, projeto_id: str, entrevista_id: str
+    request: Request,
+    usuario: Usuario,
+    estudio: Estudio,
+    projeto_id: str,
+    entrevista_id: str,
+    versao: str | None = None,
 ) -> None:
     if not request.app.state.conversas.submeter(
         _chave(projeto_id, entrevista_id),
-        lambda: estudio.responder_conversa(usuario, projeto_id, entrevista_id),
+        lambda: estudio.responder_conversa(usuario, projeto_id, entrevista_id, versao),
     ):
         raise TransicaoInvalida(
             "O entrevistador já está trabalhando nesta conversa. O que você enviou ficou gravado: "
@@ -208,7 +213,9 @@ def enquadramento(
     exigir_projeto_livre(request, projeto_id)
     _exigir_vez(request, projeto_id, entrevista_id)
     f: Enquadrar = campos(request, Enquadrar)
-    estudio.confirmar_enquadramento(usuario, projeto_id, entrevista_id, Enquadramento(**f.model_dump()))
+    estudio.confirmar_enquadramento(
+        usuario, projeto_id, entrevista_id, Enquadramento(**f.model_dump(exclude={"versao"})), f.versao
+    )
     _responder(request, usuario, estudio, projeto_id, entrevista_id)
     return ir(_conversa(projeto_id, entrevista_id) + "#fala")
 
@@ -223,8 +230,8 @@ def falar(
 ) -> Response:
     _exigir_vez(request, projeto_id, entrevista_id)
     f: Fala = campos(request, Fala)
-    estudio.falar(usuario, projeto_id, entrevista_id, f.texto)
-    _responder(request, usuario, estudio, projeto_id, entrevista_id)
+    c = estudio.falar(usuario, projeto_id, entrevista_id, f.texto, f.versao)
+    _responder(request, usuario, estudio, projeto_id, entrevista_id, c.versao)
     return ir(_conversa(projeto_id, entrevista_id) + "#fala")
 
 
@@ -243,10 +250,13 @@ def ilustrar(
     _exigir_vez(request, projeto_id, entrevista_id)
     if not permitido(usuario, CRIAR):
         raise AcessoNegado("só a área conversa com o entrevistador")
-    exigir_ilustravel(estudio.conversa(projeto_id, entrevista_id))
+    f: Versao = campos(request, Versao)
+    c = estudio.conversa(projeto_id, entrevista_id)
+    exigir_versao(c, f.versao)
+    exigir_ilustravel(c)
     if not request.app.state.conversas.submeter(
         _chave(projeto_id, entrevista_id),
-        lambda: estudio.ilustrar_conversa(usuario, projeto_id, entrevista_id),
+        lambda: estudio.ilustrar_conversa(usuario, projeto_id, entrevista_id, f.versao),
     ):
         raise TransicaoInvalida(_AGUARDE)
     return ir(_conversa(projeto_id, entrevista_id) + "#fala")
@@ -279,9 +289,12 @@ def pedir_de_novo(
     if not permitido(usuario, CRIAR):
         raise AcessoNegado("só a área conversa com o entrevistador")
     _exigir_vez(request, projeto_id, entrevista_id)
-    if not estudio.conversa(projeto_id, entrevista_id).aguardando:
+    f: Versao = campos(request, Versao)
+    c = estudio.conversa(projeto_id, entrevista_id)
+    exigir_versao(c, f.versao)
+    if not c.aguardando:
         raise TransicaoInvalida("Nenhuma fala espera a resposta do entrevistador.")
-    _responder(request, usuario, estudio, projeto_id, entrevista_id)
+    _responder(request, usuario, estudio, projeto_id, entrevista_id, f.versao)
     return ir(_conversa(projeto_id, entrevista_id) + "#fala")
 
 
@@ -295,7 +308,8 @@ def encerrar(
 ) -> Response:
     exigir_projeto_livre(request, projeto_id)
     _exigir_vez(request, projeto_id, entrevista_id)
-    estudio.encerrar_conversa(usuario, projeto_id, entrevista_id)
+    f: Versao = campos(request, Versao)
+    estudio.encerrar_conversa(usuario, projeto_id, entrevista_id, f.versao)
     return _analisar(request, usuario, estudio, projeto_id, entrevista_id)
 
 

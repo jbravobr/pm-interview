@@ -73,6 +73,7 @@ from estudio.pipeline.conversa import (
     enquadrar,
     entrevistar,
     exigir_ilustravel,
+    exigir_versao,
     ilustrar,
     transcricao_da_conversa,
 )
@@ -1004,7 +1005,13 @@ class Estudio:
         return self._conversa(self.workspace(projeto_id), entrevista_id)
 
     def _turno(
-        self, ws: Workspace, usuario: Usuario, entrevista_id: str, turno: Turno, base: Conversa | None = None
+        self,
+        ws: Workspace,
+        usuario: Usuario,
+        entrevista_id: str,
+        turno: Turno,
+        base: Conversa | None = None,
+        versao: str | None = None,
     ) -> Conversa:
         with ws.exclusivo():
             atual = self._conversa(ws, entrevista_id)
@@ -1013,6 +1020,7 @@ class Estudio:
                     f"a conversa de {entrevista_id} mudou enquanto o entrevistador respondia: a resposta foi "
                     "descartada"
                 )
+            exigir_versao(atual, versao)
             c = aplicar(atual, turno, usuario.papeis)
             self.conversas.acrescentar(ws, usuario.login, entrevista_id, turno)
         return c
@@ -1086,7 +1094,12 @@ class Estudio:
         return entrevista
 
     def confirmar_enquadramento(
-        self, usuario: Usuario, projeto_id: str, entrevista_id: str, enquadramento: Enquadramento
+        self,
+        usuario: Usuario,
+        projeto_id: str,
+        entrevista_id: str,
+        enquadramento: Enquadramento,
+        versao: str | None = None,
     ) -> Entrevista:
         enquadramento = Enquadramento.model_validate(
             {
@@ -1097,7 +1110,9 @@ class Estudio:
         ws = self.workspace(projeto_id)
         turno = TurnoEnquadramento(ts=self.relogio(), por=usuario.login, enquadramento=enquadramento)
         with ws.exclusivo():
-            aplicar(self._conversa(ws, entrevista_id), turno, usuario.papeis)
+            atual = self._conversa(ws, entrevista_id)
+            exigir_versao(atual, versao)
+            aplicar(atual, turno, usuario.papeis)
             entrevista = ws.ler_entrevista(entrevista_id).model_copy(
                 update=enquadramento.model_dump(include={"titulo", "area", "produto", "segmento"})
             )
@@ -1114,7 +1129,9 @@ class Estudio:
             self._turno(ws, usuario, entrevista_id, turno)
         return entrevista
 
-    def falar(self, usuario: Usuario, projeto_id: str, entrevista_id: str, texto: str) -> Conversa:
+    def falar(
+        self, usuario: Usuario, projeto_id: str, entrevista_id: str, texto: str, versao: str | None = None
+    ) -> Conversa:
         redacao = self._redigir(texto)
         turno = TurnoFala(
             ts=self.relogio(),
@@ -1123,11 +1140,14 @@ class Estudio:
             texto=redacao.texto,
             pii_removidas=redacao.total,
         )
-        return self._turno(self.workspace(projeto_id), usuario, entrevista_id, turno)
+        return self._turno(self.workspace(projeto_id), usuario, entrevista_id, turno, versao=versao)
 
-    def responder_conversa(self, usuario: Usuario, projeto_id: str, entrevista_id: str) -> Turno | None:
+    def responder_conversa(
+        self, usuario: Usuario, projeto_id: str, entrevista_id: str, versao: str | None = None
+    ) -> Turno | None:
         ws = self.workspace(projeto_id)
         c = self.conversa(projeto_id, entrevista_id)
+        exigir_versao(c, versao)
         if not c.aguardando:
             return None
         llm = self._llm_auditado(usuario, ws, entrevista_id)
@@ -1149,10 +1169,13 @@ class Estudio:
         self._turno(ws, usuario, entrevista_id, turno, base=c)
         return turno
 
-    def ilustrar_conversa(self, usuario: Usuario, projeto_id: str, entrevista_id: str) -> TurnoIlustracao:
+    def ilustrar_conversa(
+        self, usuario: Usuario, projeto_id: str, entrevista_id: str, versao: str | None = None
+    ) -> TurnoIlustracao:
         _exigir(usuario, CRIAR)
         ws = self.workspace(projeto_id)
         c = self.conversa(projeto_id, entrevista_id)
+        exigir_versao(c, versao)
         exigir_ilustravel(c)
         s = ilustrar(
             self._llm_auditado(usuario, ws, entrevista_id),
@@ -1259,9 +1282,11 @@ class Estudio:
     def analisar_entrevista(self, usuario: Usuario, projeto_id: str, entrevista_id: str) -> Analise:
         return self._analisar(usuario, self.workspace(projeto_id), entrevista_id, "analisar")
 
-    def encerrar_conversa(self, usuario: Usuario, projeto_id: str, entrevista_id: str) -> Conversa:
+    def encerrar_conversa(
+        self, usuario: Usuario, projeto_id: str, entrevista_id: str, versao: str | None = None
+    ) -> Conversa:
         turno = TurnoEncerramento(ts=self.relogio(), por=usuario.login)
-        return self._turno(self.workspace(projeto_id), usuario, entrevista_id, turno)
+        return self._turno(self.workspace(projeto_id), usuario, entrevista_id, turno, versao=versao)
 
     def analisar_conversa(self, usuario: Usuario, projeto_id: str, entrevista_id: str) -> Analise:
         ws = self.workspace(projeto_id)
