@@ -427,6 +427,42 @@ def test_desligar_nao_comeca_a_tarefa_que_esperava_na_fila(tmp_path):
     assert rodou == [] and not desligar.is_alive()
 
 
+def test_tarefa_submetida_depois_de_encerrar_falha_sem_rodar_ate_iniciar(tmp_path):
+    ex = Executor(ArmazemTarefas(tmp_path), trabalhadores=1, relogio=lambda: T0, descrever=_descrever)
+    ex.iniciar()
+    ex.encerrar(timeout=2)
+    rodou = []
+    recusada = _submeter(ex, projeto_id="credito-pj", trabalho=lambda: rodou.append(1) or Resultado("rodou"))
+    assert recusada.estado is EstadoTarefa.FALHOU and recusada.falha == NAO_INICIADA
+    assert ex.obter(recusada.id) == recusada and ex.ativa("credito-pj") is None
+    assert not any(t.is_alive() for t in ex._trabalhadores.threads)
+    ex.iniciar()
+    assert ex.aguardar(_submeter(ex, projeto_id="credito-pj").id, 2).estado is EstadoTarefa.CONCLUIDA
+    assert rodou == []
+    ex.encerrar(timeout=2)
+
+
+def test_tarefa_submetida_enquanto_o_executor_encerra_nao_roda(tmp_path):
+    ex = Executor(ArmazemTarefas(tmp_path), trabalhadores=1, relogio=lambda: T0, descrever=_descrever)
+    ex.iniciar()
+    rodou, submetida = [], {}
+    parar = ex._trabalhadores.parar
+
+    def submeter() -> None:
+        submetida["t"] = _submeter(ex, projeto_id=None, trabalho=lambda: rodou.append(1) or Resultado("rodou"))
+
+    def parar_com_submissao_no_meio(*a):
+        submetida["fio"] = threading.Thread(target=submeter)
+        submetida["fio"].start()
+        submetida["fio"].join(0.5)
+        return parar(*a)
+
+    ex._trabalhadores.parar = parar_com_submissao_no_meio
+    ex.encerrar(timeout=2)
+    submetida["fio"].join(5)
+    assert ex.aguardar(submetida["t"].id, 2).falha == NAO_INICIADA and rodou == []
+
+
 def test_trabalho_que_falha_termina_falhou_e_o_worker_segue(tmp_path, caplog):
     ex = Executor(ArmazemTarefas(tmp_path), trabalhadores=1, relogio=lambda: T0, descrever=_descrever)
 

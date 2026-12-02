@@ -36,7 +36,7 @@ from estudio.store.conversas import (
     ConversaAdulterada,
     sha256_linha,
 )
-from estudio.tarefas import FalhaTarefa, FilaTurnos, PedidoTurno, SituacaoTurno, UltimoTurno
+from estudio.tarefas import NAO_INICIADA, FalhaTarefa, FilaTurnos, PedidoTurno, SituacaoTurno, UltimoTurno
 
 from .conftest import AGORA, renderizar_falso
 
@@ -224,6 +224,43 @@ def test_desligar_nao_comeca_o_turno_que_esperava_na_fila():
         desligar.join(5)
     assert rodou == [] and not desligar.is_alive()
     assert fila.estado("p/ENT-0001").situacao is SituacaoTurno.CONCLUIDO
+
+
+def test_turno_pedido_depois_de_encerrar_falha_sem_rodar_ate_iniciar():
+    fila = FilaTurnos(trabalhadores=1, descrever=_descrever)
+    fila.iniciar()
+    fila.encerrar(timeout=1)
+    rodou = []
+    assert fila.submeter("p/ENT-0001", lambda: rodou.append("encerrada"), **_PEDIDO)
+    assert fila.estado("p/ENT-0001") == UltimoTurno(SituacaoTurno.FALHOU, **_PEDIDO, falha=NAO_INICIADA)
+    assert not any(t.is_alive() for t in fila._trabalhadores.threads)
+    fila.iniciar()
+    assert fila.submeter("p/ENT-0001", lambda: rodou.append("iniciada"), **_PEDIDO)
+    assert fila.aguardar("p/ENT-0001", 5).situacao is SituacaoTurno.CONCLUIDO
+    assert rodou == ["iniciada"]
+    fila.encerrar(timeout=1)
+
+
+def test_turno_pedido_enquanto_a_fila_encerra_nao_roda():
+    fila = FilaTurnos(trabalhadores=1, descrever=_descrever)
+    fila.iniciar()
+    rodou, pedido = [], {}
+    parar = fila._trabalhadores.parar
+
+    def submeter() -> None:
+        pedido["aceito"] = fila.submeter("p/ENT-0001", lambda: rodou.append(1), **_PEDIDO)
+
+    def parar_com_pedido_no_meio(*a):
+        pedido["fio"] = threading.Thread(target=submeter)
+        pedido["fio"].start()
+        pedido["fio"].join(0.5)
+        return parar(*a)
+
+    fila._trabalhadores.parar = parar_com_pedido_no_meio
+    fila.encerrar(timeout=1)
+    pedido["fio"].join(5)
+    assert pedido["aceito"] and rodou == []
+    assert fila.estado("p/ENT-0001").falha == NAO_INICIADA
 
 
 def test_falha_do_turno_fica_visivel_ate_o_proximo_pedido():

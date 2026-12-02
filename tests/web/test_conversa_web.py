@@ -14,7 +14,7 @@ from estudio.domain.models import Papel, Segmento, StatusEntrevista, TurnoFala, 
 from estudio.llm import ConfiguracaoLLM, ErroProvedor
 from estudio.servicos import Arquivo
 from estudio.store.conversas import Conversas
-from estudio.tarefas import EstadoTarefa, PedidoTurno, Resultado, SituacaoTurno
+from estudio.tarefas import NAO_INICIADA, EstadoTarefa, PedidoTurno, Resultado, SituacaoTurno
 from estudio.web import app as app_web
 from estudio.web.app import criar_app
 from estudio.web.config import ConfiguracaoWeb
@@ -405,6 +405,23 @@ def test_threads_de_fundo_nascem_em_cada_ciclo_do_app_e_nao_em_criar_app(tmp_pat
         )  # fmt: skip
         assert app.state.tarefas.aguardar(t.id, 5).estado is EstadoTarefa.CONCLUIDA
     assert not app.state.expiracao.is_alive()
+
+
+def test_pedido_depois_do_fim_do_ciclo_do_app_falha_sem_religar_as_threads(tmp_path):
+    app = criar_app(
+        ConfiguracaoWeb(_env_file=None, dados=tmp_path, modo_dev=True),
+        llm=ConfiguracaoLLM(provedor="fake"),
+        conectores=ConfiguracaoConectores(_env_file=None, fontes=["fake"], rastreador="fake", wiki="fake"),
+    )
+    nav = Navegador(TestClient(app))
+    with TestClient(app):
+        nav.entrar("ana")
+        _projeto(nav)
+    assert nav.post(f"{BASE}/conversas", data={"intencao": INTENCAO}, follow_redirects=False).status_code == 303
+    estado = app.state.conversas.estado("credito-pj/ENT-0001")
+    assert estado.situacao is SituacaoTurno.FALHOU and estado.falha == NAO_INICIADA
+    assert not any(t.is_alive() for t in app.state.conversas._trabalhadores.threads)
+    assert "O entrevistador não respondeu: Tarefa não iniciada" in unescape(nav.get(CONVERSA).text)
 
 
 def test_resposta_que_nao_entra_na_fila_avisa_em_vez_de_calar(nav: Navegador, app, monkeypatch):

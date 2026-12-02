@@ -346,33 +346,42 @@ class _Trabalhadores:
         self._trabalhar = trabalhar
         self._trava = threading.Lock()
         self._fila: queue.Queue | None = None
+        self._encerrada = False
         self.threads: list[threading.Thread] = []
 
-    def iniciar(self) -> queue.Queue:
+    def iniciar(self) -> None:
         with self._trava:
-            if self._fila is None:
-                self._fila, self.threads = queue.Queue(), []
-            vivas = {t.name: t for t in self.threads if t.is_alive()}
-            self.threads = [vivas.get(nome) or self._comecar(nome, self._fila) for nome in self._nomes]
-            return self._fila
+            self._encerrada = False
+            self._ligar()
+
+    def _ligar(self) -> queue.Queue:
+        if self._fila is None:
+            self._fila, self.threads = queue.Queue(), []
+        vivas = {t.name: t for t in self.threads if t.is_alive()}
+        self.threads = [vivas.get(nome) or self._comecar(nome, self._fila) for nome in self._nomes]
+        return self._fila
 
     def _comecar(self, nome: str, fila: queue.Queue) -> threading.Thread:
         thread = threading.Thread(target=self._trabalhar, args=(fila,), name=nome, daemon=True)
         thread.start()
         return thread
 
-    def por(self, item: object) -> None:
-        self.iniciar().put(item)
-
-    def parar(self, timeout: float) -> None:
+    def por(self, item: object) -> bool:
         with self._trava:
-            fila, threads, self._fila = self._fila, self.threads, None
+            if self._encerrada:
+                return False
+            fila = self._ligar()
+        fila.put(item)
+        return True
+
+    def parar(self) -> list[threading.Thread]:
+        with self._trava:
+            fila, threads, self._fila, self._encerrada = self._fila, self.threads, None, True
         if fila is None:
-            return
+            return []
         for _ in threads:
             fila.put(None)
-        for thread in threads:
-            thread.join(timeout)
+        return threads
 
 
 class Executor:
@@ -444,7 +453,8 @@ class Executor:
         trabalho: Trabalho,
         cancelavel: bool = True,
     ) -> Tarefa:
-        """Põe o trabalho na fila. Com `projeto_id`, `TarefaEmAndamento` se o projeto já tem tarefa ativa."""
+        """Põe o trabalho na fila. Com `projeto_id`, `TarefaEmAndamento` se o projeto já tem tarefa ativa.
+        Entre `encerrar` e `iniciar`, a tarefa nasce falha com `NAO_INICIADA`."""
         tarefa = Tarefa(
             id=secrets.token_hex(16),
             tipo=tipo,
@@ -460,7 +470,8 @@ class Executor:
             if projeto_id is not None and (outra := self.ativa(projeto_id)) is not None:
                 raise TarefaEmAndamento(outra)
             self._guardar(tarefa)
-        self._trabalhadores.por((tarefa.id, trabalho))
+            if not self._trabalhadores.por((tarefa.id, trabalho)):
+                return self._aplicar(tarefa.id, Falhou(NAO_INICIADA))
         return tarefa
 
     def cancelar(self, tarefa_id: str, usuario_login: str, admin: bool) -> Tarefa:
@@ -478,7 +489,9 @@ class Executor:
         with self._mudou:
             for t in [t for t in self._tarefas.values() if t.estado is EstadoTarefa.NA_FILA]:
                 self._aplicar(t.id, Falhou(NAO_INICIADA))
-        self._trabalhadores.parar(timeout)
+            parando = self._trabalhadores.parar()
+        for thread in parando:
+            thread.join(timeout)
 
     # ---------- threads ----------
 
@@ -575,9 +588,12 @@ class FilaTurnos:
             atual = self._estados.get(chave)
             if atual is not None and atual.ativo:
                 return False
-            self._pendentes[chave] = trabalho
-            self._mudar(chave, UltimoTurno(SituacaoTurno.NA_FILA, pedido, versao))
-        self._trabalhadores.por(chave)
+            estado = UltimoTurno(SituacaoTurno.NA_FILA, pedido, versao)
+            if self._trabalhadores.por(chave):
+                self._pendentes[chave] = trabalho
+            else:
+                estado = replace(estado, situacao=SituacaoTurno.FALHOU, falha=NAO_INICIADA)
+            self._mudar(chave, estado)
         return True
 
     def limpar(self, chave: str) -> None:
@@ -597,7 +613,9 @@ class FilaTurnos:
                 del self._estados[chave]
             self._pendentes.clear()
             self._mudou.notify_all()
-        self._trabalhadores.parar(timeout)
+            parando = self._trabalhadores.parar()
+        for thread in parando:
+            thread.join(timeout)
 
     def _mudar(self, chave: str, estado: UltimoTurno) -> None:
         with self._mudou:
