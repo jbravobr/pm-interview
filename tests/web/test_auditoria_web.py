@@ -156,12 +156,14 @@ def test_resumo_da_transicao_cita_a_decisao_que_a_causou():
 
     automatica = transicao(evento="rejeitar", de="aprovado", para="rejeitado", decisao_id="DEC-0008")
     manual = transicao(evento="rejeitar", de="rascunho", para="rejeitado")
+    sem_decisao = transicao(evento="rejeitar", de="aprovado", para="rejeitado", decisao_id=None)
     revisado = transicao(
         "requisito.revisado", evento="revisar", de="aprovado", para="rascunho", decisao_id="DEC-0009"
     )
 
     assert resumo(automatica) == "De Aprovado para Rejeitado pela decisão DEC-0008"
     assert resumo(manual) == "De Rascunho para Rejeitado"
+    assert resumo(sem_decisao) == "De Aprovado para Rejeitado"
     assert resumo(revisado) == "De Aprovado para Rascunho pela decisão DEC-0009"
 
 

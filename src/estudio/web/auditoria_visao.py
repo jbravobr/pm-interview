@@ -233,7 +233,7 @@ def _substituida(d: Mapping[str, object], e: EventoAuditoria) -> str:
 
 
 def _transicionar(d: Mapping[str, object], e: EventoAuditoria) -> str:
-    pela = f" pela decisão {d['decisao_id']}" if "decisao_id" in d else ""
+    pela = f" pela decisão {decisao}" if (decisao := d.get("decisao_id")) else ""
     return f"De {_enum(StatusRequisito, d.get('de'))} para {_enum(StatusRequisito, d.get('para'))}{pela}"
 
 
