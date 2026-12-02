@@ -9,7 +9,7 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass
 from difflib import SequenceMatcher
 from typing import Protocol
@@ -36,6 +36,7 @@ from estudio.pipeline.fontes import Descarte, normalizar, verificar_requisitos
 from estudio.pipeline.questionamento import pergunta_de_rnf
 from estudio.pipeline.tarefas import (
     DIAGRAMAS,
+    Ligacao,
     SaidaGlossario,
     SaidaPerguntas,
     SaidaRequisitos,
@@ -77,6 +78,7 @@ class Bruto:
     requisitos: list[Requisito]
     diagramas: list[Diagrama]
     perguntas: list[Pergunta]
+    ligacoes: list[Ligacao]
     sugestoes: list[RNFSugerido]
     glossario: list[TermoGlossario]
     descartes: list[Descarte]
@@ -108,6 +110,23 @@ def contexto_entrevista(entrevista: Entrevista, transcricoes: Sequence[Transcric
     }
 
 
+def erros_das_ligacoes(saida: SaidaPerguntas, vigentes: Collection[str]) -> list[str]:
+    perguntas = {p.id for p in saida.perguntas}
+    return [
+        *(
+            f"ligacoes.{i}.pergunta: {lig.pergunta} não está entre as perguntas desta resposta"
+            for i, lig in enumerate(saida.ligacoes)
+            if lig.pergunta not in perguntas
+        ),
+        *(
+            f"ligacoes.{i}.vigentes: {v} não está em requisitos_vigentes"
+            for i, lig in enumerate(saida.ligacoes)
+            for v in lig.vigentes
+            if v not in vigentes
+        ),
+    ]
+
+
 def contexto_vigentes(vigentes: Sequence[Requisito]) -> list[dict]:
     campos = {"id", "tipo", "titulo", "descricao", "categoria_rnf", "criterios_aceite"}
     return [r.model_dump(mode="json", include=campos) for r in vigentes]
@@ -128,13 +147,20 @@ def executar_tarefas(
     falhas: list[Falha] = []
 
     def tarefa(
-        nome: str, modelo: type[Modelo], contexto: dict, *, obrigatoria: bool = False
+        nome: str,
+        modelo: type[Modelo],
+        contexto: dict,
+        *,
+        obrigatoria: bool = False,
+        verificar: Callable[[Modelo], list[str]] = lambda _: [],
     ) -> Modelo | None:
         """Sem requisitos não há análise: só essa tarefa propaga `SaidaInvalida`; as demais viram falha no relatório."""
         prompt = carregar(nome, dominio)
         versoes[nome] = prompt.versao
         try:
-            return gerar_validado(llm, nome, prompt.texto, montar_usuario(contexto, transcricoes), modelo)
+            return gerar_validado(
+                llm, nome, prompt.texto, montar_usuario(contexto, transcricoes), modelo, verificar
+            )
         except SaidaInvalida as e:
             if obrigatoria:
                 raise
@@ -164,7 +190,13 @@ def executar_tarefas(
         "diagramas": [{"id": d.id, "titulo": d.titulo} for d in diagramas],
         **vigentes,
     }
-    saida_p = tarefa("perguntas", SaidaPerguntas, ctx_perguntas)
+    ids_vigentes = {r.id for r in requisitos_vigentes}
+    saida_p = tarefa(
+        "perguntas",
+        SaidaPerguntas,
+        ctx_perguntas,
+        verificar=lambda s: erros_das_ligacoes(s, ids_vigentes),
+    )
     perguntas = [
         p.model_copy(
             update={
@@ -200,6 +232,7 @@ def executar_tarefas(
         requisitos=verificacao.aceitos,
         diagramas=diagramas,
         perguntas=perguntas,
+        ligacoes=saida_p.ligacoes if saida_p else [],
         sugestoes=saida_s.sugestoes if saida_s else [],
         glossario=glossario,
         descartes=verificacao.descartes,
@@ -230,11 +263,15 @@ def remapear_ids(
     diagramas: Sequence[Diagrama],
     perguntas: Sequence[Pergunta],
     novo_id: Callable[[str], str],
+    ligacoes: Sequence[Ligacao] = (),
 ) -> tuple[list[Requisito], list[Diagrama], list[Pergunta], list[str]]:
     """Troca ids provisórios por definitivos e remapeia todas as referências cruzadas.
 
     Cada família tem seu próprio mapa. Referência a item inexistente (ou descartado) sai e vira aviso.
     """
+    vigentes: dict[str, list[str]] = {}
+    for lig in ligacoes:
+        vigentes.setdefault(lig.pergunta, []).extend(lig.vigentes)
     mapa_req: dict[str, str] = {}
     novos_req = []
     for r in requisitos:
@@ -279,7 +316,9 @@ def remapear_ids(
             update={
                 "id": novo,
                 "depende_de": traduzir(novo, p.depende_de, mapa_prg),
-                "afeta": traduzir(novo, p.afeta, mapa_req, mapa_diag),
+                "afeta": list(
+                    dict.fromkeys([*traduzir(novo, p.afeta, mapa_req, mapa_diag), *vigentes.get(p.id, [])])
+                ),
                 "rnf_sugerido": p.rnf_sugerido.model_copy(
                     update={"motivado_por": traduzir(novo, p.rnf_sugerido.motivado_por, mapa_req)}
                 )
@@ -370,7 +409,7 @@ def consolidar(
         for p in bruto.perguntas
     ]
     requisitos, diagramas, perguntas, avisos = remapear_ids(
-        bruto.requisitos, bruto.diagramas, [*do_llm, *sugeridas], Numerador(proximo_id)
+        bruto.requisitos, bruto.diagramas, [*do_llm, *sugeridas], Numerador(proximo_id), bruto.ligacoes
     )
     avisos += [
         f"{s.titulo}: RNF sugerido além do limite de {MAX_SUGESTOES}, ignorado"

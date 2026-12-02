@@ -1,11 +1,11 @@
 ---
-versao: 1.0.1
+versao: 1.1.0
 ---
 ## Tarefa: perguntas para a área
 
 Gere as perguntas que faltam para fechar o entendimento com a área. Responda com
-`{"perguntas": [...]}`. As perguntas formam uma árvore de dependências. O sistema mostra a cada rodada
-só as que têm as dependências resolvidas.
+`{"perguntas": [...], "ligacoes": [...]}`. As perguntas formam uma árvore de dependências. O sistema
+mostra a cada rodada só as que têm as dependências resolvidas.
 
 - De 3 a 8 perguntas, priorizando conflitos entre requisitos, ambiguidades ("rápido", "na maioria dos
   casos", "o pessoal de risco vê"), métricas que faltam para requisitos não funcionais, regras sem dono
@@ -26,5 +26,13 @@ só as que têm as dependências resolvidas.
   menos uma pergunta deve depender de outra quando a dependência existe de verdade. Sem ciclos.
 - `afeta`: ids provisórios de requisitos (`contexto.requisitos`) e de diagramas que mudam conforme a
   resposta.
+- **Requisitos vigentes.** Num ciclo novo de uma entrevista já aceita, o contexto traz `requisitos_vigentes`: os
+  requisitos que os ciclos anteriores aprovaram, com ids definitivos. Quando a transcrição muda, contradiz ou
+  estende um vigente, gere uma pergunta de `decisao` que pergunta à área se o vigente muda, citando o segmento e o
+  título do vigente; a `recomendacao` diz como o vigente fica. Não pergunte sobre o vigente que a transcrição só
+  repete.
+- `ligacoes`: uma por pergunta sobre vigentes, no formato
+  `{"pergunta": "<id provisório da pergunta>", "vigentes": ["<id do vigente>"]}`. Id de vigente vai só em
+  `ligacoes`, nunca em `afeta` nem em `depende_de`. Fora de um ciclo, `ligacoes` vem vazia.
 - Não pergunte o que a transcrição já responde com clareza. Não pergunte sobre regulatório que ninguém
   citou, salvo quando o item trata diretamente do tema da norma.

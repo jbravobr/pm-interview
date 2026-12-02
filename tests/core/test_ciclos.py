@@ -12,13 +12,16 @@ from estudio.domain.models import (
     Usuario,
 )
 from estudio.domain.states import TransicaoInvalida
+from estudio.llm import RespostaLLM
 from estudio.llm.fake import LLMFake
+from estudio.pipeline.analisar import consolidar, executar_tarefas
 from estudio.pipeline.questionamento import fronteira
 from estudio.prompts import carregar, ler_usuario
 from estudio.servicos import AcessoNegado, Estudio, vigentes_da_cadeia
 
 from .conftest import rejeitar_conflitos, renderizar_falso
 from .test_alteracao import Relogio
+from .test_analisar import _entrevista_e_transcricao
 from .test_conversa_servicos import ENQ, FALAS, INTENCAO
 
 DORA = Usuario(login="dora", nome="Dora Lima", papeis=frozenset({Papel.AREA}))
@@ -269,3 +272,57 @@ def test_ciclo_recebe_os_aprovados_da_cadeia_no_chat_e_na_analise(
         assert da_fora[tarefa] and all(ids == [] for ids in da_fora[tarefa]), tarefa
     for tarefa in ("processos", "sequencias", "workflows", "jornadas", "glossario"):
         assert do_ciclo[tarefa] == [None], tarefa
+
+
+class LLMQueLiga(LLMFake):
+    def __init__(self, ligacoes):
+        super().__init__()
+        self.ligacoes = ligacoes
+
+    def gerar_json(self, tarefa, sistema, usuario, schema):
+        resposta = super().gerar_json(tarefa, sistema, usuario, schema)
+        if tarefa != "perguntas":
+            return resposta
+        return RespostaLLM({**resposta.dados, "ligacoes": self.ligacoes}, resposta.uso)
+
+
+def _bruto_com_ligacoes(ligacoes):
+    entrevista, transcricao = _entrevista_e_transcricao()
+    vigente = _req("RF-0001", "TRN-0001")
+    return executar_tarefas(
+        entrevista, [transcricao], LLMQueLiga(ligacoes), dominio="bancario", requisitos_vigentes=[vigente]
+    )
+
+
+def test_ligacao_ao_vigente_nao_colide_com_o_id_provisorio_da_analise():
+    bruto = _bruto_com_ligacoes([{"pergunta": "PRG-0002", "vigentes": ["RF-0001"]}])
+    assert [r.id for r in bruto.requisitos if r.id.startswith("RF-")] == ["RF-0001"], (
+        "provisório igual ao vigente"
+    )
+
+    analise = consolidar(
+        bruto,
+        proximo_id=lambda prefixo: {"RF": "RF-0005"}.get(prefixo, f"{prefixo}-0001"),
+        renderizar=renderizar_falso,
+    )
+
+    por_titulo = {p.titulo: p for p in analise.resultado.perguntas}
+    sobre_o_vigente = por_titulo["Os requisitos obrigatórios citados entram na primeira entrega?"]
+    assert sobre_o_vigente.afeta == ["RF-0005", "RF-0001"]
+    outra = por_titulo["Quem aprova as exceções às regras de Giro?"]
+    assert outra.afeta == ["RF-0005"], "só a pergunta ligada recebe o vigente"
+
+
+@pytest.mark.parametrize(
+    ("ligacao", "erro"),
+    [
+        ({"pergunta": "PRG-0002", "vigentes": ["RF-0007"]}, "RF-0007 não está em requisitos_vigentes"),
+        ({"pergunta": "PRG-0099", "vigentes": ["RF-0001"]}, "PRG-0099 não está entre as perguntas"),
+    ],
+)
+def test_ligacao_fora_dos_vigentes_ou_das_perguntas_e_recusada(ligacao, erro):
+    bruto = _bruto_com_ligacoes([ligacao])
+
+    assert bruto.perguntas == [] and bruto.ligacoes == []
+    (falha,) = bruto.falhas
+    assert falha.tarefa == "perguntas" and any(erro in e for e in falha.erros)

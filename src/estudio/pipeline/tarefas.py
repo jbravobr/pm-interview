@@ -8,6 +8,7 @@ from pydantic import Field, field_validator, model_validator
 
 from estudio.domain.models import (
     DiagramaSequencia,
+    Id,
     Jornada,
     Modelo,
     Pergunta,
@@ -49,8 +50,14 @@ def _sem_rnf_sugerido(perguntas: object) -> object:
     ]
 
 
+class Ligacao(Modelo):
+    pergunta: Id
+    vigentes: list[Id] = Field(min_length=1)
+
+
 class SaidaPerguntas(Modelo):
     perguntas: list[Pergunta]
+    ligacoes: list[Ligacao] = Field(default_factory=list)
 
     _tira_rnf_sugerido = field_validator("perguntas", mode="before")(_sem_rnf_sugerido)
 
