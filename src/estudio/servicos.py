@@ -21,6 +21,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from pathlib import Path
+from typing import NamedTuple
 
 from estudio.config import ConfiguracaoStore
 from estudio.config.repositorio import Repositorio
@@ -338,6 +339,11 @@ class ConversaEmAndamento:
 class ConversaSemLeitura:
     entrevista: Entrevista
     motivo: str
+
+
+class Expirada(NamedTuple):
+    projeto_id: str
+    entrevista_id: str
 
 
 def expira_em(c: Conversa, prazo: timedelta) -> datetime | None:
@@ -1153,7 +1159,7 @@ class Estudio:
                 andamento.append(ConversaEmAndamento(e, c.status, len(c.turnos), c.ultima_atividade, fim))
         return andamento
 
-    def expirar_conversas(self) -> list[tuple[str, str]]:
+    def expirar_conversas(self) -> list[Expirada]:
         agora = self.relogio()
         expiradas = []
         for projeto_id in self._projetos():
@@ -1167,7 +1173,7 @@ class Estudio:
                     continue
                 try:
                     if self._expirar(projeto_id, a.entrevista.id, agora):
-                        expiradas.append((projeto_id, a.entrevista.id))
+                        expiradas.append(Expirada(projeto_id, a.entrevista.id))
                 except Exception:
                     log.exception("a conversa de %s/%s não expirou", projeto_id, a.entrevista.id)
         return expiradas
