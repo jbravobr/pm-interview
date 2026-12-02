@@ -17,11 +17,11 @@ Estender o app para que a área inicie uma entrevista por chat, só pela intenç
 - A simplificação vale para o fluxo de upload e para o chat.
 - Aceite entre entrevistas: 1.a. Rejeitar conta como participação.
 
-Fase atual: F6
+Fase atual: F7-revisao
 
 ## Estado
 
-F0 a F6 prontas. F6: implementação `57eabe2..3270330`, seis rodadas de correção até `4ac674e`; último painel opus+fable sem bug de produção. Última verificação: `uv run pytest -q` = 1264 passed, 95 deselected (medido em `4ac674e`); ruff limpo. Rodadas de correção prescritas vão em opus/high. Próxima fase: F7, só com autorização do usuário. Abertos da F6 para considerar na F7: prompts do chat nunca rodaram contra LLM real; análise sem as perguntas do entrevistador; poll de 2 s relendo a auditoria. Adiados para depois da F6: login `sistema` não reservado em `participantes`; pergunta de fato reaberta / responder fora da rodada; `versao=None` aceito no serviço; `.apagando` órfão depois de upload. Nada enviado ao remoto. A trilha completa está no log de decisões; linhas `open` são pendências.
+F0 a F6 prontas. F6: implementação `57eabe2..3270330`, seis rodadas de correção até `4ac674e`; último painel opus+fable sem bug de produção. Última verificação: `uv run pytest -q` = 1264 passed, 95 deselected (medido em `4ac674e`); ruff limpo. Rodadas de correção prescritas vão em opus/high. F7 autorizada pelo usuário em 2026-12-02. Desenho e decisões em %TEMP%/f7-revisao/relatorio.md. Parte A (RNF sugerido) fechada em ec6fbb8..16d55c5 após três rodadas de correção (1306 passed em 690416a). Próximo: Parte B (ciclos, B1-B8 do relatório) e depois A9 (LLM real). Para a F8: manual cita "Requisitos a revisar" e print 52 velho. Lista rnf_base em bancario.md espera revisão do usuário. Abertos da F6 para considerar na F7: prompts do chat nunca rodaram contra LLM real; análise sem as perguntas do entrevistador; poll de 2 s relendo a auditoria. Adiados para depois da F6: login `sistema` não reservado em `participantes`; pergunta de fato reaberta / responder fora da rodada; `versao=None` aceito no serviço; `.apagando` órfão depois de upload. Nada enviado ao remoto. A trilha completa está no log de decisões; linhas `open` são pendências.
 
 ## Fases restantes (cada uma só com autorização do usuário)
 
