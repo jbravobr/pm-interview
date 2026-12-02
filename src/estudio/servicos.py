@@ -348,6 +348,10 @@ class Expirada(NamedTuple):
     entrevista_id: str
 
 
+Ocupado = Callable[[str, str], bool]
+"""Projeto e entrevista: verdadeiro se uma tarefa do projeto ou um turno da conversa está em andamento."""
+
+
 def expira_em(c: Conversa, entrevista: Entrevista, prazo: timedelta) -> datetime | None:
     if c.status is StatusConversa.SUFICIENTE:
         return None
@@ -1204,7 +1208,7 @@ class Estudio:
             andamento.append(ConversaEmAndamento(e, c.status, len(c.turnos), c.ultima_atividade, fim))
         return andamento
 
-    def expirar_conversas(self, ocupado: Callable[[str], bool] = lambda _: False) -> list[Expirada]:
+    def expirar_conversas(self, ocupado: Ocupado = lambda *_: False) -> list[Expirada]:
         agora = self.relogio()
         expiradas = []
         for projeto_id in self._projetos():
@@ -1223,12 +1227,10 @@ class Estudio:
                     log.exception("a conversa de %s/%s não expirou", projeto_id, a.entrevista.id)
         return expiradas
 
-    def _expirar(
-        self, projeto_id: str, entrevista_id: str, agora: datetime, ocupado: Callable[[str], bool]
-    ) -> bool:
+    def _expirar(self, projeto_id: str, entrevista_id: str, agora: datetime, ocupado: Ocupado) -> bool:
         ws = self.workspace(projeto_id)
         with ws.exclusivo():
-            if ocupado(projeto_id):
+            if ocupado(projeto_id, entrevista_id):
                 return False
             c = self._conversa(ws, entrevista_id)
             entrevista = ws.ler_entrevista(entrevista_id)
@@ -1256,13 +1258,23 @@ class Estudio:
         return True
 
     def descartar_conversa(
-        self, usuario: Usuario, projeto_id: str, entrevista_id: str, motivo: str
+        self,
+        usuario: Usuario,
+        projeto_id: str,
+        entrevista_id: str,
+        motivo: str,
+        ocupado: Ocupado = lambda *_: False,
     ) -> Entrevista:
         motivo = self._redigir(motivo).texto
         ws = self.workspace(projeto_id)
         with ws.exclusivo():
             entrevista = ws.ler_entrevista(entrevista_id)
             novo = ENTREVISTA.disparar(entrevista.status, "descartar_conversa", usuario.papeis)
+            if ocupado(projeto_id, entrevista_id):
+                raise TransicaoInvalida(
+                    "Há uma tarefa do projeto ou uma resposta do entrevistador em andamento nesta conversa. "
+                    "Descarte quando terminar."
+                )
             self.conversas.apagar(ws, usuario.login, entrevista_id, motivo=motivo)
             entrevista = entrevista.model_copy(update={"status": novo})
             with ws.transacao(usuario, f"entrevista({entrevista_id}): descarta a conversa") as w:

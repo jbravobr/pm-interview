@@ -4,14 +4,14 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Query, Request
+from fastapi import APIRouter, FastAPI, Query, Request
 from fastapi import Path as PathParam
 from fastapi.responses import JSONResponse, Response
 
 from estudio.domain.models import Enquadramento, ProcessoBPMN, Segmento, StatusConversa, Usuario
 from estudio.domain.states import CONVERSA, ENTREVISTA, TransicaoInvalida
 from estudio.pipeline.conversa import Conversa, exigir_ilustravel, exigir_versao
-from estudio.servicos import CRIAR, AcessoNegado, Estudio, expira_em, permitido
+from estudio.servicos import CRIAR, AcessoNegado, Estudio, Ocupado, expira_em, permitido
 from estudio.store.conversas import ConversaIlegivel
 from estudio.store.workspace import NaoEncontrado
 from estudio.tarefas import FalhaTarefa, Resultado
@@ -73,6 +73,14 @@ def _vez(request: Request, c: Conversa, projeto_id: str, entrevista_id: str) -> 
     if falha is not None:
         return Vez(Situacao.FALHOU, falha, versao)
     return Vez(Situacao.LIVRE, None, versao)
+
+
+def ocupado(app: FastAPI) -> Ocupado:
+    def conferir(projeto_id: str, entrevista_id: str) -> bool:
+        turno = app.state.conversas.estado(_chave(projeto_id, entrevista_id))
+        return app.state.tarefas.ativa(projeto_id) is not None or (turno is not None and turno.ativo)
+
+    return conferir
 
 
 def _exigir_vez(request: Request, projeto_id: str, entrevista_id: str) -> None:
@@ -324,7 +332,7 @@ def descartar(
     exigir_projeto_livre(request, projeto_id)
     _exigir_vez(request, projeto_id, entrevista_id)
     f: Descarte = campos(request, Descarte)
-    estudio.descartar_conversa(usuario, projeto_id, entrevista_id, f.motivo)
+    estudio.descartar_conversa(usuario, projeto_id, entrevista_id, f.motivo, ocupado(request.app))
     return ir(_conversa(projeto_id, entrevista_id))
 
 

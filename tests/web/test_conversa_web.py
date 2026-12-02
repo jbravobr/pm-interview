@@ -508,3 +508,96 @@ def test_formulario_da_aba_velha_nao_cai_na_conversa_nova(app):
     _esperar(app)
     assert estudio.conversa("credito-pj", "ENT-0001") == nova
     assert all(t.por == "bruno" for t in nova.turnos if isinstance(t, TurnoFala))
+
+
+def test_descarte_confere_a_tarefa_ativa_sob_a_trava(nav: Navegador, app):
+    nav.entrar("ana")
+    _ate_elicitar(nav, app)
+    estudio = app.state.estudio
+    na_rota, seguir, porta = threading.Event(), threading.Event(), threading.Event()
+    redigir = estudio._redigir
+
+    def parar_depois_da_rota(texto):
+        if texto.startswith("Corrida"):
+            na_rota.set()
+            seguir.wait(10)
+        return redigir(texto)
+
+    estudio._redigir = parar_depois_da_rota
+    admin = Navegador(TestClient(app))
+    admin.entrar("admin")
+    resposta = {}
+
+    def descartar() -> None:
+        resposta["r"] = admin.post(
+            f"{CONVERSA}/descartar",
+            data={"motivo": "Corrida: descarta durante a tarefa."},
+            follow_redirects=False,
+        )
+
+    fio = threading.Thread(target=descartar)
+    fio.start()
+    try:
+        assert na_rota.wait(10)
+        t = app.state.tarefas.submeter(
+            tipo="teste", titulo="Tarefa longa", usuario="ana", projeto_id="credito-pj", entrevista_id=None,
+            etapas=[], trabalho=lambda: porta.wait(10) and Resultado("ok"),
+        )  # fmt: skip
+        seguir.set()
+        fio.join(10)
+    finally:
+        seguir.set()
+        porta.set()
+    assert resposta["r"].status_code == 409, resposta["r"].status_code
+    assert "em andamento" in unescape(resposta["r"].text)
+    assert estudio.workspace("credito-pj").ler_entrevista("ENT-0001").status is StatusEntrevista.EM_ENTREVISTA
+    assert estudio.conversas.arquivo("credito-pj", "ENT-0001").exists()
+    assert app.state.tarefas.aguardar(t.id, 10).estado is EstadoTarefa.CONCLUIDA
+
+
+def test_expiracao_espera_a_resposta_do_entrevistador_terminar(tmp_path, monkeypatch):
+    monkeypatch.setattr(app_web, "INTERVALO_EXPIRACAO", timedelta(milliseconds=20))
+    app = criar_app(
+        ConfiguracaoWeb(_env_file=None, dados=tmp_path, modo_dev=True),
+        llm=ConfiguracaoLLM(provedor="fake"),
+        conectores=ConfiguracaoConectores(_env_file=None, fontes=["fake"], rastreador="fake", wiki="fake"),
+    )
+    estudio = app.state.estudio
+    nav = Navegador(TestClient(app))
+    porta, entrou = threading.Event(), threading.Event()
+    with TestClient(app), ExitStack() as fim:
+        fim.callback(porta.set)
+        nav.entrar("ana")
+        _ate_elicitar(nav, app)
+        llm = estudio.llm
+
+        class Lento:
+            info = llm.info
+
+            def gerar_json(self, tarefa, *a):
+                if tarefa == "entrevistar" and not porta.is_set():
+                    entrou.set()
+                    porta.wait(30)
+                return llm.gerar_json(tarefa, *a)
+
+        estudio.llm = Lento()
+        assert _na_conversa(nav, "falas", {"texto": FALAS[0]}).status_code == 303
+        assert entrou.wait(10)
+        voltas = threading.Semaphore(0)
+        varrer = estudio.expirar_conversas
+
+        def contar(*a, **kw):
+            try:
+                return varrer(*a, **kw)
+            finally:
+                voltas.release()
+
+        estudio.expirar_conversas = contar
+        real = estudio.relogio
+        estudio.relogio = lambda: real() + 2 * estudio.prazo_conversa
+        assert voltas.acquire(timeout=10) and voltas.acquire(timeout=10)
+        ws = estudio.workspace("credito-pj")
+        assert ws.ler_entrevista("ENT-0001").status is StatusEntrevista.EM_ENTREVISTA
+        porta.set()
+        assert _esperar(app).situacao is SituacaoTurno.CONCLUIDO
+        assert estudio.conversa("credito-pj", "ENT-0001").turnos[-1].tipo == "pergunta"
