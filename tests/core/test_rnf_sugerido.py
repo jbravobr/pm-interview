@@ -3,14 +3,22 @@
 import pytest
 from pydantic import ValidationError
 
-from estudio.domain.models import NaturezaPergunta, Pergunta, RNFSugerido, UsoLLM
+from estudio.domain.models import (
+    NaturezaPergunta,
+    Pergunta,
+    RNFSugerido,
+    StatusPergunta,
+    UsoLLM,
+)
 from estudio.llm import RespostaLLM, gerar_validado
 from estudio.llm.fake import LLMFake
-from estudio.pipeline.analisar import executar_tarefas
+from estudio.pipeline.analisar import MAX_SUGESTOES, analisar, executar_tarefas
 from estudio.pipeline.impacto import Alteracao, avaliar_impacto
+from estudio.pipeline.questionamento import ADOTAR, NAO_ADOTAR, fronteira
 from estudio.pipeline.tarefas import SaidaSugerirRNF
 from estudio.prompts import montar_usuario
 
+from .conftest import renderizar_falso
 from .test_analisar import _entrevista_e_transcricao
 
 SUGESTAO = {
@@ -83,7 +91,12 @@ def test_fake_sugere_ate_duas_categorias_ausentes_motivadas_pelo_primeiro_rf():
     contexto = {
         "produto": "Giro",
         "requisitos": [
-            {"id": "RNF-0001", "tipo": "nao_funcional", "titulo": "Abrir em 3 s", "categoria_rnf": "desempenho"},
+            {
+                "id": "RNF-0001",
+                "tipo": "nao_funcional",
+                "titulo": "Abrir em 3 s",
+                "categoria_rnf": "desempenho",
+            },
             {"id": "RN-0001", "tipo": "regra_negocio", "titulo": "Alçada", "categoria_rnf": None},
             {"id": "RF-0002", "tipo": "funcional", "titulo": "Mostrar rating", "categoria_rnf": None},
         ],
@@ -95,3 +108,55 @@ def test_fake_sugere_ate_duas_categorias_ausentes_motivadas_pelo_primeiro_rf():
         ("privacidade", ["RF-0002"]),
         ("usabilidade", ["RF-0002"]),
     ]
+
+
+class LLMTrocado(LLMFake):
+    """O fake, com a saída de uma tarefa trocada quando o teste pede: `saidas[tarefa]`."""
+
+    def __init__(self, **saidas):
+        super().__init__()
+        self.saidas = saidas
+
+    def gerar_json(self, tarefa, sistema, usuario, schema):
+        resposta = super().gerar_json(tarefa, sistema, usuario, schema)
+        if tarefa in self.saidas:
+            return RespostaLLM(self.saidas[tarefa], resposta.uso)
+        return resposta
+
+
+def _analisar(llm):
+    e, t = _entrevista_e_transcricao()
+    return analisar(e, [t], llm, renderizar_falso, dominio="bancario", proximo_id=lambda p: f"{p}-0010")
+
+
+def test_analise_poe_cada_rnf_sugerido_numa_pergunta_de_decisao_da_ultima_rodada():
+    llm = LLMTrocado()
+    a = _analisar(llm)
+
+    assert "sugerir_rnf" in llm.chamadas
+    assert all(r.fontes for r in a.resultado.requisitos), "nenhum RNF nasce da sugestão sem decisão"
+    sugeridas = [p for p in a.resultado.perguntas if p.rnf_sugerido]
+    outras = [p.id for p in a.resultado.perguntas if not p.rnf_sugerido]
+    assert [p.rnf_sugerido.categoria_rnf.value for p in sugeridas] == ["disponibilidade", "seguranca"]
+    for p in sugeridas:
+        assert p.titulo == f"RNF sugerido pelo modelo: {p.rnf_sugerido.titulo}?"
+        assert "não foi dito na entrevista" in p.corpo
+        assert (p.natureza, p.status, p.afeta) == (NaturezaPergunta.DECISAO, StatusPergunta.ABERTA, [])
+        assert (p.opcoes, p.recomendacao) == ([ADOTAR, NAO_ADOTAR], ADOTAR)
+        assert p.depende_de == outras, "sai na última rodada, depois de todas as outras"
+        assert p.rnf_sugerido.motivado_por == ["RF-0010"], "o id provisório vira o definitivo"
+    assert [p.id for p in sugeridas] == ["PRG-0014", "PRG-0015"]
+    assert not {p.id for p in sugeridas} & {p.id for p in fronteira(a.resultado.perguntas)}
+
+
+def test_falha_de_sugerir_rnf_vira_falha_de_tarefa_e_a_analise_segue():
+    a = _analisar(LLMTrocado(sugerir_rnf={"lixo": 1}))
+    assert not any(p.rnf_sugerido for p in a.resultado.perguntas) and a.resultado.requisitos
+    assert "## Falhas de tarefa" in a.relatorio_md and "`sugerir_rnf`" in a.relatorio_md
+
+
+def test_sugestoes_alem_do_limite_ficam_de_fora_com_aviso():
+    sugestoes = [{**SUGESTAO, "titulo": f"Registrar o acesso número {i}"} for i in range(MAX_SUGESTOES + 2)]
+    a = _analisar(LLMTrocado(sugerir_rnf={"sugestoes": sugestoes}))
+    assert sum(p.rnf_sugerido is not None for p in a.resultado.perguntas) == MAX_SUGESTOES == 5
+    assert "Registrar o acesso número 5: RNF sugerido além do limite de 5, ignorado" in a.avisos

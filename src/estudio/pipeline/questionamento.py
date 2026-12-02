@@ -23,6 +23,7 @@ from estudio.domain.models import (
     ProcessoBPMN,
     Requisito,
     RespostaRegistrada,
+    RNFSugerido,
     StatusPergunta,
     StatusRequisito,
     TermoGlossario,
@@ -167,6 +168,37 @@ def bloqueios(
             if r.tipo is TipoRequisito.FUNCIONAL and not any(c.strip() for c in r.criterios_aceite)
         ),
     ]
+
+
+ADOTAR = "Adotar o requisito não funcional sugerido como está."
+NAO_ADOTAR = "Não adotar o requisito sugerido."
+
+
+def pergunta_de_rnf(
+    pergunta_id: str, entrevista_id: str, sugestao: RNFSugerido, depende_de: Sequence[str]
+) -> Pergunta:
+    """A área decide se adota o RNF que o modelo sugeriu. Depende de todas as outras: sai na última rodada."""
+    criterios = "\n".join(f"- {c}" for c in sugestao.criterios_aceite)
+    return Pergunta(
+        id=pergunta_id,
+        entrevista_id=entrevista_id,
+        titulo=f"RNF sugerido pelo modelo: {sugestao.titulo.strip().rstrip(' .:;!?')}?",
+        corpo=(
+            "**Sugestão do modelo: não foi dito na entrevista.** O modelo propõe este requisito não funcional a "
+            "partir da lista base do domínio. Ele só entra nos requisitos se a área o adotar.\n\n"
+            f"- **Categoria:** {sugestao.categoria_rnf.value}\n"
+            f"- **Prioridade sugerida:** {sugestao.prioridade.value}\n"
+            f"- **Ator:** {sugestao.ator}\n\n"
+            f"{sugestao.descricao}\n\n"
+            f"Critérios de aceite sugeridos:\n\n{criterios}\n\n"
+            f"**Por que sugerir:** {sugestao.motivo}"
+        ),
+        opcoes=[ADOTAR, NAO_ADOTAR],
+        recomendacao=ADOTAR,
+        natureza=NaturezaPergunta.DECISAO,
+        depende_de=list(depende_de),
+        rnf_sugerido=sugestao,
+    )
 
 
 LIMITE_TITULO_DEVOLUCAO = 100

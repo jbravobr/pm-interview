@@ -177,7 +177,7 @@ def _ate_confirmar(estudio, ana, area, arquivo, nome_area, produto, segmento, pi
         rodada = estudio.responder_perguntas(
             area, projeto.id, ent.id, {p.id: "sim" for p in rodada.perguntas}
         )
-    assert rodadas == 2
+    assert rodadas == 3, "a última rodada traz só os RNF sugeridos"
     for d in ws.listar_decisoes():
         assert d.decisao == ws.ler_pergunta(d.pergunta_id).recomendacao and d.decidido_por == "bruno"
         for afetado in d.afeta:
@@ -200,6 +200,7 @@ def test_ponta_a_ponta_com_llm_fake(estudio, ana, area, arquivo, nome_area, prod
         ("Ana Souza", "transcricoes(ENT-0001)"),
         ("Ana Souza", "analisar(ENT-0001)"),
         ("Ana Souza", "questionar(ENT-0001)"),
+        ("Bruno Lima", "responder(ENT-0001)"),
         ("Bruno Lima", "responder(ENT-0001)"),
         ("Bruno Lima", "responder(ENT-0001)"),
         *(

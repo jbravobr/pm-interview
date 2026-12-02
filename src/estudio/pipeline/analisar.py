@@ -23,6 +23,7 @@ from estudio.domain.models import (
     ProcessoBPMN,
     Requisito,
     ResultadoAnalise,
+    RNFSugerido,
     StatusPergunta,
     StatusRequisito,
     TermoGlossario,
@@ -32,7 +33,14 @@ from estudio.domain.models import (
 )
 from estudio.llm import LLM, LLMInfo, SaidaInvalida, gerar_validado
 from estudio.pipeline.fontes import Descarte, normalizar, verificar_requisitos
-from estudio.pipeline.tarefas import DIAGRAMAS, SaidaGlossario, SaidaPerguntas, SaidaRequisitos
+from estudio.pipeline.questionamento import pergunta_de_rnf
+from estudio.pipeline.tarefas import (
+    DIAGRAMAS,
+    SaidaGlossario,
+    SaidaPerguntas,
+    SaidaRequisitos,
+    SaidaSugerirRNF,
+)
 from estudio.prompts import carregar, montar_usuario
 from estudio.store.workspace import Artefatos
 
@@ -40,6 +48,7 @@ log = logging.getLogger(__name__)
 
 Diagrama = ProcessoBPMN | DiagramaSequencia | Workflow | Jornada
 LIMIAR_CONFLITO = 0.8
+MAX_SUGESTOES = 5
 PREFIXO_REQUISITO = {
     TipoRequisito.FUNCIONAL: "RF",
     TipoRequisito.NAO_FUNCIONAL: "RNF",
@@ -67,6 +76,7 @@ class Bruto:
     requisitos: list[Requisito]
     diagramas: list[Diagrama]
     perguntas: list[Pergunta]
+    sugestoes: list[RNFSugerido]
     glossario: list[TermoGlossario]
     descartes: list[Descarte]
     correcoes: list[str]
@@ -104,6 +114,8 @@ def executar_tarefas(
     *,
     dominio: str,
     decisoes_validas: frozenset[str] = frozenset(),
+    rnf_vigentes: Sequence[Requisito] = (),
+    recusadas: Sequence[RNFSugerido] = (),
 ) -> Bruto:
     versoes: dict[str, str] = {}
     falhas: list[Falha] = []
@@ -156,6 +168,18 @@ def executar_tarefas(
         )
         for p in (saida_p.perguntas if saida_p else [])
     ]
+    ctx_rnf = {
+        **ctx,
+        "requisitos": [
+            {"id": r.id, "tipo": r.tipo.value, "titulo": r.titulo, "categoria_rnf": r.categoria_rnf}
+            for r in verificacao.aceitos
+        ],
+        "rnf_vigentes": [
+            {"id": r.id, "titulo": r.titulo, "categoria_rnf": r.categoria_rnf} for r in rnf_vigentes
+        ],
+        "recusadas": [s.model_dump(mode="json") for s in recusadas],
+    }
+    saida_s = tarefa("sugerir_rnf", SaidaSugerirRNF, ctx_rnf)
     saida_g = tarefa("glossario", SaidaGlossario, ctx)
     glossario = [t.model_copy(update={"fonte": entrevista.id}) for t in (saida_g.termos if saida_g else [])]
 
@@ -165,6 +189,7 @@ def executar_tarefas(
         requisitos=verificacao.aceitos,
         diagramas=diagramas,
         perguntas=perguntas,
+        sugestoes=saida_s.sugestoes if saida_s else [],
         glossario=glossario,
         descartes=verificacao.descartes,
         correcoes=verificacao.correcoes,
@@ -244,6 +269,11 @@ def remapear_ids(
                 "id": novo,
                 "depende_de": traduzir(novo, p.depende_de, mapa_prg),
                 "afeta": traduzir(novo, p.afeta, mapa_req, mapa_diag),
+                "rnf_sugerido": p.rnf_sugerido.model_copy(
+                    update={"motivado_por": traduzir(novo, p.rnf_sugerido.motivado_por, mapa_req)}
+                )
+                if p.rnf_sugerido
+                else None,
             }
         )
         for novo, p in novas_prg
@@ -317,9 +347,18 @@ def consolidar(
     renderizar: Renderizador,
     existentes: Sequence[Requisito] = (),
 ) -> Analise:
+    # Id provisório próprio: o LLM numera só PRG. Cada sugerida depende de todas as perguntas do LLM.
+    sugeridas = [
+        pergunta_de_rnf(f"SUG-{i:04d}", bruto.entrevista.id, s, [p.id for p in bruto.perguntas])
+        for i, s in enumerate(bruto.sugestoes[:MAX_SUGESTOES], start=1)
+    ]
     requisitos, diagramas, perguntas, avisos = remapear_ids(
-        bruto.requisitos, bruto.diagramas, bruto.perguntas, Numerador(proximo_id)
+        bruto.requisitos, bruto.diagramas, [*bruto.perguntas, *sugeridas], Numerador(proximo_id)
     )
+    avisos += [
+        f"{s.titulo}: RNF sugerido além do limite de {MAX_SUGESTOES}, ignorado"
+        for s in bruto.sugestoes[MAX_SUGESTOES:]
+    ]
     perguntas, avisos_ciclo = quebrar_ciclos(perguntas)
     requisitos, conflitos = detectar_conflitos(requisitos, existentes)
     artefatos: dict[str, Artefatos] = {}

@@ -53,6 +53,7 @@ ETAPAS_ANALISE = [
     ("workflows", "Workflows"),
     ("jornadas", "Jornadas"),
     ("perguntas", "Perguntas"),
+    ("sugerir_rnf", "Sugestões de RNF"),
     ("glossario", "Glossário"),
     ("gravar", "Gravação"),
 ]
@@ -306,15 +307,15 @@ def test_analise_em_segundo_plano_mostra_progresso_e_persiste(executor, lento, a
     assert llm.chegou.wait(2)
     meio = executor.obter(tarefa.id)
     assert meio.estado is EstadoTarefa.RODANDO and meio.etapa_atual.chave == "sequencias"
-    assert 0 < meio.fracao < 1 and meio.fracao == 2 / 8
-    assert _estados(meio) == [F, F, R, P, P, P, P, P]
+    assert 0 < meio.fracao < 1 and meio.fracao == 2 / 9
+    assert _estados(meio) == [F, F, R, P, P, P, P, P, P]
     assert [t.id for t in executor.ativas_de("ana")] == [tarefa.id]
     llm.liberar.set()
 
     fim = executor.aguardar(tarefa.id, timeout=5)
     assert fim.estado is EstadoTarefa.CONCLUIDA, fim.falha
     assert set(_estados(fim)) <= {F, S} and fim.fracao == 1
-    assert [e.chamadas for e in fim.etapas] == [1] * 8
+    assert [e.chamadas for e in fim.etapas] == [1] * 9
     assert fim.resultado["requisitos"] >= 10 and fim.link == f"/projetos/{projeto.id}/entrevistas/{ent.id}"
     assert estudio.workspace(projeto.id).ler_entrevista(ent.id).status is StatusEntrevista.ANALISADA
     assert executor.ativa(projeto.id) is None and executor.ativas_de("ana") == []
@@ -384,7 +385,7 @@ def test_cancelar_no_meio_da_analise_nao_muda_o_workspace(executor, lento, ana):
     llm.liberar.set()
 
     fim = executor.aguardar(tarefa.id, timeout=5)
-    assert fim.estado is EstadoTarefa.CANCELADA and _estados(fim) == [F, F, F, P, P, P, P, P]
+    assert fim.estado is EstadoTarefa.CANCELADA and _estados(fim) == [F, F, F, P, P, P, P, P, P]
     assert llm.llm.chamadas == ["requisitos", "processos", "sequencias"]
     assert ws.head() == head
     assert ws.ler_entrevista(ent.id).status is StatusEntrevista.TRANSCRICOES_CARREGADAS
@@ -510,7 +511,7 @@ def test_trabalho_que_falha_termina_falhou_e_o_worker_segue(tmp_path, caplog):
         )
     assert falhou.estado is EstadoTarefa.FALHOU
     assert falhou.falha == FalhaTarefa(status=422, titulo="Não deu certo", detalhe="a transcrição está vazia")
-    assert _estados(falhou) == [X, P, P, P, P, P, P, P]
+    assert _estados(falhou) == [X, P, P, P, P, P, P, P, P]
     assert any(r.exc_info and r.exc_info[0] is ValueError for r in caplog.records)
 
     assert ex.aguardar(_submeter(ex, projeto_id="credito-pj").id, 2).estado is EstadoTarefa.CONCLUIDA

@@ -29,6 +29,7 @@ from estudio.domain.states import TransicaoInvalida
 from estudio.llm import ErroProvedor, SaidaInvalida
 from estudio.llm.fake import LLMFake
 from estudio.pipeline.desfecho import Mudanca, impressao, sha256
+from estudio.pipeline.questionamento import fronteira
 from estudio.prompts import ler_usuario
 from estudio.servicos import (
     DesfechoConfirmado,
@@ -289,7 +290,7 @@ def test_reaceite_cria_tag_nova_sem_mover_a_anterior(estudio, llm, confirmada, a
     )
     estudio.alterar_resposta(area, projeto.id, p.id, "2", "A área mudou de ideia.")
     for _ in range(5):
-        abertas = [q for q in ws.listar_perguntas(ent.id) if q.status is StatusPergunta.ABERTA]
+        abertas = fronteira(ws.listar_perguntas(ent.id))
         if not abertas:
             break
         estudio.responder_perguntas(area, projeto.id, ent.id, {q.id: "sim" for q in abertas})
@@ -724,7 +725,7 @@ def test_envio_do_aceite_anterior_nao_vale_para_a_tag_nova(estudio, confirmada, 
         q for q in ws.listar_perguntas(ent.id) if q.status is StatusPergunta.RESPONDIDA and len(q.opcoes) >= 2
     )
     estudio.alterar_resposta(area, projeto.id, p.id, "2", "A área mudou de ideia.")
-    while abertas := [q for q in ws.listar_perguntas(ent.id) if q.status is StatusPergunta.ABERTA]:
+    while abertas := fronteira(ws.listar_perguntas(ent.id)):
         estudio.responder_perguntas(area, projeto.id, ent.id, {q.id: "sim" for q in abertas})
     estudio.confirmar_entendimento(area, projeto.id, ent.id)
     _git(ws.dir, "remote", "remove", "origin")

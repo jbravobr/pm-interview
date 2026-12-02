@@ -79,6 +79,7 @@ ETAPAS: dict[str, tuple[str, ...]] = {
         "workflows",
         "jornadas",
         "perguntas",
+        "sugerir_rnf",
         "glossario",
         "gravar",
     ),

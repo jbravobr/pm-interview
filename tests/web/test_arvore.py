@@ -139,9 +139,11 @@ def test_previa_separa_os_requisitos_pelo_momento_em_que_voltam_a_rascunho(nav: 
     assert requisitos("reabertas") == sorted([possivel_e_depois.id, *(r.id for r in so_depois)])
     assert re.search(r"Voltam a rascunho</span>.*?kpi-valor\">(\d+)<", previa, re.DOTALL).group(1) == "1"
     assert "PRG-0004" in secao("reabertas")
+    sugeridas = [p.id for p in ws.listar_perguntas() if p.rnf_sugerido]
+    assert len(sugeridas) == 2 and all(s in secao("reabertas") for s in sugeridas), "dependem de todas"
     dialogo = re.search(r'data-confirmar="([^"]*)"', previa).group(1)
     assert (
-        "2 pergunta(s) voltam para a área e 1 requisito(s) voltam a rascunho;"
+        "4 pergunta(s) voltam para a área e 1 requisito(s) voltam a rascunho;"
         " outros 3 voltam se a incorporação os mudar;"
         " 4 voltam se a pergunta reaberta que cada um cita for respondida de novo."
     ) in dialogo
@@ -175,7 +177,11 @@ def test_alterar_depois_de_aceita_pela_web(nav: Navegador, app):
     )
     _, previa = concluir(nav, app, r)
     token = re.search(r'name="avaliacao" value="([^"]+)"', previa).group(1)
-    assert "Nenhuma outra pergunta muda" in previa
+    reabertas = previa.split('id="t-reabertas"')[1].split("</div>")[0]
+    sugeridas = {p.id for p in ws.listar_perguntas() if p.rnf_sugerido}
+    assert set(re.findall(r"PRG-\d{4}", reabertas)) - {"PRG-0005"} == sugeridas, (
+        "só as de RNF sugerido dependem da PRG-0005"
+    )
     r = nav.post(f"{base}/perguntas/PRG-0005/alterar/confirmar", {"avaliacao": token}, follow_redirects=False)
     concluir(nav, app, r)
     assert ws.ler_entrevista(base.rsplit("/", 1)[1]).status is StatusEntrevista.EM_QUESTIONAMENTO
