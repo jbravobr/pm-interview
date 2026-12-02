@@ -6,7 +6,7 @@ import pytest
 
 from estudio.domain.models import TurnoAbertura
 from estudio.store.auditoria import log_do_projeto
-from estudio.store.conversas import ACAO_TURNO, ConversaAdulterada, sha256_linha
+from estudio.store.conversas import ACAO_APAGADA, ACAO_TURNO, ConversaAdulterada, sha256_linha
 
 from .conftest import AGORA, fala
 
@@ -45,11 +45,29 @@ def test_conferir_passa_com_o_arquivo_intacto_e_recusa_o_alterado(ws, conversas)
         conversas.conferir(ws, "ENT-0001")
 
 
-def test_conferir_considera_so_a_conversa_mais_recente_da_entrevista(ws, conversas):
+def test_conversa_recomeca_so_depois_do_apagar_auditado(ws, conversas):
     conversas.acrescentar(ws, "ana", "ENT-0001", fala("Conversa que expirou."))
-    conversas.apagar(ws.slug, "ENT-0001")
+    conversas.apagar(ws, "sistema", "ENT-0001", motivo="expirou")
+    (apagada,) = log_do_projeto(ws).consultar(acao=ACAO_APAGADA)
+    assert (apagada.usuario, apagada.detalhes) == ("sistema", {"turnos": 1, "motivo": "expirou"})
     conversas.acrescentar(ws, "ana", "ENT-0001", fala("Conversa nova, do zero."))
     conversas.conferir(ws, "ENT-0001")
+    assert [e.detalhes["n"] for e in log_do_projeto(ws).consultar(acao=ACAO_TURNO)] == [1, 1]
+
+
+@pytest.mark.parametrize("estrago", ["apagado", "truncado"])
+def test_arquivo_apagado_ou_truncado_fora_do_estudio_nao_recomeca_a_conversa(ws, conversas, estrago):
+    for texto in ("Primeira fala da área.", "Segunda fala da área."):
+        conversas.acrescentar(ws, "ana", "ENT-0001", fala(texto))
+    arquivo = conversas.arquivo(ws.slug, "ENT-0001")
+    if estrago == "apagado":
+        arquivo.unlink()
+    else:
+        arquivo.write_bytes(arquivo.read_bytes().splitlines(keepends=True)[0])
+    with pytest.raises(ConversaAdulterada, match="auditoria"):
+        conversas.acrescentar(ws, "ana", "ENT-0001", fala("Fala depois do estrago."))
+    with pytest.raises(ConversaAdulterada):
+        conversas.conferir(ws, "ENT-0001")
 
 
 def test_duas_abas_ao_mesmo_tempo_nao_se_sobrescrevem(ws, conversas):
