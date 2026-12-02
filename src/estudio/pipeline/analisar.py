@@ -84,6 +84,7 @@ class Bruto:
     descartes: list[Descarte]
     correcoes: list[str]
     falhas: list[Falha]
+    avisos: list[str]
     versoes_prompt: dict[str, str]
     llm: LLMInfo
 
@@ -127,6 +128,17 @@ def erros_das_ligacoes(saida: SaidaPerguntas, vigentes: Collection[str]) -> list
     ]
 
 
+def podar_ligacoes(saida: SaidaPerguntas, vigentes: Collection[str]) -> tuple[SaidaPerguntas, list[str]]:
+    perguntas = {p.id for p in saida.perguntas}
+    validas = [
+        lig.model_copy(update={"vigentes": [v for v in lig.vigentes if v in vigentes]})
+        for lig in saida.ligacoes
+        if lig.pergunta in perguntas
+    ]
+    avisos = [f"{e}; ligação descartada" for e in erros_das_ligacoes(saida, vigentes)]
+    return saida.model_copy(update={"ligacoes": [lig for lig in validas if lig.vigentes]}), avisos
+
+
 def contexto_vigentes(vigentes: Sequence[Requisito]) -> list[dict]:
     campos = {"id", "tipo", "titulo", "descricao", "categoria_rnf", "criterios_aceite"}
     return [r.model_dump(mode="json", include=campos) for r in vigentes]
@@ -145,6 +157,7 @@ def executar_tarefas(
 ) -> Bruto:
     versoes: dict[str, str] = {}
     falhas: list[Falha] = []
+    avisos: list[str] = []
 
     def tarefa(
         nome: str,
@@ -153,6 +166,7 @@ def executar_tarefas(
         *,
         obrigatoria: bool = False,
         verificar: Callable[[Modelo], list[str]] = lambda _: [],
+        podar: Callable[[Modelo], tuple[Modelo, list[str]]] | None = None,
     ) -> Modelo | None:
         """Sem requisitos não há análise: só essa tarefa propaga `SaidaInvalida`; as demais viram falha no relatório."""
         prompt = carregar(nome, dominio)
@@ -162,6 +176,10 @@ def executar_tarefas(
                 llm, nome, prompt.texto, montar_usuario(contexto, transcricoes), modelo, verificar
             )
         except SaidaInvalida as e:
+            if podar is not None and isinstance(e.saida, modelo):
+                saida, descartes = podar(e.saida)
+                avisos.extend(descartes)
+                return saida
             if obrigatoria:
                 raise
             falhas.append(Falha(nome, e.erros))
@@ -196,6 +214,7 @@ def executar_tarefas(
         SaidaPerguntas,
         ctx_perguntas,
         verificar=lambda s: erros_das_ligacoes(s, ids_vigentes),
+        podar=lambda s: podar_ligacoes(s, ids_vigentes),
     )
     perguntas = [
         p.model_copy(
@@ -238,6 +257,7 @@ def executar_tarefas(
         descartes=verificacao.descartes,
         correcoes=verificacao.correcoes,
         falhas=falhas,
+        avisos=avisos,
         versoes_prompt=versoes,
         llm=llm.info,
     )
@@ -411,6 +431,7 @@ def consolidar(
     requisitos, diagramas, perguntas, avisos = remapear_ids(
         bruto.requisitos, bruto.diagramas, [*do_llm, *sugeridas], Numerador(proximo_id), bruto.ligacoes
     )
+    avisos += bruto.avisos
     avisos += [
         f"{s.titulo}: RNF sugerido além do limite de {MAX_SUGESTOES}, ignorado"
         for s in bruto.sugestoes[MAX_SUGESTOES:]

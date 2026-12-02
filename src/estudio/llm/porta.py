@@ -56,10 +56,11 @@ class RespostaMalformada(ErroLLM):
 
 
 class SaidaInvalida(ErroLLM):
-    def __init__(self, tarefa: str, erros: list[str]):
+    def __init__(self, tarefa: str, erros: list[str], saida: BaseModel | None = None):
         super().__init__(f"tarefa '{tarefa}': saída inválida após nova tentativa: {erros[:3]}")
         self.tarefa = tarefa
         self.erros = erros
+        self.saida = saida
 
 
 def gerar_validado(
@@ -94,7 +95,7 @@ def gerar_validado(
     except (ValidationError, RespostaMalformada) as e:
         raise SaidaInvalida(tarefa, _erros(e)) from e
     if erros := verificar(saida):
-        raise SaidaInvalida(tarefa, erros)
+        raise SaidaInvalida(tarefa, erros, saida)
     return saida
 
 

@@ -335,12 +335,15 @@ def test_ligacao_ao_vigente_nao_colide_com_o_id_provisorio_da_analise():
         ({"pergunta": "PRG-0099", "vigentes": ["RF-0001"]}, "PRG-0099 não está entre as perguntas"),
     ],
 )
-def test_ligacao_fora_dos_vigentes_ou_das_perguntas_e_recusada(ligacao, erro):
-    bruto = _bruto_com_ligacoes([ligacao])
+def test_ligacao_fora_dos_vigentes_ou_das_perguntas_sai_com_aviso_e_as_perguntas_ficam(ligacao, erro):
+    valida = {"pergunta": "PRG-0002", "vigentes": ["RF-0001"]}
+    bruto = _bruto_com_ligacoes([valida, ligacao])
 
-    assert bruto.perguntas == [] and bruto.ligacoes == []
-    (falha,) = bruto.falhas
-    assert falha.tarefa == "perguntas" and any(erro in e for e in falha.erros)
+    assert bruto.perguntas and bruto.falhas == []
+    assert [lig.model_dump() for lig in bruto.ligacoes] == [valida]
+    (aviso,) = bruto.avisos
+    assert erro in aviso
+    assert aviso in consolidar(bruto, proximo_id=lambda p: f"{p}-0009", renderizar=renderizar_falso).avisos
 
 
 def test_ciclo_novo_que_muda_requisito_aceito_o_revisa_e_a_dona_passa_por_novo_aceite(
