@@ -37,6 +37,8 @@ _COM_ARQUIVO = (
     "incorporar_resposta",
     "resolver_fato",
     "avaliar_impacto",
+    "enquadrar",
+    "entrevistar",
 )
 TAREFAS = (*_COM_ARQUIVO, *ACEITE)
 

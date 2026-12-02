@@ -59,6 +59,13 @@ class SaidaAvaliacaoImpacto(Modelo):
     novas_perguntas: list[Pergunta] = Field(default_factory=list)
 
 
+class SaidaEntrevistar(Modelo):
+    pergunta: str = Field(min_length=3, max_length=2000)
+    levantado: list[str] = Field(default_factory=list, max_length=60)
+    basta: bool = False
+    ilustrar: bool = False
+
+
 class SaidaResolverFato(Modelo):
     resolvida: bool
     resposta: str = ""

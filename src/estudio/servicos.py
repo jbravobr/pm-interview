@@ -34,6 +34,7 @@ from estudio.connectors import (
 from estudio.domain.models import (
     Aceite,
     Decisao,
+    Enquadramento,
     Entrevista,
     Entrevistado,
     EventoAuditoria,
@@ -42,11 +43,18 @@ from estudio.domain.models import (
     Projeto,
     Requisito,
     Segmento,
+    StatusConversa,
     StatusEntrevista,
     StatusPergunta,
     StatusRequisito,
     TermoGlossario,
     Transcricao,
+    Turno,
+    TurnoAbertura,
+    TurnoEnquadramento,
+    TurnoFala,
+    TurnoPergunta,
+    TurnoProposta,
     UsoLLM,
     Usuario,
 )
@@ -54,6 +62,7 @@ from estudio.domain.states import ENTREVISTA, ESPERA_O_ACEITE, REQUISITO, Transi
 from estudio.llm import LLM, ConfiguracaoLLM, ErroLLM, ErroProvedor, RespostaLLM, SaidaInvalida, criar_llm
 from estudio.pipeline import definitivos
 from estudio.pipeline.analisar import Analise, Diagrama, Numerador, Renderizador, consolidar, executar_tarefas
+from estudio.pipeline.conversa import Conversa, aplicar, conversa_de, enquadrar, entrevistar
 from estudio.pipeline.desfecho import (
     Desfecho,
     Impressao,
@@ -111,6 +120,7 @@ from estudio.store.auditoria import (
     log_global,
     perguntas_e_respostas,
 )
+from estudio.store.conversas import Conversas
 from estudio.store.custos import Custos, MediaAnalise, ResumoCusto, media_por_analise
 from estudio.store.rascunhos import Pendentes, RascunhoPendente
 from estudio.store.workspace import SLUG, ErroWorkspace, NaoEncontrado, Origin, Workspace, sem_credencial
@@ -929,6 +939,132 @@ class Estudio:
             destino.parent.mkdir(parents=True, exist_ok=True)
             destino.write_bytes(arquivo.conteudo)
         return transcricoes
+
+    # ---------- entrevista por chat ----------
+
+    @property
+    def conversas(self) -> Conversas:
+        return Conversas(self.raiz / "conversas", self.relogio)
+
+    def conversa(self, projeto_id: str, entrevista_id: str) -> Conversa:
+        ws = self.workspace(projeto_id)
+        with ws.exclusivo():
+            return conversa_de(self.conversas.ler(ws.slug, entrevista_id))
+
+    def _turno(self, ws: Workspace, usuario: Usuario, entrevista_id: str, turno: Turno) -> Conversa:
+        with ws.exclusivo():
+            c = aplicar(conversa_de(self.conversas.ler(ws.slug, entrevista_id)), turno, usuario.papeis)
+            self.conversas.acrescentar(ws, usuario.login, entrevista_id, turno)
+        return c
+
+    def _redigido(self, texto: str) -> str:
+        redigido = self.redator.redigir(texto.strip()).texto
+        if not redigido:
+            raise ValueError("escreva a mensagem antes de enviar")
+        return redigido
+
+    def iniciar_conversa(
+        self, usuario: Usuario, projeto_id: str, intencao: str, entrevista_id: str | None = None
+    ) -> Entrevista:
+        """Abre a entrevista por chat só com a intenção. Sem `entrevista_id`, cria a entrevista com os dados do
+        projeto, que o enquadramento confirmado troca. A intenção fica fora do Git, redigida."""
+        _exigir(usuario, CRIAR)
+        texto = self._redigido(intencao)
+        ws = self.workspace(projeto_id)
+        projeto = ws.ler_projeto()
+        with ws.exclusivo():
+            if entrevista_id is None:
+                entrevista = Entrevista(
+                    id=ws.proximo_id("ENT"),
+                    titulo="Entrevista por chat",
+                    area=projeto.nome,
+                    entrevistados=[Entrevistado(nome=usuario.nome)],
+                    criada_por=usuario.login,
+                    criada_em=self.relogio(),
+                    produto=projeto.produtos[0] if projeto.produtos else "não informado",
+                    segmento=projeto.segmento,
+                    data=self.relogio().date().isoformat(),
+                    status=StatusEntrevista.CRIADA,
+                    transcricoes=[],
+                )
+            else:
+                entrevista = ws.ler_entrevista(entrevista_id)
+            novo = ENTREVISTA.disparar(entrevista.status, "conversar", usuario.papeis)
+            abertura = TurnoAbertura(ts=self.relogio(), por=usuario.login, nome=usuario.nome, texto=texto)
+            aplicar(conversa_de(self.conversas.ler(ws.slug, entrevista.id)), abertura, usuario.papeis)
+            entrevista = entrevista.model_copy(update={"status": novo})
+            with ws.transacao(
+                usuario, f"entrevista({entrevista.id}): abre a conversa com o entrevistador"
+            ) as w:
+                w.salvar_entrevista(entrevista)
+                self._registrar(
+                    w,
+                    usuario,
+                    "entrevista.conversar",
+                    entrevista_id=entrevista.id,
+                    alvo=entrevista.id,
+                    detalhes={"nova": entrevista_id is None},
+                )
+            self._turno(ws, usuario, entrevista.id, abertura)
+        return entrevista
+
+    def confirmar_enquadramento(
+        self, usuario: Usuario, projeto_id: str, entrevista_id: str, enquadramento: Enquadramento
+    ) -> Entrevista:
+        """A pessoa confirma ou corrige o enquadramento proposto. Ele vai para a entrevista, redigido."""
+        enquadramento = Enquadramento.model_validate(
+            {
+                **enquadramento.model_dump(),
+                **{c: self._redigido(getattr(enquadramento, c)) for c in ("titulo", "area", "produto")},
+            }
+        )
+        ws = self.workspace(projeto_id)
+        turno = TurnoEnquadramento(ts=self.relogio(), por=usuario.login, enquadramento=enquadramento)
+        with ws.exclusivo():
+            aplicar(conversa_de(self.conversas.ler(ws.slug, entrevista_id)), turno, usuario.papeis)
+            entrevista = ws.ler_entrevista(entrevista_id).model_copy(
+                update=enquadramento.model_dump(include={"titulo", "area", "produto", "segmento"})
+            )
+            with ws.transacao(usuario, f"entrevista({entrevista_id}): enquadra '{entrevista.titulo}'") as w:
+                w.salvar_entrevista(entrevista)
+                self._registrar(
+                    w,
+                    usuario,
+                    "entrevista.enquadrar",
+                    entrevista_id=entrevista_id,
+                    alvo=entrevista_id,
+                    detalhes=enquadramento.model_dump(mode="json"),
+                )
+            self._turno(ws, usuario, entrevista_id, turno)
+        return entrevista
+
+    def falar(self, usuario: Usuario, projeto_id: str, entrevista_id: str, texto: str) -> Conversa:
+        """Grava a fala da pessoa antes de chamar o entrevistador: num reinício, só a resposta dele se perde."""
+        turno = TurnoFala(
+            ts=self.relogio(), por=usuario.login, nome=usuario.nome, texto=self._redigido(texto)
+        )
+        return self._turno(self.workspace(projeto_id), usuario, entrevista_id, turno)
+
+    def responder_conversa(self, usuario: Usuario, projeto_id: str, entrevista_id: str) -> Turno | None:
+        """A resposta do entrevistador à última fala da pessoa. Sem fala esperando, não chama o LLM."""
+        ws = self.workspace(projeto_id)
+        c = self.conversa(projeto_id, entrevista_id)
+        if not c.aguardando:
+            return None
+        llm = self._llm_auditado(usuario, ws, entrevista_id)
+        turno: Turno
+        if c.status is StatusConversa.ENQUADRANDO:
+            proposta = enquadrar(
+                llm, c, ws.ler_projeto(), ws.ler_entrevista(entrevista_id), dominio=self.dominio
+            )
+            turno = TurnoProposta(ts=self.relogio(), enquadramento=proposta)
+        else:
+            s = entrevistar(llm, c, ws.ler_projeto(), dominio=self.dominio)
+            turno = TurnoPergunta(
+                ts=self.relogio(), texto=s.pergunta, levantado=s.levantado, basta=s.basta, ilustrar=s.ilustrar
+            )
+        self._turno(ws, usuario, entrevista_id, turno)
+        return turno
 
     # ---------- análise ----------
 

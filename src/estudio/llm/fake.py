@@ -429,6 +429,57 @@ def _resolver_fato(ctx: dict, linhas: list[Linha]) -> dict:
     return {"resolvida": True, "resposta": r["trecho"], "evidencia": r.get("url") or r.get("ref", "")}
 
 
+_ROTEIRO = (
+    "Quem participa desse processo hoje, e em que ordem cada um age?",
+    "Que regras, limites ou prazos a solução precisa respeitar?",
+    "O que acontece quando algo foge da regra, e quem decide a exceção?",
+)
+_PROPOR_ENCERRAR = (
+    "Acho que já tenho o suficiente para a análise: quem participa, as regras e as exceções que você citou. "
+    "Posso encerrar a entrevista?"
+)
+_CHEGA = re.compile(r"\b(basta|chega|so isso|encerr\w*)\b")
+
+
+def _enquadrar(ctx: dict, linhas: list[Linha]) -> dict:
+    """Título da primeira frase da intenção; produto, área e segmento do projeto, salvo pista na intenção."""
+    intencao, projeto = ctx["intencao"], ctx.get("projeto", {})
+    texto = _norm(intencao)
+    produtos = projeto.get("produtos") or ["não informado"]
+    primeira = _FRASE.split(intencao.strip())[0].rstrip(".!?")
+    titulo = primeira[:1].upper() + primeira[1:]
+    segmento = (
+        "PJ"
+        if re.search(r"\b(pj|empresas?|cnpj)\b", texto)
+        else "PF"
+        if re.search(r"\b(pf|pessoa fisica)\b", texto)
+        else projeto.get("segmento", "AMBOS")
+    )
+    return {
+        "titulo": titulo if len(titulo) >= 5 else f"Entrevista sobre {produtos[0]}",
+        "area": ctx.get("entrevista", {}).get("area") or projeto.get("nome", "Área de negócio"),
+        "produto": next((p for p in produtos if _norm(p) in texto), produtos[0]),
+        "segmento": segmento,
+    }
+
+
+def _entrevistar(ctx: dict, linhas: list[Linha]) -> dict:
+    """Segue o roteiro, uma pergunta por fala; depois dele, ou quando a pessoa diz que basta, propõe encerrar."""
+    da_pessoa = [h["texto"] for h in ctx.get("historico", []) if h["de"] == "pessoa"]
+    respostas = da_pessoa[1:]
+    ultima = respostas[-1] if respostas else None
+    basta = len(respostas) >= len(_ROTEIRO) or bool(ultima and _CHEGA.search(_norm(ultima)))
+    levantado = list(ctx.get("levantado", []))
+    if ultima:
+        levantado.append(_FRASE.split(ultima.strip())[0][:160])
+    return {
+        "pergunta": _PROPOR_ENCERRAR if basta else _ROTEIRO[len(respostas)],
+        "levantado": levantado,
+        "basta": basta,
+        "ilustrar": len(respostas) == 1,
+    }
+
+
 _TAREFAS: dict[str, Callable[[dict, list[Linha]], dict]] = {
     "requisitos": _requisitos,
     "processos": _processos,
@@ -444,5 +495,7 @@ _TAREFAS: dict[str, Callable[[dict, list[Linha]], dict]] = {
     "incorporar_resposta": _incorporar,
     "resolver_fato": _resolver_fato,
     "avaliar_impacto": _avaliar_impacto,
+    "enquadrar": _enquadrar,
+    "entrevistar": _entrevistar,
     "teste_conexao": lambda ctx, linhas: {"ok": True},
 }

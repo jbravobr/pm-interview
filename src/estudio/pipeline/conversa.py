@@ -1,4 +1,4 @@
-"""Entrevista por chat: o redutor que dobra os turnos da conversa no estado dela.
+"""Entrevista por chat: o redutor que dobra os turnos da conversa no estado dela e as tarefas do entrevistador.
 
 `aplicar` é a única forma de acrescentar um turno. Os turnos da pessoa passam pela máquina `CONVERSA` com os papéis
 de quem fala. Os do entrevistador só valem na vez dele: a pessoa falou e espera a resposta.
@@ -12,7 +12,9 @@ from datetime import datetime
 
 from estudio.domain.models import (
     Enquadramento,
+    Entrevista,
     Papel,
+    Projeto,
     StatusConversa,
     Turno,
     TurnoAbertura,
@@ -24,6 +26,9 @@ from estudio.domain.models import (
     TurnoProposta,
 )
 from estudio.domain.states import CONVERSA, TransicaoInvalida
+from estudio.llm import LLM, gerar_validado
+from estudio.pipeline.tarefas import SaidaEntrevistar
+from estudio.prompts import carregar, montar_usuario
 
 C = StatusConversa
 # O turno lido do arquivo já passou pela máquina com os papéis de quem o enviou.
@@ -132,3 +137,49 @@ def conversa_de(turnos: Iterable[Turno]) -> Conversa:
     for t in turnos:
         c = aplicar(c, t, GRAVADO)
     return c
+
+
+# ---------- tarefas do entrevistador ----------
+
+
+def _projeto(p: Projeto) -> dict:
+    return {"nome": p.nome, "descricao": p.descricao, "segmento": p.segmento.value, "produtos": p.produtos}
+
+
+def historico(c: Conversa) -> list[dict]:
+    """As falas, na ordem: a intenção e as falas da pessoa, as perguntas do entrevistador e as ilustrações."""
+    itens = []
+    for t in c.turnos:
+        match t:
+            case TurnoAbertura() | TurnoFala():
+                itens.append({"de": "pessoa", "texto": t.texto})
+            case TurnoPergunta():
+                itens.append({"de": "entrevistador", "texto": t.texto})
+            case TurnoIlustracao():
+                itens.append({"de": "entrevistador", "texto": f"[diagrama mostrado: {t.legenda}]"})
+    return itens
+
+
+def enquadrar(
+    llm: LLM, c: Conversa, projeto: Projeto, entrevista: Entrevista, *, dominio: str
+) -> Enquadramento:
+    contexto = {
+        "intencao": c.intencao,
+        "projeto": _projeto(projeto),
+        "entrevista": {"titulo": entrevista.titulo, "area": entrevista.area, "produto": entrevista.produto},
+    }
+    prompt = carregar("enquadrar", dominio)
+    return gerar_validado(llm, "enquadrar", prompt.texto, montar_usuario(contexto), Enquadramento)
+
+
+def entrevistar(llm: LLM, c: Conversa, projeto: Projeto, *, dominio: str) -> SaidaEntrevistar:
+    enquadramento = c.enquadramento
+    contexto = {
+        "intencao": c.intencao,
+        "enquadramento": enquadramento.model_dump(mode="json") if enquadramento else {},
+        "projeto": _projeto(projeto),
+        "historico": historico(c),
+        "levantado": c.levantado,
+    }
+    prompt = carregar("entrevistar", dominio)
+    return gerar_validado(llm, "entrevistar", prompt.texto, montar_usuario(contexto), SaidaEntrevistar)
