@@ -501,6 +501,31 @@ def test_previa_de_adotar_como_esta_mostra_o_rnf_aprovado_voltando_a_rascunho(es
     assert estudio.confirmar_alteracao(area, projeto, av.token).revisados == [rnf.id]
 
 
+def test_previa_com_a_descendente_reaberta_mostra_o_rnf_aprovado_uma_vez_so(estudio, ana, area, aprovador):
+    projeto, ent, ws, (s1, _), rnf, dev = _devolvida_com_ajuste_no_adotado(estudio, ana, area, aprovador)
+    with ws.transacao(ana, "teste: a pergunta da devolução depende da sugerida") as w:
+        w.salvar_pergunta(w.ler_pergunta(dev).model_copy(update={"depende_de": [s1]}))
+    estudio.responder_perguntas(area, projeto, ent, {dev: "Guardar o registro por 5 anos."})
+    rejeitar_conflitos(estudio, area, projeto, ent)
+    estudio.confirmar_entendimento(area, projeto, ent)
+    estudio.aceitar(aprovador, projeto, ent)
+    aprovado = ws.ler_requisito(rnf.id)
+    assert aprovado.status is StatusRequisito.APROVADO
+    assert ws.ler_pergunta(dev).decisao_id in aprovado.decisoes
+
+    for nova in ("2", "Adotar, mas só no site."):
+        av = estudio.avaliar_alteracao(area, projeto, s1, nova, "Mudou.")
+        listas = [
+            av.revisar_na_confirmacao,
+            av.revisar_na_confirmacao_se_mudar,
+            av.revisar_quando_reaberta_respondida,
+            av.rejeitar_na_confirmacao,
+            av.revisar_ou_rejeitar_na_confirmacao,
+        ]
+        assert list(av.previsao.reabertas) == [dev]
+        assert [r for ids in listas for r in ids] == [rnf.id]
+
+
 def test_readotar_sem_mudar_o_conteudo_tambem_tira_o_aceite_do_rnf_aprovado(estudio, ana, area, aprovador):
     projeto, ent, ws, (s1, s2) = _aceita_com_sugeridas(estudio, ana, area, aprovador, ["sim", "2"])
     (rnf,) = [r for r in ws.listar_requisitos() if ws.ler_pergunta(s1).decisao_id in r.decisoes]

@@ -148,18 +148,21 @@ def test_resumo_do_aceite_desfeito_e_dos_sem_dona():
 
 
 def test_resumo_da_transicao_cita_a_decisao_que_a_causou():
-    def transicao(**detalhes):
+    def transicao(acao="requisito.transicionar", **detalhes):
         quando = datetime(2026, 11, 29, 16, 0, tzinfo=UTC)
-        acao = "requisito.transicionar"
         return EventoAuditoria(
             ts=quando, usuario="dora", acao=acao, detalhes=detalhes, hash_anterior="0", hash="1"
         )
 
     automatica = transicao(evento="rejeitar", de="aprovado", para="rejeitado", decisao_id="DEC-0008")
     manual = transicao(evento="rejeitar", de="rascunho", para="rejeitado")
+    revisado = transicao(
+        "requisito.revisado", evento="revisar", de="aprovado", para="rascunho", decisao_id="DEC-0009"
+    )
 
     assert resumo(automatica) == "De Aprovado para Rejeitado pela decisão DEC-0008"
     assert resumo(manual) == "De Rascunho para Rejeitado"
+    assert resumo(revisado) == "De Aprovado para Rascunho pela decisão DEC-0009"
 
 
 def test_filtro_invalido_vira_aviso_e_nao_erro(nav: Navegador, projeto):
