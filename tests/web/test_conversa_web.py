@@ -376,3 +376,26 @@ def test_abrir_conversa_com_resposta_velha_em_andamento_e_recusado(nav: Navegado
         _esperar(app)
     ws = app.state.estudio.workspace("credito-pj")
     assert ws.ler_entrevista("ENT-0001").status is StatusEntrevista.CRIADA
+
+
+def test_falha_do_pedido_de_diagrama_aparece_e_a_conversa_segue(nav: Navegador, app):
+    nav.entrar("ana")
+    _ate_elicitar(nav, app)
+    estudio = app.state.estudio
+    llm = estudio.llm
+
+    class SemDiagrama:
+        info = llm.info
+
+        def gerar_json(self, tarefa, *a):
+            if tarefa == "ilustrar":
+                raise ErroProvedor("provedor fora do ar", status=503)
+            return llm.gerar_json(tarefa, *a)
+
+    estudio.llm = SemDiagrama()
+    assert nav.post(f"{CONVERSA}/ilustrar", follow_redirects=False).status_code == 303
+    _esperar(app)
+    html = unescape(nav.get(CONVERSA).text)
+    assert "O diagrama pedido não chegou: Falha no modelo de linguagem" in html
+    assert 'name="texto"' in html and "O entrevistador não respondeu" not in html
+    assert nav.get(f"{CONVERSA}?formato=json").json()["esperando"] is False

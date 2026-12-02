@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from enum import StrEnum
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Query, Request
@@ -47,23 +48,31 @@ def _chave(projeto_id: str, entrevista_id: str) -> str:
 _AGUARDE = "Aguarde o entrevistador terminar a resposta antes de enviar outra coisa."
 
 
+class Situacao(StrEnum):
+    LIVRE = "livre"
+    OCUPADO = "ocupado"
+    SEM_RESPOSTA = "sem_resposta"
+    FALHOU = "falhou"
+
+
 @dataclass(frozen=True)
 class Vez:
-    ocupado: bool
+    situacao: Situacao
     falha: FalhaTarefa | None
-    sem_resposta: bool
     versao: str
 
 
 def _vez(request: Request, c: Conversa, projeto_id: str, entrevista_id: str) -> Vez:
     estado = request.app.state.conversas.estado(_chave(projeto_id, entrevista_id))
-    ocupado = estado is not None and estado.ativo
-    return Vez(
-        ocupado=ocupado,
-        falha=estado.falha if estado is not None and not ocupado else None,
-        sem_resposta=c.aguardando and not ocupado,
-        versao=f"{len(c.turnos)}:{estado.situacao.value if estado else ''}",
-    )
+    versao = f"{len(c.turnos)}:{estado.situacao.value if estado else ''}"
+    falha = estado.falha if estado is not None else None
+    if estado is not None and estado.ativo:
+        return Vez(Situacao.OCUPADO, None, versao)
+    if c.aguardando:
+        return Vez(Situacao.SEM_RESPOSTA, falha, versao)
+    if falha is not None:
+        return Vez(Situacao.FALHOU, falha, versao)
+    return Vez(Situacao.LIVRE, None, versao)
 
 
 def _exigir_vez(request: Request, projeto_id: str, entrevista_id: str) -> None:
@@ -147,10 +156,10 @@ def conversa(
         c, ilegivel = Conversa(), str(e)
     vez = _vez(request, c, projeto_id, entrevista_id)
     if formato == "json":
-        return JSONResponse({"versao": vez.versao, "esperando": vez.ocupado})
+        return JSONResponse({"versao": vez.versao, "esperando": vez.situacao is Situacao.OCUPADO})
     eventos = CONVERSA.eventos(c.status, usuario.papeis)
     tarefa_ativa = request.app.state.tarefas.ativa(projeto_id)
-    livre = not vez.ocupado and not c.aguardando
+    livre = vez.situacao in (Situacao.LIVRE, Situacao.FALHOU)
     numero = min(ilustracao or len(c.ilustracoes), len(c.ilustracoes))
     escolhida = c.ilustracoes[numero - 1] if numero else None
     return pagina(
@@ -171,13 +180,15 @@ def conversa(
             "pode_iniciar": not c.turnos and "conversar" in ENTREVISTA.eventos(ent.status, usuario.papeis),
             "pode_enquadrar": livre and c.proposta is not None and "confirmar_enquadramento" in eventos,
             "pode_falar": livre and "falar" in eventos,
-            "pode_ilustrar": not vez.ocupado and c.ilustravel and permitido(usuario, CRIAR),
+            "pode_ilustrar": vez.situacao is not Situacao.OCUPADO
+            and c.ilustravel
+            and permitido(usuario, CRIAR),
             "ilustracao": escolhida,
             "numero_ilustracao": numero,
             "notacao": _notacao(escolhida.diagrama) if escolhida else "",
             "pode_encerrar": livre and c.propoe_encerrar and "encerrar" in eventos,
-            "pode_pedir": vez.sem_resposta and permitido(usuario, CRIAR),
-            "pode_descartar": not vez.ocupado
+            "pode_pedir": vez.situacao is Situacao.SEM_RESPOSTA and permitido(usuario, CRIAR),
+            "pode_descartar": vez.situacao is not Situacao.OCUPADO
             and "descartar_conversa" in ENTREVISTA.eventos(ent.status, usuario.papeis),
             "pode_analisar": c.status is StatusConversa.SUFICIENTE
             and tarefa_ativa is None

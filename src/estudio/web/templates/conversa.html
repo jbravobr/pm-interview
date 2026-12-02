@@ -26,7 +26,7 @@
 {{ abas_entrevista(projeto, e, "conversa") }}
 {{ ent.aviso_tarefa(tarefa_ativa) }}
 
-<div class="grade-lateral conversa-grade" data-conversa="{{ conversa }}?formato=json" data-versao="{{ vez.versao }}"{% if vez.ocupado %} data-esperando{% endif %}>
+<div class="grade-lateral conversa-grade" data-conversa="{{ conversa }}?formato=json" data-versao="{{ vez.versao }}"{% if vez.situacao.value == "ocupado" %} data-esperando{% endif %}>
   <section class="cartao conversa" aria-labelledby="t-conversa">
     <div class="cartao-cabeca">
       <h2 id="t-conversa">{{ ic("messages-square") }}Conversa com o entrevistador</h2>
@@ -76,14 +76,18 @@
     {% endif %}
 
     <div id="fala" class="conversa-rodape">
-      {% if vez.ocupado %}
+      {% if vez.situacao.value == "ocupado" %}
       <p class="fala-esperando" role="status">{{ ic("loader-circle", "girando") }}O entrevistador está escrevendo. A resposta aparece aqui sozinha.</p>
-      {% elif vez.sem_resposta %}
+      {% elif vez.situacao.value == "sem_resposta" %}
       <div class="aviso aviso-alerta" role="status">{{ ic("triangle-alert") }}<div>
         <p>O entrevistador não respondeu{% if vez.falha %}: {{ vez.falha.titulo }}. {{ vez.falha.detalhe }}{% else %}. O servidor pode ter reiniciado; a sua mensagem ficou gravada.{% endif %}</p>
         {% if pode_pedir %}
         <form method="post" action="{{ conversa }}/responder">{{ csrf_input(csrf) }}<button class="botao pequeno" type="submit">{{ ic("refresh-cw") }}Pedir a resposta de novo</button></form>
         {% endif %}
+      </div></div>
+      {% elif vez.situacao.value == "falhou" %}
+      <div class="aviso aviso-alerta" role="status">{{ ic("triangle-alert") }}<div>
+        <p>O diagrama pedido não chegou: {{ vez.falha.titulo }}. {{ vez.falha.detalhe }} A conversa segue; peça o diagrama de novo quando quiser.</p>
       </div></div>
       {% endif %}
 
