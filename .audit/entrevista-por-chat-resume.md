@@ -17,11 +17,11 @@ Estender o app para que a área inicie uma entrevista por chat, só pela intenç
 - A simplificação vale para o fluxo de upload e para o chat.
 - Aceite entre entrevistas: 1.a. Rejeitar conta como participação.
 
-Fase atual: F6-revisao
+Fase atual: F6 concluída; F7 aguarda autorização
 
 ## Estado
 
-F0 a F5 prontas. F6: implementação `57eabe2..3270330`, três rodadas de correção até `0488898` (última suíte medida: 1251 passed, 95 deselected em `0488898`). Trilha até `33e3f15` commitada; linhas depois disso estão só no working tree. PAUSA: limite semanal da API (volta 2026-12-04 13h America/Sao_Paulo) interrompeu o painel da quarta rodada (`33e3f15..0488898`, diff pequeno em `tarefas.py` e `rotas/conversas.py`) antes do comment-sicko. Ao retomar: rodar comment-sicko e painel fable+opus nesse intervalo, julgar, commitar a trilha (`git commit -a`), fechar a linha open do limite e a F6. Rodadas de correção prescritas vão em opus/high (decisão desta sessão). Última verificação: `uv run pytest -q` = 1215 passed, 95 deselected (medido em `3270330`); ruff limpo; `verificar_telas --larguras 1440,390` 106/0 (subagente). Próxima fase: F7, só com autorização do usuário. Abertos da F6 para considerar na F7: prompts do chat nunca rodaram contra LLM real; análise sem as perguntas do entrevistador; GET da conversa que corta linha não confirmada; poll de 2 s relendo a auditoria. Adiados para depois da F6: login `sistema` não reservado em `participantes`; pergunta de fato reaberta / responder fora da rodada. Nada enviado ao remoto. O `decisions.tsv` é a trilha completa; linhas `open` são pendências.
+F0 a F6 prontas. F6: implementação `57eabe2..3270330`, seis rodadas de correção até `4ac674e`; último painel opus+fable sem bug de produção. Última verificação: `uv run pytest -q` = 1264 passed, 95 deselected (medido em `4ac674e`); ruff limpo. Rodadas de correção prescritas vão em opus/high. Próxima fase: F7, só com autorização do usuário. Abertos da F6 para considerar na F7: prompts do chat nunca rodaram contra LLM real; análise sem as perguntas do entrevistador; poll de 2 s relendo a auditoria. Adiados para depois da F6: login `sistema` não reservado em `participantes`; pergunta de fato reaberta / responder fora da rodada; `versao=None` aceito no serviço; `.apagando` órfão depois de upload. Nada enviado ao remoto. A trilha completa está no log de decisões; linhas `open` são pendências.
 
 ## Fases restantes (cada uma só com autorização do usuário)
 
