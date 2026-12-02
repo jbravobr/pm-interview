@@ -475,9 +475,9 @@ class RNFSugerido(Modelo):
     titulo: str = Field(min_length=5, max_length=140)
     descricao: str
     categoria_rnf: CategoriaRNF
-    criterios_aceite: list[str] = Field(min_length=1)
+    criterios_aceite: list[Annotated[str, Field(pattern=r"\S")]] = Field(min_length=1)
     prioridade: Prioridade
-    ator: str
+    ator: str = Field(pattern=r"\S")
     motivo: str
     motivado_por: list[Id] = []
 

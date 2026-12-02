@@ -11,6 +11,7 @@ from estudio.domain.models import (
     Jornada,
     Modelo,
     Pergunta,
+    Prioridade,
     ProcessoBPMN,
     Requisito,
     RNFSugerido,
@@ -43,7 +44,9 @@ class SaidaJornadas(Modelo):
 def _sem_rnf_sugerido(perguntas: object) -> object:
     if not isinstance(perguntas, list):
         return perguntas
-    return [{k: v for k, v in p.items() if k != "rnf_sugerido"} if isinstance(p, dict) else p for p in perguntas]
+    return [
+        {k: v for k, v in p.items() if k != "rnf_sugerido"} if isinstance(p, dict) else p for p in perguntas
+    ]
 
 
 class SaidaPerguntas(Modelo):
@@ -52,8 +55,20 @@ class SaidaPerguntas(Modelo):
     _tira_rnf_sugerido = field_validator("perguntas", mode="before")(_sem_rnf_sugerido)
 
 
+PRIORIDADES_SUGERIDAS = frozenset({Prioridade.SHOULD, Prioridade.COULD})
+
+
 class SaidaSugerirRNF(Modelo):
     sugestoes: list[RNFSugerido] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _a_area_decide_o_obrigatorio(self) -> SaidaSugerirRNF:
+        for i, s in enumerate(self.sugestoes):
+            if s.prioridade not in PRIORIDADES_SUGERIDAS:
+                raise ValueError(
+                    f"sugestoes.{i}.prioridade: só should ou could, a área decide o que é obrigatório"
+                )
+        return self
 
 
 class SaidaMaterializarRNF(Modelo):

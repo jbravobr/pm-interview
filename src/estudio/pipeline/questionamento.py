@@ -502,7 +502,9 @@ def adocao(sugestao: RNFSugerido, decisao: Decisao, llm: LLM, *, dominio: str) -
     saida = gerar_validado(
         llm, "materializar_rnf", prompt.texto, montar_usuario(contexto), SaidaMaterializarRNF
     )
-    return saida.rnf if saida.adotar else None
+    if not saida.adotar or saida.rnf is None:
+        return None
+    return saida.rnf.model_copy(update={"categoria_rnf": sugestao.categoria_rnf})
 
 
 def materializar_rnf(

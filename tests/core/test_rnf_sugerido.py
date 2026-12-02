@@ -3,6 +3,7 @@ from pydantic import ValidationError
 
 from estudio.connectors import Conectores
 from estudio.domain.models import (
+    CategoriaRNF,
     NaturezaPergunta,
     Pergunta,
     RNFSugerido,
@@ -117,6 +118,15 @@ def test_fake_sugere_ate_duas_categorias_ausentes_motivadas_pelo_primeiro_rf():
         ("privacidade", ["RF-0002"]),
         ("usabilidade", ["RF-0002"]),
     ]
+
+
+@pytest.mark.parametrize(
+    "campo, valor",
+    [("prioridade", "must"), ("prioridade", "wont"), ("criterios_aceite", ["  "]), ("ator", " ")],
+)
+def test_o_modelo_so_propoe_should_ou_could_com_criterio_e_ator(campo, valor):
+    with pytest.raises(ValidationError, match=campo):
+        SaidaSugerirRNF.model_validate({"sugestoes": [{**SUGESTAO, campo: valor}]})
 
 
 class LLMTrocado(LLMFake):
@@ -299,6 +309,25 @@ def test_resposta_livre_o_modelo_classifica_recusa_ou_adocao_com_ajuste(estudio,
     (rnf,) = [r for r in ws.listar_requisitos() if r not in antes]
     assert rnf.decisoes == [ws.ler_pergunta(s2).decisao_id] and ajuste in rnf.descricao
     assert rnf.categoria_rnf == ws.ler_pergunta(s2).rnf_sugerido.categoria_rnf
+
+
+def test_resposta_livre_nao_troca_a_categoria_do_rnf_sugerido(estudio, llm, ana, area):
+    projeto, ent, ws, (s1, _) = _ate_as_sugeridas(estudio, ana, area)
+    sugestao = ws.ler_pergunta(s1).rnf_sugerido
+    outra = next(c for c in CategoriaRNF if c is not sugestao.categoria_rnf)
+    llm.saidas["materializar_rnf"] = {
+        "adotar": True,
+        "rnf": {**sugestao.model_dump(mode="json"), "categoria_rnf": outra.value, "descricao": "Só no app."},
+    }
+
+    estudio.responder_perguntas(area, projeto, ent, {s1: "Adotar, mas só no app."})
+
+    (rnf,) = [r for r in ws.listar_requisitos() if ws.ler_pergunta(s1).decisao_id in r.decisoes]
+    assert (rnf.tipo, rnf.categoria_rnf, rnf.descricao) == (
+        TipoRequisito.NAO_FUNCIONAL,
+        sugestao.categoria_rnf,
+        "Só no app.",
+    )
 
 
 def test_falha_do_modelo_na_resposta_livre_nao_grava_nada(estudio, llm, ana, area):

@@ -348,7 +348,9 @@ def consolidar(
     existentes: Sequence[Requisito] = (),
 ) -> Analise:
     sugeridas = [
-        pergunta_de_rnf(f"{PREFIXO_SUGERIDA}-{i:04d}", bruto.entrevista.id, s, [p.id for p in bruto.perguntas])
+        pergunta_de_rnf(
+            f"{PREFIXO_SUGERIDA}-{i:04d}", bruto.entrevista.id, s, [p.id for p in bruto.perguntas]
+        )
         for i, s in enumerate(bruto.sugestoes[:MAX_SUGESTOES], start=1)
     ]
     provisorios = {s.id for s in sugeridas}
