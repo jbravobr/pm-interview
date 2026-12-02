@@ -751,17 +751,23 @@ def test_participantes_da_entrevista():
         (["TRN-0001", "TRN-0001"], ["DEC-0002"], "ENT-0001"),
         (["TRN-0001", "TRN-0002"], [], None),
         (["TRN-9999"], ["DEC-0001"], None),
+        (["TRN-0001", "TRN-9999"], [], None),
         ([], ["DEC-0002", "DEC-0003"], "ENT-0002"),
         ([], ["DEC-0001", "DEC-0002"], None),
         ([], ["DEC-9999"], None),
+        ([], ["DEC-0002", "DEC-0004"], "ENT-0001"),
+        ([], ["DEC-0002", "DEC-0004", "DEC-0005"], None),
     ],
     ids=[
         "fontes de uma entrevista vencem as decisões",
         "fontes em duas entrevistas",
         "fonte de transcrição de nenhuma entrevista",
+        "fontes numa entrevista e em nenhuma",
         "sem fontes, decisões de uma entrevista",
         "sem fontes, decisões de duas entrevistas",
         "sem fontes, decisão de nenhuma entrevista",
+        "a decisão da pergunta sugerida vence as outras",
+        "decisões de perguntas sugeridas em duas entrevistas",
     ],
 )
 def test_entrevista_dona(transcricoes, decisoes, dona):
@@ -781,9 +787,16 @@ def test_entrevista_dona(transcricoes, decisoes, dona):
         decisoes=decisoes,
     )
     por_transcricao = {"TRN-0001": "ENT-0001", "TRN-0002": "ENT-0002"}
-    por_decisao = {"DEC-0001": "ENT-0001", "DEC-0002": "ENT-0002", "DEC-0003": "ENT-0002"}
+    por_decisao = {
+        "DEC-0001": "ENT-0001",
+        "DEC-0002": "ENT-0002",
+        "DEC-0003": "ENT-0002",
+        "DEC-0004": "ENT-0001",
+        "DEC-0005": "ENT-0002",
+    }
+    por_sugestao = {"DEC-0004": "ENT-0001", "DEC-0005": "ENT-0002"}
 
-    assert entrevista_dona(requisito, por_transcricao, por_decisao, {}) == dona
+    assert entrevista_dona(requisito, por_transcricao, por_decisao, por_sugestao) == dona
 
 
 def test_papeis_sem_permissao_sao_recusados(estudio, ana, area, aprovador):
