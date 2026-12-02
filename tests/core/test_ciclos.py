@@ -488,7 +488,7 @@ def test_quem_demanda_no_ciclo_nao_aceita_a_dona_que_recebe_a_decisao_do_ciclo(
 
 
 def test_resposta_do_ciclo_nao_muda_o_vigente_que_a_dona_rejeitou_depois_da_analise(
-    estudio, area, aprovador, ana, projeto, aceita, caplog
+    estudio, area, aprovador, ana, projeto, aceita
 ):
     ws = estudio.workspace(projeto)
     (rid,) = [r.id for r in ws.listar_requisitos() if r.titulo == FALAS[0]]
@@ -508,7 +508,13 @@ def test_resposta_do_ciclo_nao_muda_o_vigente_que_a_dona_rejeitou_depois_da_anal
 
     assert ws.ler_requisito(rid) == rejeitado
     assert ws.ler_entrevista(aceita).status is StatusEntrevista.ACEITA
-    assert any(rid in m and sobre in m for m in caplog.messages)
+    estudio.alterar_resposta(area, projeto, sobre, "2", "A área prefere a outra opção.")
+    assert ws.ler_requisito(rid) == rejeitado
+    decisoes = [d.id for d in ws.listar_decisoes() if d.pergunta_id == sobre]
+    eventos = estudio.auditoria(projeto).consultar(acao="requisito.rejeitado_ignorado")
+    assert [(e.entrevista_id, e.alvo, e.detalhes) for e in eventos] == [
+        (ciclo, rid, {"pergunta_id": sobre, "decisao_id": dec}) for dec in decisoes
+    ]
 
 
 def _sugerida(pid, eid, categoria, status, decisao) -> Pergunta:

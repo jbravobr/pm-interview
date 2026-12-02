@@ -800,6 +800,19 @@ class Estudio:
             detalhes={"nova": nova.id, "pergunta_id": nova.pergunta_id},
         )
 
+    def _registrar_ignorados(
+        self, w: Workspace, usuario: Usuario, entrevista_id: str, decisao: Decisao, requisitos: Sequence[str]
+    ) -> None:
+        for rid in requisitos:
+            self._registrar(
+                w,
+                usuario,
+                "requisito.rejeitado_ignorado",
+                entrevista_id=entrevista_id,
+                alvo=rid,
+                detalhes={"pergunta_id": decisao.pergunta_id, "decisao_id": decisao.id},
+            )
+
     def _registrar_transicoes(
         self,
         w: Workspace,
@@ -1667,6 +1680,7 @@ class Estudio:
             itens: dict[str, Requisito | Diagrama] = {}
             termos: list[TermoGlossario] = []
             transicoes: list[Transicao] = []
+            ignorados: dict[str, list[str]] = {}
             vistas = {pid: self.pendentes.aplicar(projeto_id, perguntas[pid]) for pid in respostas}
             com_rascunho = {pid: p.rascunho for pid, p in vistas.items() if p.rascunho}
             reabertas_antes = [pid for pid in respostas if perguntas[pid].historico]
@@ -1677,7 +1691,9 @@ class Estudio:
                 perguntas[pid] = pergunta
                 decisoes.append(decisao)
                 substituida = ws.ler_decisao(decisao.substitui) if decisao.substitui else None
-                t, r = self._incorporar(ws, usuario, llm, pergunta, decisao, substituida, itens, numerar)
+                t, r, ignorados[decisao.id] = self._incorporar(
+                    ws, usuario, llm, pergunta, decisao, substituida, itens, numerar
+                )
                 termos += t
                 transicoes += r
 
@@ -1739,6 +1755,7 @@ class Estudio:
                     )
                     if d.substitui:
                         self._registrar_substituida(w, usuario, entrevista_id, d)
+                    self._registrar_ignorados(w, usuario, entrevista_id, d, ignorados[d.id])
                 self._registrar_transicoes(w, usuario, entrevista_id, transicoes)
                 self._devolver_donas_aceitas(w, usuario, entrevista_id, voltaram_a_rascunho(transicoes))
                 for origem, impacto in impactos:
@@ -1763,31 +1780,27 @@ class Estudio:
         substituida: Decisao | None,
         itens: dict[str, Requisito | Diagrama],
         numerar: Numerador,
-    ) -> tuple[list[TermoGlossario], list[Transicao]]:
+    ) -> tuple[list[TermoGlossario], list[Transicao], list[str]]:
         if (sugestao := pergunta.rnf_sugerido) is not None:
             entrevista = ws.ler_entrevista(pergunta.entrevista_id)
-            return [], self._materializar(
+            transicoes = self._materializar(
                 ws, usuario, llm, sugestao, entrevista, decisao, substituida, itens, numerar
             )
+            return [], transicoes, []
         ids = list(decisao.afeta)
         if substituida is not None:
             ids += [r.id for r in ws.listar_requisitos() if substituida.id in r.decisoes and r.id not in ids]
         afetados = {a.id: a for a in (itens.get(i) or self.ler_item(ws, i) for i in ids) if a is not None}
         origens = self._origens(ws)
-        for rejeitado in [
-            a
+        ignorados = [
+            a.id
             for a in afetados.values()
             if isinstance(a, Requisito)
             and a.status is StatusRequisito.REJEITADO
             and entrevista_dona(a, *origens) != pergunta.entrevista_id
-        ]:
-            log.warning(
-                "%s: %s, de outra entrevista, está rejeitado e não muda pela decisão %s",
-                pergunta.id,
-                rejeitado.id,
-                decisao.id,
-            )
-            del afetados[rejeitado.id]
+        ]
+        for rid in ignorados:
+            del afetados[rid]
         inc = incorporar(
             decisao,
             list(afetados.values()),
@@ -1805,7 +1818,7 @@ class Estudio:
                 novo = REQUISITO.disparar(r.status, "revisar", usuario.papeis)
                 itens[r.id] = r.model_copy(update={"status": novo})
                 revisados.append(Transicao(r.id, "revisar", r.status, novo, decisao.id))
-        return inc.glossario, revisados
+        return inc.glossario, revisados, ignorados
 
     def _materializar(
         self,
@@ -2024,7 +2037,7 @@ class Estudio:
             llm = self._llm_auditado(usuario, ws, av.entrevista_id)
             anterior = ws.ler_decisao(p.decisao_id) if p.decisao_id else None
             itens: dict[str, Requisito | Diagrama] = {}
-            termos, transicoes = self._incorporar(
+            termos, transicoes, ignorados = self._incorporar(
                 ws, usuario, llm, alterada, decisao, anterior, itens, numerar
             )
             rodada: Rodada | None = None
@@ -2078,6 +2091,7 @@ class Estudio:
                 )
                 if anterior:
                     self._registrar_substituida(w, usuario, av.entrevista_id, decisao)
+                self._registrar_ignorados(w, usuario, av.entrevista_id, decisao, ignorados)
                 self._registrar_transicoes(w, usuario, av.entrevista_id, transicoes)
                 self._devolver_donas_aceitas(w, usuario, av.entrevista_id, voltaram_a_rascunho(transicoes))
                 self._registrar_cascata(w, usuario, av.entrevista_id, cascata, novas)
