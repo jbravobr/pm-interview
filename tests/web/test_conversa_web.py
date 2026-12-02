@@ -817,3 +817,30 @@ def test_admin_descarta_conversa_que_nao_se_le_com_a_versao_da_auditoria(nav: Na
     assert _descartar(nav, "Conversa estragada; a área recomeça.", pagina).status_code == 303
     assert estudio.workspace("credito-pj").ler_entrevista("ENT-0001").status is StatusEntrevista.CRIADA
     assert list(arquivo.parent.iterdir()) == []
+
+
+def test_descarte_com_a_pagina_que_nao_mostrou_a_ultima_fala_e_recusado(app, monkeypatch):
+    ana, admin = Navegador(TestClient(app)), Navegador(TestClient(app))
+    ana.entrar("ana")
+    _ate_elicitar(ana, app)
+    admin.entrar("admin")
+    pagina_da_ana = ana.get(CONVERSA).text
+    estudio = app.state.estudio
+    ler = type(estudio).conversa
+
+    def ler_e_deixar_a_fala_entrar(self, projeto_id, entrevista_id):
+        c = ler(self, projeto_id, entrevista_id)
+        monkeypatch.setattr(type(estudio), "conversa", ler)
+        assert _na_conversa(ana, "falas", {"texto": FALAS[0]}, pagina_da_ana).status_code == 303
+        _esperar(app)
+        return c
+
+    monkeypatch.setattr(type(estudio), "conversa", ler_e_deixar_a_fala_entrar)
+    pagina_do_admin = unescape(admin.get(CONVERSA).text)
+    monkeypatch.undo()
+    assert FALAS[0] not in pagina_do_admin
+    antes = estudio.conversa("credito-pj", "ENT-0001")
+    r = _descartar(admin, "Descarto o que vi na página.", pagina_do_admin)
+    assert r.status_code == 409 and "mudou desde que a página foi aberta" in unescape(r.text)
+    assert estudio.conversa("credito-pj", "ENT-0001") == antes
+    assert estudio.workspace("credito-pj").ler_entrevista("ENT-0001").status is StatusEntrevista.EM_ENTREVISTA

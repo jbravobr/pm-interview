@@ -176,6 +176,7 @@ def conversa(
     ws = estudio.workspace(projeto_id)
     ent = ws.ler_entrevista(entrevista_id)
     turno = request.app.state.conversas.estado(_chave(projeto_id, entrevista_id))
+    versao_registrada = _versao_registrada(estudio, projeto_id, entrevista_id)
     try:
         c, ilegivel = estudio.conversa(projeto_id, entrevista_id), None
     except ConversaIlegivel as e:
@@ -218,7 +219,7 @@ def conversa(
             "pode_encerrar": livre and c.propoe_encerrar and "encerrar" in eventos,
             "pode_pedir": vez.situacao is Situacao.SEM_RESPOSTA and permitido(usuario, CRIAR),
             "pode_descartar": pode_descartar,
-            "versao_registrada": _versao_registrada(estudio, projeto_id, entrevista_id) if pode_descartar else "",
+            "versao_registrada": versao_registrada if pode_descartar else "",
             "pode_analisar": c.status is StatusConversa.SUFICIENTE
             and tarefa_ativa is None
             and "analisar_conversa" in ENTREVISTA.eventos(ent.status, usuario.papeis),
