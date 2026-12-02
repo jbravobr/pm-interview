@@ -21,10 +21,16 @@ from estudio.llm.fake import LLMFake
 from estudio.pipeline.analisar import consolidar, executar_tarefas
 from estudio.pipeline.questionamento import fronteira, pergunta_de_rnf
 from estudio.prompts import carregar, ler_usuario
-from estudio.servicos import AcessoNegado, Estudio, recusadas_da_cadeia, vigentes_da_cadeia
+from estudio.servicos import (
+    AcessoNegado,
+    Estudio,
+    ParticipouDaEntrevista,
+    recusadas_da_cadeia,
+    vigentes_da_cadeia,
+)
 
 from .conftest import rejeitar_conflitos, renderizar_falso
-from .test_alteracao import Relogio, _reaceitar
+from .test_alteracao import Relogio, _reaceitar, _responder_tudo
 from .test_analisar import _entrevista_e_transcricao
 from .test_conversa_servicos import ENQ, FALAS, INTENCAO
 from .test_rnf_sugerido import SUGESTAO
@@ -365,6 +371,28 @@ def test_ciclo_novo_que_muda_requisito_aceito_o_revisa_e_a_dona_passa_por_novo_a
     assert rid in _reaceitar(estudio, aprovador, area, projeto, aceita, ws).aprovados
     assert ws.ler_requisito(rid).status is StatusRequisito.APROVADO
     assert ws.ler_entrevista(aceita).status is StatusEntrevista.ACEITA
+
+
+def test_quem_demanda_no_ciclo_nao_aceita_a_dona_que_recebe_a_decisao_do_ciclo(
+    estudio, area, aprovador, projeto, aceita
+):
+    ws = estudio.workspace(projeto)
+    (rid,) = [r.id for r in ws.listar_requisitos() if r.titulo == FALAS[0]]
+    xavier = Usuario(login="xavier", nome="Xavier Lima", papeis=frozenset({Papel.AREA, Papel.APROVADOR}))
+    ciclo = _analisada_por_chat(estudio, xavier, projeto, FALAS_CICLO, ciclo_de=aceita)
+    estudio.iniciar_questionamento(area, projeto, ciclo)
+    _responder_tudo(estudio, area, projeto, ciclo, ws)
+    assert ws.ler_requisito(rid).status is StatusRequisito.RASCUNHO
+    assert "xavier" not in estudio.participantes_da_entrevista(ws, ws.ler_entrevista(aceita))
+    estudio.devolver(aprovador, projeto, aceita, "O desfecho mudou depois da confirmação.")
+    _responder_tudo(estudio, area, projeto, aceita, ws)
+    estudio.confirmar_entendimento(area, projeto, aceita)
+
+    with pytest.raises(ParticipouDaEntrevista, match=f"xavier participou de {ciclo}"):
+        estudio.verificar_aceite(xavier, projeto, aceita)
+    with pytest.raises(ParticipouDaEntrevista, match=f"xavier participou de {ciclo}"):
+        estudio.aceitar(xavier, projeto, aceita)
+    assert rid in estudio.aceitar(aprovador, projeto, aceita).aprovados
 
 
 def _sugerida(pid, eid, categoria, status, decisao) -> Pergunta:

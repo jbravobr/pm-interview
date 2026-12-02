@@ -528,8 +528,8 @@ _SEM_CONFIRMAR = (
     "critério de aceite."
 )
 PARTICIPOU = (
-    "Você participou desta entrevista, e quem participou não pode aceitá-la. O aceite fica com outra pessoa de "
-    "engenharia ou arquitetura."
+    "Você participou desta entrevista, ou de outra de onde vem decisão do desfecho dela, e quem participou não pode "
+    "aceitá-la. O aceite fica com outra pessoa de engenharia ou arquitetura."
 )
 
 

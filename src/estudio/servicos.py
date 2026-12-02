@@ -2319,13 +2319,29 @@ class Estudio:
     def participantes_da_entrevista(ws: Workspace, entrevista: Entrevista) -> frozenset[str]:
         return participantes(log_do_projeto(ws).consultar(entrevista_id=entrevista.id), entrevista.id)
 
+    def onde_participou(self, ws: Workspace, entrevista: Entrevista, login: str) -> list[str]:
+        por_decisao = self._origens(ws)[1]
+        das_decisoes = {
+            por_decisao[d]
+            for r in self._desfecho(ws, entrevista).requisitos
+            for d in r.decisoes
+            if d in por_decisao
+        }
+        eventos = log_do_projeto(ws).consultar(usuario=login)
+        return [
+            e
+            for e in (entrevista.id, *sorted(das_decisoes - {entrevista.id}))
+            if login in participantes(eventos, e)
+        ]
+
     def _verificar_aceite(
         self, ws: Workspace, usuario: Usuario, entrevista: Entrevista, desfecho_sha256: str | None
     ) -> tuple[StatusEntrevista, DesfechoDoAceite]:
         novo = ENTREVISTA.disparar(entrevista.status, "aceitar", usuario.papeis)
-        if usuario.login in self.participantes_da_entrevista(ws, entrevista):
+        if onde := self.onde_participou(ws, entrevista, usuario.login):
             raise ParticipouDaEntrevista(
-                f"{usuario.login} participou de {entrevista.id}: quem participou da entrevista não pode aceitá-la"
+                f"{usuario.login} participou de {', '.join(onde)}: quem participou da entrevista não pode aceitá-la, "
+                "nem quem participou de outra de onde vem decisão do desfecho dela"
             )
         desfecho = self.desfecho_do_aceite(ws, entrevista)
         if desfecho.divergencias:

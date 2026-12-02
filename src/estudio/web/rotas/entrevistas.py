@@ -205,7 +205,7 @@ def entrevista(
     requisitos = estudio.requisitos_da_entrevista(ws, ent)
     questionando = ent.status is StatusEntrevista.EM_QUESTIONAMENTO
     sem_dona = estudio.requisitos_sem_dona(ws, ent) if "aceitar" in eventos else []
-    participou = "aceitar" in eventos and usuario.login in estudio.participantes_da_entrevista(ws, ent)
+    participou = "aceitar" in eventos and bool(estudio.onde_participou(ws, ent, usuario.login))
     if participou:
         eventos.remove("aceitar")
     transcricoes = ws.listar_transcricoes(entrevista_id)
@@ -721,7 +721,7 @@ def aceitar_tela(
     ws = estudio.workspace(projeto_id)
     ent = ws.ler_entrevista(entrevista_id)
     eventos = ENTREVISTA.eventos(ent.status, usuario.papeis)
-    participou = "aceitar" in eventos and usuario.login in estudio.participantes_da_entrevista(ws, ent)
+    participou = "aceitar" in eventos and bool(estudio.onde_participou(ws, ent, usuario.login))
     desfecho = estudio.desfecho_do_aceite(ws, ent)
     mudancas, diff = [], []
     if ent.status is StatusEntrevista.ENTENDIMENTO_CONFIRMADO:
