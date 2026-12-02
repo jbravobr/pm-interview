@@ -487,12 +487,40 @@ def test_alterar_de_nao_adotar_para_adotar_e_de_volta(estudio, ana, area, aprova
 
 
 def rnf_sem_decisao(ws) -> list[str]:
-    decisoes = {d.id for d in ws.listar_decisoes()}
+    sugeridas = {p.id for p in ws.listar_perguntas() if p.rnf_sugerido}
+    adocoes = {
+        d.id
+        for d in ws.listar_decisoes()
+        if d.vigente and d.pergunta_id in sugeridas and d.decisao != NAO_ADOTAR
+    }
     return [
         r.id
         for r in ws.listar_requisitos()
-        if r.tipo is TipoRequisito.NAO_FUNCIONAL and not r.fontes and not decisoes & set(r.decisoes)
+        if r.tipo is TipoRequisito.NAO_FUNCIONAL
+        and not r.fontes
+        and r.status is not StatusRequisito.REJEITADO
+        and not adocoes & set(r.decisoes)
     ]
+
+
+def test_rnf_sem_decisao_pega_rnf_vivo_sem_adocao_vigente(estudio, ana, area):
+    projeto, ent, ws, (s1, s2) = _ate_as_sugeridas(estudio, ana, area)
+    estudio.responder_perguntas(area, projeto, ent, {s1: "sim", s2: "2"})
+    adotou, recusou = (ws.ler_pergunta(s).decisao_id for s in (s1, s2))
+    (rnf,) = [r for r in ws.listar_requisitos() if adotou in r.decisoes]
+    outra = next(d.id for d in ws.listar_decisoes() if d.id not in (adotou, recusou))
+    assert rnf_sem_decisao(ws) == []
+
+    with ws.transacao(ana, "teste: RNF sem adoção que o sustente") as w:
+        w.salvar_requisito(rnf.model_copy(update={"id": "RNF-0901", "decisoes": [recusou]}))
+        w.salvar_requisito(rnf.model_copy(update={"id": "RNF-0902", "decisoes": [outra]}))
+        rejeitado = {"id": "RNF-0903", "decisoes": [recusou], "status": StatusRequisito.REJEITADO}
+        w.salvar_requisito(rnf.model_copy(update=rejeitado))
+    assert sorted(rnf_sem_decisao(ws)) == ["RNF-0901", "RNF-0902"]
+
+    with ws.transacao(ana, "teste: a adoção deixa de valer") as w:
+        w.salvar_decisao(ws.ler_decisao(adotou).model_copy(update={"vigente": False}))
+    assert sorted(rnf_sem_decisao(ws)) == [rnf.id, "RNF-0901", "RNF-0902"]
 
 
 def _por_upload(estudio, ana, projeto):
