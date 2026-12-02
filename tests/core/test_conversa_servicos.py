@@ -510,7 +510,9 @@ def test_cada_item_levantado_tem_teto_de_tamanho():
         SaidaEntrevistar(pergunta="Quem aprova a renovação?", levantado=[""])
 
 
-def test_turno_interrompido_fora_de_exception_nao_fica_rodando():
+def test_turno_interrompido_fora_de_exception_nao_fica_rodando_e_a_thread_morre(monkeypatch):
+    mortes: list[threading.ExceptHookArgs] = []
+    monkeypatch.setattr(threading, "excepthook", mortes.append)
     fila = FilaTurnos(trabalhadores=1, descrever=_descrever)
 
     def sai():
@@ -519,6 +521,10 @@ def test_turno_interrompido_fora_de_exception_nao_fica_rodando():
     fila.submeter("p/ENT-0001", sai, **_PEDIDO)
     estado = fila.aguardar("p/ENT-0001", 5)
     assert estado.situacao is SituacaoTurno.FALHOU and not estado.ativo
+    (trabalhador,) = fila._trabalhadores.threads
+    trabalhador.join(5)
+    assert not trabalhador.is_alive()
+    assert [(m.exc_type, m.thread) for m in mortes] == [(SystemExit, trabalhador)]
     fila.encerrar(timeout=1)
 
 
