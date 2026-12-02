@@ -304,6 +304,7 @@ class AvaliacaoAlteracao:
     revisar_na_confirmacao_se_mudar: list[str]
     revisar_quando_reaberta_respondida: list[str]
     rejeitar_na_confirmacao: list[str]
+    revisar_ou_rejeitar_na_confirmacao: list[str]
     assinatura: str
     criada_em: datetime
 
@@ -1808,7 +1809,10 @@ class Estudio:
         aprovados = [r for r in requisitos if r.status in REVISAR_NA_ALTERACAO]
         certos = [r.id for r in aprovados if p.decisao_id in r.decisoes]
         possiveis = [r.id for r in aprovados if r.id in p.afeta and r.id not in certos]
+        revogadas = {q.decisao_id for q in perguntas if q.id in previsao.reabertas}
+        reabertas = [r.id for r in aprovados if revogadas & set(r.decisoes) and r.id not in certos]
         rejeitar: list[str] = []
+        revisar_ou_rejeitar: list[str] = []
         if p.rnf_sugerido is not None:
             vivos = [
                 r.id
@@ -1816,10 +1820,9 @@ class Estudio:
                 if p.decisao_id in r.decisoes and r.status is not StatusRequisito.REJEITADO
             ]
             rejeitar = vivos if decidido == NAO_ADOTAR else []
-            possiveis = certos if decidido not in (ADOTAR, NAO_ADOTAR) else []
-            certos = []
-        revogadas = {q.decisao_id for q in perguntas if q.id in previsao.reabertas}
-        reabertas = [r.id for r in aprovados if revogadas & set(r.decisoes) and r.id not in certos]
+            revisar_ou_rejeitar = certos if decidido not in (ADOTAR, NAO_ADOTAR) else []
+            certos = certos if decidido == ADOTAR else []
+            possiveis = []
         avaliacao = AvaliacaoAlteracao(
             token=secrets.token_urlsafe(24),
             projeto_id=projeto_id,
@@ -1835,6 +1838,7 @@ class Estudio:
             revisar_na_confirmacao_se_mudar=possiveis,
             revisar_quando_reaberta_respondida=reabertas,
             rejeitar_na_confirmacao=rejeitar,
+            revisar_ou_rejeitar_na_confirmacao=revisar_ou_rejeitar,
             assinatura=assinatura(perguntas, requisitos, entrevista.status),
             criada_em=agora,
         )

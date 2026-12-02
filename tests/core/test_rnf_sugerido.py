@@ -444,7 +444,7 @@ def test_alterar_de_adotar_para_nao_adotar_rejeita_o_rnf_aprovado(estudio, ana, 
 
     av = estudio.avaliar_alteracao(area, projeto, s1, "2", "O canal é só interno.")
     assert (av.revisar_na_confirmacao, av.revisar_na_confirmacao_se_mudar) == ([], [])
-    assert av.rejeitar_na_confirmacao == [rnf.id]
+    assert (av.rejeitar_na_confirmacao, av.revisar_ou_rejeitar_na_confirmacao) == ([rnf.id], [])
 
     r = estudio.confirmar_alteracao(area, projeto, av.token)
 
@@ -474,13 +474,31 @@ def test_alterar_a_adocao_com_ajuste_revisa_o_rnf_aprovado(estudio, ana, area, a
     (rnf,) = [r for r in ws.listar_requisitos() if ws.ler_pergunta(s1).decisao_id in r.decisoes]
     ajuste = "Adotar, mas só no app."
 
-    r = estudio.alterar_resposta(area, projeto, s1, ajuste, "A área restringiu o canal.")
+    av = estudio.avaliar_alteracao(area, projeto, s1, ajuste, "A área restringiu o canal.")
+    assert av.revisar_na_confirmacao == av.revisar_na_confirmacao_se_mudar == av.rejeitar_na_confirmacao == []
+    assert av.revisar_ou_rejeitar_na_confirmacao == [rnf.id]
+    r = estudio.confirmar_alteracao(area, projeto, av.token)
 
     revisado = ws.ler_requisito(rnf.id)
     assert (revisado.status, revisado.decisoes[-1]) == (StatusRequisito.RASCUNHO, r.decisao.id)
     assert ajuste in revisado.descricao and r.revisados == [rnf.id]
     (evento,) = estudio.auditoria(projeto).consultar(acao="requisito.revisado")
     assert (evento.alvo, evento.detalhes["decisao_id"]) == (rnf.id, r.decisao.id)
+
+
+def test_previa_de_adotar_como_esta_mostra_o_rnf_aprovado_voltando_a_rascunho(estudio, ana, area, aprovador):
+    projeto, _, ws, (s1, _) = _aceita_com_sugeridas(
+        estudio, ana, area, aprovador, ["Adotar, mas só no app.", "2"]
+    )
+    (rnf,) = [r for r in ws.listar_requisitos() if ws.ler_pergunta(s1).decisao_id in r.decisoes]
+    assert rnf.status is StatusRequisito.APROVADO
+
+    av = estudio.avaliar_alteracao(area, projeto, s1, "1", "Vale em todos os canais.")
+
+    assert av.resposta_nova == ADOTAR and av.revisar_na_confirmacao == [rnf.id]
+    assert (av.revisar_na_confirmacao_se_mudar, av.rejeitar_na_confirmacao) == ([], [])
+    assert av.revisar_ou_rejeitar_na_confirmacao == av.revisar_quando_reaberta_respondida == []
+    assert estudio.confirmar_alteracao(area, projeto, av.token).revisados == [rnf.id]
 
 
 def test_readotar_sem_mudar_o_conteudo_tambem_tira_o_aceite_do_rnf_aprovado(estudio, ana, area, aprovador):
