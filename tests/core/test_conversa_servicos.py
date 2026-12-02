@@ -1,3 +1,4 @@
+import logging
 import threading
 
 import pytest
@@ -547,44 +548,29 @@ def test_cada_item_levantado_tem_teto_de_tamanho():
         SaidaEntrevistar(pergunta="Quem aprova a renovação?", levantado=[""])
 
 
-def test_turno_interrompido_fora_de_exception_nao_fica_rodando_e_a_thread_morre(monkeypatch):
+def test_turno_interrompido_fora_de_exception_falha_e_o_trabalhador_segue(monkeypatch, caplog):
     mortes: list[threading.ExceptHookArgs] = []
     monkeypatch.setattr(threading, "excepthook", mortes.append)
     fila = FilaTurnos(trabalhadores=1, descrever=_descrever)
+    solta, rodou = threading.Event(), threading.Event()
 
     def sai():
+        solta.wait(5)
         raise SystemExit("processo saindo")
 
-    fila.submeter("p/ENT-0001", sai, **_PEDIDO)
-    estado = fila.aguardar("p/ENT-0001", 5)
-    assert estado.situacao is SituacaoTurno.FALHOU and not estado.ativo
-    (trabalhador,) = fila._trabalhadores.threads
-    trabalhador.join(5)
+    with caplog.at_level(logging.ERROR, logger="estudio.tarefas"):
+        assert fila.submeter("p/ENT-0001", sai, **_PEDIDO)
+        assert fila.submeter("p/ENT-0002", rodou.set, **_PEDIDO)
+        (trabalhador,) = fila._trabalhadores.threads
+        solta.set()
+        estado = fila.aguardar("p/ENT-0001", 5)
+        assert fila.aguardar("p/ENT-0002", 5).situacao is SituacaoTurno.CONCLUIDO and rodou.is_set()
+    assert estado.situacao is SituacaoTurno.FALHOU and estado.falha.detalhe == "processo saindo"
+    assert fila._trabalhadores.threads == [trabalhador] and trabalhador.is_alive()
+    assert mortes == []
+    assert any(r.exc_info and r.exc_info[0] is SystemExit for r in caplog.records)
+    fila.encerrar(timeout=1)
     assert not trabalhador.is_alive()
-    assert [(m.exc_type, m.thread) for m in mortes] == [(SystemExit, trabalhador)]
-    fila.encerrar(timeout=1)
-
-
-@pytest.mark.parametrize("repor_em", ["submeter", "iniciar"])
-def test_trabalhador_morto_e_reposto_e_a_conversa_seguinte_roda(monkeypatch, repor_em):
-    monkeypatch.setattr(threading, "excepthook", lambda _: None)
-    fila = FilaTurnos(trabalhadores=1, descrever=_descrever)
-
-    def sai():
-        raise SystemExit("processo saindo")
-
-    fila.submeter("p/ENT-0001", sai, **_PEDIDO)
-    assert fila.aguardar("p/ENT-0001", 5).situacao is SituacaoTurno.FALHOU
-    (morto,) = fila._trabalhadores.threads
-    morto.join(5)
-    if repor_em == "iniciar":
-        fila.iniciar()
-    rodou = threading.Event()
-    assert fila.submeter("p/ENT-0002", rodou.set, **_PEDIDO)
-    assert fila.aguardar("p/ENT-0002", 5).situacao is SituacaoTurno.CONCLUIDO and rodou.is_set()
-    (reposto,) = fila._trabalhadores.threads
-    assert reposto is not morto and reposto.is_alive()
-    fila.encerrar(timeout=1)
 
 
 ADMIN = Usuario(login="admin", nome="Administração", papeis=frozenset({Papel.ADMIN}))

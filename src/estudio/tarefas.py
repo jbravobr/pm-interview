@@ -356,9 +356,8 @@ class _Trabalhadores:
 
     def _ligar(self) -> queue.Queue:
         if self._fila is None:
-            self._fila, self.threads = queue.Queue(), []
-        vivas = {t.name: t for t in self.threads if t.is_alive()}
-        self.threads = [vivas.get(nome) or self._comecar(nome, self._fila) for nome in self._nomes]
+            self._fila = queue.Queue()
+            self.threads = [self._comecar(nome, self._fila) for nome in self._nomes]
         return self._fila
 
     def _comecar(self, nome: str, fila: queue.Queue) -> threading.Thread:
@@ -535,7 +534,7 @@ class Executor:
         except progresso.Cancelada:
             log.info("tarefa %s cancelada", tarefa_id)
             return Cancelou()
-        except Exception as e:
+        except BaseException as e:
             log.exception("tarefa %s falhou", tarefa_id)
             return Falhou(self._descrever(e))
         return Concluiu(r.mensagem, r.link, r.dados)
@@ -635,7 +634,5 @@ class FilaTurnos:
             except BaseException as e:
                 log.exception("turno de %s falhou", chave)
                 self._mudar(chave, replace(estado, situacao=SituacaoTurno.FALHOU, falha=self._descrever(e)))
-                if not isinstance(e, Exception):
-                    raise
             else:
                 self._mudar(chave, replace(estado, situacao=SituacaoTurno.CONCLUIDO))

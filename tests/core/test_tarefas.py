@@ -512,6 +512,32 @@ def test_trabalho_que_falha_termina_falhou_e_o_worker_segue(tmp_path, caplog):
     ex.encerrar(timeout=2)
 
 
+def test_trabalho_interrompido_fora_de_exception_falha_e_o_worker_segue(tmp_path, monkeypatch, caplog):
+    mortes: list[threading.ExceptHookArgs] = []
+    monkeypatch.setattr(threading, "excepthook", mortes.append)
+    ex = Executor(ArmazemTarefas(tmp_path), trabalhadores=1, relogio=lambda: T0, descrever=_descrever)
+    liberar = threading.Event()
+
+    def sai() -> Resultado:
+        liberar.wait(5)
+        raise SystemExit("processo saindo")
+
+    with caplog.at_level(logging.ERROR, logger="estudio.tarefas"):
+        interrompida = _submeter(ex, projeto_id="credito-pj", trabalho=sai)
+        seguinte = _submeter(ex, projeto_id="debito-pf")
+        (trabalhador,) = ex._trabalhadores.threads
+        liberar.set()
+        falhou = ex.aguardar(interrompida.id, 2)
+        assert ex.aguardar(seguinte.id, 2).estado is EstadoTarefa.CONCLUIDA
+    assert falhou.estado is EstadoTarefa.FALHOU
+    assert falhou.falha == FalhaTarefa(status=500, titulo="Não deu certo", detalhe="processo saindo")
+    assert ex.ativa("credito-pj") is None
+    assert ex._trabalhadores.threads == [trabalhador] and trabalhador.is_alive()
+    assert mortes == []
+    assert any(r.exc_info and r.exc_info[0] is SystemExit for r in caplog.records)
+    ex.encerrar(timeout=2)
+
+
 def test_reinicio_marca_tarefa_ativa_como_interrompida(tmp_path):
     pasta = tmp_path / "tarefas"
     pasta.mkdir()
