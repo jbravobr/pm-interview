@@ -5,6 +5,7 @@ from estudio.connectors.fake import RastreadorFake, WikiFake
 from estudio.domain.models import (
     Entrevista,
     Fonte,
+    NaturezaPergunta,
     Papel,
     Requisito,
     StatusEntrevista,
@@ -20,7 +21,7 @@ from estudio.prompts import carregar, ler_usuario
 from estudio.servicos import AcessoNegado, Estudio, vigentes_da_cadeia
 
 from .conftest import rejeitar_conflitos, renderizar_falso
-from .test_alteracao import Relogio
+from .test_alteracao import Relogio, _reaceitar
 from .test_analisar import _entrevista_e_transcricao
 from .test_conversa_servicos import ENQ, FALAS, INTENCAO
 
@@ -326,3 +327,37 @@ def test_ligacao_fora_dos_vigentes_ou_das_perguntas_e_recusada(ligacao, erro):
     assert bruto.perguntas == [] and bruto.ligacoes == []
     (falha,) = bruto.falhas
     assert falha.tarefa == "perguntas" and any(erro in e for e in falha.erros)
+
+
+def test_ciclo_novo_que_muda_requisito_aceito_o_revisa_e_a_dona_passa_por_novo_aceite(
+    estudio, ana, area, aprovador, projeto, aceita
+):
+    ws = estudio.workspace(projeto)
+    (rid,) = [r.id for r in ws.listar_requisitos() if r.titulo == FALAS[0]]
+    assert ws.ler_requisito(rid).status is StatusRequisito.APROVADO
+
+    ciclo = _analisada_por_chat(estudio, ana, projeto, FALAS_CICLO, ciclo_de=aceita)
+
+    novos = estudio.requisitos_da_entrevista(ws, ws.ler_entrevista(ciclo))
+    assert FALAS_CICLO[0] not in {r.titulo for r in novos}, "o vigente que muda não vira requisito novo"
+    assert FALAS_CICLO[2] in {r.titulo for r in novos} and not any(r.conflitos for r in novos)
+    (sobre,) = [p for p in ws.listar_perguntas(ciclo) if rid in p.afeta]
+    assert sobre.natureza is NaturezaPergunta.DECISAO and FALAS_CICLO[0] in sobre.recomendacao
+
+    _aceitar(estudio, area, aprovador, projeto, ciclo)
+
+    revisado = ws.ler_requisito(rid)
+    assert revisado.status is StatusRequisito.RASCUNHO
+    assert ws.ler_pergunta(sobre.id).decisao_id in revisado.decisoes
+    assert ws.ler_entrevista(aceita).status is StatusEntrevista.ENTENDIMENTO_CONFIRMADO
+    assert ws.ler_entrevista(ciclo).status is StatusEntrevista.ACEITA
+    evento = estudio.auditoria(projeto).consultar(acao="entrevista.requisito_revisado")[-1]
+    assert (evento.entrevista_id, evento.detalhes["requisitos"], evento.detalhes["origem"]) == (
+        aceita,
+        [rid],
+        ciclo,
+    )
+
+    assert rid in _reaceitar(estudio, aprovador, area, projeto, aceita, ws).aprovados
+    assert ws.ler_requisito(rid).status is StatusRequisito.APROVADO
+    assert ws.ler_entrevista(aceita).status is StatusEntrevista.ACEITA

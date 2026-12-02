@@ -11,6 +11,7 @@ import re
 import time
 import unicodedata
 from collections.abc import Callable
+from difflib import SequenceMatcher
 
 from estudio.domain.models import CategoriaRNF, UsoLLM
 from estudio.llm.porta import LLMInfo, RespostaLLM
@@ -20,6 +21,7 @@ _FRASE = re.compile(r"(?<=[.!?])\s+")
 _PAPEL = re.compile(r"\(([^)]+)\)\s*$")
 _GATILHOS = ("precisa", "deve", "tem que", "nao pode", "obrigatorio", "prazo", "segundos", "disponivel")
 _FORTES = ("tem que", "nao pode", "obrigatorio", "deve")
+_PARECIDO = 0.8
 _TERMOS = {
     "alçada": "Limite de valor ou de risco até o qual um papel pode aprovar sem escalar.",
     "capital de giro": "Crédito de curto prazo que financia o caixa operacional da empresa.",
@@ -82,13 +84,25 @@ class LLMFake:
         return RespostaLLM(dados, uso)
 
 
+def _vigente_citado(ctx: dict, frase: str) -> dict | None:
+    n = _norm(frase)
+    return next(
+        (
+            v
+            for v in ctx.get("requisitos_vigentes", [])
+            if SequenceMatcher(None, _norm(v["titulo"]), n).ratio() >= _PARECIDO
+        ),
+        None,
+    )
+
+
 def _requisitos(ctx: dict, linhas: list[Linha]) -> dict:
     contadores = {"RF": 0, "RNF": 0, "RN": 0}
     vistos: set[str] = set()
     saida = []
     for linha, frase in _frases(linhas):
         n = _norm(frase)
-        if not any(g in n for g in _GATILHOS) or n in vistos:
+        if not any(g in n for g in _GATILHOS) or n in vistos or _vigente_citado(ctx, frase):
             continue
         vistos.add(n)
         if "segundos" in n or "disponivel" in n:
@@ -357,7 +371,27 @@ def _perguntas(ctx: dict, linhas: list[Linha]) -> dict:
                 afeta=(r["id"],),
             )
         )
-    return {"perguntas": perguntas}
+    ligacoes = []
+    for linha, frase in _frases(linhas):
+        v = _vigente_citado(ctx, frase)
+        if (
+            v is None
+            or _norm(frase) == _norm(v["titulo"])
+            or any(v["id"] in lig["vigentes"] for lig in ligacoes)
+        ):
+            continue
+        n = len(perguntas) + 1
+        perguntas.append(
+            p(
+                n,
+                f"O requisito vigente {v['id']} muda com o que foi dito neste ciclo?",
+                f'Vigente: "{v["titulo"]}". Neste ciclo ({linha.transcricao_id} #{linha.segmento.n}): "{frase}".',
+                f'Atualizar o requisito vigente {v["id"]} para: "{frase}"',
+                "decisao",
+            )
+        )
+        ligacoes.append({"pergunta": f"PRG-{n:04d}", "vigentes": [v["id"]]})
+    return {"perguntas": perguntas, "ligacoes": ligacoes}
 
 
 def _sugerir_rnf(ctx: dict, linhas: list[Linha]) -> dict:
