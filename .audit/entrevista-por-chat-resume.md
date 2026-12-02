@@ -17,7 +17,7 @@ Estender o app para que a área inicie uma entrevista por chat, só pela intenç
 - A simplificação vale para o fluxo de upload e para o chat.
 - Aceite entre entrevistas: 1.a. Rejeitar conta como participação.
 
-Fase atual: F6 concluída; F7 aguarda autorização
+Fase atual: F6
 
 ## Estado
 
