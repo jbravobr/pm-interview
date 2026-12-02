@@ -1633,11 +1633,6 @@ class Estudio:
         itens: dict[str, Requisito | Diagrama],
         numerar: Numerador,
     ) -> tuple[list[TermoGlossario], list[tuple[str, str, str, str]]]:
-        """Novas versões dos itens da decisão, acumuladas em `itens`. Com `substituida`, os requisitos ligados à
-        decisão anterior também entram. Requisito aprovado volta a rascunho pelo evento `revisar` quando a
-        incorporação o muda ou quando cita a decisão substituída, mesmo que o LLM não o devolva: na dúvida, sem
-        aceite. A decisão sobre um RNF sugerido não incorpora: materializa o RNF. Devolve os termos e
-        (requisito, de, para, decisão) de cada revisado."""
         if (sugestao := pergunta.rnf_sugerido) is not None:
             entrevista = ws.ler_entrevista(pergunta.entrevista_id)
             return [], self._materializar(
@@ -1678,8 +1673,6 @@ class Estudio:
         itens: dict[str, Requisito | Diagrama],
         numerar: Numerador,
     ) -> list[tuple[str, str, str, str]]:
-        """O RNF que a decisão sobre a sugestão cria, muda ou rejeita vai para `itens`. O atual é o que a decisão
-        substituída sustentava. Devolve o revisado quando o RNF aprovado volta a rascunho."""
         atual = next(
             (r for r in ws.listar_requisitos() if substituida is not None and substituida.id in r.decisoes),
             None,

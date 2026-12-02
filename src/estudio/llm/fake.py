@@ -361,7 +361,6 @@ def _perguntas(ctx: dict, linhas: list[Linha]) -> dict:
 
 
 def _sugerir_rnf(ctx: dict, linhas: list[Linha]) -> dict:
-    """Até duas categorias que nenhum requisito, vigente ou recusa cobre, motivadas pelo primeiro funcional."""
     requisitos = ctx.get("requisitos", [])
     cobertas = {
         r.get("categoria_rnf") for r in [*requisitos, *ctx.get("rnf_vigentes", []), *ctx.get("recusadas", [])]
@@ -388,7 +387,6 @@ def _sugerir_rnf(ctx: dict, linhas: list[Linha]) -> dict:
 
 
 def _materializar_rnf(ctx: dict, linhas: list[Linha]) -> dict:
-    """Adota quando a resposta não começa com "não", e põe a resposta na descrição."""
     resposta = ctx["resposta"]
     if _norm(resposta).startswith("nao"):
         return {"adotar": False}

@@ -347,7 +347,6 @@ def consolidar(
     renderizar: Renderizador,
     existentes: Sequence[Requisito] = (),
 ) -> Analise:
-    # Id provisório próprio: o LLM numera só PRG. Cada sugerida depende de todas as perguntas do LLM.
     sugeridas = [
         pergunta_de_rnf(f"SUG-{i:04d}", bruto.entrevista.id, s, [p.id for p in bruto.perguntas])
         for i, s in enumerate(bruto.sugestoes[:MAX_SUGESTOES], start=1)

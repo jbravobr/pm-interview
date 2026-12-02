@@ -618,7 +618,6 @@ def test_confirmacao_bloqueada_por_conflito_e_por_funcional_sem_criterio(estudio
 
 
 def _adotados(ws, entrevista) -> set[str]:
-    """RNF sugeridos que a área da entrevista adotou: sem fonte, sustentados por uma decisão dela."""
     perguntas = {p.id for p in ws.listar_perguntas(entrevista.id)}
     decisoes = {d.id for d in ws.listar_decisoes() if d.pergunta_id in perguntas}
     return {r.id for r in ws.listar_requisitos() if not r.fontes and decisoes & set(r.decisoes)}

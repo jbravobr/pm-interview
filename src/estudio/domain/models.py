@@ -471,8 +471,6 @@ class RespostaRegistrada(Modelo):
 
 
 class RNFSugerido(Modelo):
-    """Requisito não funcional que o modelo propõe sem ninguém o ter dito. Só vira `Requisito` pela decisão da área."""
-
     titulo: str = Field(min_length=5, max_length=140)
     descricao: str
     categoria_rnf: CategoriaRNF

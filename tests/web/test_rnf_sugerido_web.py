@@ -1,5 +1,3 @@
-"""A origem do RNF sugerido aparece no questionário, no Markdown exportado e na tela de não funcionais."""
-
 from fastapi.testclient import TestClient
 
 from estudio.servicos import Arquivo
@@ -11,7 +9,6 @@ SELO = "Sugerido pelo modelo"
 
 
 def _cartao(html: str, ident: str) -> str:
-    """Do cartão com o id até o próximo cartão; o Markdown do corpo tem itens de lista sem classe."""
     return html.split(f'id="{ident}"', 1)[1].split('<li class="', 1)[0]
 
 

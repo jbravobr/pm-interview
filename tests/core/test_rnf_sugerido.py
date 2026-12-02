@@ -1,5 +1,3 @@
-"""RNF sugerido pelo modelo: vira pergunta de decisão para a área e só vira requisito depois da decisão."""
-
 import pytest
 from pydantic import ValidationError
 
@@ -63,8 +61,6 @@ def test_pergunta_com_rnf_sugerido_so_existe_como_decisao():
 
 
 class LLMQueSugereNasPerguntas(LLMFake):
-    """Põe um RNF sugerido em cada pergunta de decisão que o fake gera, nas perguntas e no impacto."""
-
     def gerar_json(self, tarefa, sistema, usuario, schema):
         resposta = super().gerar_json(tarefa, sistema, usuario, schema)
         if tarefa == "perguntas":
@@ -120,8 +116,6 @@ def test_fake_sugere_ate_duas_categorias_ausentes_motivadas_pelo_primeiro_rf():
 
 
 class LLMTrocado(LLMFake):
-    """O fake, com a saída de uma tarefa trocada quando o teste pede: `saidas[tarefa]`."""
-
     def __init__(self, **saidas):
         super().__init__()
         self.saidas = saidas
@@ -183,8 +177,6 @@ def estudio(tmp_path, llm):
 
 
 def _ate_as_sugeridas(estudio, ana, area):
-    """Entrevista carregada e analisada, com a área respondendo "sim" a tudo até sobrarem só as perguntas de RNF
-    sugerido. Devolve os ids delas."""
     projeto = estudio.criar_projeto(
         ana, nome="Crédito PJ", descricao="Testes.", segmento="PJ", produtos=["capital de giro"]
     ).id
@@ -360,7 +352,6 @@ def test_alterar_de_nao_adotar_para_adotar_e_de_volta(estudio, ana, area, aprova
 
 
 def rnf_sem_decisao(ws) -> list[str]:
-    """RNF que não vem da transcrição nem de uma decisão gravada: o que nunca pode existir."""
     decisoes = {d.id for d in ws.listar_decisoes()}
     return [
         r.id

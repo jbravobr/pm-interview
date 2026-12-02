@@ -180,7 +180,6 @@ NAO_ADOTAR = "Não adotar o requisito sugerido."
 def pergunta_de_rnf(
     pergunta_id: str, entrevista_id: str, sugestao: RNFSugerido, depende_de: Sequence[str]
 ) -> Pergunta:
-    """A área decide se adota o RNF que o modelo sugeriu. Depende de todas as outras: sai na última rodada."""
     criterios = "\n".join(f"- {c}" for c in sugestao.criterios_aceite)
     return Pergunta(
         id=pergunta_id,
@@ -492,7 +491,6 @@ def incorporar(
 
 
 def adocao(sugestao: RNFSugerido, decisao: Decisao, llm: LLM, *, dominio: str) -> RNFSugerido | None:
-    """O RNF que a decisão adota, ou `None` quando ela o recusa. Só a resposta livre chama o LLM."""
     if decisao.decisao in (ADOTAR, NAO_ADOTAR):
         return sugestao if decisao.decisao == ADOTAR else None
     contexto = {
@@ -516,12 +514,6 @@ def materializar_rnf(
     novo_id: Callable[[], str],
     papeis: frozenset[Papel],
 ) -> tuple[Requisito | None, list[str]]:
-    """O RNF depois da decisão sobre a sugestão, e os eventos de `REQUISITO` disparados nele.
-
-    `atual` é o RNF que a decisão substituída materializou. Adotar cria um RNF sem fonte, sustentado só pela
-    decisão, ou atualiza o atual; o rejeitado não volta, e a nova adoção ganha outro id. Recusar rejeita o
-    atual. O aprovado passa por `revisar` antes de mudar.
-    """
     vivo = atual if atual is not None and atual.status is not StatusRequisito.REJEITADO else None
     if vivo is None and adotado is None:
         return None, []
