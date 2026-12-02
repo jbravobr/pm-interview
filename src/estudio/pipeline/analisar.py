@@ -111,6 +111,14 @@ def contexto_entrevista(entrevista: Entrevista, transcricoes: Sequence[Transcric
     }
 
 
+def erros_dos_ids(saida: SaidaRequisitos, vigentes: Collection[str]) -> list[str]:
+    return [
+        f"requisitos.{i}.id: {r.id} é id de requisito vigente; use outro id provisório"
+        for i, r in enumerate(saida.requisitos)
+        if r.id in vigentes
+    ]
+
+
 def erros_das_ligacoes(saida: SaidaPerguntas, vigentes: Collection[str]) -> list[str]:
     perguntas = {p.id for p in saida.perguntas}
     return [
@@ -187,7 +195,14 @@ def executar_tarefas(
 
     ctx = contexto_entrevista(entrevista, transcricoes)
     vigentes = {"requisitos_vigentes": contexto_vigentes(requisitos_vigentes)}
-    saida = tarefa("requisitos", SaidaRequisitos, {**ctx, **vigentes}, obrigatoria=True)
+    ids_vigentes = {r.id for r in requisitos_vigentes}
+    saida = tarefa(
+        "requisitos",
+        SaidaRequisitos,
+        {**ctx, **vigentes},
+        obrigatoria=True,
+        verificar=lambda s: erros_dos_ids(s, ids_vigentes),
+    )
     candidatos = [
         r.model_copy(update={"status": StatusRequisito.RASCUNHO, "publicacoes": {}}) for r in saida.requisitos
     ]
@@ -208,7 +223,6 @@ def executar_tarefas(
         "diagramas": [{"id": d.id, "titulo": d.titulo} for d in diagramas],
         **vigentes,
     }
-    ids_vigentes = {r.id for r in requisitos_vigentes}
     saida_p = tarefa(
         "perguntas",
         SaidaPerguntas,

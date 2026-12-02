@@ -311,8 +311,8 @@ def _bruto_com_ligacoes(ligacoes):
 
 def test_ligacao_ao_vigente_nao_colide_com_o_id_provisorio_da_analise():
     bruto = _bruto_com_ligacoes([{"pergunta": "PRG-0002", "vigentes": ["RF-0001"]}])
-    assert [r.id for r in bruto.requisitos if r.id.startswith("RF-")] == ["RF-0001"], (
-        "provisório igual ao vigente"
+    assert [r.id for r in bruto.requisitos if r.id.startswith("RF-")] == ["RF-0002"], (
+        "o provisório pula o id do vigente"
     )
 
     analise = consolidar(
@@ -326,6 +326,37 @@ def test_ligacao_ao_vigente_nao_colide_com_o_id_provisorio_da_analise():
     assert sobre_o_vigente.afeta == ["RF-0005", "RF-0001"]
     outra = por_titulo["Quem aprova as exceções às regras de Giro?"]
     assert outra.afeta == ["RF-0005"], "só a pergunta ligada recebe o vigente"
+
+
+class LLMQueRepeteOVigente(LLMFake):
+    def __init__(self):
+        super().__init__()
+        self.pedidos: list[str] = []
+
+    def gerar_json(self, tarefa, sistema, usuario, schema):
+        resposta = super().gerar_json(tarefa, sistema, usuario, schema)
+        if tarefa != "requisitos":
+            return resposta
+        self.pedidos.append(usuario)
+        if len(self.pedidos) > 1:
+            return resposta
+        requisitos = resposta.dados["requisitos"]
+        i = next(i for i, r in enumerate(requisitos) if r["id"].startswith("RF-"))
+        forcado = [*requisitos[:i], {**requisitos[i], "id": "RF-0001"}, *requisitos[i + 1 :]]
+        return RespostaLLM({"requisitos": forcado}, resposta.uso)
+
+
+def test_id_provisorio_igual_ao_de_um_vigente_volta_ao_modelo():
+    entrevista, transcricao = _entrevista_e_transcricao()
+    llm = LLMQueRepeteOVigente()
+
+    bruto = executar_tarefas(
+        entrevista, [transcricao], llm, dominio="bancario", requisitos_vigentes=[_req("RF-0001", "TRN-0001")]
+    )
+
+    _, correcao = llm.pedidos
+    assert "RF-0001 é id de requisito vigente" in correcao
+    assert "RF-0001" not in [r.id for r in bruto.requisitos]
 
 
 @pytest.mark.parametrize(
