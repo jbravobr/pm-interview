@@ -1,5 +1,5 @@
 ---
-versao: 1.0.0
+versao: 1.0.1
 ---
 ## Tarefa: sugerir requisitos não funcionais
 
@@ -17,7 +17,7 @@ O `# Contexto` traz, além da entrevista:
 
 - `requisitos`: os requisitos desta análise, com id provisório, tipo, título e, nos não funcionais, a
   categoria.
-- `rnf_vigentes`: requisitos não funcionais já aprovados que valem para esta entrevista.
+- `rnf_vigentes`: requisitos não funcionais já adotados, aprovados ou em rascunho, que valem para esta entrevista.
 - `recusadas`: propostas que a área já recusou. Não as proponha de novo, nem com outras palavras.
 
 Regras da proposta:

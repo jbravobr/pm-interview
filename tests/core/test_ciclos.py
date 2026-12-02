@@ -78,6 +78,10 @@ def projeto(estudio, ana) -> str:
 
 def _analisada_por_chat(estudio, usuario, projeto, falas=FALAS, ciclo_de=None) -> str:
     ent = estudio.iniciar_conversa(usuario, projeto, INTENCAO, ciclo_de=ciclo_de).id
+    return _conversar_e_analisar(estudio, usuario, projeto, ent, falas)
+
+
+def _conversar_e_analisar(estudio, usuario, projeto, ent, falas) -> str:
     estudio.responder_conversa(usuario, projeto, ent)
     estudio.confirmar_enquadramento(usuario, projeto, ent, ENQ)
     estudio.responder_conversa(usuario, projeto, ent)
@@ -478,3 +482,22 @@ def test_ciclo_novo_nao_repete_rnf_vigente_nem_sugestao_recusada_na_cadeia(
     assert ctx["recusadas"] == [recusada.model_dump(mode="json")]
     do_ciclo = {p.rnf_sugerido.categoria_rnf for p in ws.listar_perguntas(ciclo) if p.rnf_sugerido}
     assert do_ciclo and not do_ciclo & {adotada.categoria_rnf, recusada.categoria_rnf}
+
+
+def test_rnf_adotado_que_voltou_a_rascunho_nao_e_sugerido_de_novo_no_ciclo(
+    estudio, llm, ana, area, projeto, aceita
+):
+    ws = estudio.workspace(projeto)
+    rnf = next(r for r in ws.listar_requisitos() if not r.fontes and r.status is StatusRequisito.APROVADO)
+    sugestao = next(p for p in ws.listar_perguntas(aceita) if p.rnf_sugerido and p.decisao_id in rnf.decisoes)
+    ciclo = estudio.iniciar_conversa(ana, projeto, INTENCAO, ciclo_de=aceita).id
+    estudio.alterar_resposta(area, projeto, sugestao.id, "Adotar, mas com prazo de 4 horas.", "Ajuste.")
+    assert ws.ler_requisito(rnf.id).status is StatusRequisito.RASCUNHO
+    llm.contextos.clear()
+
+    _conversar_e_analisar(estudio, ana, projeto, ciclo, FALAS_CICLO)
+
+    (ctx,) = [c for t, c in llm.contextos if t == "sugerir_rnf"]
+    assert rnf.id in [r["id"] for r in ctx["rnf_vigentes"]]
+    do_ciclo = {p.rnf_sugerido.categoria_rnf for p in ws.listar_perguntas(ciclo) if p.rnf_sugerido}
+    assert rnf.categoria_rnf not in do_ciclo

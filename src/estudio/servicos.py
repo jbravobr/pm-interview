@@ -163,6 +163,8 @@ PRAZO_CONVERSA = timedelta(days=7)
 SISTEMA = Usuario(login="sistema", nome="Estúdio", papeis=frozenset({Papel.ADMIN}))
 # Requisito que uma resposta muda, ou cuja decisão ela revoga, perde a aprovação e volta a rascunho pelo `revisar`.
 REVISAR_NA_ALTERACAO = frozenset({StatusRequisito.APROVADO})
+APROVADOS = frozenset({StatusRequisito.APROVADO})
+NAO_REJEITADOS = frozenset({StatusRequisito.RASCUNHO, StatusRequisito.APROVADO})
 ACAO_DA_TRANSICAO = {"revisar": "requisito.revisado", "rejeitar": "requisito.transicionar"}
 
 
@@ -511,13 +513,10 @@ def vigentes_da_cadeia(
     entrevistas: Iterable[Entrevista],
     requisitos: Iterable[Requisito],
     origens: tuple[Mapping[str, str], Mapping[str, str], Mapping[str, str]],
+    situacoes: frozenset[StatusRequisito] = APROVADOS,
 ) -> list[Requisito]:
     anteriores = set(cadeia(entrevista, entrevistas))
-    return [
-        r
-        for r in requisitos
-        if r.status is StatusRequisito.APROVADO and entrevista_dona(r, *origens) in anteriores
-    ]
+    return [r for r in requisitos if r.status in situacoes and entrevista_dona(r, *origens) in anteriores]
 
 
 def recusadas_da_cadeia(
@@ -1509,7 +1508,11 @@ class Estudio:
             dominio=self.dominio,
             decisoes_validas=frozenset(d.id for d in ws.listar_decisoes() if d.pergunta_id in perguntas),
             requisitos_vigentes=vigentes,
-            rnf_vigentes=[r for r in vigentes if r.tipo is TipoRequisito.NAO_FUNCIONAL],
+            rnf_vigentes=[
+                r
+                for r in self._vigentes(ws, entrevista, NAO_REJEITADOS)
+                if r.tipo is TipoRequisito.NAO_FUNCIONAL
+            ],
             recusadas=recusadas_da_cadeia(
                 entrevista, ws.listar_entrevistas(), ws.listar_perguntas(), ws.listar_requisitos()
             ),
@@ -2325,9 +2328,14 @@ class Estudio:
         por_sugestao = {d.id: da_pergunta[d.pergunta_id] for d in decisoes if d.pergunta_id in sugeriu}
         return por_transcricao, por_decisao, por_sugestao
 
-    def _vigentes(self, ws: Workspace, entrevista: Entrevista) -> list[Requisito]:
+    def _vigentes(
+        self,
+        ws: Workspace,
+        entrevista: Entrevista,
+        situacoes: frozenset[StatusRequisito] = APROVADOS,
+    ) -> list[Requisito]:
         return vigentes_da_cadeia(
-            entrevista, ws.listar_entrevistas(), ws.listar_requisitos(), self._origens(ws)
+            entrevista, ws.listar_entrevistas(), ws.listar_requisitos(), self._origens(ws), situacoes
         )
 
     @staticmethod
