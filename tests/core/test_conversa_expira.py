@@ -8,7 +8,7 @@ from estudio.connectors.fake import RastreadorFake, WikiFake
 from estudio.domain.models import Segmento, StatusConversa, StatusEntrevista, TurnoAbertura
 from estudio.llm.fake import LLMFake
 from estudio.servicos import PRAZO_CONVERSA, ConversaSemLeitura, Estudio
-from estudio.store.conversas import ACAO_APAGADA
+from estudio.store.conversas import ACAO_APAGADA, Conversas
 
 from .conftest import AGORA, renderizar_falso
 from .test_conversa_servicos import ENQ, INTENCAO
@@ -183,3 +183,29 @@ def test_abrir_conversa_numa_entrevista_criada_com_conversa_orfa_limpa_e_registr
     assert apagada.usuario == "sistema" and apagada.detalhes["turnos"] == 1
     c = estudio.conversa(pid, ent)
     assert len(c.turnos) == 1 and c.intencao.startswith("Quero que o cliente PJ")
+
+
+def test_conversa_que_nao_chegou_a_abrir_aparece_e_expira_contando_da_criacao(
+    estudio, ana, pid, relogio, monkeypatch
+):
+    def cair(self, *a, **kw):
+        raise OSError("disco cheio antes da abertura")
+
+    monkeypatch.setattr(Conversas, "acrescentar", cair)
+    with pytest.raises(OSError):
+        estudio.iniciar_conversa(ana, pid, INTENCAO)
+    monkeypatch.undo()
+    ws = estudio.workspace(pid)
+    (e,) = ws.listar_entrevistas()
+    assert e.status is StatusEntrevista.EM_ENTREVISTA
+
+    (a,) = estudio.conversas_em_andamento(pid)
+    assert (a.entrevista.id, a.turnos, a.ultima_atividade) == (e.id, 0, None)
+    assert a.expira_em == e.criada_em + PRAZO_CONVERSA
+    relogio.agora = AGORA + PRAZO_CONVERSA - timedelta(minutes=1)
+    assert estudio.expirar_conversas() == []
+    relogio.agora = AGORA + PRAZO_CONVERSA + timedelta(minutes=1)
+    assert estudio.expirar_conversas() == [(pid, e.id)]
+    assert ws.ler_entrevista(e.id).status is StatusEntrevista.CRIADA
+    estudio.abrir_conversa(ana, pid, e.id, INTENCAO)
+    assert estudio.conversa(pid, e.id).aguardando

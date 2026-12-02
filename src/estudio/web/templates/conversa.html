@@ -69,6 +69,8 @@
       {% endif %}
       {% endfor %}
     </ol>
+    {% elif e.status.value == "em_entrevista" %}
+    {{ ent.vazio("messages-square", "A conversa não chegou a abrir", "A intenção não foi gravada. A entrevista volta a aceitar uma conversa quando esta expirar, em " ~ expira_em.strftime("%d/%m/%Y às %H:%M") ~ " UTC.") }}
     {% else %}
     {{ ent.vazio("messages-square", "A conversa ainda não começou", "Conte ao entrevistador o que você quer que mude ou passe a existir. Ele propõe o enquadramento e pergunta até vocês concordarem que basta.") }}
     {% endif %}

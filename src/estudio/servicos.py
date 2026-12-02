@@ -331,7 +331,7 @@ class ConversaEmAndamento:
     entrevista: Entrevista
     status: StatusConversa
     turnos: int
-    ultima_atividade: datetime
+    ultima_atividade: datetime | None
     expira_em: datetime | None
 
 
@@ -346,10 +346,10 @@ class Expirada(NamedTuple):
     entrevista_id: str
 
 
-def expira_em(c: Conversa, prazo: timedelta) -> datetime | None:
-    if c.status is StatusConversa.SUFICIENTE or c.ultima_atividade is None:
+def expira_em(c: Conversa, entrevista: Entrevista, prazo: timedelta) -> datetime | None:
+    if c.status is StatusConversa.SUFICIENTE:
         return None
-    return c.ultima_atividade + prazo
+    return (c.ultima_atividade or entrevista.criada_em) + prazo
 
 
 CRIAR = frozenset({A})  # projeto e entrevista
@@ -1168,9 +1168,8 @@ class Estudio:
                 log.warning("conversa de %s/%s ilegível: %s", projeto_id, e.id, erro)
                 andamento.append(ConversaSemLeitura(e, str(erro)))
                 continue
-            if c.ultima_atividade is not None:
-                fim = expira_em(c, self.prazo_conversa)
-                andamento.append(ConversaEmAndamento(e, c.status, len(c.turnos), c.ultima_atividade, fim))
+            fim = expira_em(c, e, self.prazo_conversa)
+            andamento.append(ConversaEmAndamento(e, c.status, len(c.turnos), c.ultima_atividade, fim))
         return andamento
 
     def expirar_conversas(self, ocupado: Callable[[str], bool] = lambda _: False) -> list[Expirada]:
@@ -1200,8 +1199,8 @@ class Estudio:
             if ocupado(projeto_id):
                 return False
             c = self._conversa(ws, entrevista_id)
-            fim = expira_em(c, self.prazo_conversa)
             entrevista = ws.ler_entrevista(entrevista_id)
+            fim = expira_em(c, entrevista, self.prazo_conversa)
             if fim is None or fim > agora or entrevista.status is not StatusEntrevista.EM_ENTREVISTA:
                 return False
             novo = ENTREVISTA.disparar(entrevista.status, "expirar_conversa", SISTEMA.papeis)
@@ -1218,7 +1217,7 @@ class Estudio:
                     alvo=entrevista_id,
                     detalhes={
                         "turnos": len(c.turnos),
-                        "ultima_atividade": fim - self.prazo_conversa,
+                        "ultima_atividade": c.ultima_atividade,
                         "prazo_dias": self.prazo_conversa.days,
                     },
                 )

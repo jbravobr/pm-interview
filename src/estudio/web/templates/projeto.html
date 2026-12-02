@@ -46,7 +46,7 @@
       {% if a.motivo is defined %}
       <p class="nota">{{ a.motivo }}. A conversa não expira nem vira transcrição enquanto não puder ser lida.</p>
       {% else %}
-      <p class="nota">{{ a.turnos }} turno(s) · último em {{ a.ultima_atividade.strftime("%d/%m/%Y às %H:%M") }} UTC · {% if a.expira_em %}expira em {{ a.expira_em.strftime("%d/%m/%Y às %H:%M") }} UTC se ninguém responder{% else %}encerrada, espera a análise{% endif %}</p>
+      <p class="nota">{% if a.ultima_atividade %}{{ a.turnos }} turno(s) · último em {{ a.ultima_atividade.strftime("%d/%m/%Y às %H:%M") }} UTC{% else %}nenhum turno gravado{% endif %} · {% if a.expira_em %}expira em {{ a.expira_em.strftime("%d/%m/%Y às %H:%M") }} UTC se ninguém responder{% else %}encerrada, espera a análise{% endif %}</p>
       {% endif %}
     </li>
     {% endfor %}

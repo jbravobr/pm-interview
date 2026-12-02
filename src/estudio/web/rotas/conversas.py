@@ -10,7 +10,7 @@ from fastapi.responses import JSONResponse, Response
 from estudio.domain.models import Enquadramento, ProcessoBPMN, Segmento, StatusConversa, Usuario
 from estudio.domain.states import CONVERSA, ENTREVISTA, TransicaoInvalida
 from estudio.pipeline.conversa import Conversa, exigir_ilustravel
-from estudio.servicos import CRIAR, AcessoNegado, Estudio, permitido
+from estudio.servicos import CRIAR, AcessoNegado, Estudio, expira_em, permitido
 from estudio.store.conversas import ConversaIlegivel
 from estudio.store.workspace import NaoEncontrado
 from estudio.tarefas import FalhaTarefa, Resultado
@@ -161,6 +161,7 @@ def conversa(
             "e": ent,
             "c": c,
             "ilegivel": ilegivel,
+            "expira_em": expira_em(c, ent, estudio.prazo_conversa),
             "vez": vez,
             "base": _base(projeto_id, entrevista_id),
             "conversa": _conversa(projeto_id, entrevista_id),

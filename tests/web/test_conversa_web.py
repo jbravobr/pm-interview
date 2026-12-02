@@ -10,6 +10,7 @@ from estudio.connectors import ConfiguracaoConectores
 from estudio.domain.models import Papel, Segmento, StatusEntrevista, Usuario
 from estudio.llm import ConfiguracaoLLM, ErroProvedor
 from estudio.servicos import Arquivo
+from estudio.store.conversas import Conversas
 from estudio.tarefas import EstadoTarefa, Resultado
 from estudio.web import app as app_web
 from estudio.web.app import criar_app
@@ -321,3 +322,20 @@ def test_resposta_que_nao_entra_na_fila_avisa_em_vez_de_calar(nav: Navegador, ap
     monkeypatch.setattr(app.state.conversas, "submeter", lambda chave, trabalho: False)
     r = nav.post(f"{CONVERSA}/falas", data={"texto": FALAS[0]}, follow_redirects=False)
     assert r.status_code == 409 and "ficou gravad" in unescape(r.text)
+
+
+def test_conversa_que_nao_chegou_a_abrir_aparece_no_projeto(nav: Navegador, app, monkeypatch):
+    nav.entrar("ana")
+    _projeto(nav)
+
+    def cair(self, *a, **kw):
+        raise OSError("disco cheio antes da abertura")
+
+    monkeypatch.setattr(Conversas, "acrescentar", cair)
+    assert nav.post(f"{BASE}/conversas", data={"intencao": INTENCAO}).status_code == 500
+    monkeypatch.undo()
+    html = unescape(nav.get(BASE).text)
+    lista = html.split("Conversas em andamento", 1)[1]
+    assert f'href="{CONVERSA}"' in lista and "nenhum turno gravado" in lista
+    conversa = unescape(nav.get(CONVERSA).text)
+    assert "A conversa não chegou a abrir" in conversa
