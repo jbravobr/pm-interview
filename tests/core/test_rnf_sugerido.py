@@ -500,6 +500,19 @@ def test_previa_da_resposta_livre_mostra_o_rnf_em_rascunho_que_pode_ser_rejeitad
     assert estudio.confirmar_alteracao(area, projeto, av.token).rejeitados == [rnf.id]
 
 
+def test_previa_das_opcoes_nao_diz_que_o_rnf_em_rascunho_pode_ser_rejeitado(estudio, ana, area):
+    projeto, ent, ws, (s1, s2) = _ate_as_sugeridas(estudio, ana, area)
+    estudio.responder_perguntas(area, projeto, ent, {s1: "Adotar, mas só no app.", s2: "2"})
+    (rnf,) = [r for r in ws.listar_requisitos() if ws.ler_pergunta(s1).decisao_id in r.decisoes]
+    assert rnf.status is StatusRequisito.RASCUNHO
+
+    nao = estudio.avaliar_alteracao(area, projeto, s1, "2", "Mudou.")
+    sim = estudio.avaliar_alteracao(area, projeto, s1, "1", "Mudou.")
+
+    assert (nao.rejeitar_na_confirmacao, nao.rejeitar_na_confirmacao_se_recusa) == ([rnf.id], [])
+    assert sim.rejeitar_na_confirmacao == sim.rejeitar_na_confirmacao_se_recusa == []
+
+
 def test_previa_de_adotar_como_esta_mostra_o_rnf_aprovado_voltando_a_rascunho(estudio, ana, area, aprovador):
     projeto, _, ws, (s1, _) = _aceita_com_sugeridas(
         estudio, ana, area, aprovador, ["Adotar, mas só no app.", "2"]
