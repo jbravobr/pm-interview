@@ -60,7 +60,7 @@ from estudio.domain.models import (
     UsoLLM,
     Usuario,
 )
-from estudio.domain.states import CONVERSA, ENTREVISTA, ESPERA_O_ACEITE, REQUISITO, TransicaoInvalida
+from estudio.domain.states import ENTREVISTA, ESPERA_O_ACEITE, REQUISITO, TransicaoInvalida
 from estudio.llm import LLM, ConfiguracaoLLM, ErroLLM, ErroProvedor, RespostaLLM, SaidaInvalida, criar_llm
 from estudio.pipeline import definitivos
 from estudio.pipeline.analisar import Analise, Diagrama, Numerador, Renderizador, consolidar, executar_tarefas
@@ -70,6 +70,7 @@ from estudio.pipeline.conversa import (
     conversa_de,
     enquadrar,
     entrevistar,
+    exigir_ilustravel,
     ilustrar,
     transcricao_da_conversa,
 )
@@ -1101,9 +1102,10 @@ class Estudio:
         return turno
 
     def ilustrar_conversa(self, usuario: Usuario, projeto_id: str, entrevista_id: str) -> TurnoIlustracao:
+        _exigir(usuario, CRIAR)
         ws = self.workspace(projeto_id)
         c = self.conversa(projeto_id, entrevista_id)
-        CONVERSA.disparar(c.status, "ilustrar", usuario.papeis)
+        exigir_ilustravel(c)
         s = ilustrar(
             self._llm_auditado(usuario, ws, entrevista_id),
             c,

@@ -9,7 +9,7 @@ from fastapi.responses import JSONResponse, Response
 
 from estudio.domain.models import Enquadramento, ProcessoBPMN, Segmento, StatusConversa, Usuario
 from estudio.domain.states import CONVERSA, ENTREVISTA, TransicaoInvalida
-from estudio.pipeline.conversa import Conversa
+from estudio.pipeline.conversa import Conversa, exigir_ilustravel
 from estudio.servicos import CRIAR, AcessoNegado, Estudio, permitido
 from estudio.store.workspace import NaoEncontrado
 from estudio.tarefas import FalhaTarefa, Resultado
@@ -157,7 +157,7 @@ def conversa(
             "pode_iniciar": not c.turnos and "conversar" in ENTREVISTA.eventos(ent.status, usuario.papeis),
             "pode_enquadrar": livre and c.proposta is not None and "confirmar_enquadramento" in eventos,
             "pode_falar": livre and "falar" in eventos,
-            "pode_ilustrar": not vez.ocupado and "ilustrar" in eventos,
+            "pode_ilustrar": not vez.ocupado and c.ilustravel and permitido(usuario, CRIAR),
             "ilustracao": escolhida,
             "numero_ilustracao": numero,
             "notacao": _notacao(escolhida.diagrama) if escolhida else "",
@@ -214,7 +214,9 @@ def ilustrar(
     estudio: EstudioDep,
 ) -> Response:
     _exigir_vez(request, projeto_id, entrevista_id)
-    CONVERSA.disparar(estudio.conversa(projeto_id, entrevista_id).status, "ilustrar", usuario.papeis)
+    if not permitido(usuario, CRIAR):
+        raise AcessoNegado("só a área conversa com o entrevistador")
+    exigir_ilustravel(estudio.conversa(projeto_id, entrevista_id))
     request.app.state.conversas.submeter(
         _chave(projeto_id, entrevista_id),
         lambda: estudio.ilustrar_conversa(usuario, projeto_id, entrevista_id),

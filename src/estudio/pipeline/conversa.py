@@ -82,6 +82,10 @@ class Conversa:
         )
 
     @property
+    def ilustravel(self) -> bool:
+        return self.status is C.ELICITANDO
+
+    @property
     def ilustracoes(self) -> list[TurnoIlustracao]:
         return [t for t in self.turnos if isinstance(t, TurnoIlustracao)]
 
@@ -102,6 +106,10 @@ _EVENTO: dict[type, str] = {
 }
 
 
+def exigir_ilustravel(c: Conversa) -> None:
+    _exigir(c.ilustravel, "a ilustração só entra durante a entrevista")
+
+
 def _seguir(c: Conversa, turno: Turno) -> Conversa:
     evento = _EVENTO.get(type(turno))
     status = CONVERSA.destino(c.status, evento) if evento else c.status
@@ -118,7 +126,7 @@ def _seguir(c: Conversa, turno: Turno) -> Conversa:
                 "o entrevistador só pergunta depois da fala da pessoa",
             )
         case TurnoIlustracao():
-            _exigir(c.status is C.ELICITANDO, "a ilustração só entra durante a entrevista")
+            exigir_ilustravel(c)
         case TurnoEnquadramento():
             _exigir(
                 c.proposta is not None and not c.aguardando, "confirme o enquadramento depois da proposta"

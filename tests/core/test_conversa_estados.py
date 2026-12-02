@@ -37,7 +37,7 @@ def test_entrevista_tem_a_porta_do_chat_ao_lado_da_do_upload():
 def test_tabela_da_conversa():
     assert {s: sorted(CONVERSA.eventos(s, AREA)) for s in C} == {
         C.ENQUADRANDO: ["confirmar_enquadramento"],
-        C.ELICITANDO: ["encerrar", "falar", "ilustrar"],
+        C.ELICITANDO: ["encerrar", "falar"],
         C.SUFICIENTE: [],
     }
     assert all(not CONVERSA.eventos(s, APROVADOR) for s in C)

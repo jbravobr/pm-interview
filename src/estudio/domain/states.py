@@ -89,7 +89,6 @@ CONVERSA = Maquina[StatusConversa](
     {
         (C.ENQUADRANDO, "confirmar_enquadramento"): (C.ELICITANDO, frozenset({A})),
         (C.ELICITANDO, "falar"): (C.ELICITANDO, frozenset({A})),
-        (C.ELICITANDO, "ilustrar"): (C.ELICITANDO, frozenset({A})),
         (C.ELICITANDO, "encerrar"): (C.SUFICIENTE, frozenset({A})),
     }
 )

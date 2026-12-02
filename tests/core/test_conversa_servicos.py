@@ -335,8 +335,9 @@ def test_ilustracao_fica_na_conversa_e_nao_vira_artefato_nem_fonte(estudio, ana,
 
 def test_aprovador_nao_pede_ilustracao(estudio, ana, pid):
     ent = _elicitando(estudio, ana, pid)
-    with pytest.raises(TransicaoInvalida, match="não podem disparar"):
+    with pytest.raises(AcessoNegado):
         estudio.ilustrar_conversa(CARLA, pid, ent)
+    assert "ilustrar" not in estudio.llm.chamadas
 
 
 def test_saida_da_ilustracao_tem_exatamente_um_diagrama():
