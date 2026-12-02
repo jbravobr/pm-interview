@@ -455,17 +455,26 @@ def participantes(eventos: Iterable[EventoAuditoria], entrevista_id: str) -> fro
     )
 
 
+class Ligacoes(NamedTuple):
+    entrevistas: frozenset[str]
+    orfas: frozenset[str]
+
+
 def entrevistas_ligadas(
     requisito: Requisito,
     por_transcricao: Mapping[str, str],
     por_decisao: Mapping[str, str],
     por_sugestao: Mapping[str, str],
-) -> frozenset[str | None]:
+) -> Ligacoes:
     if requisito.fontes:
-        return frozenset(por_transcricao.get(f.transcricao_id) for f in requisito.fontes)
-    if sugeridas := [d for d in requisito.decisoes if d in por_sugestao]:
-        return frozenset(por_sugestao[d] for d in sugeridas)
-    return frozenset(por_decisao.get(d) for d in requisito.decisoes)
+        refs, origem = [f.transcricao_id for f in requisito.fontes], por_transcricao
+    elif sugeridas := [d for d in requisito.decisoes if d in por_sugestao]:
+        refs, origem = sugeridas, por_sugestao
+    else:
+        refs, origem = requisito.decisoes, por_decisao
+    return Ligacoes(
+        frozenset(origem[r] for r in refs if r in origem), frozenset(r for r in refs if r not in origem)
+    )
 
 
 def entrevista_dona(
@@ -477,8 +486,8 @@ def entrevista_dona(
     """A única entrevista de onde o requisito vem, ou `None` quando ele vem de mais de uma, ou de nenhuma. O aceite e
     a publicação de uma entrevista valem só para os requisitos de que ela é dona: um requisito sem dona nenhum aceite
     aprova."""
-    ligadas = entrevistas_ligadas(requisito, por_transcricao, por_decisao, por_sugestao)
-    return next(iter(ligadas)) if len(ligadas) == 1 else None
+    ligadas, orfas = entrevistas_ligadas(requisito, por_transcricao, por_decisao, por_sugestao)
+    return next(iter(ligadas)) if len(ligadas) == 1 and not orfas else None
 
 
 def voltaram_a_rascunho(transicoes: Iterable[Transicao]) -> list[str]:
@@ -2477,7 +2486,7 @@ class Estudio:
             for r in ws.listar_requisitos()
             if r.status is StatusRequisito.RASCUNHO
             and entrevista_dona(r, *origens) is None
-            and entrevista.id in entrevistas_ligadas(r, *origens)
+            and entrevista.id in entrevistas_ligadas(r, *origens).entrevistas
         ]
 
     def publicar(

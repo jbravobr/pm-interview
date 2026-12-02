@@ -35,8 +35,10 @@ from estudio.servicos import (
     Envio,
     EstadoEnvio,
     Estudio,
+    Ligacoes,
     ParticipouDaEntrevista,
     entrevista_dona,
+    entrevistas_ligadas,
     participantes,
 )
 
@@ -797,6 +799,27 @@ def test_entrevista_dona(transcricoes, decisoes, dona):
     por_sugestao = {"DEC-0004": "ENT-0001", "DEC-0005": "ENT-0002"}
 
     assert entrevista_dona(requisito, por_transcricao, por_decisao, por_sugestao) == dona
+
+
+def test_entrevistas_ligadas_separa_as_referencias_sem_entrevista():
+    requisito = Requisito(
+        id="RF-0001",
+        tipo="funcional",
+        titulo="Renovar o limite",
+        descricao="x",
+        segmento="PJ",
+        produto="giro",
+        ator="gerente",
+        criterios_aceite=["Dado x Quando y Então z"],
+        prioridade="must",
+        fontes=[
+            Fonte(transcricao_id=t, segmento=1, trecho="o gerente renova") for t in ("TRN-0001", "TRN-9999")
+        ],
+    )
+
+    ligadas = entrevistas_ligadas(requisito, {"TRN-0001": "ENT-0001"}, {}, {})
+
+    assert ligadas == Ligacoes(entrevistas=frozenset({"ENT-0001"}), orfas=frozenset({"TRN-9999"}))
 
 
 def test_papeis_sem_permissao_sao_recusados(estudio, ana, area, aprovador):
