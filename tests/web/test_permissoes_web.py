@@ -75,8 +75,10 @@ def test_tela_mostra_a_instalacao_explica_os_papeis_e_quando_valem(nav):
         assert f"<code>{login}</code>" in tela
     assert "As mudanças valem na hora" in tela and "horas" not in tela
     assert (
-        "Quem participou de uma entrevista não pode aceitá-la, nem quem tem o papel de administração" in tela
+        "Quem participou de uma entrevista não pode aceitá-la, nem quem participou de entrevista de onde vem"
+        " decisão do desfecho dela." in tela
     )
+    assert "aceita se não participou" in tela and "nem quem tem o papel de administração" not in tela
 
 
 def test_so_admin_abre_e_salva_permissoes(nav):
