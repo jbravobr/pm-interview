@@ -342,8 +342,7 @@ Trabalho = Callable[[], Resultado]
 
 class _Trabalhadores:
     def __init__(self, nome: str, quantos: int, trabalhar: Callable[[queue.Queue], None]):
-        self._nome = nome
-        self._quantos = quantos
+        self._nomes = [f"{nome}-{i}" for i in range(quantos)]
         self._trabalhar = trabalhar
         self._trava = threading.Lock()
         self._fila: queue.Queue | None = None
@@ -352,16 +351,15 @@ class _Trabalhadores:
     def iniciar(self) -> queue.Queue:
         with self._trava:
             if self._fila is None:
-                self._fila = queue.Queue()
-                self.threads = [
-                    threading.Thread(
-                        target=self._trabalhar, args=(self._fila,), name=f"{self._nome}-{i}", daemon=True
-                    )
-                    for i in range(self._quantos)
-                ]
-                for thread in self.threads:
-                    thread.start()
+                self._fila, self.threads = queue.Queue(), []
+            vivas = {t.name: t for t in self.threads if t.is_alive()}
+            self.threads = [vivas.get(nome) or self._comecar(nome, self._fila) for nome in self._nomes]
             return self._fila
+
+    def _comecar(self, nome: str, fila: queue.Queue) -> threading.Thread:
+        thread = threading.Thread(target=self._trabalhar, args=(fila,), name=nome, daemon=True)
+        thread.start()
+        return thread
 
     def por(self, item: object) -> None:
         self.iniciar().put(item)

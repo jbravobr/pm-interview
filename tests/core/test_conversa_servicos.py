@@ -528,6 +528,28 @@ def test_turno_interrompido_fora_de_exception_nao_fica_rodando_e_a_thread_morre(
     fila.encerrar(timeout=1)
 
 
+@pytest.mark.parametrize("repor_em", ["submeter", "iniciar"])
+def test_trabalhador_morto_e_reposto_e_a_conversa_seguinte_roda(monkeypatch, repor_em):
+    monkeypatch.setattr(threading, "excepthook", lambda _: None)
+    fila = FilaTurnos(trabalhadores=1, descrever=_descrever)
+
+    def sai():
+        raise SystemExit("processo saindo")
+
+    fila.submeter("p/ENT-0001", sai, **_PEDIDO)
+    assert fila.aguardar("p/ENT-0001", 5).situacao is SituacaoTurno.FALHOU
+    (morto,) = fila._trabalhadores.threads
+    morto.join(5)
+    if repor_em == "iniciar":
+        fila.iniciar()
+    rodou = threading.Event()
+    assert fila.submeter("p/ENT-0002", rodou.set, **_PEDIDO)
+    assert fila.aguardar("p/ENT-0002", 5).situacao is SituacaoTurno.CONCLUIDO and rodou.is_set()
+    (reposto,) = fila._trabalhadores.threads
+    assert reposto is not morto and reposto.is_alive()
+    fila.encerrar(timeout=1)
+
+
 ADMIN = Usuario(login="admin", nome="Administração", papeis=frozenset({Papel.ADMIN}))
 
 
