@@ -44,6 +44,9 @@ def _chave(projeto_id: str, entrevista_id: str) -> str:
     return f"{projeto_id}/{entrevista_id}"
 
 
+_AGUARDE = "Aguarde o entrevistador terminar a resposta antes de enviar outra coisa."
+
+
 @dataclass(frozen=True)
 class Vez:
     ocupado: bool
@@ -66,16 +69,20 @@ def _vez(request: Request, c: Conversa, projeto_id: str, entrevista_id: str) -> 
 def _exigir_vez(request: Request, projeto_id: str, entrevista_id: str) -> None:
     estado = request.app.state.conversas.estado(_chave(projeto_id, entrevista_id))
     if estado is not None and estado.ativo:
-        raise TransicaoInvalida("Aguarde o entrevistador terminar a resposta antes de enviar outra coisa.")
+        raise TransicaoInvalida(_AGUARDE)
 
 
 def _responder(
     request: Request, usuario: Usuario, estudio: Estudio, projeto_id: str, entrevista_id: str
 ) -> None:
-    request.app.state.conversas.submeter(
+    if not request.app.state.conversas.submeter(
         _chave(projeto_id, entrevista_id),
         lambda: estudio.responder_conversa(usuario, projeto_id, entrevista_id),
-    )
+    ):
+        raise TransicaoInvalida(
+            "O entrevistador já está trabalhando nesta conversa. O que você enviou ficou gravado: "
+            "peça a resposta de novo quando ele terminar."
+        )
 
 
 def _analisar(
@@ -222,10 +229,11 @@ def ilustrar(
     if not permitido(usuario, CRIAR):
         raise AcessoNegado("só a área conversa com o entrevistador")
     exigir_ilustravel(estudio.conversa(projeto_id, entrevista_id))
-    request.app.state.conversas.submeter(
+    if not request.app.state.conversas.submeter(
         _chave(projeto_id, entrevista_id),
         lambda: estudio.ilustrar_conversa(usuario, projeto_id, entrevista_id),
-    )
+    ):
+        raise TransicaoInvalida(_AGUARDE)
     return ir(_conversa(projeto_id, entrevista_id) + "#fala")
 
 

@@ -496,6 +496,7 @@ class Executor:
 class SituacaoTurno(StrEnum):
     NA_FILA = "na_fila"
     RODANDO = "rodando"
+    CONCLUIDO = "concluido"
     FALHOU = "falhou"
 
 
@@ -506,7 +507,7 @@ class EstadoTurno:
 
     @property
     def ativo(self) -> bool:
-        return self.situacao is not SituacaoTurno.FALHOU
+        return self.situacao in (SituacaoTurno.NA_FILA, SituacaoTurno.RODANDO)
 
 
 class FilaTurnos:
@@ -547,12 +548,9 @@ class FilaTurnos:
         for thread in self._threads:
             thread.join(timeout)
 
-    def _mudar(self, chave: str, estado: EstadoTurno | None) -> None:
+    def _mudar(self, chave: str, estado: EstadoTurno) -> None:
         with self._mudou:
-            if estado is None:
-                self._estados.pop(chave, None)
-            else:
-                self._estados[chave] = estado
+            self._estados[chave] = estado
             self._mudou.notify_all()
 
     def _trabalhar(self) -> None:
@@ -561,8 +559,10 @@ class FilaTurnos:
             self._mudar(chave, EstadoTurno(SituacaoTurno.RODANDO))
             try:
                 trabalho()
-            except Exception as e:
+            except BaseException as e:
                 log.exception("turno de %s falhou", chave)
                 self._mudar(chave, EstadoTurno(SituacaoTurno.FALHOU, self._descrever(e)))
+                if not isinstance(e, Exception):
+                    raise
             else:
-                self._mudar(chave, None)
+                self._mudar(chave, EstadoTurno(SituacaoTurno.CONCLUIDO))

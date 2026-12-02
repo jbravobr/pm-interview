@@ -5,7 +5,8 @@ from __future__ import annotations
 import logging
 import secrets
 import threading
-from collections.abc import Mapping, Sequence
+from collections.abc import AsyncIterator, Mapping, Sequence
+from contextlib import asynccontextmanager
 from datetime import timedelta
 from pathlib import Path
 
@@ -108,6 +109,15 @@ def _expirar_conversas(estudio: Estudio, tarefas: Executor, parar: threading.Eve
             return
 
 
+@asynccontextmanager
+async def _ciclo(app: FastAPI) -> AsyncIterator[None]:
+    yield
+    app.state.parar_expiracao.set()
+    app.state.conversas.encerrar()
+    app.state.tarefas.encerrar()
+    app.state.expiracao.join(5.0)
+
+
 def _na_auditoria_global(estudio: Estudio) -> RegistrarEvento:
     def registrar(acao: str, usuario: str, detalhes: Mapping[str, object]) -> None:
         estudio.auditoria_global().registrar(usuario, acao, detalhes=dict(detalhes))
@@ -150,6 +160,7 @@ def criar_app(
         redoc_url=None,
         openapi_url=None,
         dependencies=[Depends(protegida(cfg.max_arquivos, configuracoes.CAMPOS_POR_ROTA))],
+        lifespan=_ciclo,
     )
     app.state.estudio = estudio
     app.state.autenticacao = autenticacao
@@ -162,12 +173,13 @@ def criar_app(
     )
     app.state.conversas = FilaTurnos(trabalhadores=2, descrever=_falha)
     app.state.parar_expiracao = threading.Event()
-    threading.Thread(
+    app.state.expiracao = threading.Thread(
         target=_expirar_conversas,
         args=(estudio, app.state.tarefas, app.state.parar_expiracao),
         name="estudio-expira-conversas",
         daemon=True,
-    ).start()
+    )
+    app.state.expiracao.start()
 
     for modulo in (
         sessao,

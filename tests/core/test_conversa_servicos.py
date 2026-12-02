@@ -30,7 +30,7 @@ from estudio.pipeline.tarefas import SaidaEntrevistar, SaidaIlustrar
 from estudio.servicos import AcessoNegado, Estudio
 from estudio.store.auditoria import LogAuditoria
 from estudio.store.conversas import ACAO_TURNO, ConversaAdulterada
-from estudio.tarefas import FalhaTarefa, FilaTurnos, SituacaoTurno
+from estudio.tarefas import EstadoTurno, FalhaTarefa, FilaTurnos, SituacaoTurno
 
 from .conftest import AGORA, renderizar_falso
 
@@ -192,10 +192,11 @@ def test_fila_roda_um_turno_por_conversa_de_cada_vez():
     assert fila.submeter("p/ENT-0001", lambda: (solta.wait(5), rodou.append("a")))
     assert not fila.submeter("p/ENT-0001", lambda: rodou.append("b"))
     assert fila.submeter("p/ENT-0002", lambda: rodou.append("c"))
-    assert fila.aguardar("p/ENT-0002", 5) is None
+    assert fila.aguardar("p/ENT-0002", 5).situacao is SituacaoTurno.CONCLUIDO
     assert fila.estado("p/ENT-0001").situacao in (SituacaoTurno.NA_FILA, SituacaoTurno.RODANDO)
     solta.set()
-    assert fila.aguardar("p/ENT-0001", 5) is None
+    assert fila.aguardar("p/ENT-0001", 5).situacao is SituacaoTurno.CONCLUIDO
+    assert fila.estado("p/ENT-0003") is None
     assert sorted(rodou) == ["a", "c"]
     fila.encerrar()
 
@@ -210,7 +211,7 @@ def test_falha_do_turno_fica_visivel_ate_o_proximo_pedido():
     estado = fila.aguardar("p/ENT-0001", 5)
     assert estado.situacao is SituacaoTurno.FALHOU and estado.falha.detalhe == "fora do ar"
     assert fila.submeter("p/ENT-0001", lambda: None)
-    assert fila.aguardar("p/ENT-0001", 5) is None
+    assert fila.aguardar("p/ENT-0001", 5) == EstadoTurno(SituacaoTurno.CONCLUIDO)
     fila.encerrar()
 
 
@@ -470,3 +471,16 @@ def test_cada_item_levantado_tem_teto_de_tamanho():
         SaidaEntrevistar(pergunta="Quem aprova a renovação?", levantado=["x" * 501])
     with pytest.raises(ValidationError, match="levantado.0"):
         SaidaEntrevistar(pergunta="Quem aprova a renovação?", levantado=[""])
+
+
+@pytest.mark.filterwarnings("ignore::pytest.PytestUnhandledThreadExceptionWarning")
+def test_turno_interrompido_fora_de_exception_nao_fica_rodando():
+    fila = FilaTurnos(trabalhadores=1, descrever=_descrever)
+
+    def sai():
+        raise SystemExit("processo saindo")
+
+    fila.submeter("p/ENT-0001", sai)
+    estado = fila.aguardar("p/ENT-0001", 5)
+    assert estado.situacao is SituacaoTurno.FALHOU and not estado.ativo
+    fila.encerrar(timeout=1)

@@ -4,6 +4,8 @@ import threading
 from datetime import timedelta
 from html import unescape
 
+from fastapi.testclient import TestClient
+
 from estudio.connectors import ConfiguracaoConectores
 from estudio.domain.models import Papel, Segmento, StatusEntrevista, Usuario
 from estudio.llm import ConfiguracaoLLM, ErroProvedor
@@ -298,3 +300,24 @@ def test_expiracao_espera_a_tarefa_longa_do_projeto_terminar(tmp_path, monkeypat
         app.state.parar_expiracao.set()
         app.state.tarefas.encerrar()
         app.state.conversas.encerrar()
+
+
+def test_desligar_o_app_para_as_threads_de_fundo(tmp_path):
+    app = criar_app(
+        ConfiguracaoWeb(_env_file=None, dados=tmp_path, modo_dev=True),
+        llm=ConfiguracaoLLM(provedor="fake"),
+        conectores=ConfiguracaoConectores(_env_file=None, fontes=["fake"], rastreador="fake", wiki="fake"),
+    )
+    with TestClient(app):
+        pass
+    assert app.state.parar_expiracao.is_set()
+    for fila in (app.state.conversas, app.state.tarefas):
+        assert not any(t.is_alive() for t in fila._threads)
+
+
+def test_resposta_que_nao_entra_na_fila_avisa_em_vez_de_calar(nav: Navegador, app, monkeypatch):
+    nav.entrar("ana")
+    _ate_elicitar(nav, app)
+    monkeypatch.setattr(app.state.conversas, "submeter", lambda chave, trabalho: False)
+    r = nav.post(f"{CONVERSA}/falas", data={"texto": FALAS[0]}, follow_redirects=False)
+    assert r.status_code == 409 and "ficou gravad" in unescape(r.text)
