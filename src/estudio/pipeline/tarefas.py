@@ -48,6 +48,17 @@ class SaidaSugerirRNF(Modelo):
     sugestoes: list[RNFSugerido] = Field(default_factory=list)
 
 
+class SaidaMaterializarRNF(Modelo):
+    adotar: bool
+    rnf: RNFSugerido | None = None
+
+    @model_validator(mode="after")
+    def _rnf_quando_adota(self) -> SaidaMaterializarRNF:
+        if self.adotar and self.rnf is None:
+            raise ValueError("rnf é obrigatório quando adotar é true")
+        return self
+
+
 class SaidaGlossario(Modelo):
     termos: list[TermoGlossario]
 

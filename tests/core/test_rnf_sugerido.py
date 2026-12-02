@@ -8,11 +8,14 @@ from estudio.domain.models import (
     NaturezaPergunta,
     Pergunta,
     RNFSugerido,
+    Segmento,
     StatusEntrevista,
     StatusPergunta,
+    StatusRequisito,
+    TipoRequisito,
     UsoLLM,
 )
-from estudio.llm import RespostaLLM, gerar_validado
+from estudio.llm import RespostaLLM, SaidaInvalida, gerar_validado
 from estudio.llm.fake import LLMFake
 from estudio.pipeline.analisar import MAX_SUGESTOES, analisar, executar_tarefas
 from estudio.pipeline.impacto import Alteracao, avaliar_impacto
@@ -222,3 +225,75 @@ def test_rnf_sugerido_sem_decisao_trava_a_confirmacao(estudio, ana, area):
     assert (
         estudio.confirmar_entendimento(area, projeto, ent).status is StatusEntrevista.ENTENDIMENTO_CONFIRMADO
     )
+
+
+def test_sim_adota_o_rnf_sugerido_sem_chamar_o_modelo_e_sem_mexer_no_resto(estudio, ana, area):
+    projeto, ent, ws, (s1, _) = _ate_as_sugeridas(estudio, ana, area)
+    antes = ws.listar_requisitos()
+    chamadas = len(estudio.llm.chamadas)
+
+    estudio.responder_perguntas(area, projeto, ent, {s1: "sim"})
+
+    assert estudio.llm.chamadas[chamadas:] == []
+    (rnf,) = [r for r in ws.listar_requisitos() if r not in antes]
+    assert [r for r in ws.listar_requisitos() if r != rnf] == antes
+    p = ws.ler_pergunta(s1)
+    sug = p.rnf_sugerido
+    assert (rnf.tipo, rnf.status, rnf.fontes, rnf.decisoes) == (
+        TipoRequisito.NAO_FUNCIONAL,
+        StatusRequisito.RASCUNHO,
+        [],
+        [p.decisao_id],
+    )
+    assert (rnf.titulo, rnf.descricao, rnf.categoria_rnf, rnf.criterios_aceite, rnf.prioridade, rnf.ator) == (
+        sug.titulo,
+        sug.descricao,
+        sug.categoria_rnf,
+        sug.criterios_aceite,
+        sug.prioridade,
+        sug.ator,
+    )
+    assert (rnf.segmento, rnf.produto) == (Segmento.PJ, "capital de giro")
+    assert ws.ler_decisao(p.decisao_id).decisao == ADOTAR
+    assert rnf in estudio.requisitos_da_entrevista(ws, ws.ler_entrevista(ent)), (
+        "a dona é a entrevista da pergunta"
+    )
+    evento = estudio.auditoria(projeto).consultar(acao="pergunta.responder")[-1]
+    assert (evento.alvo, evento.detalhes["itens_alterados"]) == (s1, [rnf.id])
+
+
+def test_opcao_dois_recusa_e_nenhum_rnf_nasce(estudio, ana, area):
+    projeto, ent, ws, (s1, _) = _ate_as_sugeridas(estudio, ana, area)
+    antes = ws.listar_requisitos()
+
+    estudio.responder_perguntas(area, projeto, ent, {s1: "2"})
+
+    assert ws.listar_requisitos() == antes
+    p = ws.ler_pergunta(s1)
+    assert (p.status, ws.ler_decisao(p.decisao_id).decisao) == (StatusPergunta.RESPONDIDA, NAO_ADOTAR)
+
+
+def test_resposta_livre_o_modelo_classifica_recusa_ou_adocao_com_ajuste(estudio, ana, area):
+    projeto, ent, ws, (s1, s2) = _ate_as_sugeridas(estudio, ana, area)
+    antes = ws.listar_requisitos()
+    chamadas = len(estudio.llm.chamadas)
+    ajuste = "Adotar, registrando também quem alterou o rating."
+
+    estudio.responder_perguntas(area, projeto, ent, {s1: "Não se aplica: o canal é só interno.", s2: ajuste})
+
+    assert estudio.llm.chamadas[chamadas:] == ["materializar_rnf", "materializar_rnf"]
+    (rnf,) = [r for r in ws.listar_requisitos() if r not in antes]
+    assert rnf.decisoes == [ws.ler_pergunta(s2).decisao_id] and ajuste in rnf.descricao
+    assert rnf.categoria_rnf == ws.ler_pergunta(s2).rnf_sugerido.categoria_rnf
+
+
+def test_falha_do_modelo_na_resposta_livre_nao_grava_nada(estudio, llm, ana, area):
+    projeto, ent, ws, (s1, _) = _ate_as_sugeridas(estudio, ana, area)
+    head, antes = ws.head(), ws.listar_requisitos()
+    llm.saidas["materializar_rnf"] = {"adotar": True}
+
+    with pytest.raises(SaidaInvalida):
+        estudio.responder_perguntas(area, projeto, ent, {s1: "Adotar, mas só no app."})
+
+    assert ws.head() == head and ws.listar_requisitos() == antes
+    assert ws.ler_pergunta(s1).status is StatusPergunta.ABERTA

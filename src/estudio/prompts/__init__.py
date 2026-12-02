@@ -34,6 +34,7 @@ _COM_ARQUIVO = (
     "jornadas",
     "perguntas",
     "sugerir_rnf",
+    "materializar_rnf",
     "glossario",
     "incorporar_resposta",
     "resolver_fato",

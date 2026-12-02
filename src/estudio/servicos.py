@@ -43,6 +43,7 @@ from estudio.domain.models import (
     Pergunta,
     Projeto,
     Requisito,
+    RNFSugerido,
     Segmento,
     StatusConversa,
     StatusEntrevista,
@@ -105,10 +106,12 @@ from estudio.pipeline.questionamento import (
     PerguntaFechada,
     Progresso,
     Rodada,
+    adocao,
     alterar,
     bloqueios,
     fronteira,
     incorporar,
+    materializar_rnf,
     nova_rodada,
     pergunta_de_devolucao,
     progresso,
@@ -1543,7 +1546,7 @@ class Estudio:
                 perguntas[pid] = pergunta
                 decisoes.append(decisao)
                 substituida = ws.ler_decisao(decisao.substitui) if decisao.substitui else None
-                t, r = self._incorporar(ws, usuario, llm, decisao, substituida, itens)
+                t, r = self._incorporar(ws, usuario, llm, pergunta, decisao, substituida, itens, numerar)
                 termos += t
                 revisados += r
 
@@ -1596,7 +1599,11 @@ class Estudio:
                             "respondida_por": usuario.login,
                             "decisao_id": d.id,
                             "decisao_substituida": d.substitui,
-                            "itens_alterados": sorted(i for i in itens if i in p.afeta),
+                            "itens_alterados": sorted(
+                                i
+                                for i, item in itens.items()
+                                if i in p.afeta or (isinstance(item, Requisito) and d.id in item.decisoes)
+                            ),
                         },
                     )
                     if d.substitui:
@@ -1620,14 +1627,22 @@ class Estudio:
         ws: Workspace,
         usuario: Usuario,
         llm: LLM,
+        pergunta: Pergunta,
         decisao: Decisao,
         substituida: Decisao | None,
         itens: dict[str, Requisito | Diagrama],
+        numerar: Numerador,
     ) -> tuple[list[TermoGlossario], list[tuple[str, str, str, str]]]:
         """Novas versões dos itens da decisão, acumuladas em `itens`. Com `substituida`, os requisitos ligados à
         decisão anterior também entram. Requisito aprovado volta a rascunho pelo evento `revisar` quando a
         incorporação o muda ou quando cita a decisão substituída, mesmo que o LLM não o devolva: na dúvida, sem
-        aceite. Devolve os termos e (requisito, de, para, decisão) de cada revisado."""
+        aceite. A decisão sobre um RNF sugerido não incorpora: materializa o RNF. Devolve os termos e
+        (requisito, de, para, decisão) de cada revisado."""
+        if (sugestao := pergunta.rnf_sugerido) is not None:
+            entrevista = ws.ler_entrevista(pergunta.entrevista_id)
+            return [], self._materializar(
+                ws, usuario, llm, sugestao, entrevista, decisao, substituida, itens, numerar
+            )
         ids = list(decisao.afeta)
         if substituida is not None:
             ids += [r.id for r in ws.listar_requisitos() if substituida.id in r.decisoes and r.id not in ids]
@@ -1650,6 +1665,29 @@ class Estudio:
                 itens[r.id] = r.model_copy(update={"status": novo})
                 revisados.append((r.id, r.status.value, novo.value, decisao.id))
         return inc.glossario, revisados
+
+    def _materializar(
+        self,
+        ws: Workspace,
+        usuario: Usuario,
+        llm: LLM,
+        sugestao: RNFSugerido,
+        entrevista: Entrevista,
+        decisao: Decisao,
+        substituida: Decisao | None,
+        itens: dict[str, Requisito | Diagrama],
+        numerar: Numerador,
+    ) -> list[tuple[str, str, str, str]]:
+        """O RNF que a decisão sobre a sugestão cria vai para `itens`. Nenhum RNF existente muda."""
+        rnf = materializar_rnf(
+            adocao(sugestao, decisao, llm, dominio=self.dominio),
+            decisao,
+            entrevista=entrevista,
+            novo_id=lambda: numerar("RNF"),
+        )
+        if rnf is not None:
+            itens[rnf.id] = rnf
+        return []
 
     def _salvar_itens(self, w: Workspace, itens: Mapping[str, Requisito | Diagrama]) -> None:
         for item in itens.values():
@@ -1813,7 +1851,9 @@ class Estudio:
             llm = self._llm_auditado(usuario, ws, av.entrevista_id)
             anterior = ws.ler_decisao(p.decisao_id) if p.decisao_id else None
             itens: dict[str, Requisito | Diagrama] = {}
-            termos, revisados = self._incorporar(ws, usuario, llm, decisao, anterior, itens)
+            termos, revisados = self._incorporar(
+                ws, usuario, llm, alterada, decisao, anterior, itens, numerar
+            )
             rodada: Rodada | None = None
             if cascata.reabertas or novas:
                 lista = resolver_fatos(lista, self._fontes(), llm, dominio=self.dominio, agora=agora)

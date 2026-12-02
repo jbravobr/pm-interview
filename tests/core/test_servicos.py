@@ -617,6 +617,13 @@ def test_confirmacao_bloqueada_por_conflito_e_por_funcional_sem_criterio(estudio
     assert confirmada.status is StatusEntrevista.ENTENDIMENTO_CONFIRMADO
 
 
+def _adotados(ws, entrevista) -> set[str]:
+    """RNF sugeridos que a área da entrevista adotou: sem fonte, sustentados por uma decisão dela."""
+    perguntas = {p.id for p in ws.listar_perguntas(entrevista.id)}
+    decisoes = {d.id for d in ws.listar_decisoes() if d.pergunta_id in perguntas}
+    return {r.id for r in ws.listar_requisitos() if not r.fontes and decisoes & set(r.decisoes)}
+
+
 def test_aceite_e_publicacao_valem_so_para_os_requisitos_da_entrevista_dona(estudio, ana, area, aprovador):
     projeto = estudio.criar_projeto(
         ana, nome="Duas", descricao="x", segmento="PJ", produtos=["capital de giro"]
@@ -624,8 +631,8 @@ def test_aceite_e_publicacao_valem_so_para_os_requisitos_da_entrevista_dona(estu
     ws = estudio.workspace(projeto.id)
     e1 = _confirmada(estudio, ana, area, projeto.id, CASOS[0][0])
     e2 = ws.ler_entrevista(_respondida(estudio, ana, area, projeto.id, CASOS[1][0]).id)
-    da_1 = [r for r in ws.listar_requisitos() if r.fontes[0].transcricao_id in e1.transcricoes]
-    da_2 = [r for r in ws.listar_requisitos() if r.fontes[0].transcricao_id in e2.transcricoes]
+    da_1 = [r for r in ws.listar_requisitos() if r.fontes and r.fontes[0].transcricao_id in e1.transcricoes]
+    da_2 = [r for r in ws.listar_requisitos() if r.fontes and r.fontes[0].transcricao_id in e2.transcricoes]
     dec_1 = next(d for d in ws.listar_decisoes() if ws.ler_pergunta(d.pergunta_id).entrevista_id == e1.id)
     com_decisao_da_1, dividido, dividido_rejeitado = da_2[:3]
     with ws.transacao(ana, "teste: decisão da ENT-1 na ENT-2 e fontes nas duas") as w:
@@ -644,8 +651,12 @@ def test_aceite_e_publicacao_valem_so_para_os_requisitos_da_entrevista_dona(estu
     donos_1 = {r.id for r in estudio.requisitos_da_entrevista(ws, e1)}
     donos_2 = {r.id for r in estudio.requisitos_da_entrevista(ws, e2)}
 
-    assert donos_1 == {r.id for r in da_1}, "a decisão da ENT-1 não traz o requisito da ENT-2"
-    assert donos_2 == {r.id for r in da_2[3:]} | {com_decisao_da_1.id}, "fontes nas duas: sem dona"
+    assert donos_1 == {r.id for r in da_1} | _adotados(ws, e1), (
+        "a decisão da ENT-1 não traz o requisito da ENT-2"
+    )
+    assert donos_2 == {r.id for r in da_2[3:]} | {com_decisao_da_1.id} | _adotados(ws, e2), (
+        "fontes nas duas: sem dona"
+    )
     estudio.transicionar_requisito(ana, projeto.id, dividido_rejeitado.id, "rejeitar")
     evento = estudio.auditoria(projeto.id).consultar(acao="requisito.transicionar")[-1]
     assert evento.entrevista_id is None

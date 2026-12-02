@@ -8,7 +8,7 @@ marcada. Cada resposta humana gera uma `Decisao` e novas versões dos itens afet
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
@@ -33,7 +33,7 @@ from estudio.domain.models import (
 )
 from estudio.llm import LLM, gerar_validado
 from estudio.pipeline.fontes import normalizar
-from estudio.pipeline.tarefas import SaidaIncorporacao, SaidaResolverFato
+from estudio.pipeline.tarefas import SaidaIncorporacao, SaidaMaterializarRNF, SaidaResolverFato
 from estudio.prompts import carregar, montar_usuario
 
 Diagrama = ProcessoBPMN | DiagramaSequencia | Workflow | Jornada
@@ -486,6 +486,38 @@ def incorporar(
             )
     glossario = [t.model_copy(update={"fonte": decisao.id}) for t in saida.glossario]
     return Incorporacao(novos_requisitos, novos_diagramas, glossario, ignorados)
+
+
+def adocao(sugestao: RNFSugerido, decisao: Decisao, llm: LLM, *, dominio: str) -> RNFSugerido | None:
+    """O RNF que a decisão adota, ou `None` quando ela o recusa. Só a resposta livre chama o LLM."""
+    if decisao.decisao in (ADOTAR, NAO_ADOTAR):
+        return sugestao if decisao.decisao == ADOTAR else None
+    contexto = {
+        "pergunta": {"id": decisao.pergunta_id, "titulo": decisao.titulo},
+        "sugestao": sugestao.model_dump(mode="json"),
+        "resposta": decisao.decisao,
+    }
+    prompt = carregar("materializar_rnf", dominio)
+    saida = gerar_validado(
+        llm, "materializar_rnf", prompt.texto, montar_usuario(contexto), SaidaMaterializarRNF
+    )
+    return saida.rnf if saida.adotar else None
+
+
+def materializar_rnf(
+    adotado: RNFSugerido | None, decisao: Decisao, *, entrevista: Entrevista, novo_id: Callable[[], str]
+) -> Requisito | None:
+    """O RNF que a decisão adota: sem fonte, sustentado só pela decisão. Recusar não cria nada."""
+    if adotado is None:
+        return None
+    return Requisito(
+        **adotado.model_dump(exclude={"motivo", "motivado_por"}),
+        id=novo_id(),
+        tipo=TipoRequisito.NAO_FUNCIONAL,
+        segmento=entrevista.segmento,
+        produto=entrevista.produto,
+        decisoes=[decisao.id],
+    )
 
 
 def questionario_md(rodada: Rodada, entrevista: Entrevista, *, de: str, para: str) -> str:

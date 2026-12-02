@@ -387,6 +387,15 @@ def _sugerir_rnf(ctx: dict, linhas: list[Linha]) -> dict:
     }
 
 
+def _materializar_rnf(ctx: dict, linhas: list[Linha]) -> dict:
+    """Adota quando a resposta não começa com "não", e põe a resposta na descrição."""
+    resposta = ctx["resposta"]
+    if _norm(resposta).startswith("nao"):
+        return {"adotar": False}
+    sugestao = ctx["sugestao"]
+    return {"adotar": True, "rnf": {**sugestao, "descricao": f"{sugestao['descricao']} {resposta}"}}
+
+
 def _glossario(ctx: dict, linhas: list[Linha]) -> dict:
     texto = _norm(" ".join(linha.segmento.texto for linha in linhas))
     return {"termos": _termos_em(texto, ctx.get("entrevista_id"))}
@@ -527,6 +536,7 @@ _TAREFAS: dict[str, Callable[[dict, list[Linha]], dict]] = {
     "aceite_jornadas": _jornadas,
     "perguntas": _perguntas,
     "sugerir_rnf": _sugerir_rnf,
+    "materializar_rnf": _materializar_rnf,
     "glossario": _glossario,
     "incorporar_resposta": _incorporar,
     "resolver_fato": _resolver_fato,
