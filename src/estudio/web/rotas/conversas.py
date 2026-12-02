@@ -1,0 +1,249 @@
+"""Entrevista por chat: a tela da conversa, as respostas do entrevistador na fila própria e a análise no fim."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, Query, Request
+from fastapi.responses import JSONResponse, Response
+
+from estudio.domain.models import Enquadramento, Segmento, StatusConversa, Usuario
+from estudio.domain.states import CONVERSA, ENTREVISTA, TransicaoInvalida
+from estudio.pipeline.conversa import Conversa
+from estudio.servicos import CRIAR, AcessoNegado, Estudio, permitido
+from estudio.tarefas import FalhaTarefa, Resultado
+from estudio.web.apresentacao import ROTULOS_ETAPAS
+from estudio.web.base import (
+    EntrevistaId,
+    EstudioDep,
+    ProjetoId,
+    UsuarioDep,
+    campos,
+    exigir_projeto_livre,
+    ir,
+    pagina,
+    url_tarefa,
+)
+from estudio.web.formularios import Enquadrar, Fala, NovaConversa
+from estudio.web.rotas.entrevistas import ETAPAS, resultado_da_analise
+
+router = APIRouter(prefix="/projetos/{projeto_id}")
+
+
+def _base(projeto_id: str, entrevista_id: str) -> str:
+    return f"/projetos/{projeto_id}/entrevistas/{entrevista_id}"
+
+
+def _conversa(projeto_id: str, entrevista_id: str) -> str:
+    return _base(projeto_id, entrevista_id) + "/conversa"
+
+
+def _chave(projeto_id: str, entrevista_id: str) -> str:
+    return f"{projeto_id}/{entrevista_id}"
+
+
+@dataclass(frozen=True)
+class Vez:
+    """De quem é a vez: do entrevistador, com um trabalho na fila, ou da pessoa. `sem_resposta`: a fala da pessoa
+    espera e nenhum trabalho a responde, porque falhou ou porque o servidor reiniciou."""
+
+    ocupado: bool
+    falha: FalhaTarefa | None
+    sem_resposta: bool
+    versao: str
+
+
+def _vez(request: Request, c: Conversa, projeto_id: str, entrevista_id: str) -> Vez:
+    estado = request.app.state.conversas.estado(_chave(projeto_id, entrevista_id))
+    ocupado = estado is not None and estado.ativo
+    return Vez(
+        ocupado=ocupado,
+        falha=estado.falha if estado is not None and not ocupado else None,
+        sem_resposta=c.aguardando and not ocupado,
+        versao=f"{len(c.turnos)}:{estado.situacao.value if estado else ''}",
+    )
+
+
+def _exigir_vez(request: Request, projeto_id: str, entrevista_id: str) -> None:
+    estado = request.app.state.conversas.estado(_chave(projeto_id, entrevista_id))
+    if estado is not None and estado.ativo:
+        raise TransicaoInvalida("Aguarde o entrevistador terminar a resposta antes de enviar outra coisa.")
+
+
+def _responder(
+    request: Request, usuario: Usuario, estudio: Estudio, projeto_id: str, entrevista_id: str
+) -> None:
+    request.app.state.conversas.submeter(
+        _chave(projeto_id, entrevista_id),
+        lambda: estudio.responder_conversa(usuario, projeto_id, entrevista_id),
+    )
+
+
+def _analisar(
+    request: Request, usuario: Usuario, estudio: Estudio, projeto_id: str, entrevista_id: str
+) -> Response:
+    def trabalho() -> Resultado:
+        analise = estudio.analisar_conversa(usuario, projeto_id, entrevista_id)
+        return resultado_da_analise(analise, _base(projeto_id, entrevista_id))
+
+    t = request.app.state.tarefas.submeter(
+        tipo="analisar_conversa",
+        titulo=f"Análise da conversa de {entrevista_id}",
+        usuario=usuario.login,
+        projeto_id=projeto_id,
+        entrevista_id=entrevista_id,
+        etapas=[(chave, ROTULOS_ETAPAS[chave]) for chave in ETAPAS["analisar_conversa"]],
+        trabalho=trabalho,
+    )
+    return ir(url_tarefa(t.id))
+
+
+@router.post("/conversas")
+def nova(request: Request, projeto_id: ProjetoId, usuario: UsuarioDep, estudio: EstudioDep) -> Response:
+    exigir_projeto_livre(request, projeto_id)
+    f: NovaConversa = campos(request, NovaConversa)
+    entrevista = estudio.iniciar_conversa(usuario, projeto_id, f.intencao)
+    _responder(request, usuario, estudio, projeto_id, entrevista.id)
+    return ir(_conversa(projeto_id, entrevista.id) + "#fala")
+
+
+@router.post("/entrevistas/{entrevista_id}/conversa/iniciar")
+def iniciar(
+    request: Request,
+    projeto_id: ProjetoId,
+    entrevista_id: EntrevistaId,
+    usuario: UsuarioDep,
+    estudio: EstudioDep,
+) -> Response:
+    exigir_projeto_livre(request, projeto_id)
+    f: NovaConversa = campos(request, NovaConversa)
+    estudio.iniciar_conversa(usuario, projeto_id, f.intencao, entrevista_id)
+    _responder(request, usuario, estudio, projeto_id, entrevista_id)
+    return ir(_conversa(projeto_id, entrevista_id) + "#fala")
+
+
+@router.get("/entrevistas/{entrevista_id}/conversa")
+def conversa(
+    request: Request,
+    projeto_id: ProjetoId,
+    entrevista_id: EntrevistaId,
+    usuario: UsuarioDep,
+    estudio: EstudioDep,
+    formato: Annotated[Literal["json"] | None, Query()] = None,
+) -> Response:
+    ws = estudio.workspace(projeto_id)
+    ent = ws.ler_entrevista(entrevista_id)
+    c = estudio.conversa(projeto_id, entrevista_id)
+    vez = _vez(request, c, projeto_id, entrevista_id)
+    if formato == "json":
+        return JSONResponse({"versao": vez.versao, "esperando": vez.ocupado})
+    eventos = CONVERSA.eventos(c.status, usuario.papeis)
+    tarefa_ativa = request.app.state.tarefas.ativa(projeto_id)
+    livre = not vez.ocupado and not c.aguardando
+    return pagina(
+        request,
+        "conversa.html",
+        {
+            "projeto": ws.ler_projeto(),
+            "secao": "entrevistas",
+            "e": ent,
+            "c": c,
+            "vez": vez,
+            "base": _base(projeto_id, entrevista_id),
+            "conversa": _conversa(projeto_id, entrevista_id),
+            "segmentos": list(Segmento),
+            "tarefa_ativa": tarefa_ativa,
+            "pode_iniciar": not c.turnos and "conversar" in ENTREVISTA.eventos(ent.status, usuario.papeis),
+            "pode_enquadrar": livre and c.proposta is not None and "confirmar_enquadramento" in eventos,
+            "pode_falar": livre and "falar" in eventos,
+            "pode_encerrar": livre and c.propoe_encerrar and "encerrar" in eventos,
+            "pode_pedir": vez.sem_resposta and permitido(usuario, CRIAR),
+            "pode_analisar": c.status is StatusConversa.SUFICIENTE
+            and tarefa_ativa is None
+            and "analisar_conversa" in ENTREVISTA.eventos(ent.status, usuario.papeis),
+        },
+    )
+
+
+@router.post("/entrevistas/{entrevista_id}/conversa/enquadramento")
+def enquadramento(
+    request: Request,
+    projeto_id: ProjetoId,
+    entrevista_id: EntrevistaId,
+    usuario: UsuarioDep,
+    estudio: EstudioDep,
+) -> Response:
+    exigir_projeto_livre(request, projeto_id)
+    _exigir_vez(request, projeto_id, entrevista_id)
+    f: Enquadrar = campos(request, Enquadrar)
+    estudio.confirmar_enquadramento(usuario, projeto_id, entrevista_id, Enquadramento(**f.model_dump()))
+    _responder(request, usuario, estudio, projeto_id, entrevista_id)
+    return ir(_conversa(projeto_id, entrevista_id) + "#fala")
+
+
+@router.post("/entrevistas/{entrevista_id}/conversa/falas")
+def falar(
+    request: Request,
+    projeto_id: ProjetoId,
+    entrevista_id: EntrevistaId,
+    usuario: UsuarioDep,
+    estudio: EstudioDep,
+) -> Response:
+    _exigir_vez(request, projeto_id, entrevista_id)
+    f: Fala = campos(request, Fala)
+    estudio.falar(usuario, projeto_id, entrevista_id, f.texto)
+    _responder(request, usuario, estudio, projeto_id, entrevista_id)
+    return ir(_conversa(projeto_id, entrevista_id) + "#fala")
+
+
+@router.post("/entrevistas/{entrevista_id}/conversa/responder")
+def pedir_de_novo(
+    request: Request,
+    projeto_id: ProjetoId,
+    entrevista_id: EntrevistaId,
+    usuario: UsuarioDep,
+    estudio: EstudioDep,
+) -> Response:
+    if not permitido(usuario, CRIAR):
+        raise AcessoNegado("só a área conversa com o entrevistador")
+    _exigir_vez(request, projeto_id, entrevista_id)
+    if not estudio.conversa(projeto_id, entrevista_id).aguardando:
+        raise TransicaoInvalida("Nenhuma fala espera a resposta do entrevistador.")
+    _responder(request, usuario, estudio, projeto_id, entrevista_id)
+    return ir(_conversa(projeto_id, entrevista_id) + "#fala")
+
+
+@router.post("/entrevistas/{entrevista_id}/conversa/encerrar")
+def encerrar(
+    request: Request,
+    projeto_id: ProjetoId,
+    entrevista_id: EntrevistaId,
+    usuario: UsuarioDep,
+    estudio: EstudioDep,
+) -> Response:
+    exigir_projeto_livre(request, projeto_id)
+    _exigir_vez(request, projeto_id, entrevista_id)
+    estudio.encerrar_conversa(usuario, projeto_id, entrevista_id)
+    return _analisar(request, usuario, estudio, projeto_id, entrevista_id)
+
+
+@router.post("/entrevistas/{entrevista_id}/conversa/analisar")
+def analisar(
+    request: Request,
+    projeto_id: ProjetoId,
+    entrevista_id: EntrevistaId,
+    usuario: UsuarioDep,
+    estudio: EstudioDep,
+) -> Response:
+    exigir_projeto_livre(request, projeto_id)
+    ENTREVISTA.disparar(
+        estudio.workspace(projeto_id).ler_entrevista(entrevista_id).status,
+        "analisar_conversa",
+        usuario.papeis,
+    )
+    if estudio.conversa(projeto_id, entrevista_id).status is not StatusConversa.SUFICIENTE:
+        raise TransicaoInvalida(
+            "A conversa ainda não terminou: a análise começa quando você concorda em encerrar."
+        )
+    return _analisar(request, usuario, estudio, projeto_id, entrevista_id)

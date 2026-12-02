@@ -92,3 +92,21 @@ def entrevistados(form: Mapping[str, Any]) -> list[Entrevistado]:
             )
         saida.append(Entrevistado(**campos))
     return saida
+
+
+# ---------- entrevista por chat ----------
+
+
+class NovaConversa(Formulario):
+    intencao: Annotated[str, Field(min_length=10, max_length=2000)]
+
+
+class Fala(Formulario):
+    texto: Annotated[str, Field(min_length=1, max_length=4000)]
+
+
+class Enquadrar(Formulario):
+    titulo: Annotated[str, Field(min_length=5, max_length=140)]
+    area: Texto
+    produto: Texto
+    segmento: Segmento

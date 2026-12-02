@@ -20,6 +20,7 @@ from estudio.domain.models import (
     Usuario,
 )
 from estudio.domain.states import ENTREVISTA
+from estudio.pipeline.analisar import Analise
 from estudio.pipeline.desfecho import diferencas, sha256
 from estudio.pipeline.ingest import EXTENSOES
 from estudio.pipeline.questionamento import PENDENTES, RESPONDIDAS, progresso
@@ -89,6 +90,7 @@ ETAPAS: dict[str, tuple[str, ...]] = {
     "aceitar": (*ACEITE, "gravar"),
     "enviar": ("enviar",),
 }
+ETAPAS["analisar_conversa"] = ETAPAS["analisar"]
 REENVIAR = "Tentar o envio de novo"
 ESPERA_OCUPADO_S = 15
 
@@ -111,6 +113,16 @@ class ResumoAnalise(BaseModel):
     @property
     def total_diagramas(self) -> int:
         return sum(self.diagramas.values())
+
+
+def resultado_da_analise(analise: Analise, base: str) -> Resultado:
+    r = analise.resultado
+    diagramas = len(r.processos) + len(r.sequencias) + len(r.workflows) + len(r.jornadas)
+    return Resultado(
+        f"Análise concluída: {len(r.requisitos)} requisitos, {diagramas} diagramas e {len(r.perguntas)} perguntas.",
+        base + "#relatorio",
+        {"requisitos": len(r.requisitos), "diagramas": diagramas, "perguntas": len(r.perguntas)},
+    )
 
 
 def _base(projeto_id: str, entrevista_id: str) -> str:
@@ -259,14 +271,8 @@ def analisar(
     _exigir_evento(estudio.workspace(projeto_id), entrevista_id, "analisar", usuario)
 
     def trabalho() -> Resultado:
-        r = estudio.analisar_entrevista(usuario, projeto_id, entrevista_id).resultado
-        diagramas = len(r.processos) + len(r.sequencias) + len(r.workflows) + len(r.jornadas)
-        return Resultado(
-            f"Análise concluída: {len(r.requisitos)} requisitos, {diagramas} diagramas "
-            f"e {len(r.perguntas)} perguntas.",
-            _base(projeto_id, entrevista_id) + "#relatorio",
-            {"requisitos": len(r.requisitos), "diagramas": diagramas, "perguntas": len(r.perguntas)},
-        )
+        analise = estudio.analisar_entrevista(usuario, projeto_id, entrevista_id)
+        return resultado_da_analise(analise, _base(projeto_id, entrevista_id))
 
     return _em_segundo_plano(
         request, usuario, projeto_id, entrevista_id, "analisar", f"Análise de {entrevista_id}", trabalho

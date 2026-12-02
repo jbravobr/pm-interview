@@ -293,6 +293,39 @@ def fluxo(s, nav, p: Percurso) -> dict[str, str]:
     esperar_tarefa(carla)
     p.marcar(carla, "publicados", "carla")
 
+    # --- Entrevista por chat: intenção, enquadramento, conversa e análise ---
+    ana.goto(f"{base}/projetos/{projeto}#nova-conversa")
+    ana.locator("#nova-conversa").evaluate("d => { d.open = true; }")
+    ana.fill(
+        "#nc-intencao", "Quero que a empresa abra a conta PJ pelo app e já saia com o limite do cartão PJ aprovado."
+    )
+    enviar(ana, "form[action$='/conversas'] button[type=submit]")
+    ana.wait_for_selector("form[action$='/conversa/enquadramento']", timeout=TEMPO_TAREFA_MS)
+    p.marcar(ana, "conversa-enquadramento", "ana", agora=True)
+    s.estudio.llm.atraso_s = 2.5
+    enviar(ana, "form[action$='/conversa/enquadramento'] button[type=submit]")
+    ana.wait_for_selector(".fala-esperando", timeout=TEMPO_TAREFA_MS)
+    p.marcar(ana, "conversa-escrevendo", "ana", agora=True)
+    s.estudio.llm.atraso_s = atraso
+    falas = (
+        "O cliente envia o contrato social pelo app e o compliance precisa validar em até um dia útil.",
+        "O limite inicial do cartão PJ não pode passar de 10 mil reais sem análise de crédito.",
+        "Se o KYC falhar, o gerente PJ tem que ligar para o cliente e registrar o motivo.",
+    )
+    for k, fala in enumerate(falas):
+        ana.wait_for_selector("form[action$='/conversa/falas']", timeout=TEMPO_TAREFA_MS)
+        if k == 1:
+            p.marcar(ana, "conversa-elicitando", "ana", agora=True)
+        ana.fill("#texto", fala)
+        enviar(ana, "form[action$='/conversa/falas'] button[type=submit]")
+    ana.wait_for_selector("form[action$='/conversa/encerrar']", timeout=TEMPO_TAREFA_MS)
+    p.marcar(ana, "conversa-propoe-encerrar", "ana", agora=True)
+    enviar(ana, "form[action$='/conversa/encerrar'] button[type=submit]")
+    esperar_tarefa(ana)
+    p.marcar(ana, "conversa-analisada", "ana")
+    ana.goto(f"{base}/projetos/{projeto}/entrevistas/ENT-0002/conversa")
+    p.marcar(ana, "conversa-encerrada", "ana", escuro=True)
+
     # --- Auditoria e custo ---
     ana.goto(f"{base}/projetos/{projeto}/auditoria")
     p.marcar(ana, "auditoria-projeto", "ana")

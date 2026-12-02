@@ -20,7 +20,7 @@ from estudio.connectors import ConfiguracaoConectores
 from estudio.diagrams import renderizar
 from estudio.llm import ConfiguracaoLLM
 from estudio.servicos import Estudio
-from estudio.tarefas import ArmazemTarefas, Executor, FalhaTarefa
+from estudio.tarefas import ArmazemTarefas, Executor, FalhaTarefa, FilaTurnos
 from estudio.web import erros
 from estudio.web.apresentacao import ROTULOS_ETAPAS
 from estudio.web.auth import (
@@ -36,6 +36,7 @@ from estudio.web.oidc import AutenticacaoEntra, concessoes_das_regras, config_en
 from estudio.web.rotas import (
     auditoria,
     configuracoes,
+    conversas,
     diagramas,
     entrevistas,
     historico,
@@ -139,11 +140,13 @@ def criar_app(
     app.state.tarefas = Executor(
         ArmazemTarefas(cfg.dados / "tarefas"), trabalhadores=2, rotulos=ROTULOS_ETAPAS, descrever=_falha
     )
+    app.state.conversas = FilaTurnos(trabalhadores=2, descrever=_falha)
 
     for modulo in (
         sessao,
         projetos,
         entrevistas,
+        conversas,
         requisitos,
         diagramas,
         historico,

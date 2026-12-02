@@ -13,7 +13,7 @@
   </div>
   <div class="cabecalho-acoes">
     {{ copiar_link(raiz) }}
-    {% if pode_criar %}<a class="botao" href="#nova-entrevista">{{ ic("plus") }}Nova entrevista</a>{% endif %}
+    {% if pode_criar %}<a class="botao secundario" href="#nova-conversa">{{ ic("messages-square") }}Entrevistar por chat</a><a class="botao" href="#nova-entrevista">{{ ic("plus") }}Nova entrevista</a>{% endif %}
   </div>
 </div>
 
@@ -65,6 +65,18 @@
   {% endif %}
 
   {% if pode_criar %}
+  <details class="cartao form-entrevista" id="nova-conversa">
+    <summary>{{ ic("messages-square") }}Entrevistar por chat</summary>
+    <p class="nota">Só a intenção basta. O entrevistador propõe o título, a área, o produto e o segmento, que você confirma ou corrige, e pergunta até vocês concordarem que basta. A conversa fica fora do repositório até a análise.</p>
+    <form method="post" action="{{ raiz }}/conversas">
+      {{ csrf_input(csrf) }}
+      <div class="campo"><label for="nc-intencao">O que você quer que mude ou passe a existir?</label>
+        <textarea id="nc-intencao" name="intencao" rows="3" required minlength="10" maxlength="2000" aria-describedby="nc-ajuda"></textarea>
+        <p class="ajuda" id="nc-ajuda">Dados pessoais, como CPF, e-mail e telefone, saem antes de gravar e antes do modelo.</p>
+      </div>
+      <div class="form-rodape"><button class="botao" type="submit">{{ ic("send") }}Começar a conversa</button></div>
+    </form>
+  </details>
   <details class="cartao form-entrevista" id="nova-entrevista"{% if not entrevistas %} open{% endif %}>
     <summary>{{ ic("plus") }}Nova entrevista</summary>
     {% if not entrevistas %}<p class="nota">Comece por aqui: crie a entrevista e, na tela dela, carregue as transcrições para a análise.</p>{% endif %}

@@ -1,0 +1,162 @@
+"""Entrevista por chat pela web: abrir só com a intenção, enquadrar, conversar, encerrar e analisar."""
+
+from __future__ import annotations
+
+import threading
+from html import unescape
+
+from estudio.domain.models import StatusEntrevista
+from estudio.llm import ErroProvedor
+
+from .conftest import Navegador
+from .test_fluxo import concluir
+
+INTENCAO = "Quero que o cliente PJ renove o capital de giro pelo app, sem ir à agência."
+FALAS = (
+    "O gerente PJ precisa aprovar a renovação em até dois dias úteis.",
+    "O limite renovado não pode passar do limite anterior.",
+    "Na exceção, a área de crédito decide e registra o motivo.",
+)
+BASE = "/projetos/credito-pj"
+CONVERSA = f"{BASE}/entrevistas/ENT-0001/conversa"
+
+
+def _projeto(nav: Navegador) -> None:
+    r = nav.post(
+        "/projetos",
+        data={"nome": "Crédito PJ", "descricao": "Crédito.", "segmento": "PJ", "produtos": "capital de giro"},
+        follow_redirects=False,
+    )
+    assert r.status_code == 303, r.text
+
+
+def _esperar(app, chave: str = "credito-pj/ENT-0001"):
+    return app.state.conversas.aguardar(chave, 10)
+
+
+def _ate_elicitar(nav: Navegador, app) -> None:
+    _projeto(nav)
+    r = nav.post(f"{BASE}/conversas", data={"intencao": INTENCAO}, follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"].startswith(CONVERSA), r.text
+    _esperar(app)
+    r = nav.post(
+        f"{CONVERSA}/enquadramento",
+        data={"titulo": "Renovação de capital de giro pelo app", "area": "Crédito PJ", "produto": "capital de giro",
+              "segmento": "PJ"},
+        follow_redirects=False,
+    )  # fmt: skip
+    assert r.status_code == 303, r.text
+    _esperar(app)
+
+
+def test_area_entrevista_por_chat_ate_a_analise(nav: Navegador, app):
+    nav.entrar("ana")
+    _projeto(nav)
+    projeto = nav.get(BASE).text
+    assert 'action="/projetos/credito-pj/conversas"' in projeto and "Entrevistar por chat" in projeto
+
+    r = nav.post(f"{BASE}/conversas", data={"intencao": INTENCAO}, follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"].startswith(CONVERSA)
+    _esperar(app)
+    html = unescape(nav.get(CONVERSA).text)
+    assert INTENCAO in html and "Proponho este enquadramento" in html
+    assert 'name="produto"' in html and 'value="capital de giro"' in html
+
+    r = nav.post(
+        f"{CONVERSA}/enquadramento",
+        data={"titulo": "Renovação de capital de giro pelo app", "area": "Crédito PJ", "produto": "capital de giro",
+              "segmento": "PJ"},
+        follow_redirects=False,
+    )  # fmt: skip
+    assert r.status_code == 303
+    _esperar(app)
+    html = unescape(nav.get(CONVERSA).text)
+    assert "Quem participa desse processo hoje" in html and 'name="texto"' in html
+    assert "Renovação de capital de giro pelo app" in unescape(nav.get(f"{BASE}/entrevistas/ENT-0001").text)
+
+    for fala in FALAS:
+        assert nav.post(f"{CONVERSA}/falas", data={"texto": fala}, follow_redirects=False).status_code == 303
+        _esperar(app)
+    html = unescape(nav.get(CONVERSA).text)
+    assert all(f in html for f in FALAS)
+    assert "O entrevistador propõe encerrar" in html and f'action="{CONVERSA}/encerrar"' in html
+    assert "O gerente PJ precisa aprovar" in html.split("O que já foi levantado", 1)[1]
+
+    t, _ = concluir(nav, app, nav.post(f"{CONVERSA}/encerrar", follow_redirects=False))
+    assert t.tipo == "analisar_conversa"
+    ws = app.state.estudio.workspace("credito-pj")
+    assert ws.ler_entrevista("ENT-0001").status is StatusEntrevista.ANALISADA
+    entrevista = unescape(nav.get(f"{BASE}/entrevistas/ENT-0001").text)
+    assert "CHAT" in entrevista and f'href="{CONVERSA}"' in entrevista
+    final = unescape(nav.get(CONVERSA).text)
+    assert 'name="texto"' not in final and "A conversa terminou" in final
+
+
+def test_estado_em_json_diz_quando_o_entrevistador_esta_respondendo(nav: Navegador, app):
+    nav.entrar("ana")
+    _ate_elicitar(nav, app)
+    solta = threading.Event()
+    app.state.conversas.submeter("credito-pj/ENT-0001", lambda: solta.wait(5))
+    ocupada = nav.get(f"{CONVERSA}?formato=json").json()
+    assert ocupada["esperando"] is True
+    r = nav.post(
+        f"{CONVERSA}/falas", data={"texto": "Fala com o entrevistador ocupado."}, follow_redirects=False
+    )
+    assert r.status_code == 409 and "Aguarde o entrevistador" in unescape(r.text)
+    solta.set()
+    _esperar(app)
+    livre = nav.get(f"{CONVERSA}?formato=json").json()
+    assert livre["esperando"] is False and livre["versao"] != ocupada["versao"]
+
+
+def test_falha_do_entrevistador_aparece_e_a_pessoa_pede_de_novo(nav: Navegador, app):
+    nav.entrar("ana")
+    _ate_elicitar(nav, app)
+    estudio = app.state.estudio
+    llm = estudio.llm
+
+    class Fora:
+        info = llm.info
+
+        def gerar_json(self, *a):
+            raise ErroProvedor("provedor fora do ar", status=503)
+
+    estudio.llm = Fora()
+    nav.post(f"{CONVERSA}/falas", data={"texto": FALAS[0]}, follow_redirects=False)
+    _esperar(app)
+    html = unescape(nav.get(CONVERSA).text)
+    assert "O entrevistador não respondeu" in html and f'action="{CONVERSA}/responder"' in html
+    assert 'name="texto"' not in html
+    estudio.llm = llm
+    assert nav.post(f"{CONVERSA}/responder", follow_redirects=False).status_code == 303
+    _esperar(app)
+    assert "Que regras, limites ou prazos" in unescape(nav.get(CONVERSA).text)
+
+
+def test_aprovador_le_a_conversa_mas_nao_fala(nav: Navegador, app):
+    nav.entrar("ana")
+    _ate_elicitar(nav, app)
+    nav.entrar("carla")
+    html = unescape(nav.get(CONVERSA).text)
+    assert INTENCAO in html and 'name="texto"' not in html
+    assert nav.post(f"{CONVERSA}/falas", data={"texto": "Fala do aprovador."}).status_code == 409
+    assert nav.post(f"{BASE}/conversas", data={"intencao": INTENCAO}).status_code == 403
+
+
+def test_entrevista_criada_pelo_formulario_tambem_abre_a_conversa(nav: Navegador, app):
+    nav.entrar("ana")
+    _projeto(nav)
+    nav.post(
+        f"{BASE}/entrevistas",
+        data={"titulo": "Renovação", "area": "Crédito PJ", "produto": "capital de giro", "segmento": "PJ",
+              "data": "2026-11-30"},
+    )  # fmt: skip
+    entrevista = unescape(nav.get(f"{BASE}/entrevistas/ENT-0001").text)
+    assert "Entrevistar por chat" in entrevista and f'href="{CONVERSA}"' in entrevista
+    assert f'action="{CONVERSA}/iniciar"' in nav.get(CONVERSA).text
+    r = nav.post(f"{CONVERSA}/iniciar", data={"intencao": INTENCAO}, follow_redirects=False)
+    assert r.status_code == 303
+    _esperar(app)
+    ws = app.state.estudio.workspace("credito-pj")
+    assert ws.ler_entrevista("ENT-0001").status is StatusEntrevista.EM_ENTREVISTA
+    assert "Proponho este enquadramento" in unescape(nav.get(CONVERSA).text)
