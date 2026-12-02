@@ -146,6 +146,10 @@ EVENTO_ALTERAR = "alterar_resposta"  # na entrevista: quem pode alterar, e de qu
 VALIDADE_AVALIACAO = timedelta(minutes=30)
 INTERVALO_RASCUNHO = timedelta(seconds=30)  # no máximo um commit de rascunho por pergunta nesse intervalo
 INTERVALO_FORCADO = timedelta(seconds=5)  # no máximo um commit forçado por usuário e pergunta nesse intervalo
+# Conversa sem turno novo nesse prazo expira: o arquivo some e a entrevista volta a criada. `ESTUDIO_CONVERSA_PRAZO_DIAS`
+# troca o prazo na web.
+PRAZO_CONVERSA = timedelta(days=7)
+SISTEMA = Usuario(login="sistema", nome="Estúdio", papeis=frozenset({Papel.ADMIN}))
 # Requisito que uma resposta muda, ou cuja decisão ela revoga, perde a aprovação e volta a rascunho pelo `revisar`.
 REVISAR_NA_ALTERACAO = frozenset({StatusRequisito.APROVADO})
 
@@ -319,6 +323,21 @@ class Retomada:
     entrevista: Entrevista
     progresso: Progresso
     rascunho: Pergunta | None  # último rascunho do usuário nesta entrevista
+
+
+@dataclass(frozen=True)
+class ConversaEmAndamento:
+    entrevista: Entrevista
+    status: StatusConversa
+    turnos: int
+    ultima_atividade: datetime
+    expira_em: datetime | None  # a conversa suficiente espera a análise e não expira
+
+
+def expira_em(c: Conversa, prazo: timedelta) -> datetime | None:
+    if c.status is StatusConversa.SUFICIENTE or c.ultima_atividade is None:
+        return None
+    return c.ultima_atividade + prazo
 
 
 CRIAR = frozenset({A})  # projeto e entrevista
@@ -505,6 +524,7 @@ class Estudio:
     relogio: Callable[[], datetime] = field(default_factory=lambda: _agora)
     limite_upload: int = LIMITE_BYTES
     configuracao: ConfiguracaoStore | None = None
+    prazo_conversa: timedelta = PRAZO_CONVERSA
     # Estado de processo, como a trava do workspace: some ao reiniciar, e a avaliação é refeita.
     _avaliacoes: dict[str, AvaliacaoAlteracao] = field(default_factory=dict, init=False, repr=False)
     _rascunhos: dict[tuple[str, str], datetime] = field(default_factory=dict, init=False, repr=False)
@@ -525,6 +545,7 @@ class Estudio:
         dominio: str,
         llm: ConfiguracaoLLM | None = None,
         conectores: ConfiguracaoConectores | None = None,
+        prazo_conversa: timedelta = PRAZO_CONVERSA,
     ) -> Estudio:
         """Monta LLM, fontes, rastreador e wiki pela configuração em `<raiz>/config/conexoes.json`, com os
         prompts do `dominio`.
@@ -539,6 +560,7 @@ class Estudio:
             montar_conectores(conectores) if conectores else store.montar_conectores(),
             dominio,
             configuracao=store,
+            prazo_conversa=prazo_conversa,
         )
 
     def recarregar_configuracao(self) -> None:
@@ -1102,6 +1124,60 @@ class Estudio:
         turno = TurnoIlustracao(ts=self.relogio(), legenda=s.legenda, diagrama=s.diagrama)
         self._turno(ws, usuario, entrevista_id, turno)
         return turno
+
+    def conversas_em_andamento(self, projeto_id: str) -> list[ConversaEmAndamento]:
+        andamento = []
+        for e in self.workspace(projeto_id).listar_entrevistas():
+            if e.status is not StatusEntrevista.EM_ENTREVISTA:
+                continue
+            c = self.conversa(projeto_id, e.id)
+            if c.ultima_atividade is not None:
+                fim = expira_em(c, self.prazo_conversa)
+                andamento.append(ConversaEmAndamento(e, c.status, len(c.turnos), c.ultima_atividade, fim))
+        return andamento
+
+    def expirar_conversas(self) -> list[tuple[str, str]]:
+        """Apaga as conversas paradas além do prazo e devolve cada entrevista delas a criada. Devolve (projeto,
+        entrevista) de cada uma."""
+        agora = self.relogio()
+        expiradas = []
+        for p in self.listar_projetos():
+            for a in self.conversas_em_andamento(p.id):
+                if (
+                    a.expira_em is not None
+                    and a.expira_em <= agora
+                    and self._expirar(p.id, a.entrevista.id, agora)
+                ):
+                    expiradas.append((p.id, a.entrevista.id))
+        return expiradas
+
+    def _expirar(self, projeto_id: str, entrevista_id: str, agora: datetime) -> bool:
+        ws = self.workspace(projeto_id)
+        with ws.exclusivo():
+            c = conversa_de(self.conversas.ler(ws.slug, entrevista_id))
+            fim = expira_em(c, self.prazo_conversa)
+            entrevista = ws.ler_entrevista(entrevista_id)
+            if fim is None or fim > agora or entrevista.status is not StatusEntrevista.EM_ENTREVISTA:
+                return False
+            novo = ENTREVISTA.disparar(entrevista.status, "expirar_conversa", SISTEMA.papeis)
+            with ws.transacao(
+                SISTEMA, f"entrevista({entrevista_id}): a conversa expirou sem chegar ao fim"
+            ) as w:
+                w.salvar_entrevista(entrevista.model_copy(update={"status": novo}))
+                self._registrar(
+                    w,
+                    SISTEMA,
+                    "entrevista.conversa_expirada",
+                    entrevista_id=entrevista_id,
+                    alvo=entrevista_id,
+                    detalhes={
+                        "turnos": len(c.turnos),
+                        "ultima_atividade": fim - self.prazo_conversa,
+                        "prazo_dias": self.prazo_conversa.days,
+                    },
+                )
+            self.conversas.apagar(ws, SISTEMA.login, entrevista_id, motivo="expirou")
+        return True
 
     # ---------- análise ----------
 

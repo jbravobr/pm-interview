@@ -34,6 +34,22 @@
 
 {{ continuar(retomadas) }}
 
+{% if conversas %}
+<section class="cartao" id="conversas" aria-labelledby="t-conversas">
+  <div class="cartao-cabeca"><h2 id="t-conversas">{{ ic("messages-square") }}Conversas em andamento</h2><span class="nota">{{ conversas|length }} conversa(s) por chat</span></div>
+  <ul class="lista-itens">
+    {% for a in conversas %}
+    {% set url = raiz ~ "/entrevistas/" ~ a.entrevista.id ~ "/conversa" %}
+    <li class="conversa-item">
+      <div class="conversa-item-topo">{{ id_artefato(a.entrevista.id, url) }}{{ selo_status(a.status) }}</div>
+      <p><a href="{{ url }}">{{ a.entrevista.titulo }}</a></p>
+      <p class="nota">{{ a.turnos }} turno(s) · último em {{ a.ultima_atividade.strftime("%d/%m/%Y às %H:%M") }} UTC · {% if a.expira_em %}expira em {{ a.expira_em.strftime("%d/%m/%Y às %H:%M") }} UTC se ninguém responder{% else %}encerrada, espera a análise{% endif %}</p>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
 <section id="entrevistas" aria-labelledby="t-entrevistas">
   <div class="secao-cabeca">
     <h2 id="t-entrevistas">{{ ic("messages-square") }}Entrevistas</h2>

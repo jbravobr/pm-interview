@@ -329,6 +329,11 @@ def fluxo(s, nav, p: Percurso) -> dict[str, str]:
     p.marcar(ana, "conversa-analisada", "ana")
     ana.goto(f"{base}/projetos/{projeto}/entrevistas/ENT-0002/conversa")
     p.marcar(ana, "conversa-encerrada", "ana", escuro=True)
+    ana.goto(f"{base}/projetos/{projeto}#nova-conversa")
+    ana.locator("#nova-conversa").evaluate("d => { d.open = true; }")
+    ana.fill("#nc-intencao", "Quero avisar o cliente PJ quando o limite do cartão estiver perto do fim.")
+    enviar(ana, "form[action$='/conversas'] button[type=submit]")
+    ana.wait_for_selector("form[action$='/conversa/enquadramento']", timeout=TEMPO_TAREFA_MS)
 
     # --- Auditoria e custo ---
     ana.goto(f"{base}/projetos/{projeto}/auditoria")

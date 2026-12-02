@@ -3,10 +3,14 @@
 from __future__ import annotations
 
 import threading
+from datetime import timedelta
 from html import unescape
 
+from estudio.connectors import ConfiguracaoConectores
 from estudio.domain.models import StatusEntrevista
-from estudio.llm import ErroProvedor
+from estudio.llm import ConfiguracaoLLM, ErroProvedor
+from estudio.web.app import criar_app
+from estudio.web.config import ConfiguracaoWeb
 
 from .conftest import Navegador
 from .test_fluxo import concluir
@@ -180,3 +184,24 @@ def test_ilustracao_pedida_aparece_no_chat_com_o_visor_de_diagramas(nav: Navegad
     assert "<bpmn:definitions" in fonte.text or "<definitions" in fonte.text
     assert nav.get(f"{CONVERSA}/ilustracoes/2/fonte").status_code == 404
     assert app.state.estudio.workspace("credito-pj").listar_diagramas() == []
+
+
+def test_projeto_lista_as_conversas_em_andamento_e_quando_expiram(nav: Navegador, app):
+    nav.entrar("ana")
+    _ate_elicitar(nav, app)
+    html = unescape(nav.get(BASE).text)
+    lista = html.split("Conversas em andamento", 1)[1]
+    assert f'href="{CONVERSA}"' in lista and "Renovação de capital de giro pelo app" in lista
+    estudio = app.state.estudio
+    expira = estudio.conversa("credito-pj", "ENT-0001").ultima_atividade + estudio.prazo_conversa
+    assert "Em entrevista" in lista and f"expira em {expira:%d/%m/%Y às %H:%M} UTC" in lista
+
+
+def test_prazo_de_expiracao_vem_da_configuracao(tmp_path):
+    cfg = ConfiguracaoWeb(_env_file=None, dados=tmp_path, modo_dev=True, conversa_prazo_dias=2)
+    app = criar_app(
+        cfg,
+        llm=ConfiguracaoLLM(provedor="fake"),
+        conectores=ConfiguracaoConectores(_env_file=None, fontes=["fake"], rastreador="fake", wiki="fake"),
+    )
+    assert app.state.estudio.prazo_conversa == timedelta(days=2)

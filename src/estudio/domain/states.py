@@ -46,6 +46,8 @@ ENTREVISTA = Maquina[StatusEntrevista](
         # a outra porta: a área conversa com o entrevistador até concordar que basta, e a conversa vira transcrição
         (E.CRIADA, "conversar"): (E.EM_ENTREVISTA, frozenset({A})),
         (E.EM_ENTREVISTA, "analisar_conversa"): (E.ANALISADA, frozenset({A})),
+        # só o sistema, pelo prazo: a conversa parada some, e a entrevista volta a ter as duas portas
+        (E.EM_ENTREVISTA, "expirar_conversa"): (E.CRIADA, frozenset()),
         (E.TRANSCRICOES_CARREGADAS, "carregar_transcricao"): (E.TRANSCRICOES_CARREGADAS, frozenset({A})),
         (E.TRANSCRICOES_CARREGADAS, "analisar"): (E.ANALISADA, frozenset({A})),
         (E.ANALISADA, "carregar_transcricao"): (E.TRANSCRICOES_CARREGADAS, frozenset({A})),

@@ -5,10 +5,11 @@ from __future__ import annotations
 from enum import StrEnum
 from pathlib import Path
 
-from pydantic import SecretStr, model_validator
+from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from estudio.domain.models import Papel, Usuario
+from estudio.servicos import PRAZO_CONVERSA
 
 USUARIOS_DEV_PADRAO = "ana=area,bruno=area,carla=aprovador,admin=admin"
 _NOMES = {
@@ -44,6 +45,8 @@ class ConfiguracaoWeb(BaseSettings):
     chave_rastreador: str = "REQ"
     max_arquivos: int = 10
     sessao_horas: int = 8
+    # Dias sem turno novo até a conversa do chat expirar; o padrão é `estudio.servicos.PRAZO_CONVERSA`.
+    conversa_prazo_dias: int = Field(default=PRAZO_CONVERSA.days, ge=1, le=365)
     # Só por variável de ambiente, nunca pela UI: trocar o modo de autenticação pela UI seria uma escalada.
     auth: ModoAuth | None = None
     entra_tenant_id: str | None = None

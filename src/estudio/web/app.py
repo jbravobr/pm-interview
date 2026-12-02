@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import secrets
+import threading
 from collections.abc import Mapping, Sequence
 from datetime import timedelta
 from pathlib import Path
@@ -48,6 +49,7 @@ from estudio.web.rotas import (
 from estudio.web.seguranca import CabecalhosSeguranca, LimiteCorpo, politica_csp, protegida
 
 log = logging.getLogger("estudio.web")
+INTERVALO_EXPIRACAO = timedelta(hours=1)
 _ESTATICOS = Path(__file__).parent / "static"
 
 
@@ -93,6 +95,17 @@ def _falha(e: BaseException) -> FalhaTarefa:
     return FalhaTarefa(status=status, titulo=titulo, detalhe=detalhe)
 
 
+def _expirar_conversas(estudio: Estudio, parar: threading.Event) -> None:
+    """Na subida e a cada hora: a conversa parada além do prazo expira mesmo que ninguém abra a tela."""
+    while True:
+        try:
+            estudio.expirar_conversas()
+        except Exception:
+            log.exception("a expiração das conversas falhou; tenta de novo na próxima volta")
+        if parar.wait(INTERVALO_EXPIRACAO.total_seconds()):
+            return
+
+
 def _na_auditoria_global(estudio: Estudio) -> RegistrarEvento:
     def registrar(acao: str, usuario: str, detalhes: Mapping[str, object]) -> None:
         estudio.auditoria_global().registrar(usuario, acao, detalhes=dict(detalhes))
@@ -116,7 +129,12 @@ def criar_app(
     Configurações (`estudio.config.ConfiguracaoStore`), com as variáveis `ESTUDIO_*` por cima."""
     cfg = cfg or ConfiguracaoWeb()
     estudio = estudio or Estudio.configurado(
-        cfg.dados, renderizar, dominio=cfg.dominio, llm=llm, conectores=conectores
+        cfg.dados,
+        renderizar,
+        dominio=cfg.dominio,
+        llm=llm,
+        conectores=conectores,
+        prazo_conversa=timedelta(days=cfg.conversa_prazo_dias),
     )
     autenticacao = _autenticacao(cfg, cliente_idp, _permissoes_salvas(estudio, cfg.modo_auth))
     externo = autenticacao.origem_externa
@@ -141,6 +159,13 @@ def criar_app(
         ArmazemTarefas(cfg.dados / "tarefas"), trabalhadores=2, rotulos=ROTULOS_ETAPAS, descrever=_falha
     )
     app.state.conversas = FilaTurnos(trabalhadores=2, descrever=_falha)
+    app.state.parar_expiracao = threading.Event()
+    threading.Thread(
+        target=_expirar_conversas,
+        args=(estudio, app.state.parar_expiracao),
+        name="estudio-expira-conversas",
+        daemon=True,
+    ).start()
 
     for modulo in (
         sessao,
