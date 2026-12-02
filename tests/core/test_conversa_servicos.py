@@ -29,7 +29,7 @@ from estudio.pipeline.fontes import verificar_requisitos
 from estudio.pipeline.tarefas import SaidaEntrevistar, SaidaIlustrar
 from estudio.servicos import AcessoNegado, Estudio
 from estudio.store.auditoria import LogAuditoria
-from estudio.store.conversas import ACAO_APAGADA, ACAO_TURNO, ConversaAdulterada
+from estudio.store.conversas import ACAO_APAGADA, ACAO_TURNO, ConversaAdulterada, sha256_linha
 from estudio.tarefas import EstadoTurno, FalhaTarefa, FilaTurnos, SituacaoTurno
 
 from .conftest import AGORA, renderizar_falso
@@ -509,3 +509,23 @@ def test_admin_descarta_a_conversa_que_nao_confere_e_a_area_recomeca(estudio, an
     assert ws.historico()[0].mensagem.startswith(f"entrevista({ent}): descarta a conversa")
     estudio.abrir_conversa(ana, pid, ent, INTENCAO)
     assert estudio.conversa(pid, ent).aguardando
+
+
+def test_analise_recusa_conversa_cuja_auditoria_teve_a_cadeia_quebrada(estudio, ana, pid):
+    ent = _suficiente(estudio, ana, pid)
+    ws = estudio.workspace(pid)
+    arquivo = estudio.conversas.arquivo(pid, ent)
+    linhas = arquivo.read_bytes().split(b"\n")
+    alvo = next(i for i, linha in enumerate(linhas) if FALAS[0].encode() in linha)
+    antigo = sha256_linha(linhas[alvo])
+    linhas[alvo] = linhas[alvo].replace(FALAS[0].encode(), "Ninguém precisa aprovar nada.".encode())
+    arquivo.write_bytes(b"\n".join(linhas))
+    log = ws.arquivo_auditoria
+    log.write_bytes(log.read_bytes().replace(antigo.encode(), sha256_linha(linhas[alvo]).encode()))
+    estudio.conversa(pid, ent)
+
+    head = ws.head()
+    with pytest.raises(ConversaAdulterada, match="cadeia da auditoria"):
+        estudio.analisar_conversa(ana, pid, ent)
+    assert ws.head() == head and ws.ler_entrevista(ent).status is StatusEntrevista.EM_ENTREVISTA
+    assert ws.listar_transcricoes(ent) == []
