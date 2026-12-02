@@ -1014,53 +1014,66 @@ class Estudio:
             raise ValueError("escreva a mensagem antes de enviar")
         return redacao
 
-    def iniciar_conversa(
-        self, usuario: Usuario, projeto_id: str, intencao: str, entrevista_id: str | None = None
-    ) -> Entrevista:
+    def iniciar_conversa(self, usuario: Usuario, projeto_id: str, intencao: str) -> Entrevista:
         _exigir(usuario, CRIAR)
-        intencao_redigida = self._redigir(intencao)
+        abertura = self._abertura(usuario, intencao)
         ws = self.workspace(projeto_id)
         projeto = ws.ler_projeto()
         with ws.exclusivo():
-            if entrevista_id is None:
-                entrevista = Entrevista(
-                    id=ws.proximo_id("ENT"),
-                    titulo="Entrevista por chat",
-                    area=projeto.nome,
-                    entrevistados=[Entrevistado(nome=usuario.nome)],
-                    criada_por=usuario.login,
-                    criada_em=self.relogio(),
-                    produto=projeto.produtos[0] if projeto.produtos else "não informado",
-                    segmento=projeto.segmento,
-                    data=self.relogio().date().isoformat(),
-                    status=StatusEntrevista.CRIADA,
-                    transcricoes=[],
-                )
-            else:
-                entrevista = ws.ler_entrevista(entrevista_id)
-            novo = ENTREVISTA.disparar(entrevista.status, "conversar", usuario.papeis)
-            abertura = TurnoAbertura(
-                ts=self.relogio(),
-                por=usuario.login,
-                nome=usuario.nome,
-                texto=intencao_redigida.texto,
-                pii_removidas=intencao_redigida.total,
+            entrevista = Entrevista(
+                id=ws.proximo_id("ENT"),
+                titulo="Entrevista por chat",
+                area=projeto.nome,
+                entrevistados=[Entrevistado(nome=usuario.nome)],
+                criada_por=usuario.login,
+                criada_em=self.relogio(),
+                produto=projeto.produtos[0] if projeto.produtos else "não informado",
+                segmento=projeto.segmento,
+                data=self.relogio().date().isoformat(),
+                status=StatusEntrevista.CRIADA,
+                transcricoes=[],
             )
-            aplicar(self._conversa(ws, entrevista.id), abertura, usuario.papeis)
-            entrevista = entrevista.model_copy(update={"status": novo})
-            with ws.transacao(
-                usuario, f"entrevista({entrevista.id}): abre a conversa com o entrevistador"
-            ) as w:
-                w.salvar_entrevista(entrevista)
-                self._registrar(
-                    w,
-                    usuario,
-                    "entrevista.conversar",
-                    entrevista_id=entrevista.id,
-                    alvo=entrevista.id,
-                    detalhes={"nova": entrevista_id is None},
-                )
-            self._turno(ws, usuario, entrevista.id, abertura)
+            return self._abrir(ws, usuario, entrevista, abertura, nova=True)
+
+    def abrir_conversa(
+        self, usuario: Usuario, projeto_id: str, entrevista_id: str, intencao: str
+    ) -> Entrevista:
+        _exigir(usuario, CRIAR)
+        abertura = self._abertura(usuario, intencao)
+        ws = self.workspace(projeto_id)
+        with ws.exclusivo():
+            return self._abrir(ws, usuario, ws.ler_entrevista(entrevista_id), abertura, nova=False)
+
+    def _abertura(self, usuario: Usuario, intencao: str) -> TurnoAbertura:
+        redacao = self._redigir(intencao)
+        return TurnoAbertura(
+            ts=self.relogio(),
+            por=usuario.login,
+            nome=usuario.nome,
+            texto=redacao.texto,
+            pii_removidas=redacao.total,
+        )
+
+    def _abrir(
+        self, ws: Workspace, usuario: Usuario, entrevista: Entrevista, abertura: TurnoAbertura, *, nova: bool
+    ) -> Entrevista:
+        novo = ENTREVISTA.disparar(entrevista.status, "conversar", usuario.papeis)
+        if self.conversas.existe(ws, entrevista.id):
+            log.warning("conversa órfã de %s/%s apagada antes de abrir outra", ws.slug, entrevista.id)
+            self.conversas.apagar(ws, SISTEMA.login, entrevista.id, motivo="órfã: a entrevista estava criada")
+        aplicar(self._conversa(ws, entrevista.id), abertura, usuario.papeis)
+        entrevista = entrevista.model_copy(update={"status": novo})
+        with ws.transacao(usuario, f"entrevista({entrevista.id}): abre a conversa com o entrevistador") as w:
+            w.salvar_entrevista(entrevista)
+            self._registrar(
+                w,
+                usuario,
+                "entrevista.conversar",
+                entrevista_id=entrevista.id,
+                alvo=entrevista.id,
+                detalhes={"nova": nova},
+            )
+        self._turno(ws, usuario, entrevista.id, abertura)
         return entrevista
 
     def confirmar_enquadramento(
@@ -1192,6 +1205,7 @@ class Estudio:
             if fim is None or fim > agora or entrevista.status is not StatusEntrevista.EM_ENTREVISTA:
                 return False
             novo = ENTREVISTA.disparar(entrevista.status, "expirar_conversa", SISTEMA.papeis)
+            self.conversas.apagar(ws, SISTEMA.login, entrevista_id, motivo="expirou")
             with ws.transacao(
                 SISTEMA, f"entrevista({entrevista_id}): a conversa expirou sem chegar ao fim"
             ) as w:
@@ -1208,7 +1222,6 @@ class Estudio:
                         "prazo_dias": self.prazo_conversa.days,
                     },
                 )
-            self.conversas.apagar(ws, SISTEMA.login, entrevista_id, motivo="expirou")
         return True
 
     # ---------- análise ----------

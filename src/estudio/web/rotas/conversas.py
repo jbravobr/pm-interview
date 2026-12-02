@@ -123,7 +123,7 @@ def iniciar(
 ) -> Response:
     exigir_projeto_livre(request, projeto_id)
     f: NovaConversa = campos(request, NovaConversa)
-    estudio.iniciar_conversa(usuario, projeto_id, f.intencao, entrevista_id)
+    estudio.abrir_conversa(usuario, projeto_id, entrevista_id, f.intencao)
     _responder(request, usuario, estudio, projeto_id, entrevista_id)
     return ir(_conversa(projeto_id, entrevista_id) + "#fala")
 

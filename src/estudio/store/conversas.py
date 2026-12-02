@@ -123,9 +123,16 @@ class Conversas:
             )
         return h
 
+    def existe(self, ws: Workspace, entrevista_id: str) -> bool:
+        with ws.exclusivo():
+            return self.arquivo(ws.slug, entrevista_id).exists() or bool(self._registrados(ws, entrevista_id))
+
     def apagar(self, ws: Workspace, usuario: str, entrevista_id: str, *, motivo: str) -> None:
         with ws.exclusivo():
+            if not self.existe(ws, entrevista_id):
+                return
             turnos = len(self._registrados(ws, entrevista_id))
+            self.arquivo(ws.slug, entrevista_id).unlink(missing_ok=True)
             log_do_projeto(ws, self._relogio).registrar(
                 usuario,
                 ACAO_APAGADA,
@@ -134,4 +141,3 @@ class Conversas:
                 alvo=entrevista_id,
                 detalhes={"turnos": turnos, "motivo": motivo},
             )
-            self.arquivo(ws.slug, entrevista_id).unlink(missing_ok=True)

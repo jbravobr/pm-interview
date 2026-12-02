@@ -1,10 +1,11 @@
 from datetime import timedelta
+from pathlib import Path
 
 import pytest
 
 from estudio.connectors import Conectores
 from estudio.connectors.fake import RastreadorFake, WikiFake
-from estudio.domain.models import Segmento, StatusConversa, StatusEntrevista
+from estudio.domain.models import Segmento, StatusConversa, StatusEntrevista, TurnoAbertura
 from estudio.llm.fake import LLMFake
 from estudio.servicos import PRAZO_CONVERSA, ConversaSemLeitura, Estudio
 from estudio.store.conversas import ACAO_APAGADA
@@ -89,7 +90,7 @@ def test_conversa_parada_alem_do_prazo_expira_e_a_entrevista_volta_a_criada(estu
     assert commit.mensagem.startswith(f"entrevista({ent}): a conversa expirou") and commit.autor == "Estúdio"
     assert [a.entrevista.id for a in estudio.conversas_em_andamento(pid)] == [ativa]
 
-    estudio.iniciar_conversa(ana, pid, "Recomeço a conversa com a intenção de novo.", ent)
+    estudio.abrir_conversa(ana, pid, ent, "Recomeço a conversa com a intenção de novo.")
     estudio.responder_conversa(ana, pid, ent)
     estudio.conversas.ler(ws, ent)
     assert estudio.conversa(pid, ent).status is StatusConversa.ENQUADRANDO
@@ -141,3 +142,44 @@ def test_projeto_que_nao_abre_nao_para_a_expiracao_dos_outros(estudio, ana, pid,
 
     relogio.agora = AGORA + 2 * PRAZO_CONVERSA
     assert estudio.expirar_conversas() == [(outro, de_outro)]
+
+
+def test_arquivo_que_nao_se_apaga_adia_a_expiracao_para_a_proxima_volta(
+    estudio, ana, pid, relogio, monkeypatch
+):
+    ent = _em_entrevista(estudio, ana, pid)
+    arquivo = estudio.conversas.arquivo(pid, ent)
+    apagar = Path.unlink
+
+    def preso(self, missing_ok=False):
+        if self == arquivo:
+            raise PermissionError(32, "o arquivo está aberto em outro processo")
+        return apagar(self, missing_ok=missing_ok)
+
+    monkeypatch.setattr(Path, "unlink", preso)
+    relogio.agora = AGORA + 2 * PRAZO_CONVERSA
+    assert estudio.expirar_conversas() == []
+    ws = estudio.workspace(pid)
+    assert ws.ler_entrevista(ent).status is StatusEntrevista.EM_ENTREVISTA and arquivo.is_file()
+    assert estudio.auditoria(pid).consultar(acao=ACAO_APAGADA) == []
+
+    monkeypatch.setattr(Path, "unlink", apagar)
+    assert estudio.expirar_conversas() == [(pid, ent)]
+    assert ws.ler_entrevista(ent).status is StatusEntrevista.CRIADA and not arquivo.exists()
+    assert len(estudio.auditoria(pid).consultar(acao=ACAO_APAGADA)) == 1
+
+
+def test_abrir_conversa_numa_entrevista_criada_com_conversa_orfa_limpa_e_registra(estudio, ana, pid):
+    ent = estudio.criar_entrevista(
+        ana, pid, titulo="Renovação", area="Crédito PJ", entrevistados=["Ana"], produto="capital de giro",
+        segmento="PJ", data="2026-11-30",
+    ).id  # fmt: skip
+    ws = estudio.workspace(pid)
+    orfa = TurnoAbertura(ts=AGORA, por="ana", nome="Ana Souza", texto="Conversa de antes da expiração.")
+    estudio.conversas.acrescentar(ws, "ana", ent, orfa)
+
+    estudio.abrir_conversa(ana, pid, ent, INTENCAO)
+    (apagada,) = estudio.auditoria(pid).consultar(acao=ACAO_APAGADA, entrevista_id=ent)
+    assert apagada.usuario == "sistema" and apagada.detalhes["turnos"] == 1
+    c = estudio.conversa(pid, ent)
+    assert len(c.turnos) == 1 and c.intencao.startswith("Quero que o cliente PJ")
