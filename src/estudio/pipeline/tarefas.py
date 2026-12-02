@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from estudio.domain.models import (
     DiagramaSequencia,
@@ -64,6 +64,26 @@ class SaidaEntrevistar(Modelo):
     levantado: list[str] = Field(default_factory=list, max_length=60)
     basta: bool = False
     ilustrar: bool = False
+
+
+class SaidaIlustrar(Modelo):
+    """Exatamente um diagrama: o tipo que a conversa pede."""
+
+    legenda: str = Field(min_length=3, max_length=300)
+    processo: ProcessoBPMN | None = None
+    sequencia: DiagramaSequencia | None = None
+    workflow: Workflow | None = None
+    jornada: Jornada | None = None
+
+    @model_validator(mode="after")
+    def _um_so(self) -> SaidaIlustrar:
+        if sum(d is not None for d in (self.processo, self.sequencia, self.workflow, self.jornada)) != 1:
+            raise ValueError("preencha exatamente um entre processo, sequencia, workflow e jornada")
+        return self
+
+    @property
+    def diagrama(self) -> ProcessoBPMN | DiagramaSequencia | Workflow | Jornada:
+        return next(d for d in (self.processo, self.sequencia, self.workflow, self.jornada) if d is not None)
 
 
 class SaidaResolverFato(Modelo):

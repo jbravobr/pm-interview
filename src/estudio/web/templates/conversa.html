@@ -4,6 +4,12 @@
 {% import "_entrevista.html" as ent %}
 {% block titulo %}{{ e.id }} · Conversa{% endblock %}
 {% block migalhas %}{{ ent.migalhas(projeto, e, "Conversa") }}{% endblock %}
+{% block cabeca %}
+{% if notacao == "bpmn" %}
+<link rel="stylesheet" href="/static/vendor/bpmn-js/diagram-js.css">
+<link rel="stylesheet" href="/static/vendor/bpmn-js/bpmn-js.css">
+{% endif %}
+{% endblock %}
 
 {% macro enquadramento_lista(q) -%}
 <dl class="enquadramento">
@@ -27,6 +33,7 @@
       {% if c.turnos %}{{ selo_status(c.status) }}{% endif %}
     </div>
     {% if c.turnos %}
+    {% set n = namespace(ilustracao=0) %}
     <ol class="falas" aria-label="Falas da conversa">
       {% for t in c.turnos %}
       {% if t.tipo in ("abertura", "fala", "enquadramento", "encerramento") %}
@@ -50,7 +57,8 @@
         {% elif t.tipo == "pergunta" %}
         <p class="fala-texto">{{ t.texto }}</p>
         {% else %}
-        <p>Diagrama: {{ t.legenda }}</p>
+        {% set n.ilustracao = n.ilustracao + 1 %}
+        <p>{{ ic("workflow", "icone-sm") }}Diagrama {{ n.ilustracao }}: {{ t.legenda }} <a href="{{ conversa }}?ilustracao={{ n.ilustracao }}#ilustracao">Ver o diagrama {{ n.ilustracao }}</a></p>
         {% endif %}
       </li>
       {% endif %}
@@ -105,6 +113,14 @@
       </div></div>
       {% endif %}
 
+      {% if pode_ilustrar %}
+      <form method="post" action="{{ conversa }}/ilustrar" class="conversa-ilustrar">
+        {{ csrf_input(csrf) }}
+        {% if c.ultima_pergunta and c.ultima_pergunta.ilustrar %}<p class="nota">{{ ic("lightbulb", "icone-sm") }}O entrevistador sugere um diagrama do que entendeu até aqui, para você conferir.</p>{% endif %}
+        <button class="botao secundario pequeno" type="submit">{{ ic("workflow") }}Pedir um diagrama do que foi dito</button>
+      </form>
+      {% endif %}
+
       {% if pode_falar %}
       <form method="post" action="{{ conversa }}/falas" class="conversa-form">
         {{ csrf_input(csrf) }}
@@ -140,5 +156,31 @@
     </section>
   </aside>
 </div>
+
+{% if ilustracao %}
+<section id="ilustracao" class="secao" aria-labelledby="t-ilustracao">
+  <div class="secao-cabeca">
+    <h2 id="t-ilustracao">{{ ic("workflow") }}Diagrama {{ numero_ilustracao }} da conversa</h2>
+    <p class="nota">{{ ilustracao.legenda }} Só apoio da conversa: não vira diagrama do projeto nem fonte de requisito.</p>
+  </div>
+  {% if c.ilustracoes|length > 1 %}
+  <nav class="chips" aria-label="Diagramas da conversa">{% for k in range(1, c.ilustracoes|length + 1) %}<a class="chip" href="{{ conversa }}?ilustracao={{ k }}#ilustracao"{% if k == numero_ilustracao %} aria-current="true"{% endif %}>Diagrama {{ k }}</a>{% endfor %}</nav>
+  {% endif %}
+  <figure class="visor-moldura visor-conversa">
+    <div id="visor" class="visor visor-{{ notacao }}" data-notacao="{{ notacao }}" data-fonte="{{ conversa }}/ilustracoes/{{ numero_ilustracao }}/fonte" data-id="ilustracao-{{ numero_ilustracao }}" role="region" tabindex="0" aria-label="Diagrama {{ numero_ilustracao }} da conversa: {{ ilustracao.legenda }}">
+      <p class="nota" data-carregando>Carregando o diagrama…</p>
+    </div>
+    <p class="erro-visor" id="erro-visor" role="alert" hidden></p>
+  </figure>
+</section>
+{% endif %}
 {% endblock %}
-{% block scripts %}<script src="/static/js/conversa.js"></script>{% endblock %}
+{% block scripts %}
+{% if notacao == "bpmn" %}
+<script src="/static/vendor/bpmn-js/bpmn-navigated-viewer.production.min.js"></script>
+{% elif notacao == "mmd" %}
+<script src="/static/vendor/mermaid/mermaid.min.js"></script>
+{% endif %}
+{% if notacao %}<script src="/static/js/diagrama.js"></script>{% endif %}
+<script src="/static/js/conversa.js"></script>
+{% endblock %}

@@ -297,7 +297,8 @@ def fluxo(s, nav, p: Percurso) -> dict[str, str]:
     ana.goto(f"{base}/projetos/{projeto}#nova-conversa")
     ana.locator("#nova-conversa").evaluate("d => { d.open = true; }")
     ana.fill(
-        "#nc-intencao", "Quero que a empresa abra a conta PJ pelo app e já saia com o limite do cartão PJ aprovado."
+        "#nc-intencao",
+        "Quero que a empresa abra a conta PJ pelo app e já saia com o limite do cartão PJ aprovado.",
     )
     enviar(ana, "form[action$='/conversas'] button[type=submit]")
     ana.wait_for_selector("form[action$='/conversa/enquadramento']", timeout=TEMPO_TAREFA_MS)
@@ -316,6 +317,9 @@ def fluxo(s, nav, p: Percurso) -> dict[str, str]:
         ana.wait_for_selector("form[action$='/conversa/falas']", timeout=TEMPO_TAREFA_MS)
         if k == 1:
             p.marcar(ana, "conversa-elicitando", "ana", agora=True)
+            enviar(ana, "form[action$='/conversa/ilustrar'] button[type=submit]")
+            ana.wait_for_selector("#visor svg", timeout=TEMPO_TAREFA_MS)
+            p.marcar(ana, "conversa-ilustracao", "ana", agora=True)
         ana.fill("#texto", fala)
         enviar(ana, "form[action$='/conversa/falas'] button[type=submit]")
     ana.wait_for_selector("form[action$='/conversa/encerrar']", timeout=TEMPO_TAREFA_MS)
@@ -419,7 +423,7 @@ def medir(s, nav, p: Percurso, larguras: list[int]) -> list[Medida]:
             pg.set_viewport_size({"width": largura, "height": 900})
             pg.goto(s.base + tela.url)
             pg.wait_for_load_state("networkidle")
-            if "/diagramas/" in tela.url:
+            if "/diagramas/" in tela.url or pg.locator("#visor").count():
                 pg.wait_for_selector("#visor svg", timeout=30_000)
             nome = f"{tela.nome}-{largura}{'-escuro' if tema == 'dark' else ''}.png"
             pg.screenshot(path=str(p.saida / nome), full_page=True)

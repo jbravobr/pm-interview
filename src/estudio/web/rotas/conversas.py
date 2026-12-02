@@ -6,12 +6,14 @@ from dataclasses import dataclass
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Query, Request
+from fastapi import Path as PathParam
 from fastapi.responses import JSONResponse, Response
 
-from estudio.domain.models import Enquadramento, Segmento, StatusConversa, Usuario
+from estudio.domain.models import Enquadramento, ProcessoBPMN, Segmento, StatusConversa, Usuario
 from estudio.domain.states import CONVERSA, ENTREVISTA, TransicaoInvalida
 from estudio.pipeline.conversa import Conversa
 from estudio.servicos import CRIAR, AcessoNegado, Estudio, permitido
+from estudio.store.workspace import NaoEncontrado
 from estudio.tarefas import FalhaTarefa, Resultado
 from estudio.web.apresentacao import ROTULOS_ETAPAS
 from estudio.web.base import (
@@ -131,6 +133,7 @@ def conversa(
     usuario: UsuarioDep,
     estudio: EstudioDep,
     formato: Annotated[Literal["json"] | None, Query()] = None,
+    ilustracao: Annotated[int | None, Query(ge=1, le=999)] = None,
 ) -> Response:
     ws = estudio.workspace(projeto_id)
     ent = ws.ler_entrevista(entrevista_id)
@@ -141,6 +144,8 @@ def conversa(
     eventos = CONVERSA.eventos(c.status, usuario.papeis)
     tarefa_ativa = request.app.state.tarefas.ativa(projeto_id)
     livre = not vez.ocupado and not c.aguardando
+    numero = min(ilustracao or len(c.ilustracoes), len(c.ilustracoes))
+    escolhida = c.ilustracoes[numero - 1] if numero else None
     return pagina(
         request,
         "conversa.html",
@@ -157,6 +162,10 @@ def conversa(
             "pode_iniciar": not c.turnos and "conversar" in ENTREVISTA.eventos(ent.status, usuario.papeis),
             "pode_enquadrar": livre and c.proposta is not None and "confirmar_enquadramento" in eventos,
             "pode_falar": livre and "falar" in eventos,
+            "pode_ilustrar": not vez.ocupado and "ilustrar" in eventos,
+            "ilustracao": escolhida,
+            "numero_ilustracao": numero,
+            "notacao": _notacao(escolhida.diagrama) if escolhida else "",
             "pode_encerrar": livre and c.propoe_encerrar and "encerrar" in eventos,
             "pode_pedir": vez.sem_resposta and permitido(usuario, CRIAR),
             "pode_analisar": c.status is StatusConversa.SUFICIENTE
@@ -195,6 +204,44 @@ def falar(
     estudio.falar(usuario, projeto_id, entrevista_id, f.texto)
     _responder(request, usuario, estudio, projeto_id, entrevista_id)
     return ir(_conversa(projeto_id, entrevista_id) + "#fala")
+
+
+def _notacao(diagrama: object) -> str:
+    return "bpmn" if isinstance(diagrama, ProcessoBPMN) else "mmd"
+
+
+@router.post("/entrevistas/{entrevista_id}/conversa/ilustrar")
+def ilustrar(
+    request: Request,
+    projeto_id: ProjetoId,
+    entrevista_id: EntrevistaId,
+    usuario: UsuarioDep,
+    estudio: EstudioDep,
+) -> Response:
+    _exigir_vez(request, projeto_id, entrevista_id)
+    CONVERSA.disparar(estudio.conversa(projeto_id, entrevista_id).status, "ilustrar", usuario.papeis)
+    request.app.state.conversas.submeter(
+        _chave(projeto_id, entrevista_id),
+        lambda: estudio.ilustrar_conversa(usuario, projeto_id, entrevista_id),
+    )
+    return ir(_conversa(projeto_id, entrevista_id) + "#fala")
+
+
+@router.get("/entrevistas/{entrevista_id}/conversa/ilustracoes/{numero}/fonte")
+def fonte_ilustracao(
+    projeto_id: ProjetoId,
+    entrevista_id: EntrevistaId,
+    numero: Annotated[int, PathParam(ge=1, le=999)],
+    usuario: UsuarioDep,
+    estudio: EstudioDep,
+) -> Response:
+    """A notação do diagrama da conversa, desenhada de novo do modelo guardado no arquivo da conversa."""
+    ilustracoes = estudio.conversa(projeto_id, entrevista_id).ilustracoes
+    if numero > len(ilustracoes):
+        raise NaoEncontrado(f"a conversa de {entrevista_id} tem {len(ilustracoes)} diagrama(s)")
+    diagrama = ilustracoes[numero - 1].diagrama
+    midia = "application/xml" if _notacao(diagrama) == "bpmn" else "text/plain"
+    return Response(estudio.renderizar(diagrama).fonte, media_type=f"{midia}; charset=utf-8")
 
 
 @router.post("/entrevistas/{entrevista_id}/conversa/responder")

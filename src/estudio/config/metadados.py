@@ -73,6 +73,7 @@ TAREFAS_LLM: dict[str, str] = {
     "avaliar_impacto": "Avaliar impacto de resposta alterada",
     "enquadrar": "Enquadrar a entrevista por chat",
     "entrevistar": "Conduzir a entrevista por chat",
+    "ilustrar": "Ilustrar a conversa com um diagrama",
     "aceite_processos": "Processos BPMN definitivos do aceite",
     "aceite_sequencias": "Sequências definitivas do aceite",
     "aceite_workflows": "Workflows definitivos do aceite",

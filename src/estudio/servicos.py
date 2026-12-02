@@ -54,12 +54,13 @@ from estudio.domain.models import (
     TurnoEncerramento,
     TurnoEnquadramento,
     TurnoFala,
+    TurnoIlustracao,
     TurnoPergunta,
     TurnoProposta,
     UsoLLM,
     Usuario,
 )
-from estudio.domain.states import ENTREVISTA, ESPERA_O_ACEITE, REQUISITO, TransicaoInvalida
+from estudio.domain.states import CONVERSA, ENTREVISTA, ESPERA_O_ACEITE, REQUISITO, TransicaoInvalida
 from estudio.llm import LLM, ConfiguracaoLLM, ErroLLM, ErroProvedor, RespostaLLM, SaidaInvalida, criar_llm
 from estudio.pipeline import definitivos
 from estudio.pipeline.analisar import Analise, Diagrama, Numerador, Renderizador, consolidar, executar_tarefas
@@ -69,6 +70,7 @@ from estudio.pipeline.conversa import (
     conversa_de,
     enquadrar,
     entrevistar,
+    ilustrar,
     transcricao_da_conversa,
 )
 from estudio.pipeline.desfecho import (
@@ -1082,6 +1084,22 @@ class Estudio:
             turno = TurnoPergunta(
                 ts=self.relogio(), texto=s.pergunta, levantado=s.levantado, basta=s.basta, ilustrar=s.ilustrar
             )
+        self._turno(ws, usuario, entrevista_id, turno)
+        return turno
+
+    def ilustrar_conversa(self, usuario: Usuario, projeto_id: str, entrevista_id: str) -> TurnoIlustracao:
+        """Diagrama do que o entrevistador entendeu, para a pessoa conferir. Fica na conversa, fora do Git."""
+        ws = self.workspace(projeto_id)
+        c = self.conversa(projeto_id, entrevista_id)
+        CONVERSA.disparar(c.status, "ilustrar", usuario.papeis)
+        s = ilustrar(
+            self._llm_auditado(usuario, ws, entrevista_id),
+            c,
+            ws.ler_projeto(),
+            self.renderizar,
+            dominio=self.dominio,
+        )
+        turno = TurnoIlustracao(ts=self.relogio(), legenda=s.legenda, diagrama=s.diagrama)
         self._turno(ws, usuario, entrevista_id, turno)
         return turno
 

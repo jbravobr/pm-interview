@@ -463,6 +463,17 @@ def _enquadrar(ctx: dict, linhas: list[Linha]) -> dict:
     }
 
 
+def _ilustrar(ctx: dict, linhas: list[Linha]) -> dict:
+    """O processo padrão do fake, com o produto do enquadramento."""
+    produto = ctx.get("enquadramento", {}).get("produto") or "produto"
+    (processo,) = _processos({**ctx, "produto": produto, "requisitos": []}, linhas)["processos"]
+    processo["titulo"] = f"Como entendi o fluxo de {produto}"
+    return {
+        "legenda": f"Fluxo de {produto} como entendi até aqui. Corrija o que estiver errado.",
+        "processo": processo,
+    }
+
+
 def _entrevistar(ctx: dict, linhas: list[Linha]) -> dict:
     """Segue o roteiro, uma pergunta por fala; depois dele, ou quando a pessoa diz que basta, propõe encerrar."""
     da_pessoa = [h["texto"] for h in ctx.get("historico", []) if h["de"] == "pessoa"]
@@ -497,5 +508,6 @@ _TAREFAS: dict[str, Callable[[dict, list[Linha]], dict]] = {
     "avaliar_impacto": _avaliar_impacto,
     "enquadrar": _enquadrar,
     "entrevistar": _entrevistar,
+    "ilustrar": _ilustrar,
     "teste_conexao": lambda ctx, linhas: {"ok": True},
 }

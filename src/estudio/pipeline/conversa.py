@@ -29,7 +29,8 @@ from estudio.domain.models import (
 )
 from estudio.domain.states import CONVERSA, TransicaoInvalida
 from estudio.llm import LLM, gerar_validado
-from estudio.pipeline.tarefas import SaidaEntrevistar
+from estudio.pipeline.analisar import Renderizador
+from estudio.pipeline.tarefas import SaidaEntrevistar, SaidaIlustrar
 from estudio.prompts import carregar, montar_usuario
 
 C = StatusConversa
@@ -174,17 +175,38 @@ def enquadrar(
     return gerar_validado(llm, "enquadrar", prompt.texto, montar_usuario(contexto), Enquadramento)
 
 
-def entrevistar(llm: LLM, c: Conversa, projeto: Projeto, *, dominio: str) -> SaidaEntrevistar:
+def _contexto_da_conversa(c: Conversa, projeto: Projeto) -> dict:
     enquadramento = c.enquadramento
-    contexto = {
+    return {
         "intencao": c.intencao,
         "enquadramento": enquadramento.model_dump(mode="json") if enquadramento else {},
         "projeto": _projeto(projeto),
         "historico": historico(c),
         "levantado": c.levantado,
     }
+
+
+def entrevistar(llm: LLM, c: Conversa, projeto: Projeto, *, dominio: str) -> SaidaEntrevistar:
     prompt = carregar("entrevistar", dominio)
-    return gerar_validado(llm, "entrevistar", prompt.texto, montar_usuario(contexto), SaidaEntrevistar)
+    usuario = montar_usuario(_contexto_da_conversa(c, projeto))
+    return gerar_validado(llm, "entrevistar", prompt.texto, usuario, SaidaEntrevistar)
+
+
+def ilustrar(
+    llm: LLM, c: Conversa, projeto: Projeto, renderizar: Renderizador, *, dominio: str
+) -> SaidaIlustrar:
+    """O modelo do diagrama passa pelo pydantic e pelo desenho, com o verificador de layout: um erro volta ao LLM
+    numa nova tentativa."""
+    prompt = carregar("ilustrar", dominio)
+    usuario = montar_usuario(_contexto_da_conversa(c, projeto))
+    return gerar_validado(
+        llm,
+        "ilustrar",
+        prompt.texto,
+        usuario,
+        SaidaIlustrar,
+        verificar=lambda s: list(renderizar(s.diagrama).erros),
+    )
 
 
 def transcricao_da_conversa(

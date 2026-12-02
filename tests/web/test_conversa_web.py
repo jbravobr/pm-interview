@@ -160,3 +160,23 @@ def test_entrevista_criada_pelo_formulario_tambem_abre_a_conversa(nav: Navegador
     ws = app.state.estudio.workspace("credito-pj")
     assert ws.ler_entrevista("ENT-0001").status is StatusEntrevista.EM_ENTREVISTA
     assert "Proponho este enquadramento" in unescape(nav.get(CONVERSA).text)
+
+
+def test_ilustracao_pedida_aparece_no_chat_com_o_visor_de_diagramas(nav: Navegador, app):
+    nav.entrar("ana")
+    _ate_elicitar(nav, app)
+    nav.post(f"{CONVERSA}/falas", data={"texto": FALAS[0]}, follow_redirects=False)
+    _esperar(app)
+    html = unescape(nav.get(CONVERSA).text)
+    assert "O entrevistador sugere um diagrama" in html and f'action="{CONVERSA}/ilustrar"' in html
+
+    assert nav.post(f"{CONVERSA}/ilustrar", follow_redirects=False).status_code == 303
+    _esperar(app)
+    html = unescape(nav.get(CONVERSA).text)
+    assert 'id="visor"' in html and f'data-fonte="{CONVERSA}/ilustracoes/1/fonte"' in html
+    assert 'data-notacao="bpmn"' in html and "/static/js/diagrama.js" in html
+    fonte = nav.get(f"{CONVERSA}/ilustracoes/1/fonte")
+    assert fonte.status_code == 200 and fonte.headers["content-type"].startswith("application/xml")
+    assert "<bpmn:definitions" in fonte.text or "<definitions" in fonte.text
+    assert nav.get(f"{CONVERSA}/ilustracoes/2/fonte").status_code == 404
+    assert app.state.estudio.workspace("credito-pj").listar_diagramas() == []

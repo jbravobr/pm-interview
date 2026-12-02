@@ -3,26 +3,32 @@
 import threading
 
 import pytest
+from pydantic import ValidationError
 
 from estudio.connectors import Conectores
 from estudio.connectors.fake import RastreadorFake, WikiFake
+from estudio.diagrams import renderizar
+from estudio.diagrams.exemplos import capital_de_giro, workflow_proposta_credito
 from estudio.domain.models import (
     Enquadramento,
     Fonte,
     Papel,
+    ProcessoBPMN,
     Requisito,
     Segmento,
     StatusConversa,
     StatusEntrevista,
+    TurnoIlustracao,
     TurnoPergunta,
     TurnoProposta,
     Usuario,
 )
 from estudio.domain.states import TransicaoInvalida
-from estudio.llm import ErroProvedor
+from estudio.llm import ErroProvedor, SaidaInvalida
 from estudio.llm.fake import LLMFake
 from estudio.pipeline.conversa import transcricao_da_conversa
 from estudio.pipeline.fontes import verificar_requisitos
+from estudio.pipeline.tarefas import SaidaIlustrar
 from estudio.servicos import AcessoNegado, Estudio
 from estudio.store.conversas import ConversaAdulterada
 from estudio.tarefas import FalhaTarefa, FilaTurnos, SituacaoTurno
@@ -309,3 +315,90 @@ def test_conversa_que_nao_confere_com_a_auditoria_nao_e_analisada(estudio, ana, 
     ws = estudio.workspace(pid)
     assert ws.head() == head and ws.ler_entrevista(ent).status is StatusEntrevista.EM_ENTREVISTA
     assert estudio.llm.chamadas.count("requisitos") == 0
+
+
+# ---------- ilustração: diagrama durante a conversa, nunca artefato nem fonte ----------
+
+
+def test_ilustracao_fica_na_conversa_e_nao_vira_artefato_nem_fonte(estudio, ana, pid):
+    ent = _elicitando(estudio, ana, pid)
+    estudio.falar(ana, pid, ent, FALAS[0])
+    sugestao = estudio.responder_conversa(ana, pid, ent)
+    assert sugestao.ilustrar
+    turno = estudio.ilustrar_conversa(ana, pid, ent)
+    assert isinstance(turno, TurnoIlustracao) and isinstance(turno.diagrama, ProcessoBPMN)
+    ws = estudio.workspace(pid)
+    assert ws.listar_diagramas() == []
+    c = estudio.conversa(pid, ent)
+    assert c.ilustracoes == [turno] and not c.aguardando
+    for texto in FALAS[1:]:
+        estudio.falar(ana, pid, ent, texto)
+        estudio.responder_conversa(ana, pid, ent)
+    estudio.encerrar_conversa(ana, pid, ent)
+    r = estudio.analisar_conversa(ana, pid, ent).resultado
+    (trn,) = ws.listar_transcricoes(ent)
+    assert all(turno.legenda not in s.texto for s in trn.segmentos)
+    da_analise = {d.id for d in (*r.processos, *r.sequencias, *r.workflows, *r.jornadas)}
+    assert {d.id for d in ws.listar_diagramas()} == da_analise
+    assert turno.diagrama.titulo not in {d.titulo for d in ws.listar_diagramas()}
+
+
+def test_aprovador_nao_pede_ilustracao(estudio, ana, pid):
+    ent = _elicitando(estudio, ana, pid)
+    with pytest.raises(TransicaoInvalida, match="não podem disparar"):
+        estudio.ilustrar_conversa(CARLA, pid, ent)
+
+
+def test_saida_da_ilustracao_tem_exatamente_um_diagrama():
+    processo = _processo_valido()
+    with pytest.raises(ValidationError, match="exatamente um"):
+        SaidaIlustrar(legenda="Dois diagramas", processo=processo, workflow=workflow_proposta_credito())
+    with pytest.raises(ValidationError, match="exatamente um"):
+        SaidaIlustrar(legenda="Nenhum diagrama")
+    assert SaidaIlustrar(legenda="Um só", processo=processo).diagrama == processo
+
+
+def _processo_valido() -> ProcessoBPMN:
+    return capital_de_giro()
+
+
+class LLMComDiagramaRuim(LLMFake):
+    """Na primeira chamada de `ilustrar`, um fluxo aponta para um nó que não existe; na segunda, corrige."""
+
+    def __init__(self, corrige: bool) -> None:
+        super().__init__()
+        self.corrige = corrige
+        self.pedidos: list[str] = []
+
+    def gerar_json(self, tarefa, sistema, usuario, schema):
+        r = super().gerar_json(tarefa, sistema, usuario, schema)
+        if tarefa != "ilustrar":
+            return r
+        self.pedidos.append(usuario)
+        if len(self.pedidos) == 1 or not self.corrige:
+            processo = r.dados["processo"]
+            processo["fluxos"] = [*processo["fluxos"], {"id": "fx", "origem": "n1", "destino": "nao_existe"}]
+        return r
+
+
+@pytest.mark.parametrize("corrige", [True, False])
+def test_modelo_invalido_volta_com_os_erros_do_desenho(tmp_path, ana, corrige):
+    estudio = Estudio(
+        tmp_path,
+        LLMComDiagramaRuim(corrige),
+        renderizar,
+        Conectores([], RastreadorFake(), WikiFake()),
+        dominio="bancario",
+        relogio=lambda: AGORA,
+    )
+    pid = estudio.criar_projeto(
+        ana, nome="Crédito PJ", descricao="x", segmento=Segmento.PJ, produtos=["capital de giro"]
+    ).id
+    ent = _elicitando(estudio, ana, pid)
+    if corrige:
+        assert isinstance(estudio.ilustrar_conversa(ana, pid, ent), TurnoIlustracao)
+        assert "nao_existe" in estudio.llm.pedidos[1] and "Erros de validação" in estudio.llm.pedidos[1]
+    else:
+        with pytest.raises(SaidaInvalida):
+            estudio.ilustrar_conversa(ana, pid, ent)
+        assert estudio.conversa(pid, ent).ilustracoes == []

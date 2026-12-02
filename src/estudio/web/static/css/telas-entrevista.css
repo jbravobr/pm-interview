@@ -373,3 +373,6 @@ fieldset.sem-borda { border: 0; padding: 0; margin: 0; background: none; }
 .levantado { margin: 0; padding-left: 1.2rem; display: grid; gap: var(--e-2); overflow-wrap: anywhere; }
 .conversa-lado { display: grid; gap: var(--e-4); align-content: start; }
 .conversa-lado .cartao { margin: 0; }
+.conversa-ilustrar { display: grid; gap: var(--e-2); justify-items: start; }
+.conversa-ilustrar .nota { margin: 0; display: flex; align-items: center; gap: .35rem; }
+.visor-conversa .visor { height: 60vh; }
