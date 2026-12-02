@@ -106,6 +106,7 @@ from estudio.pipeline.questionamento import (
     PerguntaFechada,
     Progresso,
     Rodada,
+    Transicao,
     alterar,
     base_da_adocao,
     bloqueios,
@@ -732,16 +733,21 @@ class Estudio:
         w: Workspace,
         usuario: Usuario,
         entrevista_id: str,
-        revisados: Sequence[tuple[str, str, str, str]],
+        revisados: Sequence[Transicao],
     ) -> None:
-        for requisito, de, para, decisao in revisados:
+        for t in revisados:
             self._registrar(
                 w,
                 usuario,
                 "requisito.revisado",
                 entrevista_id=entrevista_id,
-                alvo=requisito,
-                detalhes={"evento": "revisar", "de": de, "para": para, "decisao_id": decisao},
+                alvo=t.requisito,
+                detalhes={
+                    "evento": t.evento,
+                    "de": t.de.value,
+                    "para": t.para.value,
+                    "decisao_id": t.decisao,
+                },
             )
 
     def _devolver_donas_aceitas(
@@ -1544,7 +1550,7 @@ class Estudio:
             decisoes = []
             itens: dict[str, Requisito | Diagrama] = {}
             termos: list[TermoGlossario] = []
-            revisados: list[tuple[str, str, str, str]] = []
+            revisados: list[Transicao] = []
             vistas = {pid: self.pendentes.aplicar(projeto_id, perguntas[pid]) for pid in respostas}
             com_rascunho = {pid: p.rascunho for pid, p in vistas.items() if p.rascunho}
             reabertas_antes = [pid for pid in respostas if perguntas[pid].historico]
@@ -1618,7 +1624,7 @@ class Estudio:
                     if d.substitui:
                         self._registrar_substituida(w, usuario, entrevista_id, d)
                 self._registrar_revisados(w, usuario, entrevista_id, revisados)
-                self._devolver_donas_aceitas(w, usuario, entrevista_id, [r[0] for r in revisados])
+                self._devolver_donas_aceitas(w, usuario, entrevista_id, [t.requisito for t in revisados])
                 for origem, impacto in impactos:
                     self._registrar_impacto(w, usuario, entrevista_id, origem, impacto, "resposta")
                 self._registrar_cascata(w, usuario, entrevista_id, cascata, novas)
@@ -1641,7 +1647,7 @@ class Estudio:
         substituida: Decisao | None,
         itens: dict[str, Requisito | Diagrama],
         numerar: Numerador,
-    ) -> tuple[list[TermoGlossario], list[tuple[str, str, str, str]]]:
+    ) -> tuple[list[TermoGlossario], list[Transicao]]:
         if (sugestao := pergunta.rnf_sugerido) is not None:
             entrevista = ws.ler_entrevista(pergunta.entrevista_id)
             return [], self._materializar(
@@ -1667,7 +1673,7 @@ class Estudio:
             if isinstance(r, Requisito) and r.status in REVISAR_NA_ALTERACAO and (r != a or revogado):
                 novo = REQUISITO.disparar(r.status, "revisar", usuario.papeis)
                 itens[r.id] = r.model_copy(update={"status": novo})
-                revisados.append((r.id, r.status.value, novo.value, decisao.id))
+                revisados.append(Transicao(r.id, "revisar", r.status, novo, decisao.id))
         return inc.glossario, revisados
 
     def _materializar(
@@ -1681,7 +1687,7 @@ class Estudio:
         substituida: Decisao | None,
         itens: dict[str, Requisito | Diagrama],
         numerar: Numerador,
-    ) -> list[tuple[str, str, str, str]]:
+    ) -> list[Transicao]:
         vivo = next(
             (
                 r
@@ -1692,7 +1698,7 @@ class Estudio:
             ),
             None,
         )
-        rnf, eventos = materializar_rnf(
+        rnf, transicao = materializar_rnf(
             rnf_adotado(base_da_adocao(sugestao, vivo), decisao, llm, dominio=self.dominio),
             decisao,
             vivo,
@@ -1703,9 +1709,7 @@ class Estudio:
         if rnf is None:
             return []
         itens[rnf.id] = rnf
-        if eventos == ["revisar"]:
-            return [(rnf.id, StatusRequisito.APROVADO.value, rnf.status.value, decisao.id)]
-        return []
+        return [transicao] if transicao is not None and transicao.evento == "revisar" else []
 
     def _salvar_itens(self, w: Workspace, itens: Mapping[str, Requisito | Diagrama]) -> None:
         for item in itens.values():
@@ -1924,14 +1928,14 @@ class Estudio:
                 if anterior:
                     self._registrar_substituida(w, usuario, av.entrevista_id, decisao)
                 self._registrar_revisados(w, usuario, av.entrevista_id, revisados)
-                self._devolver_donas_aceitas(w, usuario, av.entrevista_id, [r[0] for r in revisados])
+                self._devolver_donas_aceitas(w, usuario, av.entrevista_id, [t.requisito for t in revisados])
                 self._registrar_cascata(w, usuario, av.entrevista_id, cascata, novas)
                 self._registrar_resolvidas(w, usuario, av.entrevista_id, cascata.perguntas, lista)
                 if rodada:
                     self._registrar_rodada(w, usuario, av.entrevista_id, rodada)
         with self._memoria:
             self._avaliacoes.pop(token, None)
-        return ResultadoAlteracao(alterada, decisao, cascata, novas, [r[0] for r in revisados], rodada)
+        return ResultadoAlteracao(alterada, decisao, cascata, novas, [t.requisito for t in revisados], rodada)
 
     def alterar_resposta(
         self, usuario: Usuario, projeto_id: str, pergunta_id: str, nova_resposta: str, motivo: str

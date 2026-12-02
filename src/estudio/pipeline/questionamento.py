@@ -11,6 +11,7 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from typing import Literal, NamedTuple
 
 from estudio.connectors import FalhaFonte, FonteConhecimento, buscar_em_todas
 from estudio.domain.models import (
@@ -490,6 +491,14 @@ def incorporar(
     return Incorporacao(novos_requisitos, novos_diagramas, glossario, ignorados)
 
 
+class Transicao(NamedTuple):
+    requisito: str
+    evento: Literal["revisar", "rejeitar"]
+    de: StatusRequisito
+    para: StatusRequisito
+    decisao: str
+
+
 CONTEUDO_RNF = frozenset({"titulo", "descricao", "criterios_aceite", "prioridade", "ator"})
 
 
@@ -524,9 +533,9 @@ def materializar_rnf(
     entrevista: Entrevista,
     novo_id: Callable[[], str],
     papeis: frozenset[Papel],
-) -> tuple[Requisito | None, list[str]]:
+) -> tuple[Requisito | None, Transicao | None]:
     if vivo is None and adotado is None:
-        return None, []
+        return None, None
     if vivo is None:
         return Requisito(
             **adotado.model_dump(exclude={"motivo", "motivado_por"}),
@@ -535,10 +544,12 @@ def materializar_rnf(
             segmento=entrevista.segmento,
             produto=entrevista.produto,
             decisoes=[decisao.id],
-        ), []
+        ), None
     conteudo = {} if adotado is None else adotado.model_dump(include=CONTEUDO_RNF)
     muda = adotado is None or any(getattr(vivo, c) != v for c, v in conteudo.items())
-    eventos = ["revisar"] if vivo.status is StatusRequisito.APROVADO and muda else []
+    eventos: list[Literal["revisar", "rejeitar"]] = (
+        ["revisar"] if vivo.status is StatusRequisito.APROVADO and muda else []
+    )
     if adotado is None:
         eventos.append("rejeitar")
     status = vivo.status
@@ -552,7 +563,7 @@ def materializar_rnf(
             "decisoes": list(dict.fromkeys([*vivo.decisoes, decisao.id])),
         }
     )
-    return novo, eventos
+    return novo, Transicao(vivo.id, eventos[-1], vivo.status, status, decisao.id) if eventos else None
 
 
 def questionario_md(rodada: Rodada, entrevista: Entrevista, *, de: str, para: str) -> str:
