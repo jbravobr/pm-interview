@@ -55,6 +55,7 @@ _TEMAS = {
     "WFL": "Ciclos de vida",
     "JOR": "Jornadas",
 }
+TEMA_RNF_SUGERIDO = "RNF sugeridos pelo modelo"
 _DIAGRAMAS = {
     "processos": ProcessoBPMN,
     "sequencias": DiagramaSequencia,
@@ -559,7 +560,8 @@ def questionario_md(rodada: Rodada, entrevista: Entrevista, *, de: str, para: st
     temas: dict[str, list[tuple[int, Pergunta]]] = {}
     for i, p in enumerate(rodada.perguntas, start=1):
         prefixo = p.afeta[0].split("-")[0] if p.afeta else ""
-        temas.setdefault(_TEMAS.get(prefixo, "Geral"), []).append((i, p))
+        tema = TEMA_RNF_SUGERIDO if p.rnf_sugerido else _TEMAS.get(prefixo, "Geral")
+        temas.setdefault(tema, []).append((i, p))
     linhas = [
         f"# Questionário — {entrevista.titulo} — rodada {rodada.numero:02d}",
         "",

@@ -88,6 +88,7 @@
           <div class="pergunta-meta">
             {{ id_artefato(p.id, base ~ "/arvore?no=" ~ p.id ~ "#painel") }}
             {{ selo(rotulo(p.natureza), "plano", icone_de(p.natureza)) }}
+            {% if p.rnf_sugerido %}{{ selo("Sugerido pelo modelo", "roxo", "sparkles") }}{% endif %}
             {% if p.reaberta_por %}{{ selo("Reaberta", "alerta", "rotate-ccw") }}{% endif %}
           </div>
           {% if p.reaberta_por %}<div class="aviso aviso-alerta">{{ ic("rotate-ccw") }}<p>Reaberta pela alteração de <a href="{{ base }}/arvore?no={{ p.reaberta_por }}#painel">{{ p.reaberta_por }}</a>. {% if p.historico %}Resposta anterior: “{{ p.historico[-1].resposta }}”. Por quê: {{ p.historico[-1].motivo.split(": ", 1)[-1] }}{% endif %}</p></div>{% endif %}
@@ -122,7 +123,7 @@
     {% for p in da_rodada %}
     <li class="pergunta-cartao{% if p.status.value != 'aberta' %} respondida{% endif %}" id="{{ p.id }}">
       <div class="pergunta-legenda"><span class="pergunta-numero" aria-hidden="true">{{ loop.index }}</span><span class="pergunta-titulo">{{ p.titulo }}</span></div>
-      <div class="pergunta-meta">{{ id_artefato(p.id, base ~ "/arvore?no=" ~ p.id ~ "#painel") }} {{ selo_status(p.status) }}</div>
+      <div class="pergunta-meta">{{ id_artefato(p.id, base ~ "/arvore?no=" ~ p.id ~ "#painel") }} {{ selo_status(p.status) }}{% if p.rnf_sugerido %} {{ selo("Sugerido pelo modelo", "roxo", "sparkles") }}{% endif %}</div>
       {{ ent.recomendacao(p.recomendacao) }}
     </li>
     {% endfor %}

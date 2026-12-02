@@ -82,6 +82,8 @@ def nao_funcionais(
 ) -> Response:
     ws = estudio.workspace(projeto_id)
     rnfs = [r for r in ws.listar_requisitos() if r.tipo is TipoRequisito.NAO_FUNCIONAL]
+    de_sugestao = {p.id for p in ws.listar_perguntas() if p.rnf_sugerido}
+    adotantes = {d.id for d in ws.listar_decisoes() if d.pergunta_id in de_sugestao}
     grupos = [
         (categoria, [(r, metrica(r)) for r in rnfs if r.categoria_rnf is categoria])
         for categoria in CategoriaRNF
@@ -95,6 +97,7 @@ def nao_funcionais(
             "grupos": [(c, itens) for c, itens in grupos if itens],
             "total": len(rnfs),
             "sem_metrica": sum(1 for r in rnfs if metrica(r) is None),
+            "sugeridos": {r.id for r in rnfs if adotantes & set(r.decisoes)},
             "entrevista_de": _entrevista_de(ws),
             "passos": passos_gherkin,
         },
