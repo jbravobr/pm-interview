@@ -29,7 +29,7 @@ from estudio.pipeline.tarefas import SaidaEntrevistar, SaidaIlustrar
 from estudio.prompts import carregar, montar_usuario
 
 C = StatusConversa
-_DA_PESSOA = (TurnoAbertura, TurnoEnquadramento, TurnoFala)
+_PEDEM_RESPOSTA = (TurnoAbertura, TurnoEnquadramento, TurnoFala)
 
 
 class TurnoForaDeOrdem(TransicaoInvalida):
@@ -47,7 +47,7 @@ class Conversa:
     @property
     def aguardando(self) -> bool:
         ultimo = next((t for t in reversed(self.turnos) if not isinstance(t, TurnoIlustracao)), None)
-        return isinstance(ultimo, _DA_PESSOA)
+        return isinstance(ultimo, _PEDEM_RESPOSTA)
 
     @property
     def intencao(self) -> str:
@@ -80,6 +80,10 @@ class Conversa:
             and self.ultima_pergunta is not None
             and self.ultima_pergunta.basta
         )
+
+    @property
+    def falas_da_pessoa(self) -> list[TurnoAbertura | TurnoFala]:
+        return [t for t in self.turnos if isinstance(t, TurnoAbertura | TurnoFala)]
 
     @property
     def ilustravel(self) -> bool:
@@ -212,7 +216,7 @@ def ilustrar(
 def transcricao_da_conversa(
     c: Conversa, transcricao_id: str, entrevista_id: str, carregada_por: str, carregada_em: datetime
 ) -> Transcricao:
-    falas = [t for t in c.turnos if isinstance(t, TurnoAbertura | TurnoFala)]
+    falas = c.falas_da_pessoa
     return Transcricao(
         id=transcricao_id,
         entrevista_id=entrevista_id,
