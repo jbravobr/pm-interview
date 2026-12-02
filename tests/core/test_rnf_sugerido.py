@@ -64,32 +64,36 @@ class LLMQueSugereNasPerguntas(LLMFake):
     def gerar_json(self, tarefa, sistema, usuario, schema):
         resposta = super().gerar_json(tarefa, sistema, usuario, schema)
         if tarefa == "perguntas":
+            self.schema = schema
             for p in resposta.dados["perguntas"]:
-                if p["natureza"] == "decisao":
-                    p["rnf_sugerido"] = SUGESTAO
+                p["rnf_sugerido"] = SUGESTAO
         return resposta
 
 
 def test_rnf_sugerido_nas_perguntas_do_llm_nao_passa_da_fronteira():
     e, t = _entrevista_e_transcricao()
-    bruto = executar_tarefas(e, [t], LLMQueSugereNasPerguntas(), dominio="bancario")
-    assert any(p.natureza is NaturezaPergunta.DECISAO for p in bruto.perguntas)
+    llm = LLMQueSugereNasPerguntas()
+    bruto = executar_tarefas(e, [t], llm, dominio="bancario")
+    assert {p.natureza for p in bruto.perguntas} >= {NaturezaPergunta.DECISAO, NaturezaPergunta.FATO}
     assert [p.rnf_sugerido for p in bruto.perguntas] == [None] * len(bruto.perguntas)
+    assert "rnf_sugerido" not in str(llm.schema)
 
 
-def test_rnf_sugerido_nas_perguntas_novas_do_impacto_nao_passa_da_fronteira():
+@pytest.mark.parametrize("natureza", ["decisao", "fato"])
+def test_rnf_sugerido_nas_perguntas_novas_do_impacto_nao_passa_da_fronteira(natureza):
     class NovaComSugestao:
         info = LLMFake().info
 
         def gerar_json(self, tarefa, sistema, usuario, schema):
-            nova = _pergunta(rnf_sugerido=SUGESTAO).model_dump(mode="json")
+            self.schema = schema
+            nova = {**_pergunta().model_dump(mode="json"), "natureza": natureza, "rnf_sugerido": SUGESTAO}
             uso = UsoLLM(provedor="teste", modelo="teste", tarefa=tarefa, prompt_versao="")
             return RespostaLLM({"veredictos": [], "novas_perguntas": [nova]}, uso)
 
-    imp = avaliar_impacto(
-        Alteracao(_pergunta(), "a", "b", "m"), [], [], [], NovaComSugestao(), dominio="bancario"
-    )
+    llm = NovaComSugestao()
+    imp = avaliar_impacto(Alteracao(_pergunta(), "a", "b", "m"), [], [], [], llm, dominio="bancario")
     assert [n.rnf_sugerido for n in imp.novas] == [None]
+    assert "rnf_sugerido" not in str(llm.schema)
 
 
 def test_fake_sugere_ate_duas_categorias_ausentes_motivadas_pelo_primeiro_rf():

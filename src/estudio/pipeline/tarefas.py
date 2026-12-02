@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from pydantic import Field, model_validator
+from pydantic import Field, field_validator, model_validator
 
 from estudio.domain.models import (
     DiagramaSequencia,
@@ -40,8 +40,16 @@ class SaidaJornadas(Modelo):
     jornadas: list[Jornada]
 
 
+def _sem_rnf_sugerido(perguntas: object) -> object:
+    if not isinstance(perguntas, list):
+        return perguntas
+    return [{k: v for k, v in p.items() if k != "rnf_sugerido"} if isinstance(p, dict) else p for p in perguntas]
+
+
 class SaidaPerguntas(Modelo):
     perguntas: list[Pergunta]
+
+    _tira_rnf_sugerido = field_validator("perguntas", mode="before")(_sem_rnf_sugerido)
 
 
 class SaidaSugerirRNF(Modelo):
@@ -75,6 +83,8 @@ class SaidaIncorporacao(Modelo):
 class SaidaAvaliacaoImpacto(Modelo):
     veredictos: list[VeredictoImpacto] = Field(default_factory=list)
     novas_perguntas: list[Pergunta] = Field(default_factory=list)
+
+    _tira_rnf_sugerido = field_validator("novas_perguntas", mode="before")(_sem_rnf_sugerido)
 
 
 class SaidaEntrevistar(Modelo):

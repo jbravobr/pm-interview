@@ -12,6 +12,7 @@ from enum import StrEnum
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic.json_schema import SkipJsonSchema
 
 Id = Annotated[str, Field(pattern=r"^[A-Z]{2,5}-\d{4}$")]
 TAG_ACEITE = r"^aceite/(ENT-\d{4})(?:-([2-9]|[1-9]\d{1,3}))?$"
@@ -503,7 +504,7 @@ class Pergunta(Modelo):
     rascunho: str | None = None  # resposta em edição, salva sem enviar (pausa e retomada)
     rascunho_por: str | None = None
     rascunho_em: datetime | None = None
-    rnf_sugerido: RNFSugerido | None = None
+    rnf_sugerido: SkipJsonSchema[RNFSugerido | None] = None
 
     @model_validator(mode="after")
     def _sugestao_e_decisao(self) -> Pergunta:
