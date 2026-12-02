@@ -878,3 +878,24 @@ def test_resposta_pedida_entre_o_turno_e_a_conversa_mostra_espera_e_nao_falta_de
     assert FALAS[0] in html
     assert "O entrevistador não respondeu" not in html and "data-esperando" in html
     assert f'action="{CONVERSA}/responder"' not in html
+
+
+def test_so_a_pagina_de_quem_pode_descartar_le_a_versao_na_auditoria(app, monkeypatch):
+    ana, admin = Navegador(TestClient(app)), Navegador(TestClient(app))
+    ana.entrar("ana")
+    _ate_elicitar(ana, app)
+    admin.entrar("admin")
+    estudio = app.state.estudio
+    ler, leituras = type(estudio).versao_registrada, []
+
+    def contar(self, projeto_id, entrevista_id):
+        leituras.append(entrevista_id)
+        return ler(self, projeto_id, entrevista_id)
+
+    monkeypatch.setattr(type(estudio), "versao_registrada", contar)
+    ana.get(CONVERSA)
+    ana.get(f"{CONVERSA}?formato=json")
+    admin.get(f"{CONVERSA}?formato=json")
+    assert leituras == []
+    admin.get(CONVERSA)
+    assert leituras == ["ENT-0001"]

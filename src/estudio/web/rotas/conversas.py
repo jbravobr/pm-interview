@@ -177,7 +177,12 @@ def conversa(
     ent = ws.ler_entrevista(entrevista_id)
     chave = _chave(projeto_id, entrevista_id)
     turno = request.app.state.conversas.estado(chave)
-    versao_registrada = _versao_registrada(estudio, projeto_id, entrevista_id)
+    pode_descartar_agora = "descartar_conversa" in ENTREVISTA.eventos(ent.status, usuario.papeis)
+    versao_registrada = (
+        _versao_registrada(estudio, projeto_id, entrevista_id)
+        if formato is None and pode_descartar_agora
+        else ""
+    )
     try:
         c, ilegivel = estudio.conversa(projeto_id, entrevista_id), None
     except ConversaIlegivel as e:
@@ -191,9 +196,7 @@ def conversa(
     livre = vez.situacao is Situacao.LIVRE
     numero = min(ilustracao or len(c.ilustracoes), len(c.ilustracoes))
     escolhida = c.ilustracoes[numero - 1] if numero else None
-    pode_descartar = vez.situacao is not Situacao.OCUPADO and "descartar_conversa" in ENTREVISTA.eventos(
-        ent.status, usuario.papeis
-    )
+    pode_descartar = vez.situacao is not Situacao.OCUPADO and pode_descartar_agora
     return pagina(
         request,
         "conversa.html",
