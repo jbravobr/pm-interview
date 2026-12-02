@@ -7,8 +7,11 @@ from estudio.domain.models import (
     Fonte,
     NaturezaPergunta,
     Papel,
+    Pergunta,
     Requisito,
+    RNFSugerido,
     StatusEntrevista,
+    StatusPergunta,
     StatusRequisito,
     Usuario,
 )
@@ -16,14 +19,15 @@ from estudio.domain.states import TransicaoInvalida
 from estudio.llm import RespostaLLM
 from estudio.llm.fake import LLMFake
 from estudio.pipeline.analisar import consolidar, executar_tarefas
-from estudio.pipeline.questionamento import fronteira
+from estudio.pipeline.questionamento import fronteira, pergunta_de_rnf
 from estudio.prompts import carregar, ler_usuario
-from estudio.servicos import AcessoNegado, Estudio, vigentes_da_cadeia
+from estudio.servicos import AcessoNegado, Estudio, recusadas_da_cadeia, vigentes_da_cadeia
 
 from .conftest import rejeitar_conflitos, renderizar_falso
 from .test_alteracao import Relogio, _reaceitar
 from .test_analisar import _entrevista_e_transcricao
 from .test_conversa_servicos import ENQ, FALAS, INTENCAO
+from .test_rnf_sugerido import SUGESTAO
 
 DORA = Usuario(login="dora", nome="Dora Lima", papeis=frozenset({Papel.AREA}))
 FALAS_FORA = (
@@ -361,3 +365,64 @@ def test_ciclo_novo_que_muda_requisito_aceito_o_revisa_e_a_dona_passa_por_novo_a
     assert rid in _reaceitar(estudio, aprovador, area, projeto, aceita, ws).aprovados
     assert ws.ler_requisito(rid).status is StatusRequisito.APROVADO
     assert ws.ler_entrevista(aceita).status is StatusEntrevista.ACEITA
+
+
+def _sugerida(pid, eid, categoria, status, decisao) -> Pergunta:
+    return pergunta_de_rnf(
+        pid, eid, RNFSugerido.model_validate({**SUGESTAO, "categoria_rnf": categoria}), []
+    ).model_copy(update={"status": status, "decisao_id": decisao})
+
+
+def test_recusadas_da_cadeia_sao_as_sugestoes_respondidas_sem_rnf_vivo():
+    e1, e2, e3 = (
+        _ent("ENT-0001", "TRN-0001"),
+        _ent("ENT-0002", "TRN-0002", "ENT-0001"),
+        _ent("ENT-0003", "TRN-0003", "ENT-0002"),
+    )
+    fora = _ent("ENT-0004", "TRN-0004")
+    R = StatusPergunta.RESPONDIDA
+    perguntas = [
+        _sugerida("PRG-0001", "ENT-0001", "desempenho", R, "DEC-0001"),
+        _sugerida("PRG-0002", "ENT-0002", "seguranca", R, "DEC-0002"),
+        _sugerida("PRG-0003", "ENT-0001", "privacidade", R, "DEC-0003"),
+        _sugerida("PRG-0004", "ENT-0004", "usabilidade", R, "DEC-0004"),
+        _sugerida("PRG-0005", "ENT-0001", "acessibilidade", StatusPergunta.ABERTA, None),
+    ]
+    rnf = {"tipo": "nao_funcional", "fontes": [], "categoria_rnf": "desempenho"}
+    requisitos = [
+        _req("RNF-0001", "TRN-0001").model_copy(update={**rnf, "decisoes": ["DEC-0001"]}),
+        _req("RNF-0002", "TRN-0001", status=StatusRequisito.REJEITADO).model_copy(
+            update={**rnf, "decisoes": ["DEC-0003"]}
+        ),
+    ]
+
+    recusadas = recusadas_da_cadeia(e3, [e1, e2, e3, fora], perguntas, requisitos)
+
+    assert [s.categoria_rnf.value for s in recusadas] == ["seguranca", "privacidade"]
+
+
+def test_ciclo_novo_nao_repete_rnf_vigente_nem_sugestao_recusada_na_cadeia(
+    estudio, llm, ana, area, aprovador, projeto
+):
+    ws = estudio.workspace(projeto)
+    ent = _analisada_por_chat(estudio, ana, projeto)
+    estudio.iniciar_questionamento(area, projeto, ent)
+    while abertas := fronteira(ws.listar_perguntas(ent)):
+        sugeridas = [p.id for p in abertas if p.rnf_sugerido]
+        respostas = {p.id: "sim" for p in abertas} | ({sugeridas[1]: "2"} if sugeridas else {})
+        estudio.responder_perguntas(area, projeto, ent, respostas)
+    adotada, recusada = (ws.ler_pergunta(s).rnf_sugerido for s in sugeridas)
+    rejeitar_conflitos(estudio, area, projeto, ent)
+    estudio.confirmar_entendimento(area, projeto, ent)
+    estudio.aceitar(aprovador, projeto, ent)
+    (rnf,) = [r for r in ws.listar_requisitos() if not r.fontes]
+    assert rnf.status is StatusRequisito.APROVADO and rnf.categoria_rnf is adotada.categoria_rnf
+    llm.contextos.clear()
+
+    ciclo = _analisada_por_chat(estudio, ana, projeto, FALAS_CICLO, ciclo_de=ent)
+
+    (ctx,) = [c for t, c in llm.contextos if t == "sugerir_rnf"]
+    assert [r["id"] for r in ctx["rnf_vigentes"]] == [rnf.id]
+    assert ctx["recusadas"] == [recusada.model_dump(mode="json")]
+    do_ciclo = {p.rnf_sugerido.categoria_rnf for p in ws.listar_perguntas(ciclo) if p.rnf_sugerido}
+    assert do_ciclo and not do_ciclo & {adotada.categoria_rnf, recusada.categoria_rnf}

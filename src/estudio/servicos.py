@@ -50,6 +50,7 @@ from estudio.domain.models import (
     StatusPergunta,
     StatusRequisito,
     TermoGlossario,
+    TipoRequisito,
     Transcricao,
     Turno,
     TurnoAbertura,
@@ -512,6 +513,24 @@ def vigentes_da_cadeia(
         r
         for r in requisitos
         if r.status is StatusRequisito.APROVADO and entrevista_dona(r, *origens) in anteriores
+    ]
+
+
+def recusadas_da_cadeia(
+    entrevista: Entrevista,
+    entrevistas: Iterable[Entrevista],
+    perguntas: Iterable[Pergunta],
+    requisitos: Iterable[Requisito],
+) -> list[RNFSugerido]:
+    anteriores = set(cadeia(entrevista, entrevistas))
+    adotadas = {d for r in requisitos if r.status is not StatusRequisito.REJEITADO for d in r.decisoes}
+    return [
+        p.rnf_sugerido
+        for p in perguntas
+        if p.rnf_sugerido is not None
+        and p.entrevista_id in anteriores
+        and p.status is StatusPergunta.RESPONDIDA
+        and p.decisao_id not in adotadas
     ]
 
 
@@ -1478,13 +1497,18 @@ class Estudio:
         novas = [da_conversa] if da_conversa else []
         # Só decisão de pergunta desta entrevista sustenta requisito sem fonte: todo requisito novo é dela.
         perguntas = {p.id for p in ws.listar_perguntas(entrevista_id)}
+        vigentes = self._vigentes(ws, entrevista)
         bruto = executar_tarefas(
             entrevista,
             [*ws.listar_transcricoes(entrevista_id), *novas],
             self._llm_auditado(usuario, ws, entrevista_id),
             dominio=self.dominio,
             decisoes_validas=frozenset(d.id for d in ws.listar_decisoes() if d.pergunta_id in perguntas),
-            requisitos_vigentes=self._vigentes(ws, entrevista),
+            requisitos_vigentes=vigentes,
+            rnf_vigentes=[r for r in vigentes if r.tipo is TipoRequisito.NAO_FUNCIONAL],
+            recusadas=recusadas_da_cadeia(
+                entrevista, ws.listar_entrevistas(), ws.listar_perguntas(), ws.listar_requisitos()
+            ),
         )
         notificar("gravar")
         with ws.exclusivo():
