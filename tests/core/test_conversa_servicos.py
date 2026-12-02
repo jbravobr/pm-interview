@@ -473,7 +473,6 @@ def test_cada_item_levantado_tem_teto_de_tamanho():
         SaidaEntrevistar(pergunta="Quem aprova a renovação?", levantado=[""])
 
 
-@pytest.mark.filterwarnings("ignore::pytest.PytestUnhandledThreadExceptionWarning")
 def test_turno_interrompido_fora_de_exception_nao_fica_rodando():
     fila = FilaTurnos(trabalhadores=1, descrever=_descrever)
 
