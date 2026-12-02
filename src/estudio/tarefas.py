@@ -340,6 +340,19 @@ class Resultado:
 Trabalho = Callable[[], Resultado]
 
 
+FALHA_SEM_DESCRICAO = FalhaTarefa(
+    status=500, titulo="Erro inesperado", detalhe="A falha não pôde ser descrita; veja o log do servidor."
+)
+
+
+def _descrita(descrever: Callable[[BaseException], FalhaTarefa], e: BaseException) -> FalhaTarefa:
+    try:
+        return descrever(e)
+    except Exception:
+        log.exception("a descrição da falha também falhou")
+        return FALHA_SEM_DESCRICAO
+
+
 class _Trabalhadores:
     def __init__(self, nome: str, quantos: int, trabalhar: Callable[[queue.Queue], None]):
         self._nomes = [f"{nome}-{i}" for i in range(quantos)]
@@ -356,8 +369,16 @@ class _Trabalhadores:
 
     def _ligar(self) -> queue.Queue:
         if self._fila is None:
-            self._fila = queue.Queue()
-            self.threads = [self._comecar(nome, self._fila) for nome in self._nomes]
+            fila: queue.Queue = queue.Queue()
+            threads: list[threading.Thread] = []
+            try:
+                for nome in self._nomes:
+                    threads.append(self._comecar(nome, fila))
+            except BaseException:
+                for _ in threads:
+                    fila.put(None)
+                raise
+            self._fila, self.threads = fila, threads
         return self._fila
 
     def _comecar(self, nome: str, fila: queue.Queue) -> threading.Thread:
@@ -531,13 +552,13 @@ class Executor:
         try:
             with progresso.ouvindo(ouvir):
                 r = trabalho()
+            return Concluiu(r.mensagem, r.link, r.dados)
         except progresso.Cancelada:
             log.info("tarefa %s cancelada", tarefa_id)
             return Cancelou()
         except BaseException as e:
             log.exception("tarefa %s falhou", tarefa_id)
-            return Falhou(self._descrever(e))
-        return Concluiu(r.mensagem, r.link, r.dados)
+            return Falhou(_descrita(self._descrever, e))
 
 
 class SituacaoTurno(StrEnum):
@@ -633,6 +654,8 @@ class FilaTurnos:
                 trabalho()
             except BaseException as e:
                 log.exception("turno de %s falhou", chave)
-                self._mudar(chave, replace(estado, situacao=SituacaoTurno.FALHOU, falha=self._descrever(e)))
+                self._mudar(
+                    chave, replace(estado, situacao=SituacaoTurno.FALHOU, falha=_descrita(self._descrever, e))
+                )
             else:
                 self._mudar(chave, replace(estado, situacao=SituacaoTurno.CONCLUIDO))

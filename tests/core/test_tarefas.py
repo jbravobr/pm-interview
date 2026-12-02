@@ -28,9 +28,12 @@ from estudio.tarefas import (
     Executor,
     FalhaTarefa,
     Falhou,
+    FilaTurnos,
     Iniciou,
+    PedidoTurno,
     PediuCancelamento,
     Resultado,
+    SituacaoTurno,
     Tarefa,
     TarefaEmAndamento,
     _Trabalhadores,
@@ -592,3 +595,77 @@ def test_casos_de_uso_avisam_as_etapas_e_cancelar_antes_de_gravar_nao_grava(tmp_
     assert "incorporar_resposta" in vistas and vistas[-1] == "gravar"
     assert ws.head() == head
     assert all(ws.ler_pergunta(p.id).status is StatusPergunta.ABERTA for p in rodada.perguntas)
+
+
+def _descrever_que_quebra(e: BaseException) -> FalhaTarefa:
+    raise RuntimeError("descrição quebrada")
+
+
+@pytest.mark.parametrize(
+    ("trabalho", "descrever"),
+    [(lambda: None, _descrever), (lambda: (_ for _ in ()).throw(ValueError("x")), _descrever_que_quebra)],
+    ids=["resultado_invalido", "descricao_que_quebra"],
+)
+def test_executor_nao_perde_o_trabalhador_por_falha_fora_do_trabalho(
+    tmp_path, monkeypatch, trabalho, descrever
+):
+    mortes: list[threading.ExceptHookArgs] = []
+    monkeypatch.setattr(threading, "excepthook", mortes.append)
+    ex = Executor(ArmazemTarefas(tmp_path), trabalhadores=1, relogio=lambda: T0, descrever=descrever)
+    ruim = _submeter(ex, projeto_id="credito-pj", trabalho=trabalho)
+    seguinte = _submeter(ex, projeto_id="debito-pf")
+    assert ex.aguardar(seguinte.id, 2).estado is EstadoTarefa.CONCLUIDA
+    assert ex.aguardar(ruim.id, 2).estado is EstadoTarefa.FALHOU
+    assert ex.ativa("credito-pj") is None
+    assert mortes == []
+    ex.encerrar(timeout=2)
+
+
+def test_fila_de_turnos_nao_perde_o_trabalhador_quando_a_descricao_da_falha_quebra(monkeypatch):
+    mortes: list[threading.ExceptHookArgs] = []
+    monkeypatch.setattr(threading, "excepthook", mortes.append)
+    fila = FilaTurnos(trabalhadores=1, descrever=_descrever_que_quebra)
+
+    def falha() -> None:
+        raise ValueError("x")
+
+    assert fila.submeter("p/ENT-0001", falha, pedido=PedidoTurno.RESPOSTA, versao="1")
+    assert fila.aguardar("p/ENT-0001", 2).situacao is SituacaoTurno.FALHOU
+    assert fila.submeter("p/ENT-0002", lambda: None, pedido=PedidoTurno.RESPOSTA, versao="1")
+    assert fila.aguardar("p/ENT-0002", 2).situacao is SituacaoTurno.CONCLUIDO
+    assert mortes == []
+    fila.encerrar(timeout=2)
+
+
+def test_leva_que_nao_sobe_inteira_nao_fica_pela_metade_e_sobe_no_proximo_pedido(monkeypatch):
+    feitos: list[object] = []
+
+    def trabalhar(fila: queue.Queue) -> None:
+        while (item := fila.get()) is not None:
+            feitos.append(item)
+
+    leva = _Trabalhadores("estudio-teste", 2, trabalhar)
+    comecar, chamadas = leva._comecar, []
+
+    def comecar_que_falha_na_segunda(nome, fila):
+        chamadas.append(nome)
+        if len(chamadas) == 2:
+            raise RuntimeError("can't start new thread")
+        return comecar(nome, fila)
+
+    monkeypatch.setattr(leva, "_comecar", comecar_que_falha_na_segunda)
+    with pytest.raises(RuntimeError):
+        leva.iniciar()
+    primeira = [t for t in threading.enumerate() if t.name == "estudio-teste-0"]
+    for thread in primeira:
+        thread.join(2)
+    assert not any(t.is_alive() for t in primeira)
+    assert leva.por("item")
+    for _ in range(200):
+        if feitos:
+            break
+        time.sleep(0.01)
+    assert feitos == ["item"]
+    assert len(leva.threads) == 2 and all(t.is_alive() for t in leva.threads)
+    for thread in leva.parar():
+        thread.join(2)
