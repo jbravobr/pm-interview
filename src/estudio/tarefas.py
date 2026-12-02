@@ -370,9 +370,8 @@ class _Trabalhadores:
         with self._trava:
             if self._encerrada:
                 return False
-            fila = self._ligar()
-        fila.put(item)
-        return True
+            self._ligar().put(item)
+            return True
 
     def parar(self) -> list[threading.Thread]:
         with self._trava:

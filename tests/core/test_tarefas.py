@@ -1,6 +1,7 @@
 """Tarefas em segundo plano: reducer puro, armazém em JSON e executor sobre o LLM fake com latência."""
 
 import logging
+import queue
 import threading
 import time
 from datetime import UTC, datetime, timedelta
@@ -32,6 +33,7 @@ from estudio.tarefas import (
     Resultado,
     Tarefa,
     TarefaEmAndamento,
+    _Trabalhadores,
     aplicar,
 )
 
@@ -461,6 +463,33 @@ def test_tarefa_submetida_enquanto_o_executor_encerra_nao_roda(tmp_path):
     ex.encerrar(timeout=2)
     submetida["fio"].join(5)
     assert ex.aguardar(submetida["t"].id, 2).falha == NAO_INICIADA and rodou == []
+
+
+def test_item_posto_enquanto_a_leva_para_entra_antes_do_fim(monkeypatch):
+    feitos = []
+
+    def trabalhar(fila: queue.Queue) -> None:
+        while (item := fila.get()) is not None:
+            feitos.append(item)
+
+    leva = _Trabalhadores("estudio-teste", 1, trabalhar)
+    leva.iniciar()
+    put, parada = queue.Queue.put, {}
+
+    def put_com_parada_no_meio(self, item, *a, **kw):
+        if item == "alvo" and "fio" not in parada:
+            parada["fio"] = threading.Thread(target=lambda: parada.setdefault("threads", leva.parar()))
+            parada["fio"].start()
+            parada["fio"].join(0.5)
+        return put(self, item, *a, **kw)
+
+    monkeypatch.setattr(queue.Queue, "put", put_com_parada_no_meio)
+    assert leva.por("alvo")
+    parada["fio"].join(5)
+    monkeypatch.undo()
+    for thread in parada["threads"]:
+        thread.join(5)
+    assert feitos == ["alvo"]
 
 
 def test_trabalho_que_falha_termina_falhou_e_o_worker_segue(tmp_path, caplog):
