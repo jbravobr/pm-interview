@@ -783,7 +783,7 @@ def test_entrevista_dona(transcricoes, decisoes, dona):
     por_transcricao = {"TRN-0001": "ENT-0001", "TRN-0002": "ENT-0002"}
     por_decisao = {"DEC-0001": "ENT-0001", "DEC-0002": "ENT-0002", "DEC-0003": "ENT-0002"}
 
-    assert entrevista_dona(requisito, por_transcricao, por_decisao) == dona
+    assert entrevista_dona(requisito, por_transcricao, por_decisao, {}) == dona
 
 
 def test_papeis_sem_permissao_sao_recusados(estudio, ana, area, aprovador):

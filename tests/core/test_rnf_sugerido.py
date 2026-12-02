@@ -24,7 +24,7 @@ from estudio.prompts import montar_usuario
 from estudio.servicos import Arquivo, ConfirmacaoBloqueada, Estudio
 
 from .conftest import rejeitar_conflitos, renderizar_falso
-from .test_alteracao import Relogio
+from .test_alteracao import Relogio, _ent2
 from .test_analisar import _entrevista_e_transcricao
 from .test_conversa_servicos import ENQ, FALAS, INTENCAO
 from .test_servicos import SAMPLES, FonteDocs, Rastreador, WikiFalsa
@@ -349,6 +349,35 @@ def _aceita_com_sugeridas(estudio, ana, area, aprovador, respostas):
     estudio.confirmar_entendimento(area, projeto, ent)
     estudio.aceitar(aprovador, projeto, ent)
     return projeto, ent, ws, sugeridas
+
+
+def test_decisao_de_outra_entrevista_sobre_o_rnf_adotado_devolve_a_dona_aceita(estudio, ana, area, aprovador):
+    projeto, ent1, ws, (s1, _) = _aceita_com_sugeridas(estudio, ana, area, aprovador, ["sim", "2"])
+    (rnf,) = [r for r in ws.listar_requisitos() if ws.ler_pergunta(s1).decisao_id in r.decisoes]
+    ent2 = _ent2(estudio, ana, projeto)
+    estudio.analisar_entrevista(ana, projeto, ent2)
+    sobre, *resto = ws.listar_perguntas(ent2)
+    with ws.transacao(ana, "teste: pergunta da ENT-2 sobre o RNF adotado na ENT-1") as w:
+        for p in resto:
+            w.salvar_pergunta(p.model_copy(update={"status": StatusPergunta.DESCARTADA}))
+        w.salvar_pergunta(
+            sobre.model_copy(
+                update={
+                    "natureza": NaturezaPergunta.DECISAO,
+                    "opcoes": ["Opção A", "Opção B"],
+                    "depende_de": [],
+                    "afeta": [rnf.id],
+                    "rnf_sugerido": None,
+                }
+            )
+        )
+    estudio.iniciar_questionamento(ana, projeto, ent2)
+
+    estudio.responder_perguntas(area, projeto, ent2, {sobre.id: "1"})
+
+    assert ws.ler_requisito(rnf.id).status is StatusRequisito.RASCUNHO
+    assert ws.ler_entrevista(ent1).status is StatusEntrevista.ENTENDIMENTO_CONFIRMADO
+    assert rnf.id in {r.id for r in estudio.requisitos_da_entrevista(ws, ws.ler_entrevista(ent1))}
 
 
 def test_alterar_de_adotar_para_nao_adotar_rejeita_o_rnf_aprovado(estudio, ana, area, aprovador):

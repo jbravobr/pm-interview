@@ -448,22 +448,30 @@ def participantes(eventos: Iterable[EventoAuditoria], entrevista_id: str) -> fro
 
 
 def entrevistas_ligadas(
-    requisito: Requisito, por_transcricao: Mapping[str, str], por_decisao: Mapping[str, str]
+    requisito: Requisito,
+    por_transcricao: Mapping[str, str],
+    por_decisao: Mapping[str, str],
+    por_sugestao: Mapping[str, str],
 ) -> frozenset[str | None]:
-    """Entrevistas de onde o requisito vem: as das transcrições das fontes; sem fontes, as das perguntas das
-    decisões. `None` marca a referência que nenhuma entrevista tem."""
+    """Entrevistas de onde o requisito vem: as das transcrições das fontes; sem fontes, a da pergunta que sugeriu o
+    RNF ou, sem ela, as das perguntas das decisões. `None` marca a referência que nenhuma entrevista tem."""
     if requisito.fontes:
         return frozenset(por_transcricao.get(f.transcricao_id) for f in requisito.fontes)
+    if sugeridas := [d for d in requisito.decisoes if d in por_sugestao]:
+        return frozenset(por_sugestao[d] for d in sugeridas)
     return frozenset(por_decisao.get(d) for d in requisito.decisoes)
 
 
 def entrevista_dona(
-    requisito: Requisito, por_transcricao: Mapping[str, str], por_decisao: Mapping[str, str]
+    requisito: Requisito,
+    por_transcricao: Mapping[str, str],
+    por_decisao: Mapping[str, str],
+    por_sugestao: Mapping[str, str],
 ) -> str | None:
     """A única entrevista de onde o requisito vem, ou `None` quando ele vem de mais de uma, ou de nenhuma. O aceite e
     a publicação de uma entrevista valem só para os requisitos de que ela é dona: um requisito sem dona nenhum aceite
     aprova."""
-    ligadas = entrevistas_ligadas(requisito, por_transcricao, por_decisao)
+    ligadas = entrevistas_ligadas(requisito, por_transcricao, por_decisao, por_sugestao)
     return next(iter(ligadas)) if len(ligadas) == 1 else None
 
 
@@ -2145,14 +2153,16 @@ class Estudio:
         )
 
     @staticmethod
-    def _origens(ws: Workspace) -> tuple[dict[str, str], dict[str, str]]:
+    def _origens(ws: Workspace) -> tuple[dict[str, str], dict[str, str], dict[str, str]]:
         """Entrevista de cada transcrição e de cada decisão (pela pergunta), para `entrevista_dona`."""
-        da_pergunta = {p.id: p.entrevista_id for p in ws.listar_perguntas()}
+        perguntas = ws.listar_perguntas()
+        da_pergunta = {p.id: p.entrevista_id for p in perguntas}
+        sugeriu = {p.id for p in perguntas if p.rnf_sugerido}
+        decisoes = [d for d in ws.listar_decisoes() if d.pergunta_id in da_pergunta]
         por_transcricao = {t: e.id for e in ws.listar_entrevistas() for t in e.transcricoes}
-        por_decisao = {
-            d.id: da_pergunta[d.pergunta_id] for d in ws.listar_decisoes() if d.pergunta_id in da_pergunta
-        }
-        return por_transcricao, por_decisao
+        por_decisao = {d.id: da_pergunta[d.pergunta_id] for d in decisoes}
+        por_sugestao = {d.id: da_pergunta[d.pergunta_id] for d in decisoes if d.pergunta_id in sugeriu}
+        return por_transcricao, por_decisao, por_sugestao
 
     @staticmethod
     def participantes_da_entrevista(ws: Workspace, entrevista: Entrevista) -> frozenset[str]:
