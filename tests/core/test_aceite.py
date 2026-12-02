@@ -222,6 +222,25 @@ def test_papel_e_separacao_de_funcoes_recusam_antes_do_modelo(estudio, llm, conf
     assert llm.chamadas[antes:] == [], "nada chega ao modelo"
 
 
+def test_admin_que_descartou_a_conversa_da_entrevista_participou_e_nao_aceita(
+    estudio, ana, area, monkeypatch
+):
+    eva = Usuario(login="eva", nome="Eva Admin", papeis=frozenset({Papel.ADMIN, Papel.APROVADOR}))
+
+    def com_conversa_descartada(usuario, projeto_id, **_):
+        ent = estudio.iniciar_conversa(
+            usuario, projeto_id, "Quero que o cliente PJ renove o capital de giro pelo app."
+        )
+        estudio.descartar_conversa(eva, projeto_id, ent.id, "Conversa presa; a área segue pela transcrição.")
+        return estudio.workspace(projeto_id).ler_entrevista(ent.id)
+
+    monkeypatch.setattr(estudio, "criar_entrevista", com_conversa_descartada)
+    projeto, ent, ws = _ate_confirmar(estudio, ana, area, *CASOS[0])
+    assert "eva" in estudio.participantes_da_entrevista(ws, ent)
+    with pytest.raises(ParticipouDaEntrevista, match="eva participou"):
+        estudio.aceitar(eva, projeto.id, ent.id)
+
+
 def test_devolvida_durante_a_geracao_nada_e_aceito(estudio, llm, confirmada, aprovador):
     projeto, ent, ws = confirmada
     llm.durante = lambda: estudio.devolver(DORA, projeto.id, ent.id, "Falta o prazo de renovação.")
