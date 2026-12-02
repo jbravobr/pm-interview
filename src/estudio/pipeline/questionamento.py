@@ -19,6 +19,7 @@ from estudio.domain.models import (
     Entrevista,
     Jornada,
     NaturezaPergunta,
+    Papel,
     Pergunta,
     ProcessoBPMN,
     Requisito,
@@ -31,6 +32,7 @@ from estudio.domain.models import (
     Usuario,
     Workflow,
 )
+from estudio.domain.states import REQUISITO
 from estudio.llm import LLM, gerar_validado
 from estudio.pipeline.fontes import normalizar
 from estudio.pipeline.tarefas import SaidaIncorporacao, SaidaMaterializarRNF, SaidaResolverFato
@@ -505,19 +507,51 @@ def adocao(sugestao: RNFSugerido, decisao: Decisao, llm: LLM, *, dominio: str) -
 
 
 def materializar_rnf(
-    adotado: RNFSugerido | None, decisao: Decisao, *, entrevista: Entrevista, novo_id: Callable[[], str]
-) -> Requisito | None:
-    """O RNF que a decisão adota: sem fonte, sustentado só pela decisão. Recusar não cria nada."""
+    adotado: RNFSugerido | None,
+    decisao: Decisao,
+    atual: Requisito | None,
+    *,
+    entrevista: Entrevista,
+    novo_id: Callable[[], str],
+    papeis: frozenset[Papel],
+) -> tuple[Requisito | None, list[str]]:
+    """O RNF depois da decisão sobre a sugestão, e os eventos de `REQUISITO` disparados nele.
+
+    `atual` é o RNF que a decisão substituída materializou. Adotar cria um RNF sem fonte, sustentado só pela
+    decisão, ou atualiza o atual; o rejeitado não volta, e a nova adoção ganha outro id. Recusar rejeita o
+    atual. O aprovado passa por `revisar` antes de mudar.
+    """
+    vivo = atual if atual is not None and atual.status is not StatusRequisito.REJEITADO else None
+    if vivo is None and adotado is None:
+        return None, []
+    if vivo is None:
+        conteudo = adotado.model_dump(exclude={"motivo", "motivado_por"})
+        return Requisito(
+            **conteudo,
+            id=novo_id(),
+            tipo=TipoRequisito.NAO_FUNCIONAL,
+            segmento=entrevista.segmento,
+            produto=entrevista.produto,
+            decisoes=[decisao.id],
+        ), []
+    eventos = ["revisar"] if vivo.status is StatusRequisito.APROVADO else []
     if adotado is None:
-        return None
-    return Requisito(
-        **adotado.model_dump(exclude={"motivo", "motivado_por"}),
-        id=novo_id(),
-        tipo=TipoRequisito.NAO_FUNCIONAL,
-        segmento=entrevista.segmento,
-        produto=entrevista.produto,
-        decisoes=[decisao.id],
+        eventos.append("rejeitar")
+        conteudo = {}
+    else:
+        conteudo = adotado.model_dump(exclude={"motivo", "motivado_por"})
+    status = vivo.status
+    for evento in eventos:
+        status = REQUISITO.disparar(status, evento, papeis)
+    novo = Requisito.model_validate(
+        {
+            **vivo.model_dump(),
+            **conteudo,
+            "status": status,
+            "decisoes": list(dict.fromkeys([*vivo.decisoes, decisao.id])),
+        }
     )
+    return novo, eventos
 
 
 def questionario_md(rodada: Rodada, entrevista: Entrevista, *, de: str, para: str) -> str:

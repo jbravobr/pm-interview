@@ -1678,15 +1678,25 @@ class Estudio:
         itens: dict[str, Requisito | Diagrama],
         numerar: Numerador,
     ) -> list[tuple[str, str, str, str]]:
-        """O RNF que a decisão sobre a sugestão cria vai para `itens`. Nenhum RNF existente muda."""
-        rnf = materializar_rnf(
+        """O RNF que a decisão sobre a sugestão cria, muda ou rejeita vai para `itens`. O atual é o que a decisão
+        substituída sustentava. Devolve o revisado quando o RNF aprovado volta a rascunho."""
+        atual = next(
+            (r for r in ws.listar_requisitos() if substituida is not None and substituida.id in r.decisoes),
+            None,
+        )
+        rnf, eventos = materializar_rnf(
             adocao(sugestao, decisao, llm, dominio=self.dominio),
             decisao,
+            atual,
             entrevista=entrevista,
             novo_id=lambda: numerar("RNF"),
+            papeis=usuario.papeis,
         )
-        if rnf is not None:
-            itens[rnf.id] = rnf
+        if rnf is None:
+            return []
+        itens[rnf.id] = rnf
+        if eventos == ["revisar"]:
+            return [(rnf.id, StatusRequisito.APROVADO.value, rnf.status.value, decisao.id)]
         return []
 
     def _salvar_itens(self, w: Workspace, itens: Mapping[str, Requisito | Diagrama]) -> None:

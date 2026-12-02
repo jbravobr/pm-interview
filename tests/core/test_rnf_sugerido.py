@@ -297,3 +297,62 @@ def test_falha_do_modelo_na_resposta_livre_nao_grava_nada(estudio, llm, ana, are
 
     assert ws.head() == head and ws.listar_requisitos() == antes
     assert ws.ler_pergunta(s1).status is StatusPergunta.ABERTA
+
+
+def _aceita_com_sugeridas(estudio, ana, area, aprovador, respostas):
+    projeto, ent, ws, sugeridas = _ate_as_sugeridas(estudio, ana, area)
+    estudio.responder_perguntas(area, projeto, ent, dict(zip(sugeridas, respostas, strict=True)))
+    rejeitar_conflitos(estudio, area, projeto, ent)
+    estudio.confirmar_entendimento(area, projeto, ent)
+    estudio.aceitar(aprovador, projeto, ent)
+    return projeto, ent, ws, sugeridas
+
+
+def test_alterar_de_adotar_para_nao_adotar_rejeita_o_rnf_aprovado(estudio, ana, area, aprovador):
+    projeto, ent, ws, (s1, _) = _aceita_com_sugeridas(estudio, ana, area, aprovador, ["sim", "2"])
+    adotou = ws.ler_pergunta(s1).decisao_id
+    (rnf,) = [r for r in ws.listar_requisitos() if adotou in r.decisoes]
+    assert rnf.status is StatusRequisito.APROVADO
+
+    r = estudio.alterar_resposta(area, projeto, s1, "2", "O canal é só interno.")
+
+    rejeitado = ws.ler_requisito(rnf.id)
+    assert (rejeitado.status, rejeitado.decisoes) == (StatusRequisito.REJEITADO, [adotou, r.decisao.id])
+    assert rejeitado.model_copy(update={"status": rnf.status, "decisoes": rnf.decisoes}) == rnf
+    assert r.revisados == [] and ws.ler_entrevista(ent).status is StatusEntrevista.EM_QUESTIONAMENTO
+    evento = estudio.auditoria(projeto).consultar(acao="pergunta.alterar")[-1]
+    assert evento.detalhes["itens_alterados"] == [rnf.id]
+    estudio.confirmar_entendimento(area, projeto, ent)
+    assert rnf.id not in estudio.aceitar(aprovador, projeto, ent).aprovados
+    assert ws.ler_requisito(rnf.id).status is StatusRequisito.REJEITADO
+
+
+def test_alterar_a_adocao_com_ajuste_revisa_o_rnf_aprovado(estudio, ana, area, aprovador):
+    projeto, _, ws, (s1, _) = _aceita_com_sugeridas(estudio, ana, area, aprovador, ["sim", "2"])
+    (rnf,) = [r for r in ws.listar_requisitos() if ws.ler_pergunta(s1).decisao_id in r.decisoes]
+    ajuste = "Adotar, mas só no app."
+
+    r = estudio.alterar_resposta(area, projeto, s1, ajuste, "A área restringiu o canal.")
+
+    revisado = ws.ler_requisito(rnf.id)
+    assert (revisado.status, revisado.decisoes[-1]) == (StatusRequisito.RASCUNHO, r.decisao.id)
+    assert ajuste in revisado.descricao and r.revisados == [rnf.id]
+    (evento,) = estudio.auditoria(projeto).consultar(acao="requisito.revisado")
+    assert (evento.alvo, evento.detalhes["decisao_id"]) == (rnf.id, r.decisao.id)
+
+
+def test_alterar_de_nao_adotar_para_adotar_e_de_volta(estudio, ana, area, aprovador):
+    projeto, _, ws, (s1, _) = _aceita_com_sugeridas(estudio, ana, area, aprovador, ["2", "2"])
+    antes = {r.id for r in ws.listar_requisitos()}
+
+    adotou = estudio.alterar_resposta(area, projeto, s1, "1", "A área quer o requisito.").decisao.id
+    (rnf,) = [r for r in ws.listar_requisitos() if r.id not in antes]
+    assert (rnf.status, rnf.fontes, rnf.decisoes) == (StatusRequisito.RASCUNHO, [], [adotou])
+
+    recusou = estudio.alterar_resposta(area, projeto, s1, "2", "A área desistiu.").decisao.id
+    assert ws.ler_requisito(rnf.id).status is StatusRequisito.REJEITADO
+    assert ws.ler_requisito(rnf.id).decisoes == [adotou, recusou]
+
+    de_novo = estudio.alterar_resposta(area, projeto, s1, "sim", "A área voltou atrás.").decisao.id
+    (outro,) = [r for r in ws.listar_requisitos() if r.id not in {*antes, rnf.id}]
+    assert (outro.status, outro.decisoes) == (StatusRequisito.RASCUNHO, [de_novo]), "o rejeitado não volta"
