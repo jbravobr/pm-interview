@@ -45,7 +45,6 @@ class ConfiguracaoWeb(BaseSettings):
     chave_rastreador: str = "REQ"
     max_arquivos: int = 10
     sessao_horas: int = 8
-    # Dias sem turno novo até a conversa do chat expirar; o padrão é `estudio.servicos.PRAZO_CONVERSA`.
     conversa_prazo_dias: int = Field(default=PRAZO_CONVERSA.days, ge=1, le=365)
     # Só por variável de ambiente, nunca pela UI: trocar o modo de autenticação pela UI seria uma escalada.
     auth: ModoAuth | None = None

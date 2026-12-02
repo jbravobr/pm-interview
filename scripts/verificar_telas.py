@@ -293,7 +293,6 @@ def fluxo(s, nav, p: Percurso) -> dict[str, str]:
     esperar_tarefa(carla)
     p.marcar(carla, "publicados", "carla")
 
-    # --- Entrevista por chat: intenção, enquadramento, conversa e análise ---
     ana.goto(f"{base}/projetos/{projeto}#nova-conversa")
     ana.locator("#nova-conversa").evaluate("d => { d.open = true; }")
     ana.fill(

@@ -43,10 +43,8 @@ C = StatusConversa
 ENTREVISTA = Maquina[StatusEntrevista](
     {
         (E.CRIADA, "carregar_transcricao"): (E.TRANSCRICOES_CARREGADAS, frozenset({A})),
-        # a outra porta: a área conversa com o entrevistador até concordar que basta, e a conversa vira transcrição
         (E.CRIADA, "conversar"): (E.EM_ENTREVISTA, frozenset({A})),
         (E.EM_ENTREVISTA, "analisar_conversa"): (E.ANALISADA, frozenset({A})),
-        # só o sistema, pelo prazo: a conversa parada some, e a entrevista volta a ter as duas portas
         (E.EM_ENTREVISTA, "expirar_conversa"): (E.CRIADA, frozenset()),
         (E.TRANSCRICOES_CARREGADAS, "carregar_transcricao"): (E.TRANSCRICOES_CARREGADAS, frozenset({A})),
         (E.TRANSCRICOES_CARREGADAS, "analisar"): (E.ANALISADA, frozenset({A})),
@@ -81,14 +79,11 @@ REQUISITO = Maquina[StatusRequisito](
     }
 )
 
-# Só os turnos da pessoa disparam eventos. Os do entrevistador não mudam o estado: `pipeline.conversa.aplicar`
-# confere só a vez de cada um.
 CONVERSA = Maquina[StatusConversa](
     {
         (C.ENQUADRANDO, "confirmar_enquadramento"): (C.ELICITANDO, frozenset({A})),
         (C.ELICITANDO, "falar"): (C.ELICITANDO, frozenset({A})),
         (C.ELICITANDO, "ilustrar"): (C.ELICITANDO, frozenset({A})),
-        # o entrevistador propõe encerrar; só a concordância da pessoa leva a conversa à análise
         (C.ELICITANDO, "encerrar"): (C.SUFICIENTE, frozenset({A})),
     }
 )

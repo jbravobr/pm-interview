@@ -181,14 +181,12 @@ def icone_de(valor: object) -> str:
     return ICONES.get(valor, "circle-dot")
 
 
-# A conversa e o upload são duas portas da mesma etapa do ciclo: a conversa vira transcrição na análise.
 MESMA_ETAPA = {StatusEntrevista.EM_ENTREVISTA: StatusEntrevista.TRANSCRICOES_CARREGADAS}
 # Ciclo de vida da entrevista, na ordem do stepper.
 CICLO_ENTREVISTA = [s for s in StatusEntrevista if s not in MESMA_ETAPA]
 
 
 def ciclo_entrevista(atual: StatusEntrevista) -> list[StatusEntrevista]:
-    """As etapas do stepper, com a porta por onde a entrevista está passando agora."""
     porta = MESMA_ETAPA.get(atual)
     return [atual if s is porta else s for s in CICLO_ENTREVISTA]
 

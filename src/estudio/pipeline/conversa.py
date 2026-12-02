@@ -1,9 +1,3 @@
-"""Entrevista por chat: o redutor que dobra os turnos da conversa no estado dela e as tarefas do entrevistador.
-
-`aplicar` é a única forma de acrescentar um turno. Os turnos da pessoa passam pela máquina `CONVERSA` com os papéis
-de quem fala. Os do entrevistador só valem na vez dele: a pessoa falou e espera a resposta.
-"""
-
 from __future__ import annotations
 
 from collections.abc import Iterable
@@ -34,7 +28,6 @@ from estudio.pipeline.tarefas import SaidaEntrevistar, SaidaIlustrar
 from estudio.prompts import carregar, montar_usuario
 
 C = StatusConversa
-# O turno lido do arquivo já passou pela máquina com os papéis de quem o enviou.
 GRAVADO = frozenset(Papel)
 _DA_PESSOA = (TurnoAbertura, TurnoEnquadramento, TurnoFala)
 
@@ -53,7 +46,6 @@ class Conversa:
 
     @property
     def aguardando(self) -> bool:
-        """A última fala da pessoa ainda espera a resposta do entrevistador."""
         ultimo = next((t for t in reversed(self.turnos) if not isinstance(t, TurnoIlustracao)), None)
         return isinstance(ultimo, _DA_PESSOA)
 
@@ -82,7 +74,6 @@ class Conversa:
 
     @property
     def propoe_encerrar(self) -> bool:
-        """O entrevistador propôs encerrar e a pessoa ainda não respondeu."""
         return (
             self.status is C.ELICITANDO
             and not self.aguardando
@@ -105,7 +96,6 @@ def _exigir(condicao: bool, motivo: str) -> None:
 
 
 def aplicar(c: Conversa, turno: Turno, papeis: frozenset[Papel]) -> Conversa:
-    """A conversa com o turno acrescentado. Turno fora da vez ou de quem não pode levanta `TransicaoInvalida`."""
     status = c.status
     match turno:
         case TurnoAbertura():
@@ -142,15 +132,11 @@ def conversa_de(turnos: Iterable[Turno]) -> Conversa:
     return c
 
 
-# ---------- tarefas do entrevistador ----------
-
-
 def _projeto(p: Projeto) -> dict:
     return {"nome": p.nome, "descricao": p.descricao, "segmento": p.segmento.value, "produtos": p.produtos}
 
 
 def historico(c: Conversa) -> list[dict]:
-    """As falas, na ordem: a intenção e as falas da pessoa, as perguntas do entrevistador e as ilustrações."""
     itens = []
     for t in c.turnos:
         match t:
@@ -195,8 +181,6 @@ def entrevistar(llm: LLM, c: Conversa, projeto: Projeto, *, dominio: str) -> Sai
 def ilustrar(
     llm: LLM, c: Conversa, projeto: Projeto, renderizar: Renderizador, *, dominio: str
 ) -> SaidaIlustrar:
-    """O modelo do diagrama passa pelo pydantic e pelo desenho, com o verificador de layout: um erro volta ao LLM
-    numa nova tentativa."""
     prompt = carregar("ilustrar", dominio)
     usuario = montar_usuario(_contexto_da_conversa(c, projeto))
     return gerar_validado(
@@ -212,8 +196,6 @@ def ilustrar(
 def transcricao_da_conversa(
     c: Conversa, transcricao_id: str, entrevista_id: str, carregada_por: str, carregada_em: datetime
 ) -> Transcricao:
-    """Só as falas da pessoa, uma por segmento. As do entrevistador ficam fora do índice de fontes: o LLM não cita
-    a si mesmo."""
     falas = [t for t in c.turnos if isinstance(t, TurnoAbertura | TurnoFala)]
     return Transcricao(
         id=transcricao_id,

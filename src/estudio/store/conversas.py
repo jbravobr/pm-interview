@@ -1,11 +1,3 @@
-"""Conversa do chat, fora do Git até a análise: `<dados>/conversas/<projeto>/<ENT>.jsonl`, uma linha por turno.
-
-O arquivo só cresce. A cada linha gravada, o log de auditoria do projeto recebe um evento `conversa.turno` com o
-sha256 da linha, sem o texto. A auditoria é a referência: o número do turno sai dela, e a conversa só recomeça
-depois de um `conversa.apagada`. Na análise, `conferir` refaz os hashes do arquivo e recusa a conversa que não casa
-com a auditoria. Linha e evento são gravados sob a trava do workspace: duas abas não se sobrescrevem.
-"""
-
 from __future__ import annotations
 
 import hashlib
@@ -61,7 +53,6 @@ class Conversas:
         return turnos
 
     def _registrados(self, ws: Workspace, entrevista_id: str) -> list[str]:
-        """Os hashes da conversa atual na auditoria: os turnos desde o último `apagar` desta entrevista."""
         registrados: list[str] = []
         for e in log_do_projeto(ws, self._relogio).consultar(acao="conversa", entrevista_id=entrevista_id):
             if e.acao == ACAO_APAGADA:
@@ -78,10 +69,6 @@ class Conversas:
             )
 
     def acrescentar(self, ws: Workspace, usuario: str, entrevista_id: str, turno: Turno) -> str:
-        """Grava o turno e registra o hash da linha na auditoria do projeto. Devolve o hash.
-
-        Recusa com `ConversaAdulterada` quando o arquivo não tem os turnos que a auditoria registrou: apagado ou
-        truncado fora do Estúdio, a conversa não recomeça calada."""
         linha = _TURNO.dump_json(turno)
         alvo = self.arquivo(ws.slug, entrevista_id)
         with ws.exclusivo():
@@ -104,7 +91,6 @@ class Conversas:
         return h
 
     def conferir(self, ws: Workspace, entrevista_id: str) -> None:
-        """Os hashes do arquivo, na ordem, são os da auditoria desde o último `apagar` desta entrevista."""
         with ws.exclusivo():
             registrados = self._registrados(ws, entrevista_id)
             linhas = self._linhas(ws.slug, entrevista_id)
@@ -116,7 +102,6 @@ class Conversas:
                 )
 
     def apagar(self, ws: Workspace, usuario: str, entrevista_id: str, *, motivo: str) -> None:
-        """Apaga o arquivo e registra o recomeço na auditoria: só assim a próxima conversa começa do turno 1."""
         with ws.exclusivo():
             turnos = len(self._linhas(ws.slug, entrevista_id))
             log_do_projeto(ws, self._relogio).registrar(

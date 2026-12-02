@@ -1,5 +1,3 @@
-"""Entrevista por chat pela web: abrir só com a intenção, enquadrar, conversar, encerrar e analisar."""
-
 from __future__ import annotations
 
 import threading

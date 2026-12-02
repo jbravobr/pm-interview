@@ -67,8 +67,6 @@ class SaidaEntrevistar(Modelo):
 
 
 class SaidaIlustrar(Modelo):
-    """Exatamente um diagrama: o tipo que a conversa pede."""
-
     legenda: str = Field(min_length=3, max_length=300)
     processo: ProcessoBPMN | None = None
     sequencia: DiagramaSequencia | None = None

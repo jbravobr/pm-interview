@@ -1,5 +1,3 @@
-"""Máquinas da entrevista por chat e o redutor que dobra os turnos da conversa."""
-
 import pytest
 
 from estudio.diagrams.exemplos import workflow_proposta_credito

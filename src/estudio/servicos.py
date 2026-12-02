@@ -146,8 +146,6 @@ EVENTO_ALTERAR = "alterar_resposta"  # na entrevista: quem pode alterar, e de qu
 VALIDADE_AVALIACAO = timedelta(minutes=30)
 INTERVALO_RASCUNHO = timedelta(seconds=30)  # no máximo um commit de rascunho por pergunta nesse intervalo
 INTERVALO_FORCADO = timedelta(seconds=5)  # no máximo um commit forçado por usuário e pergunta nesse intervalo
-# Conversa sem turno novo nesse prazo expira: o arquivo some e a entrevista volta a criada. `ESTUDIO_CONVERSA_PRAZO_DIAS`
-# troca o prazo na web.
 PRAZO_CONVERSA = timedelta(days=7)
 SISTEMA = Usuario(login="sistema", nome="Estúdio", papeis=frozenset({Papel.ADMIN}))
 # Requisito que uma resposta muda, ou cuja decisão ela revoga, perde a aprovação e volta a rascunho pelo `revisar`.
@@ -331,7 +329,7 @@ class ConversaEmAndamento:
     status: StatusConversa
     turnos: int
     ultima_atividade: datetime
-    expira_em: datetime | None  # a conversa suficiente espera a análise e não expira
+    expira_em: datetime | None
 
 
 def expira_em(c: Conversa, prazo: timedelta) -> datetime | None:
@@ -972,8 +970,6 @@ class Estudio:
             destino.write_bytes(arquivo.conteudo)
         return transcricoes
 
-    # ---------- entrevista por chat ----------
-
     @property
     def conversas(self) -> Conversas:
         return Conversas(self.raiz / "conversas", self.relogio)
@@ -998,8 +994,6 @@ class Estudio:
     def iniciar_conversa(
         self, usuario: Usuario, projeto_id: str, intencao: str, entrevista_id: str | None = None
     ) -> Entrevista:
-        """Abre a entrevista por chat só com a intenção. Sem `entrevista_id`, cria a entrevista com os dados do
-        projeto, que o enquadramento confirmado troca. A intenção fica fora do Git, redigida."""
         _exigir(usuario, CRIAR)
         intencao_redigida = self._redigir(intencao)
         ws = self.workspace(projeto_id)
@@ -1049,7 +1043,6 @@ class Estudio:
     def confirmar_enquadramento(
         self, usuario: Usuario, projeto_id: str, entrevista_id: str, enquadramento: Enquadramento
     ) -> Entrevista:
-        """A pessoa confirma ou corrige o enquadramento proposto. Ele vai para a entrevista, redigido."""
         enquadramento = Enquadramento.model_validate(
             {
                 **enquadramento.model_dump(),
@@ -1077,7 +1070,6 @@ class Estudio:
         return entrevista
 
     def falar(self, usuario: Usuario, projeto_id: str, entrevista_id: str, texto: str) -> Conversa:
-        """Grava a fala da pessoa antes de chamar o entrevistador: num reinício, só a resposta dele se perde."""
         redacao = self._redigir(texto)
         turno = TurnoFala(
             ts=self.relogio(),
@@ -1089,7 +1081,6 @@ class Estudio:
         return self._turno(self.workspace(projeto_id), usuario, entrevista_id, turno)
 
     def responder_conversa(self, usuario: Usuario, projeto_id: str, entrevista_id: str) -> Turno | None:
-        """A resposta do entrevistador à última fala da pessoa. Sem fala esperando, não chama o LLM."""
         ws = self.workspace(projeto_id)
         c = self.conversa(projeto_id, entrevista_id)
         if not c.aguardando:
@@ -1110,7 +1101,6 @@ class Estudio:
         return turno
 
     def ilustrar_conversa(self, usuario: Usuario, projeto_id: str, entrevista_id: str) -> TurnoIlustracao:
-        """Diagrama do que o entrevistador entendeu, para a pessoa conferir. Fica na conversa, fora do Git."""
         ws = self.workspace(projeto_id)
         c = self.conversa(projeto_id, entrevista_id)
         CONVERSA.disparar(c.status, "ilustrar", usuario.papeis)
@@ -1137,8 +1127,6 @@ class Estudio:
         return andamento
 
     def expirar_conversas(self) -> list[tuple[str, str]]:
-        """Apaga as conversas paradas além do prazo e devolve cada entrevista delas a criada. Devolve (projeto,
-        entrevista) de cada uma."""
         agora = self.relogio()
         expiradas = []
         for p in self.listar_projetos():
@@ -1185,13 +1173,10 @@ class Estudio:
         return self._analisar(usuario, self.workspace(projeto_id), entrevista_id, "analisar")
 
     def encerrar_conversa(self, usuario: Usuario, projeto_id: str, entrevista_id: str) -> Conversa:
-        """A pessoa concorda com a proposta de encerrar do entrevistador: a conversa basta para a análise."""
         turno = TurnoEncerramento(ts=self.relogio(), por=usuario.login)
         return self._turno(self.workspace(projeto_id), usuario, entrevista_id, turno)
 
     def analisar_conversa(self, usuario: Usuario, projeto_id: str, entrevista_id: str) -> Analise:
-        """A conversa suficiente vira a transcrição da entrevista, só com as falas da pessoa, e a análise segue como a
-        do upload. Recusa a conversa cujo arquivo não confere com os hashes da auditoria."""
         ws = self.workspace(projeto_id)
         ENTREVISTA.disparar(ws.ler_entrevista(entrevista_id).status, "analisar_conversa", usuario.papeis)
         with ws.exclusivo():
@@ -1209,7 +1194,6 @@ class Estudio:
     def _com_transcricoes(
         self, w: Workspace, usuario: Usuario, entrevista: Entrevista, novas: Sequence[Transcricao]
     ) -> Entrevista:
-        """Grava as transcrições novas na entrevista, com quem fala nelas entre os entrevistados."""
         nomes = {e.nome for e in entrevista.entrevistados}
         falantes = [
             f for f in dict.fromkeys(s.falante for t in novas for s in t.segmentos) if f and f not in nomes

@@ -442,7 +442,6 @@ _CHEGA = re.compile(r"\b(basta|chega|so isso|encerr\w*)\b")
 
 
 def _enquadrar(ctx: dict, linhas: list[Linha]) -> dict:
-    """Título da primeira frase da intenção; produto, área e segmento do projeto, salvo pista na intenção."""
     intencao, projeto = ctx["intencao"], ctx.get("projeto", {})
     texto = _norm(intencao)
     produtos = projeto.get("produtos") or ["não informado"]
@@ -464,7 +463,6 @@ def _enquadrar(ctx: dict, linhas: list[Linha]) -> dict:
 
 
 def _ilustrar(ctx: dict, linhas: list[Linha]) -> dict:
-    """O processo padrão do fake, com o produto do enquadramento."""
     produto = ctx.get("enquadramento", {}).get("produto") or "produto"
     (processo,) = _processos({**ctx, "produto": produto, "requisitos": []}, linhas)["processos"]
     processo["titulo"] = f"Como entendi o fluxo de {produto}"
@@ -475,7 +473,6 @@ def _ilustrar(ctx: dict, linhas: list[Linha]) -> dict:
 
 
 def _entrevistar(ctx: dict, linhas: list[Linha]) -> dict:
-    """Segue o roteiro, uma pergunta por fala; depois dele, ou quando a pessoa diz que basta, propõe encerrar."""
     da_pessoa = [h["texto"] for h in ctx.get("historico", []) if h["de"] == "pessoa"]
     respostas = da_pessoa[1:]
     ultima = respostas[-1] if respostas else None

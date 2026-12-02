@@ -1,5 +1,3 @@
-"""Entrevista por chat: a tela da conversa, as respostas do entrevistador na fila própria e a análise no fim."""
-
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -47,9 +45,6 @@ def _chave(projeto_id: str, entrevista_id: str) -> str:
 
 @dataclass(frozen=True)
 class Vez:
-    """De quem é a vez: do entrevistador, com um trabalho na fila, ou da pessoa. `sem_resposta`: a fala da pessoa
-    espera e nenhum trabalho a responde, porque falhou ou porque o servidor reiniciou."""
-
     ocupado: bool
     falha: FalhaTarefa | None
     sem_resposta: bool
@@ -235,7 +230,6 @@ def fonte_ilustracao(
     usuario: UsuarioDep,
     estudio: EstudioDep,
 ) -> Response:
-    """A notação do diagrama da conversa, desenhada de novo do modelo guardado no arquivo da conversa."""
     ilustracoes = estudio.conversa(projeto_id, entrevista_id).ilustracoes
     if numero > len(ilustracoes):
         raise NaoEncontrado(f"a conversa de {entrevista_id} tem {len(ilustracoes)} diagrama(s)")

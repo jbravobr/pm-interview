@@ -493,9 +493,6 @@ class Executor:
         return Concluiu(r.mensagem, r.link, r.dados)
 
 
-# ---------- fila dos turnos do chat ----------
-
-
 class SituacaoTurno(StrEnum):
     NA_FILA = "na_fila"
     RODANDO = "rodando"
@@ -513,13 +510,6 @@ class EstadoTurno:
 
 
 class FilaTurnos:
-    """Respostas do entrevistador, numa fila própria, fora da regra de uma tarefa ativa por projeto: o turno não
-    grava no Git, então roda ao lado da análise de outra entrevista. Um trabalho por conversa de cada vez.
-
-    O estado vive só na memória e some quando o trabalho termina bem. No reinício, a conversa mostra a fala sem
-    resposta, e a pessoa pede de novo.
-    """
-
     def __init__(self, *, trabalhadores: int = 2, descrever: Callable[[BaseException], FalhaTarefa]):
         self._descrever = descrever
         self._mudou = threading.Condition()
@@ -537,7 +527,6 @@ class FilaTurnos:
             return self._estados.get(chave)
 
     def submeter(self, chave: str, trabalho: Callable[[], object]) -> bool:
-        """Falso se a conversa já tem um trabalho na fila ou rodando."""
         with self._mudou:
             atual = self._estados.get(chave)
             if atual is not None and atual.ativo:
@@ -547,7 +536,6 @@ class FilaTurnos:
         return True
 
     def aguardar(self, chave: str, timeout: float) -> EstadoTurno | None:
-        """Espera o trabalho da conversa sair da fila e terminar. `TimeoutError` se ele segue ativo."""
         with self._mudou:
             if not self._mudou.wait_for(lambda: not (e := self._estados.get(chave)) or not e.ativo, timeout):
                 raise TimeoutError(f"turno de {chave} ainda ativo depois de {timeout} s")

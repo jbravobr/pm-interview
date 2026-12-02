@@ -1,5 +1,3 @@
-// Conversa com o entrevistador. Enquanto ele escreve, consulta o estado em JSON e recarrega a página quando a
-// resposta chega. Ctrl+Enter envia a fala.
 (function () {
   "use strict";
 

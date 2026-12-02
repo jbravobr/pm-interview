@@ -96,7 +96,6 @@ def _falha(e: BaseException) -> FalhaTarefa:
 
 
 def _expirar_conversas(estudio: Estudio, parar: threading.Event) -> None:
-    """Na subida e a cada hora: a conversa parada além do prazo expira mesmo que ninguém abra a tela."""
     while True:
         try:
             estudio.expirar_conversas()

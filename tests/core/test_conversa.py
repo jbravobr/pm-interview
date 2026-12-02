@@ -1,5 +1,3 @@
-"""Entrevista por chat: o arquivo da conversa fora do Git, o hash de cada turno na auditoria e a conferência."""
-
 import threading
 
 import pytest

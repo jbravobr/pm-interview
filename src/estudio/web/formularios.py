@@ -94,9 +94,6 @@ def entrevistados(form: Mapping[str, Any]) -> list[Entrevistado]:
     return saida
 
 
-# ---------- entrevista por chat ----------
-
-
 class NovaConversa(Formulario):
     intencao: Annotated[str, Field(min_length=10, max_length=2000)]
 

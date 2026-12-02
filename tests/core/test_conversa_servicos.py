@@ -1,5 +1,3 @@
-"""Entrevista por chat nos casos de uso: abertura só com a intenção, enquadramento, turnos e a fila própria."""
-
 import threading
 
 import pytest
@@ -182,9 +180,6 @@ def test_fala_gravada_sobrevive_a_falha_do_llm_e_a_pessoa_pede_de_novo(estudio, 
     assert isinstance(estudio.responder_conversa(ana, pid, ent), TurnoPergunta)
 
 
-# ---------- fila própria dos turnos ----------
-
-
 def _descrever(e: BaseException) -> FalhaTarefa:
     return FalhaTarefa(status=502, titulo="Falha", detalhe=str(e))
 
@@ -217,8 +212,6 @@ def test_falha_do_turno_fica_visivel_ate_o_proximo_pedido():
     assert fila.aguardar("p/ENT-0001", 5) is None
     fila.encerrar()
 
-
-# ---------- a conversa suficiente vira transcrição e segue para a análise ----------
 
 FALAS = (
     "O gerente PJ precisa aprovar a renovação em até dois dias úteis.",
@@ -317,9 +310,6 @@ def test_conversa_que_nao_confere_com_a_auditoria_nao_e_analisada(estudio, ana, 
     assert estudio.llm.chamadas.count("requisitos") == 0
 
 
-# ---------- ilustração: diagrama durante a conversa, nunca artefato nem fonte ----------
-
-
 def test_ilustracao_fica_na_conversa_e_nao_vira_artefato_nem_fonte(estudio, ana, pid):
     ent = _elicitando(estudio, ana, pid)
     estudio.falar(ana, pid, ent, FALAS[0])
@@ -363,8 +353,6 @@ def _processo_valido() -> ProcessoBPMN:
 
 
 class LLMComDiagramaRuim(LLMFake):
-    """Na primeira chamada de `ilustrar`, um fluxo aponta para um nó que não existe; na segunda, corrige."""
-
     def __init__(self, corrige: bool) -> None:
         super().__init__()
         self.corrige = corrige

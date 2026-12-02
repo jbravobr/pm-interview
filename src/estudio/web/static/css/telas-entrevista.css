@@ -351,7 +351,6 @@ fieldset.sem-borda { border: 0; padding: 0; margin: 0; background: none; }
 .tarefa-dicas p { display: flex; align-items: flex-start; gap: .35rem; margin: 0 0 var(--e-1); }
 .tarefa-dicas .icone { margin-top: .2rem; }
 
-/* ---------- entrevista por chat ---------- */
 .conversa-grade { margin-top: var(--e-4); }
 .falas { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--e-3); }
 .fala { max-width: min(44rem, 92%); padding: var(--e-3) var(--e-4); border: 1px solid var(--cor-borda); border-radius: var(--raio-3);

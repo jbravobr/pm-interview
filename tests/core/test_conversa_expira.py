@@ -1,5 +1,3 @@
-"""Conversas abandonadas expiram pelo prazo; as em andamento aparecem numa lista do projeto."""
-
 from datetime import timedelta
 
 import pytest
