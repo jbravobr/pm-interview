@@ -3,8 +3,12 @@ from datetime import UTC, datetime
 
 import pytest
 
-from estudio.domain.models import Papel, Projeto, Usuario
+from estudio.domain.models import Papel, Projeto, TurnoFala, Usuario
 from estudio.pipeline.questionamento import ConflitoAberto
+from estudio.store.conversas import Conversas
+from estudio.store.workspace import Workspace
+
+AGORA = datetime(2026, 12, 1, 10, 0, tzinfo=UTC)
 
 
 @dataclass
@@ -63,3 +67,19 @@ def projeto() -> Projeto:
         criado_por="ana",
         criado_em=datetime(2026, 11, 29, 10, 0, tzinfo=UTC),
     )
+
+
+@pytest.fixture
+def ws(tmp_path, projeto, ana) -> Workspace:
+    w = Workspace(tmp_path / "workspaces", projeto.id)
+    w.criar(projeto, ana)
+    return w
+
+
+@pytest.fixture
+def conversas(tmp_path) -> Conversas:
+    return Conversas(tmp_path / "conversas", relogio=lambda: AGORA)
+
+
+def fala(texto: str) -> TurnoFala:
+    return TurnoFala(ts=AGORA, por="ana", nome="Ana Souza", texto=texto)

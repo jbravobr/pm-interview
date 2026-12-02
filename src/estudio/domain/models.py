@@ -360,6 +360,96 @@ class Jornada(Modelo):
     requisitos: list[Id] = []
 
 
+Diagrama = ProcessoBPMN | DiagramaSequencia | Workflow | Jornada
+
+
+# ---------- Entrevista por chat: a conversa fica fora do Git até a análise, um turno por linha ----------
+
+
+class StatusConversa(StrEnum):
+    ENQUADRANDO = "enquadrando"
+    ELICITANDO = "elicitando"
+    SUFICIENTE = "suficiente"
+
+
+class Enquadramento(Modelo):
+    """O que a tarefa `enquadrar` propõe a partir da intenção e a pessoa confirma ou corrige."""
+
+    titulo: str = Field(min_length=5, max_length=140)
+    area: str = Field(min_length=2, max_length=140)
+    produto: str = Field(min_length=2, max_length=140)
+    segmento: Segmento
+
+
+class TurnoAbertura(Modelo):
+    """A intenção com que a pessoa abre a conversa. Fala da pessoa: vira segmento da transcrição."""
+
+    tipo: Literal["abertura"] = "abertura"
+    ts: datetime
+    por: str
+    nome: str
+    texto: str = Field(min_length=1)
+
+
+class TurnoProposta(Modelo):
+    tipo: Literal["proposta"] = "proposta"
+    ts: datetime
+    enquadramento: Enquadramento
+
+
+class TurnoEnquadramento(Modelo):
+    tipo: Literal["enquadramento"] = "enquadramento"
+    ts: datetime
+    por: str
+    enquadramento: Enquadramento
+
+
+class TurnoPergunta(Modelo):
+    """A próxima pergunta do entrevistador. Com `basta`, é a proposta de encerrar, que só a pessoa confirma."""
+
+    tipo: Literal["pergunta"] = "pergunta"
+    ts: datetime
+    texto: str = Field(min_length=1)
+    levantado: list[str] = []
+    basta: bool = False
+    ilustrar: bool = False
+
+
+class TurnoFala(Modelo):
+    tipo: Literal["fala"] = "fala"
+    ts: datetime
+    por: str
+    nome: str
+    texto: str = Field(min_length=1)
+
+
+class TurnoIlustracao(Modelo):
+    """Diagrama desenhado durante a conversa: contexto para a pessoa, nunca artefato nem fonte."""
+
+    tipo: Literal["ilustracao"] = "ilustracao"
+    ts: datetime
+    legenda: str
+    diagrama: Diagrama
+
+
+class TurnoEncerramento(Modelo):
+    tipo: Literal["encerramento"] = "encerramento"
+    ts: datetime
+    por: str
+
+
+Turno = Annotated[
+    TurnoAbertura
+    | TurnoProposta
+    | TurnoEnquadramento
+    | TurnoPergunta
+    | TurnoFala
+    | TurnoIlustracao
+    | TurnoEncerramento,
+    Field(discriminator="tipo"),
+]
+
+
 # ---------- Questionamento (adaptado de mattpocock/skills: grilling + to-questionnaire + domain-modeling) ----------
 
 
