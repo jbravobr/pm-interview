@@ -100,7 +100,6 @@ class Conversa:
 
     @property
     def versao(self) -> str:
-        """Quantos turnos e de qual conversa: a abertura distingue uma conversa da que veio depois do descarte."""
         if not self.turnos:
             return "0"
         abertura = hashlib.sha256(self.turnos[0].model_dump_json().encode()).hexdigest()[:16]

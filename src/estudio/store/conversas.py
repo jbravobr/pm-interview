@@ -35,8 +35,6 @@ def sha256_linha(linha: bytes) -> str:
 
 @dataclass(frozen=True)
 class _Visao:
-    """As linhas que a auditoria confirma e o que sobra depois delas, sem nada consertado."""
-
     linhas: list[bytes]
     sobra: bytes = b""
     sem_quebra: bool = False

@@ -341,8 +341,6 @@ Trabalho = Callable[[], Resultado]
 
 
 class _Trabalhadores:
-    """Threads daemon com fila própria. `parar` encerra esta leva; `iniciar` (ou `por`) começa outra."""
-
     def __init__(self, nome: str, quantos: int, trabalhar: Callable[[queue.Queue], None]):
         self._nome = nome
         self._quantos = quantos
@@ -479,8 +477,6 @@ class Executor:
             return self._guardar(aplicar(t, evento, self._relogio(), self._rotulos))
 
     def encerrar(self, timeout: float = 5.0) -> None:
-        """A tarefa que esperava na fila falha sem começar; a que roda termina. Uma thread presa no LLM não
-        segura o processo."""
         with self._mudou:
             for t in [t for t in self._tarefas.values() if t.estado is EstadoTarefa.NA_FILA]:
                 self._aplicar(t.id, Falhou(NAO_INICIADA))
@@ -549,9 +545,6 @@ class PedidoTurno(StrEnum):
 
 @dataclass(frozen=True)
 class EstadoTurno:
-    """O último pedido feito ao entrevistador numa conversa: o que foi pedido, sobre qual versão dela e como
-    terminou."""
-
     situacao: SituacaoTurno
     pedido: PedidoTurno
     versao: str

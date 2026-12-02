@@ -43,7 +43,6 @@ def _versao(html: str) -> str:
 
 
 def _na_conversa(nav: Navegador, acao: str, dados: dict | None = None, pagina: str | None = None):
-    """Manda o formulário da conversa com a versão da página aberta, como o navegador faria."""
     versao = _versao(pagina if pagina is not None else nav.get(CONVERSA).text)
     return nav.post(f"{CONVERSA}/{acao}", data={**(dados or {}), "versao": versao}, follow_redirects=False)
 

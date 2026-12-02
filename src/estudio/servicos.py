@@ -349,7 +349,6 @@ class Expirada(NamedTuple):
 
 
 Ocupado = Callable[[str, str], bool]
-"""Projeto e entrevista: verdadeiro se uma tarefa do projeto ou um turno da conversa está em andamento."""
 
 
 def expira_em(c: Conversa, entrevista: Entrevista, prazo: timedelta) -> datetime | None:
