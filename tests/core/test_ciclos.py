@@ -252,6 +252,13 @@ def test_prompts_do_ciclo_falam_dos_requisitos_vigentes():
         assert "requisitos_vigentes" in carregar(tarefa, "bancario").texto, tarefa
 
 
+def test_prompt_de_requisitos_numera_de_0001_como_os_demais_e_deixa_a_colisao_ao_codigo():
+    texto = " ".join(carregar("requisitos", "bancario").texto.split())
+
+    assert "cada prefixo numerado a partir de `0001`" in texto
+    assert "nunca use o id de um vigente" not in texto
+
+
 def _vigentes_por_tarefa(contextos) -> dict[str, list[list[str] | None]]:
     recebidos: dict[str, list[list[str] | None]] = {}
     for tarefa, ctx in contextos:

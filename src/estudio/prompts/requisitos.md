@@ -1,5 +1,5 @@
 ---
-versao: 1.2.1
+versao: 1.2.2
 ---
 ## Tarefa: requisitos
 
@@ -10,8 +10,7 @@ Responda com `{"requisitos": [...]}`.
   o sistema precisa ter: desempenho, disponibilidade, segurança, privacidade, auditabilidade,
   conformidade...) ou `regra_negocio` (política, alçada, limite, prazo ou condição que a área impõe ao
   negócio).
-- `id` provisório pelo tipo: `RF-0001`, `RNF-0001`, `RN-0001`, cada prefixo numerado a partir do primeiro número
-  que nenhum vigente usa.
+- `id` provisório pelo tipo: `RF-0001`, `RNF-0001`, `RN-0001`, cada prefixo numerado a partir de `0001`.
 - `titulo`: de 5 a 140 caracteres, afirmativo e específico ({{exemplo_titulo_requisito}}).
 - `descricao`: o que se pede e por quê, com as palavras da área. Sem solução técnica que ninguém citou.
 - `segmento` e `produto`: os do contexto, salvo quando a fala trata de outro.
@@ -52,7 +51,7 @@ Responda com `{"requisitos": [...]}`.
 - **Requisitos vigentes.** Num ciclo novo de uma entrevista já aceita, o contexto traz `requisitos_vigentes`: os
   requisitos que os ciclos anteriores aprovaram, com ids definitivos. Não extraia de novo o que um vigente já diz,
   nem a versão dele que a fala muda: a tarefa de perguntas pergunta à área se o vigente muda. Extraia só o que é
-  novo neste ciclo, e nunca use o id de um vigente nesta resposta.
+  novo neste ciclo.
 
 Um requisito por necessidade. Não junte necessidades diferentes num item só e não divida uma
 necessidade em vários itens. Ignore perguntas do entrevistador que o entrevistado não confirmou.
