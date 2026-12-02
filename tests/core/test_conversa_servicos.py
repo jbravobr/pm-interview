@@ -29,7 +29,13 @@ from estudio.pipeline.fontes import verificar_requisitos
 from estudio.pipeline.tarefas import SaidaEntrevistar, SaidaIlustrar
 from estudio.servicos import AcessoNegado, Estudio
 from estudio.store.auditoria import LogAuditoria
-from estudio.store.conversas import ACAO_APAGADA, ACAO_TURNO, ConversaAdulterada, sha256_linha
+from estudio.store.conversas import (
+    ACAO_APAGADA,
+    ACAO_DESCARTADO,
+    ACAO_TURNO,
+    ConversaAdulterada,
+    sha256_linha,
+)
 from estudio.tarefas import EstadoTurno, FalhaTarefa, FilaTurnos, SituacaoTurno
 
 from .conftest import AGORA, renderizar_falso
@@ -415,11 +421,18 @@ def test_queda_entre_a_fala_e_o_evento_descarta_a_fala_sem_chamar_o_entrevistado
     _cair_no_proximo_turno(monkeypatch)
     with pytest.raises(OSError):
         estudio.falar(ana, pid, ent, "Fala que caiu antes do evento.")
+    arquivo = estudio.conversas.arquivo(pid, ent)
+    caido = arquivo.read_bytes()
     chamadas = list(estudio.llm.chamadas)
     assert estudio.responder_conversa(ana, pid, ent) is None
     assert estudio.llm.chamadas == chamadas
     assert not estudio.conversa(pid, ent).aguardando
+    assert arquivo.read_bytes() == caido
+
     estudio.falar(ana, pid, ent, FALAS[0])
+    (descartado,) = estudio.auditoria(pid).consultar(acao=ACAO_DESCARTADO, entrevista_id=ent)
+    assert descartado.detalhes == {"n": 5, "sha256": sha256_linha(caido.splitlines()[-1])}
+    assert b"Fala que caiu antes do evento." not in arquivo.read_bytes()
     assert isinstance(estudio.responder_conversa(ana, pid, ent), TurnoPergunta)
 
 

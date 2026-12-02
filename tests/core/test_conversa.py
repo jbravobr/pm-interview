@@ -7,6 +7,7 @@ from estudio.store.auditoria import log_do_projeto
 from estudio.store.conversas import (
     _TURNO,
     ACAO_APAGADA,
+    ACAO_DESCARTADO,
     ACAO_TURNO,
     ConversaAdulterada,
     ConversaIlegivel,
@@ -107,31 +108,75 @@ def test_sem_arquivo_a_conversa_esta_vazia(ws, conversas):
     assert conversas.ler(ws, "ENT-0009") == []
 
 
-def test_linha_sem_evento_na_auditoria_e_turno_nao_confirmado_e_sai_do_arquivo(ws, conversas):
+def _descartados(ws) -> list[dict]:
+    return [e.detalhes for e in log_do_projeto(ws).consultar(acao=ACAO_DESCARTADO)]
+
+
+@pytest.mark.parametrize(
+    "sobra",
+    [
+        _TURNO.dump_json(fala("Fala gravada sem evento.")) + b"\n",
+        b'{"tipo":"fala","ts":"2026-12-01T10:00:00Z","por":"ana"',
+        b'{"tipo":"fa',
+    ],
+    ids=["linha sem evento", "cauda rasgada", "cauda curta"],
+)
+def test_sobra_nao_confirmada_fica_fora_da_leitura_e_so_a_escrita_a_descarta_com_evento(ws, conversas, sobra):
     for texto in ("Primeira fala da área.", "Segunda fala da área."):
         conversas.acrescentar(ws, "ana", "ENT-0001", fala(texto))
     arquivo = conversas.arquivo(ws.slug, "ENT-0001")
     confirmado = arquivo.read_bytes()
-    arquivo.write_bytes(confirmado + _TURNO.dump_json(fala("Fala gravada sem evento.")) + b"\n")
+    arquivo.write_bytes(confirmado + sobra)
 
     assert [t.texto for t in conversas.ler(ws, "ENT-0001")] == [
         "Primeira fala da área.",
         "Segunda fala da área.",
     ]
-    assert arquivo.read_bytes() == confirmado
+    assert arquivo.read_bytes() == confirmado + sobra
+    assert _descartados(ws) == []
+
     conversas.acrescentar(ws, "ana", "ENT-0001", fala("Terceira fala da área."))
+    assert _descartados(ws) == [{"n": 3, "sha256": sha256_linha(sobra.removesuffix(b"\n"))}]
+    assert [e.acao for e in log_do_projeto(ws).consultar(acao="conversa")][-2:] == [
+        ACAO_DESCARTADO,
+        ACAO_TURNO,
+    ]
+    assert arquivo.read_bytes() == confirmado + _TURNO.dump_json(fala("Terceira fala da área.")) + b"\n"
     assert [t.texto for t in conversas.ler(ws, "ENT-0001")][-1] == "Terceira fala da área."
 
 
-@pytest.mark.parametrize("resto", [b'{"tipo":"fala","ts":"2026-12-01T10:00:00Z","por":"ana"', b'{"tipo":"fa'])
-def test_ultima_linha_sem_quebra_e_gravacao_interrompida_e_sai_do_arquivo(ws, conversas, resto):
-    conversas.acrescentar(ws, "ana", "ENT-0001", fala("Fala confirmada da área."))
+def test_ultima_linha_confirmada_sem_a_quebra_final_e_turno_inteiro(ws, conversas):
+    for texto in ("Primeira fala da área.", "Segunda fala da área."):
+        conversas.acrescentar(ws, "ana", "ENT-0001", fala(texto))
     arquivo = conversas.arquivo(ws.slug, "ENT-0001")
-    confirmado = arquivo.read_bytes()
-    arquivo.write_bytes(confirmado + resto)
+    integro = arquivo.read_bytes()
+    arquivo.write_bytes(integro[:-1])
 
-    assert [t.texto for t in conversas.ler(ws, "ENT-0001")] == ["Fala confirmada da área."]
-    assert arquivo.read_bytes() == confirmado
+    assert [t.texto for t in conversas.ler(ws, "ENT-0001")] == [
+        "Primeira fala da área.",
+        "Segunda fala da área.",
+    ]
+    assert arquivo.read_bytes() == integro[:-1]
+
+    conversas.acrescentar(ws, "ana", "ENT-0001", fala("Terceira fala da área."))
+    assert arquivo.read_bytes() == integro + _TURNO.dump_json(fala("Terceira fala da área.")) + b"\n"
+    assert _descartados(ws) == []
+    assert len(conversas.ler(ws, "ENT-0001")) == 3
+
+
+def test_prefixo_que_nao_confere_e_recusado_sem_tocar_no_arquivo(ws, conversas):
+    for texto in ("Primeira fala da área.", "Segunda fala da área."):
+        conversas.acrescentar(ws, "ana", "ENT-0001", fala(texto))
+    arquivo = conversas.arquivo(ws.slug, "ENT-0001")
+    adulterado = arquivo.read_bytes().replace(b"Primeira", b"Primeiro") + b'{"tipo":"fala","resto'
+    arquivo.write_bytes(adulterado)
+
+    with pytest.raises(ConversaAdulterada, match="turno 1"):
+        conversas.ler(ws, "ENT-0001")
+    with pytest.raises(ConversaAdulterada, match="turno 1"):
+        conversas.acrescentar(ws, "ana", "ENT-0001", fala("Fala sobre o arquivo adulterado."))
+    assert arquivo.read_bytes() == adulterado
+    assert _descartados(ws) == []
 
 
 def test_acrescentar_confere_o_conteudo_do_que_ja_foi_gravado(ws, conversas):

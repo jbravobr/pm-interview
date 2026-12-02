@@ -4,6 +4,7 @@ import hashlib
 import logging
 import os
 from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -16,6 +17,7 @@ from estudio.store.workspace import Workspace
 log = logging.getLogger(__name__)
 ACAO_TURNO = "conversa.turno"
 ACAO_APAGADA = "conversa.apagada"
+ACAO_DESCARTADO = "conversa.turno_descartado"
 _TURNO: TypeAdapter[Turno] = TypeAdapter(Turno)
 
 
@@ -31,8 +33,37 @@ def sha256_linha(linha: bytes) -> str:
     return hashlib.sha256(linha).hexdigest()
 
 
-def _casam(linhas: list[bytes], registrados: list[str]) -> bool:
-    return all(sha256_linha(linha) == h for linha, h in zip(linhas, registrados, strict=True))
+@dataclass(frozen=True)
+class _Visao:
+    """As linhas que a auditoria confirma e o que sobra depois delas, sem nada consertado."""
+
+    linhas: list[bytes]
+    sobra: bytes = b""
+    sem_quebra: bool = False
+
+
+def _conferir(dados: bytes, registrados: list[str], entrevista_id: str) -> _Visao:
+    linhas = dados.split(b"\n")
+    sem_quebra = linhas[-1] != b""
+    if not sem_quebra:
+        linhas.pop()
+    if len(linhas) < len(registrados):
+        raise ConversaAdulterada(
+            f"a conversa de {entrevista_id} tem {len(linhas)} turno(s) no arquivo e {len(registrados)} "
+            "na auditoria"
+        )
+    confirmadas, resto = linhas[: len(registrados)], linhas[len(registrados) :]
+    for n, (linha, auditoria) in enumerate(zip(confirmadas, registrados, strict=True), start=1):
+        if sha256_linha(linha) != auditoria:
+            raise ConversaAdulterada(f"o turno {n} da conversa de {entrevista_id} não casa com a auditoria")
+    if len(resto) > 1:
+        raise ConversaAdulterada(
+            f"a conversa de {entrevista_id} tem {len(resto)} linhas sem evento na auditoria depois do turno "
+            f"{len(confirmadas)}"
+        )
+    if not resto:
+        return _Visao(confirmadas, sem_quebra=sem_quebra)
+    return _Visao(confirmadas, sobra=resto[0] if sem_quebra else resto[0] + b"\n")
 
 
 def _agora() -> datetime:
@@ -56,42 +87,16 @@ class Conversas:
                 registrados.append(str(e.detalhes.get("sha256")))
         return registrados
 
-    def _confirmadas(self, ws: Workspace, entrevista_id: str) -> list[bytes]:
-        alvo = self.arquivo(ws.slug, entrevista_id)
+    def _visao(self, ws: Workspace, entrevista_id: str) -> _Visao:
         try:
-            dados = alvo.read_bytes()
+            dados = self.arquivo(ws.slug, entrevista_id).read_bytes()
         except FileNotFoundError:
             dados = b""
-        completas, quebra, rasgada = dados.rpartition(b"\n")
-        linhas = completas.split(b"\n") if quebra else []
-        registrados = self._registrados(ws, entrevista_id)
-        sem_evento = len(linhas) == len(registrados) + 1 and _casam(linhas[:-1], registrados)
-        if sem_evento:
-            linhas.pop()
-        if rasgada or sem_evento:
-            log.warning(
-                "conversa de %s: %s descartada do arquivo",
-                entrevista_id,
-                "gravação interrompida" if rasgada else f"turno {len(linhas) + 1} sem evento na auditoria",
-            )
-            with alvo.open("r+b") as f:
-                f.truncate(sum(len(linha) + 1 for linha in linhas))
-                os.fsync(f.fileno())
-        if len(linhas) != len(registrados):
-            raise ConversaAdulterada(
-                f"a conversa de {entrevista_id} tem {len(linhas)} turno(s) no arquivo e {len(registrados)} "
-                "na auditoria"
-            )
-        for n, (linha, auditoria) in enumerate(zip(linhas, registrados, strict=True), start=1):
-            if sha256_linha(linha) != auditoria:
-                raise ConversaAdulterada(
-                    f"o turno {n} da conversa de {entrevista_id} não casa com a auditoria"
-                )
-        return linhas
+        return _conferir(dados, self._registrados(ws, entrevista_id), entrevista_id)
 
     def ler(self, ws: Workspace, entrevista_id: str) -> list[Turno]:
         with ws.exclusivo():
-            linhas = self._confirmadas(ws, entrevista_id)
+            linhas = self._visao(ws, entrevista_id).linhas
         turnos = []
         for n, linha in enumerate(linhas, start=1):
             try:
@@ -106,10 +111,13 @@ class Conversas:
         linha = _TURNO.dump_json(turno)
         alvo = self.arquivo(ws.slug, entrevista_id)
         with ws.exclusivo():
-            n = len(self._confirmadas(ws, entrevista_id)) + 1
+            visao = self._visao(ws, entrevista_id)
+            n = len(visao.linhas) + 1
+            if visao.sobra:
+                self._descartar_sobra(ws, usuario, entrevista_id, n, visao.sobra)
             alvo.parent.mkdir(parents=True, exist_ok=True)
             with alvo.open("ab") as f:
-                f.write(linha + b"\n")
+                f.write((b"\n" if visao.sem_quebra else b"") + linha + b"\n")
                 f.flush()
                 os.fsync(f.fileno())
             h = sha256_linha(linha)
@@ -122,6 +130,24 @@ class Conversas:
                 detalhes={"n": n, "tipo": turno.tipo, "sha256": h},
             )
         return h
+
+    def _descartar_sobra(self, ws: Workspace, usuario: str, entrevista_id: str, n: int, sobra: bytes) -> None:
+        log.warning(
+            "conversa de %s: linha %d sem evento na auditoria descartada antes do turno novo",
+            entrevista_id,
+            n,
+        )
+        log_do_projeto(ws, self._relogio).registrar(
+            usuario,
+            ACAO_DESCARTADO,
+            projeto=ws.slug,
+            entrevista_id=entrevista_id,
+            alvo=entrevista_id,
+            detalhes={"n": n, "sha256": sha256_linha(sobra.removesuffix(b"\n"))},
+        )
+        with self.arquivo(ws.slug, entrevista_id).open("r+b") as f:
+            f.truncate(f.seek(0, os.SEEK_END) - len(sobra))
+            os.fsync(f.fileno())
 
     def existe(self, ws: Workspace, entrevista_id: str) -> bool:
         with ws.exclusivo():
