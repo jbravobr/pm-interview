@@ -166,7 +166,7 @@ def test_quem_so_falou_no_chat_e_participante(estudio, ana, area, pid):
     ent = _elicitando(estudio, ana, pid)
     estudio.falar(area, pid, ent, "Bruno completa: o prazo é de dois dias.")
     ws = estudio.workspace(pid)
-    assert "bruno" in estudio.participantes_da_entrevista(ws, ws.ler_entrevista(ent))
+    assert ent in estudio.onde_participou(ws, ws.ler_entrevista(ent), "bruno")
 
 
 def test_sem_fala_esperando_o_entrevistador_nao_e_chamado(estudio, ana, pid):

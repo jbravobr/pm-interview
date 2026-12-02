@@ -2352,10 +2352,6 @@ class Estudio:
             entrevista, ws.listar_entrevistas(), ws.listar_requisitos(), self._origens(ws), situacoes
         )
 
-    @staticmethod
-    def participantes_da_entrevista(ws: Workspace, entrevista: Entrevista) -> frozenset[str]:
-        return participantes(log_do_projeto(ws).consultar(entrevista_id=entrevista.id), entrevista.id)
-
     def onde_participou(self, ws: Workspace, entrevista: Entrevista, login: str) -> list[str]:
         por_decisao = self._origens(ws)[1]
         das_decisoes = {

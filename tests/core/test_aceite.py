@@ -237,7 +237,7 @@ def test_admin_que_descartou_a_conversa_da_entrevista_participou_e_nao_aceita(
 
     monkeypatch.setattr(estudio, "criar_entrevista", com_conversa_descartada)
     projeto, ent, ws = _ate_confirmar(estudio, ana, area, *CASOS[0])
-    assert "eva" in estudio.participantes_da_entrevista(ws, ent)
+    assert ent.id in estudio.onde_participou(ws, ent, "eva")
     with pytest.raises(ParticipouDaEntrevista, match="eva participou"):
         estudio.aceitar(eva, projeto.id, ent.id)
 
@@ -644,7 +644,7 @@ def test_falha_do_envio_nao_desfaz_o_aceite_e_o_reenvio_completa(
     assert envio.estado is EstadoEnvio.ENVIADO
     assert _git(remoto, "rev-parse", f"{r.aceite.tag}^{{commit}}") == ws.head()
     assert estudio.situacao_envio(projeto.id, ent.id).estado is EstadoEnvio.ENVIADO
-    assert "carla" not in estudio.participantes_da_entrevista(ws, ws.ler_entrevista(ent.id))
+    assert ent.id not in estudio.onde_participou(ws, ws.ler_entrevista(ent.id), "carla")
 
 
 def test_remoto_que_responde_fora_do_utf8_registra_a_falha_do_envio(estudio, confirmada, aprovador, tmp_path):

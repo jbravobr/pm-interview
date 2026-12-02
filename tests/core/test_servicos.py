@@ -448,7 +448,7 @@ def test_devolver_abre_pergunta_para_a_area_e_volta_ao_questionamento(estudio, a
         "afeta": afeta,
         "rodada": p.rodada,
     }
-    assert "carla" not in estudio.participantes_da_entrevista(ws, ws.ler_entrevista(ent.id))
+    assert ent.id not in estudio.onde_participou(ws, ws.ler_entrevista(ent.id), "carla")
 
 
 def test_aprovador_que_devolveu_aceita_depois_que_a_area_responde_e_confirma(estudio, ana, area, aprovador):

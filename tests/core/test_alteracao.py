@@ -575,7 +575,7 @@ def test_decisao_de_outra_entrevista_devolve_a_dona_aceita_ao_entendimento_confi
         "requisitos": [rid],
         "origem": ent2,
     }
-    assert "dora" in estudio.participantes_da_entrevista(ws, ws.ler_entrevista(ent1))
+    assert ent1 in estudio.onde_participou(ws, ws.ler_entrevista(ent1), "dora")
 
     assert _reaceitar(estudio, aprovador, area, projeto, ent1, ws).aprovados == [rid], (
         "a área da ENT-1 não viu o requisito que a decisão da ENT-2 mudou"

@@ -126,7 +126,7 @@ def test_ciclo_pelo_chat_nasce_da_aceita_com_o_enquadramento_dela(estudio, proje
     assert ws.ler_entrevista(aceita) == anterior
     (aberta,) = estudio.auditoria(projeto).consultar(acao="entrevista.conversar", entrevista_id=novo.id)
     assert aberta.detalhes == {"nova": True, "ciclo_de": aceita}
-    assert "dora" not in estudio.participantes_da_entrevista(ws, anterior)
+    assert anterior.id not in estudio.onde_participou(ws, anterior, "dora")
 
 
 def test_ciclo_por_upload_nasce_da_aceita(estudio, ana, projeto, aceita):
@@ -475,7 +475,7 @@ def test_quem_demanda_no_ciclo_nao_aceita_a_dona_que_recebe_a_decisao_do_ciclo(
     estudio.iniciar_questionamento(area, projeto, ciclo)
     _responder_tudo(estudio, area, projeto, ciclo, ws)
     assert ws.ler_requisito(rid).status is StatusRequisito.RASCUNHO
-    assert "xavier" not in estudio.participantes_da_entrevista(ws, ws.ler_entrevista(aceita))
+    assert aceita not in estudio.onde_participou(ws, ws.ler_entrevista(aceita), "xavier")
     estudio.devolver(aprovador, projeto, aceita, "O desfecho mudou depois da confirmação.")
     _responder_tudo(estudio, area, projeto, aceita, ws)
     estudio.confirmar_entendimento(area, projeto, aceita)
