@@ -141,9 +141,12 @@ def test_previa_mostra_o_rnf_que_sai_da_aprovacao_ou_pode_ser_rejeitado_e_quem_f
     def secao(html: str, ident: str) -> str:
         return html.split(f'id="{ident}"', 1)[1].split("</div>", 1)[0]
 
+    def kpi(html: str) -> str:
+        return re.search(r"Perdem a aprovação</span>.*?kpi-valor\">(\d+)<", html, re.DOTALL).group(1)
+
     rascunho = previa({f"escolha-{s1}": "outra", f"texto-{s1}": "Não, o canal é só interno."})
     assert rnf.id in secao(rascunho, "t-rejeitar-se-recusa") and 'id="t-revisar-ou-rejeitar"' not in rascunho
-    assert "; 1 podem ser rejeitados, conforme a leitura da resposta" in rascunho
+    assert "; 1 podem ser rejeitados, conforme a leitura da resposta" in rascunho and kpi(rascunho) == "0"
 
     rejeitar_conflitos(estudio, bruno, projeto, ent)
     estudio.confirmar_entendimento(bruno, projeto, ent)
@@ -153,11 +156,11 @@ def test_previa_mostra_o_rnf_que_sai_da_aprovacao_ou_pode_ser_rejeitado_e_quem_f
     livre = previa({f"escolha-{s1}": "outra", f"texto-{s1}": "Adotar, mas só no app."})
     assert rnf.id in secao(livre, "t-revisar-ou-rejeitar")
     assert 'id="t-revisar-certos"' not in livre and 'id="t-rejeitar"' not in livre
-    assert "1 perdem a aprovação e voltam a rascunho ou são rejeitados" in livre
+    assert "1 perdem a aprovação e voltam a rascunho ou são rejeitados" in livre and kpi(livre) == "1"
 
     recusa = previa({f"escolha-{s1}": "2"})
     assert rnf.id in secao(recusa, "t-rejeitar") and 'id="t-revisar-ou-rejeitar"' not in recusa
-    assert "; 1 são rejeitados" in recusa
+    assert "; 1 são rejeitados" in recusa and kpi(recusa) == "1"
     token = re.search(r'name="avaliacao" value="([^"]+)"', recusa).group(1)
     r = nav.post(f"{base}/perguntas/{s1}/alterar/confirmar", {"avaliacao": token}, follow_redirects=False)
     t, _ = concluir(nav, app, r)

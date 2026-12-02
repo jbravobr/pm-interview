@@ -137,7 +137,7 @@ def test_previa_separa_os_requisitos_pelo_momento_em_que_voltam_a_rascunho(nav: 
     assert requisitos("certos") == [certo.id]
     assert requisitos("possiveis") == sorted([possivel_e_depois.id, *(r.id for r in so_possiveis)])
     assert requisitos("reabertas") == sorted([possivel_e_depois.id, *(r.id for r in so_depois)])
-    assert re.search(r"Voltam a rascunho</span>.*?kpi-valor\">(\d+)<", previa, re.DOTALL).group(1) == "1"
+    assert re.search(r"Perdem a aprovação</span>.*?kpi-valor\">(\d+)<", previa, re.DOTALL).group(1) == "1"
     assert "PRG-0004" in secao("reabertas")
     sugeridas = [p.id for p in ws.listar_perguntas() if p.rnf_sugerido]
     assert len(sugeridas) == 2 and all(s in secao("reabertas") for s in sugeridas), "dependem de todas"

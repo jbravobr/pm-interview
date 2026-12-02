@@ -57,7 +57,7 @@
     {{ kpi("Mantidas", prev.mantidas|length, "circle-check", classe="sucesso", rodape="a resposta continua valendo") }}
     {{ kpi("Suspensas", prev.suspensas|length, "circle-pause", classe="alerta" if prev.suspensas else "", rodape="esperam um pré-requisito") }}
     {{ kpi("Novas", av.impacto.novas|length, "plus", classe="roxo", rodape="perguntas que surgem") }}
-    {{ kpi("Voltam a rascunho", av.revisar_na_confirmacao|length, "pencil", classe="erro" if av.revisar_na_confirmacao else "", rodape="requisitos, na confirmação") }}
+    {{ kpi("Perdem a aprovação", av.perdem_a_aprovacao|length, "pencil", classe="erro" if av.perdem_a_aprovacao else "", rodape="requisitos, na confirmação") }}
   </div>
   <p class="destaque">{{ prev.reabertas|length }} pergunta(s) serão reabertas, {{ prev.mantidas|length }} mantida(s){% if prev.suspensas %}, {{ prev.suspensas|length }} suspensa(s) até nova resposta{% endif %}{% if av.impacto.novas %}, {{ av.impacto.novas|length }} pergunta(s) nova(s){% endif %}.</p>
 

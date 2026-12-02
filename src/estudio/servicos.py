@@ -306,6 +306,7 @@ class AvaliacaoAlteracao:
     rejeitar_na_confirmacao: list[str]
     revisar_ou_rejeitar_na_confirmacao: list[str]
     rejeitar_na_confirmacao_se_recusa: list[str]
+    perdem_a_aprovacao: list[str]
     assinatura: str
     criada_em: datetime
 
@@ -1817,7 +1818,7 @@ class Estudio:
         )
         requisitos = ws.listar_requisitos()
         aprovados = [r for r in requisitos if r.status in REVISAR_NA_ALTERACAO]
-        certos = [r.id for r in aprovados if p.decisao_id in r.decisoes]
+        perdem_a_aprovacao = certos = [r.id for r in aprovados if p.decisao_id in r.decisoes]
         possiveis = [r.id for r in aprovados if r.id in p.afeta and r.id not in certos]
         revogadas = {q.decisao_id for q in perguntas if q.id in previsao.reabertas}
         reabertas = [r.id for r in aprovados if revogadas & set(r.decisoes) and r.id not in certos]
@@ -1853,6 +1854,7 @@ class Estudio:
             rejeitar_na_confirmacao=rejeitar,
             revisar_ou_rejeitar_na_confirmacao=revisar_ou_rejeitar,
             rejeitar_na_confirmacao_se_recusa=rejeitar_se_recusa,
+            perdem_a_aprovacao=perdem_a_aprovacao,
             assinatura=assinatura(perguntas, requisitos, entrevista.status),
             criada_em=agora,
         )
