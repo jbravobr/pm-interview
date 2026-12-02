@@ -151,6 +151,7 @@ def executar_tarefas(
                 "respondida_por": None,
                 "respondida_em": None,
                 "evidencia": None,
+                "rnf_sugerido": None,
             }
         )
         for p in (saida_p.perguntas if saida_p else [])

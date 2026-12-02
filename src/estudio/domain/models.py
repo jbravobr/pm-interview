@@ -470,6 +470,19 @@ class RespostaRegistrada(Modelo):
     motivo: str  # "alterada pelo usuário" | "reaberta por PRG-0003: <justificativa do LLM>"
 
 
+class RNFSugerido(Modelo):
+    """Requisito não funcional que o modelo propõe sem ninguém o ter dito. Só vira `Requisito` pela decisão da área."""
+
+    titulo: str = Field(min_length=5, max_length=140)
+    descricao: str
+    categoria_rnf: CategoriaRNF
+    criterios_aceite: list[str] = Field(min_length=1)
+    prioridade: Prioridade
+    ator: str
+    motivo: str
+    motivado_por: list[Id] = []
+
+
 class Pergunta(Modelo):
     id: Id  # PRG-0001
     entrevista_id: Id
@@ -492,6 +505,13 @@ class Pergunta(Modelo):
     rascunho: str | None = None  # resposta em edição, salva sem enviar (pausa e retomada)
     rascunho_por: str | None = None
     rascunho_em: datetime | None = None
+    rnf_sugerido: RNFSugerido | None = None
+
+    @model_validator(mode="after")
+    def _sugestao_e_decisao(self) -> Pergunta:
+        if self.rnf_sugerido is not None and self.natureza is not NaturezaPergunta.DECISAO:
+            raise ValueError("pergunta de RNF sugerido é sempre de decisão: só a área adota")
+        return self
 
 
 class Decisao(Modelo):

@@ -162,6 +162,7 @@ def avaliar_impacto(
                 "rascunho": None,
                 "rascunho_por": None,
                 "rascunho_em": None,
+                "rnf_sugerido": None,
             }
         )
         for i, n in enumerate(saida.novas_perguntas[:MAX_NOVAS], start=1)
