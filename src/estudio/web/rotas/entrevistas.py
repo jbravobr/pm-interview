@@ -608,6 +608,8 @@ def alterar_confirmar(
             partes.append(f"Novas: {', '.join(n.id for n in r.novas)}.")
         if r.revisados:
             partes.append(f"Voltaram a rascunho: {', '.join(r.revisados)}.")
+        if r.rejeitados:
+            partes.append(f"Rejeitados: {', '.join(r.rejeitados)}.")
         if r.rodada:
             partes.append(f"Rodada {r.rodada.numero} aberta.")
         return Resultado(

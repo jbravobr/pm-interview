@@ -442,14 +442,28 @@ def test_alterar_de_adotar_para_nao_adotar_rejeita_o_rnf_aprovado(estudio, ana, 
     (rnf,) = [r for r in ws.listar_requisitos() if adotou in r.decisoes]
     assert rnf.status is StatusRequisito.APROVADO
 
-    r = estudio.alterar_resposta(area, projeto, s1, "2", "O canal é só interno.")
+    av = estudio.avaliar_alteracao(area, projeto, s1, "2", "O canal é só interno.")
+    assert (av.revisar_na_confirmacao, av.revisar_na_confirmacao_se_mudar) == ([], [])
+    assert av.rejeitar_na_confirmacao == [rnf.id]
+
+    r = estudio.confirmar_alteracao(area, projeto, av.token)
 
     rejeitado = ws.ler_requisito(rnf.id)
     assert (rejeitado.status, rejeitado.decisoes) == (StatusRequisito.REJEITADO, [adotou, r.decisao.id])
     assert rejeitado.model_copy(update={"status": rnf.status, "decisoes": rnf.decisoes}) == rnf
-    assert r.revisados == [] and ws.ler_entrevista(ent).status is StatusEntrevista.EM_QUESTIONAMENTO
+    assert (r.revisados, r.rejeitados) == ([], [rnf.id])
+    assert ws.ler_entrevista(ent).status is StatusEntrevista.EM_QUESTIONAMENTO
     evento = estudio.auditoria(projeto).consultar(acao="pergunta.alterar")[-1]
     assert evento.detalhes["itens_alterados"] == [rnf.id]
+    (rejeicao,) = [
+        e for e in estudio.auditoria(projeto).consultar(acao="requisito.transicionar") if e.alvo == rnf.id
+    ]
+    assert (rejeicao.alvo, rejeicao.entrevista_id, rejeicao.detalhes) == (
+        rnf.id,
+        ent,
+        {"evento": "rejeitar", "de": "aprovado", "para": "rejeitado", "decisao_id": r.decisao.id},
+    )
+    assert not estudio.auditoria(projeto).consultar(acao="requisito.revisado")
     estudio.confirmar_entendimento(area, projeto, ent)
     assert rnf.id not in estudio.aceitar(aprovador, projeto, ent).aprovados
     assert ws.ler_requisito(rnf.id).status is StatusRequisito.REJEITADO
