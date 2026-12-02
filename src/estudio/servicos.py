@@ -21,7 +21,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from pathlib import Path
-from typing import NamedTuple
+from typing import NamedTuple, Protocol
 
 from estudio.config import ConfiguracaoStore
 from estudio.config.repositorio import Repositorio
@@ -348,7 +348,12 @@ class Expirada(NamedTuple):
     entrevista_id: str
 
 
-Ocupado = Callable[[str, str], bool]
+class Ocupado(Protocol):
+    def __call__(self, projeto_id: str, entrevista_id: str) -> bool: ...
+
+
+def _livre(projeto_id: str, entrevista_id: str) -> bool:
+    return False
 
 
 def expira_em(c: Conversa, entrevista: Entrevista, prazo: timedelta) -> datetime | None:
@@ -1207,7 +1212,7 @@ class Estudio:
             andamento.append(ConversaEmAndamento(e, c.status, len(c.turnos), c.ultima_atividade, fim))
         return andamento
 
-    def expirar_conversas(self, ocupado: Ocupado = lambda *_: False) -> list[Expirada]:
+    def expirar_conversas(self, ocupado: Ocupado = _livre) -> list[Expirada]:
         agora = self.relogio()
         expiradas = []
         for projeto_id in self._projetos():
@@ -1262,7 +1267,7 @@ class Estudio:
         projeto_id: str,
         entrevista_id: str,
         motivo: str,
-        ocupado: Ocupado = lambda *_: False,
+        ocupado: Ocupado = _livre,
     ) -> Entrevista:
         motivo = self._redigir(motivo).texto
         ws = self.workspace(projeto_id)
