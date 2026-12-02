@@ -562,6 +562,10 @@ def _dados_pergunta(p: Pergunta) -> dict[str, object]:
     }
 
 
+def _ciclo(entrevista: Entrevista) -> dict[str, object]:
+    return {"ciclo_de": entrevista.ciclo_de} if entrevista.ciclo_de else {}
+
+
 def _por_fonte(antes: Sequence[Pergunta], depois: Sequence[Pergunta]) -> list[Pergunta]:
     """Perguntas que a busca nas fontes acabou de resolver."""
     resolvidas = {p.id for p in antes if p.status is StatusPergunta.RESOLVIDA_POR_FONTE}
@@ -941,10 +945,13 @@ class Estudio:
         produto: str,
         segmento: Segmento,
         data: str,
+        ciclo_de: str | None = None,
     ) -> Entrevista:
         _exigir(usuario, CRIAR)
         ws = self.workspace(projeto_id)
         with ws.exclusivo():
+            if ciclo_de is not None:
+                self._anterior_do_ciclo(ws, usuario, ciclo_de)
             entrevista = Entrevista(
                 id=ws.proximo_id("ENT"),
                 titulo=titulo,
@@ -957,6 +964,7 @@ class Estudio:
                 data=data,
                 status=StatusEntrevista.CRIADA,
                 transcricoes=[],
+                ciclo_de=ciclo_de,
             )
             with ws.transacao(usuario, f"entrevista({entrevista.id}): cria '{titulo}' com {area}") as w:
                 w.salvar_entrevista(entrevista)
@@ -973,9 +981,20 @@ class Estudio:
                         "segmento": entrevista.segmento.value,
                         "data": data,
                         "entrevistados": len(entrevista.entrevistados),
+                        **_ciclo(entrevista),
                     },
                 )
         return entrevista
+
+    @staticmethod
+    def _anterior_do_ciclo(ws: Workspace, usuario: Usuario, entrevista_id: str) -> Entrevista:
+        anterior = ws.ler_entrevista(entrevista_id)
+        ENTREVISTA.disparar(anterior.status, "novo_ciclo", usuario.papeis)
+        if seguinte := next((e.id for e in ws.listar_entrevistas() if e.ciclo_de == anterior.id), None):
+            raise TransicaoInvalida(
+                f"{anterior.id} já tem o ciclo {seguinte}: cada entrevista tem um ciclo seguinte só"
+            )
+        return anterior
 
     # ---------- transcrições ----------
 
@@ -1079,24 +1098,36 @@ class Estudio:
             raise ValueError("escreva a mensagem antes de enviar")
         return redacao
 
-    def iniciar_conversa(self, usuario: Usuario, projeto_id: str, intencao: str) -> Entrevista:
+    def iniciar_conversa(
+        self, usuario: Usuario, projeto_id: str, intencao: str, *, ciclo_de: str | None = None
+    ) -> Entrevista:
         _exigir(usuario, CRIAR)
         abertura = self._abertura(usuario, intencao)
         ws = self.workspace(projeto_id)
         projeto = ws.ler_projeto()
         with ws.exclusivo():
+            semente = (
+                self._anterior_do_ciclo(ws, usuario, ciclo_de).model_dump(
+                    include={"titulo", "area", "produto", "segmento"}
+                )
+                if ciclo_de is not None
+                else {
+                    "titulo": "Entrevista por chat",
+                    "area": projeto.nome,
+                    "produto": projeto.produtos[0] if projeto.produtos else "não informado",
+                    "segmento": projeto.segmento,
+                }
+            )
             entrevista = Entrevista(
                 id=ws.proximo_id("ENT"),
-                titulo="Entrevista por chat",
-                area=projeto.nome,
+                **semente,
                 entrevistados=[Entrevistado(nome=usuario.nome)],
                 criada_por=usuario.login,
                 criada_em=self.relogio(),
-                produto=projeto.produtos[0] if projeto.produtos else "não informado",
-                segmento=projeto.segmento,
                 data=self.relogio().date().isoformat(),
                 status=StatusEntrevista.CRIADA,
                 transcricoes=[],
+                ciclo_de=ciclo_de,
             )
             return self._abrir(ws, usuario, entrevista, abertura, nova=True)
 
@@ -1136,7 +1167,7 @@ class Estudio:
                 "entrevista.conversar",
                 entrevista_id=entrevista.id,
                 alvo=entrevista.id,
-                detalhes={"nova": nova},
+                detalhes={"nova": nova, **_ciclo(entrevista)},
             )
         self._turno(ws, usuario, entrevista.id, abertura)
         return entrevista
