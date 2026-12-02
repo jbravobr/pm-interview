@@ -4,7 +4,14 @@ import pytest
 
 from estudio.domain.models import TurnoAbertura
 from estudio.store.auditoria import log_do_projeto
-from estudio.store.conversas import _TURNO, ACAO_APAGADA, ACAO_TURNO, ConversaAdulterada, sha256_linha
+from estudio.store.conversas import (
+    _TURNO,
+    ACAO_APAGADA,
+    ACAO_TURNO,
+    ConversaAdulterada,
+    ConversaIlegivel,
+    sha256_linha,
+)
 
 from .conftest import AGORA, fala
 
@@ -92,7 +99,7 @@ def test_linha_confirmada_que_nao_e_turno_falha_na_leitura(ws, conversas):
     log_do_projeto(ws).registrar(
         "ana", ACAO_TURNO, entrevista_id="ENT-0001", detalhes={"n": 2, "sha256": sha256_linha(estranha)}
     )
-    with pytest.raises(ValueError, match="linha 2"):
+    with pytest.raises(ConversaIlegivel, match="linha 2"):
         conversas.ler(ws, "ENT-0001")
 
 

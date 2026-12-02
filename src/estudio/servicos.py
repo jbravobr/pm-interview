@@ -66,6 +66,7 @@ from estudio.pipeline import definitivos
 from estudio.pipeline.analisar import Analise, Diagrama, Numerador, Renderizador, consolidar, executar_tarefas
 from estudio.pipeline.conversa import (
     Conversa,
+    TurnoForaDeOrdem,
     aplicar,
     conversa_de,
     enquadrar,
@@ -131,7 +132,7 @@ from estudio.store.auditoria import (
     log_global,
     perguntas_e_respostas,
 )
-from estudio.store.conversas import Conversas
+from estudio.store.conversas import ConversaIlegivel, Conversas
 from estudio.store.custos import Custos, MediaAnalise, ResumoCusto, media_por_analise
 from estudio.store.rascunhos import Pendentes, RascunhoPendente
 from estudio.store.workspace import SLUG, ErroWorkspace, NaoEncontrado, Origin, Workspace, sem_credencial
@@ -331,6 +332,12 @@ class ConversaEmAndamento:
     turnos: int
     ultima_atividade: datetime
     expira_em: datetime | None
+
+
+@dataclass(frozen=True)
+class ConversaSemLeitura:
+    entrevista: Entrevista
+    motivo: str
 
 
 def expira_em(c: Conversa, prazo: timedelta) -> datetime | None:
@@ -824,10 +831,13 @@ class Estudio:
                 detalhes={**_dados_pergunta(n), "depende_de": n.depende_de, "afeta": n.afeta},
             )
 
-    def listar_projetos(self) -> list[Projeto]:
+    def _projetos(self) -> list[str]:
         raiz = self.raiz / "workspaces"
         nomes = sorted(p.name for p in raiz.iterdir() if (p / ".git").is_dir()) if raiz.is_dir() else []
-        return [Workspace(raiz, n).ler_projeto() for n in nomes if SLUG.match(n)]
+        return [n for n in nomes if SLUG.match(n)]
+
+    def listar_projetos(self) -> list[Projeto]:
+        return [self.workspace(n).ler_projeto() for n in self._projetos()]
 
     @property
     def pendentes(self) -> Pendentes:
@@ -976,7 +986,11 @@ class Estudio:
         return Conversas(self.raiz / "conversas", self.relogio)
 
     def _conversa(self, ws: Workspace, entrevista_id: str) -> Conversa:
-        return conversa_de(self.conversas.ler(ws, entrevista_id))
+        turnos = self.conversas.ler(ws, entrevista_id)
+        try:
+            return conversa_de(turnos)
+        except TurnoForaDeOrdem as e:
+            raise ConversaIlegivel(f"a conversa de {entrevista_id} tem turno fora de ordem: {e}") from e
 
     def conversa(self, projeto_id: str, entrevista_id: str) -> Conversa:
         return self._conversa(self.workspace(projeto_id), entrevista_id)
@@ -1122,12 +1136,18 @@ class Estudio:
         self._turno(ws, usuario, entrevista_id, turno)
         return turno
 
-    def conversas_em_andamento(self, projeto_id: str) -> list[ConversaEmAndamento]:
-        andamento = []
-        for e in self.workspace(projeto_id).listar_entrevistas():
+    def conversas_em_andamento(self, projeto_id: str) -> list[ConversaEmAndamento | ConversaSemLeitura]:
+        ws = self.workspace(projeto_id)
+        andamento: list[ConversaEmAndamento | ConversaSemLeitura] = []
+        for e in ws.listar_entrevistas():
             if e.status is not StatusEntrevista.EM_ENTREVISTA:
                 continue
-            c = self.conversa(projeto_id, e.id)
+            try:
+                c = self._conversa(ws, e.id)
+            except ConversaIlegivel as erro:
+                log.warning("conversa de %s/%s ilegível: %s", projeto_id, e.id, erro)
+                andamento.append(ConversaSemLeitura(e, str(erro)))
+                continue
             if c.ultima_atividade is not None:
                 fim = expira_em(c, self.prazo_conversa)
                 andamento.append(ConversaEmAndamento(e, c.status, len(c.turnos), c.ultima_atividade, fim))
@@ -1136,14 +1156,20 @@ class Estudio:
     def expirar_conversas(self) -> list[tuple[str, str]]:
         agora = self.relogio()
         expiradas = []
-        for p in self.listar_projetos():
-            for a in self.conversas_em_andamento(p.id):
-                if (
-                    a.expira_em is not None
-                    and a.expira_em <= agora
-                    and self._expirar(p.id, a.entrevista.id, agora)
-                ):
-                    expiradas.append((p.id, a.entrevista.id))
+        for projeto_id in self._projetos():
+            try:
+                andamento = self.conversas_em_andamento(projeto_id)
+            except Exception:
+                log.exception("a expiração pulou o projeto %s, que não pôde ser lido", projeto_id)
+                continue
+            for a in andamento:
+                if not isinstance(a, ConversaEmAndamento) or a.expira_em is None or a.expira_em > agora:
+                    continue
+                try:
+                    if self._expirar(projeto_id, a.entrevista.id, agora):
+                        expiradas.append((projeto_id, a.entrevista.id))
+                except Exception:
+                    log.exception("a conversa de %s/%s não expirou", projeto_id, a.entrevista.id)
         return expiradas
 
     def _expirar(self, projeto_id: str, entrevista_id: str, agora: datetime) -> bool:

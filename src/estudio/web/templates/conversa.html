@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import ic, csrf_input, selo_status, estado_vazio, etapas_entrevista, aviso_custo %}
+{% from "_macros.html" import ic, csrf_input, selo, selo_status, estado_vazio, etapas_entrevista, aviso_custo %}
 {% from "_abas.html" import abas_entrevista %}
 {% import "_entrevista.html" as ent %}
 {% block titulo %}{{ e.id }} · Conversa{% endblock %}
@@ -30,9 +30,14 @@
   <section class="cartao conversa" aria-labelledby="t-conversa">
     <div class="cartao-cabeca">
       <h2 id="t-conversa">{{ ic("messages-square") }}Conversa com o entrevistador</h2>
-      {% if c.turnos %}{{ selo_status(c.status) }}{% endif %}
+      {% if ilegivel %}{{ selo("Conversa ilegível", "erro", "triangle-alert") }}{% elif c.turnos %}{{ selo_status(c.status) }}{% endif %}
     </div>
-    {% if c.turnos %}
+    {% if ilegivel %}
+    <div class="aviso aviso-erro" role="alert">{{ ic("triangle-alert") }}<div>
+      <p><strong>Conversa ilegível:</strong> {{ ilegivel }}.</p>
+      <p>Enquanto o arquivo não puder ser lido, a conversa não continua nem vira transcrição.</p>
+    </div></div>
+    {% elif c.turnos %}
     {% set n = namespace(ilustracao=0) %}
     <ol class="falas" aria-label="Falas da conversa">
       {% for t in c.turnos %}

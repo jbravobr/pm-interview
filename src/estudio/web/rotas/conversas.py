@@ -11,6 +11,7 @@ from estudio.domain.models import Enquadramento, ProcessoBPMN, Segmento, StatusC
 from estudio.domain.states import CONVERSA, ENTREVISTA, TransicaoInvalida
 from estudio.pipeline.conversa import Conversa, exigir_ilustravel
 from estudio.servicos import CRIAR, AcessoNegado, Estudio, permitido
+from estudio.store.conversas import ConversaIlegivel
 from estudio.store.workspace import NaoEncontrado
 from estudio.tarefas import FalhaTarefa, Resultado
 from estudio.web.apresentacao import ROTULOS_ETAPAS
@@ -132,7 +133,10 @@ def conversa(
 ) -> Response:
     ws = estudio.workspace(projeto_id)
     ent = ws.ler_entrevista(entrevista_id)
-    c = estudio.conversa(projeto_id, entrevista_id)
+    try:
+        c, ilegivel = estudio.conversa(projeto_id, entrevista_id), None
+    except ConversaIlegivel as e:
+        c, ilegivel = Conversa(), str(e)
     vez = _vez(request, c, projeto_id, entrevista_id)
     if formato == "json":
         return JSONResponse({"versao": vez.versao, "esperando": vez.ocupado})
@@ -149,6 +153,7 @@ def conversa(
             "secao": "entrevistas",
             "e": ent,
             "c": c,
+            "ilegivel": ilegivel,
             "vez": vez,
             "base": _base(projeto_id, entrevista_id),
             "conversa": _conversa(projeto_id, entrevista_id),

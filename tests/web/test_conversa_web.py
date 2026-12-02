@@ -204,3 +204,21 @@ def test_prazo_de_expiracao_vem_da_configuracao(tmp_path):
         conectores=ConfiguracaoConectores(_env_file=None, fontes=["fake"], rastreador="fake", wiki="fake"),
     )
     assert app.state.estudio.prazo_conversa == timedelta(days=2)
+
+
+def test_conversa_ilegivel_nao_derruba_a_pagina_do_projeto_nem_a_da_conversa(nav: Navegador, app):
+    nav.entrar("ana")
+    _ate_elicitar(nav, app)
+    arquivo = app.state.estudio.conversas.arquivo("credito-pj", "ENT-0001")
+    arquivo.write_bytes(arquivo.read_bytes().replace(b"capital de giro", b"capital de risco"))
+    for login in ("ana", "carla"):
+        nav.entrar(login)
+        projeto = nav.get(BASE)
+        assert projeto.status_code == 200
+        lista = unescape(projeto.text).split("Conversas em andamento", 1)[1]
+        assert f'href="{CONVERSA}"' in lista and "Conversa ilegível" in lista
+        conversa = nav.get(CONVERSA)
+        assert conversa.status_code == 200
+        html = unescape(conversa.text)
+        assert "Conversa ilegível" in html and "não casa com a auditoria" in html
+        assert 'name="texto"' not in html and f'action="{CONVERSA}/ilustrar"' not in html

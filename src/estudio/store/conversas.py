@@ -19,7 +19,11 @@ ACAO_APAGADA = "conversa.apagada"
 _TURNO: TypeAdapter[Turno] = TypeAdapter(Turno)
 
 
-class ConversaAdulterada(Exception):
+class ConversaIlegivel(Exception):
+    pass
+
+
+class ConversaAdulterada(ConversaIlegivel):
     pass
 
 
@@ -93,7 +97,9 @@ class Conversas:
             try:
                 turnos.append(_TURNO.validate_json(linha))
             except ValidationError as e:
-                raise ValueError(f"conversa de {entrevista_id}: a linha {n} não é um turno válido") from e
+                raise ConversaIlegivel(
+                    f"conversa de {entrevista_id}: a linha {n} não é um turno válido"
+                ) from e
         return turnos
 
     def acrescentar(self, ws: Workspace, usuario: str, entrevista_id: str, turno: Turno) -> str:
