@@ -29,7 +29,7 @@ from estudio.pipeline.fontes import verificar_requisitos
 from estudio.pipeline.tarefas import SaidaEntrevistar, SaidaIlustrar
 from estudio.servicos import AcessoNegado, Estudio
 from estudio.store.auditoria import LogAuditoria
-from estudio.store.conversas import ACAO_TURNO, ConversaAdulterada
+from estudio.store.conversas import ACAO_APAGADA, ACAO_TURNO, ConversaAdulterada
 from estudio.tarefas import EstadoTurno, FalhaTarefa, FilaTurnos, SituacaoTurno
 
 from .conftest import AGORA, renderizar_falso
@@ -484,3 +484,28 @@ def test_turno_interrompido_fora_de_exception_nao_fica_rodando():
     estado = fila.aguardar("p/ENT-0001", 5)
     assert estado.situacao is SituacaoTurno.FALHOU and not estado.ativo
     fila.encerrar(timeout=1)
+
+
+ADMIN = Usuario(login="admin", nome="Administração", papeis=frozenset({Papel.ADMIN}))
+
+
+def test_admin_descarta_a_conversa_que_nao_confere_e_a_area_recomeca(estudio, ana, pid):
+    ent = _suficiente(estudio, ana, pid)
+    arquivo = estudio.conversas.arquivo(pid, ent)
+    arquivo.write_bytes(arquivo.read_bytes().replace(b"dois dias", b"dez dias"))
+    with pytest.raises(TransicaoInvalida, match="não podem disparar"):
+        estudio.descartar_conversa(ana, pid, ent, "A área não descarta a própria conversa.")
+
+    estudio.descartar_conversa(ADMIN, pid, ent, "Arquivo adulterado; a área refaz a conversa.")
+    ws = estudio.workspace(pid)
+    assert ws.ler_entrevista(ent).status is StatusEntrevista.CRIADA and not arquivo.exists()
+    (apagada,) = estudio.auditoria(pid).consultar(acao=ACAO_APAGADA, entrevista_id=ent)
+    assert apagada.usuario == "admin" and apagada.detalhes == {
+        "turnos": 11,
+        "motivo": "Arquivo adulterado; a área refaz a conversa.",
+    }
+    (descarte,) = estudio.auditoria(pid).consultar(acao="entrevista.conversa_descartada")
+    assert descarte.usuario == "admin" and descarte.entrevista_id == ent
+    assert ws.historico()[0].mensagem.startswith(f"entrevista({ent}): descarta a conversa")
+    estudio.abrir_conversa(ana, pid, ent, INTENCAO)
+    assert estudio.conversa(pid, ent).aguardando

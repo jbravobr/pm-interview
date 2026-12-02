@@ -42,6 +42,7 @@ class Maquina(Generic[S]):
 
 
 A, P = Papel.AREA, Papel.APROVADOR
+SO_ADMIN: frozenset[Papel] = frozenset()
 E = StatusEntrevista
 R = StatusRequisito
 C = StatusConversa
@@ -51,7 +52,8 @@ ENTREVISTA = Maquina[StatusEntrevista](
         (E.CRIADA, "carregar_transcricao"): (E.TRANSCRICOES_CARREGADAS, frozenset({A})),
         (E.CRIADA, "conversar"): (E.EM_ENTREVISTA, frozenset({A})),
         (E.EM_ENTREVISTA, "analisar_conversa"): (E.ANALISADA, frozenset({A})),
-        (E.EM_ENTREVISTA, "expirar_conversa"): (E.CRIADA, frozenset()),
+        (E.EM_ENTREVISTA, "expirar_conversa"): (E.CRIADA, SO_ADMIN),
+        (E.EM_ENTREVISTA, "descartar_conversa"): (E.CRIADA, SO_ADMIN),
         (E.TRANSCRICOES_CARREGADAS, "carregar_transcricao"): (E.TRANSCRICOES_CARREGADAS, frozenset({A})),
         (E.TRANSCRICOES_CARREGADAS, "analisar"): (E.ANALISADA, frozenset({A})),
         (E.ANALISADA, "carregar_transcricao"): (E.TRANSCRICOES_CARREGADAS, frozenset({A})),

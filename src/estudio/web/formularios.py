@@ -98,6 +98,10 @@ class NovaConversa(Formulario):
     intencao: Annotated[str, Field(min_length=10, max_length=2000)]
 
 
+class Descarte(Formulario):
+    motivo: Annotated[str, Field(min_length=5, max_length=500)]
+
+
 class Fala(Formulario):
     texto: Annotated[str, Field(min_length=1, max_length=4000)]
 

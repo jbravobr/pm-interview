@@ -161,6 +161,19 @@
       <p class="nota">O entrevistador resume aqui o que você já afirmou, a cada resposta.</p>
       {% endif %}
     </section>
+    {% if pode_descartar %}
+    <section class="cartao" aria-labelledby="t-descartar">
+      <div class="cartao-cabeca"><h2 id="t-descartar">{{ ic("trash-2") }}Descartar a conversa</h2></div>
+      <p class="nota">Só a administração. Apaga o arquivo da conversa, registra o motivo na auditoria e devolve a entrevista a criada, para a área começar de novo.</p>
+      <form method="post" action="{{ conversa }}/descartar" class="conversa-form">
+        {{ csrf_input(csrf) }}
+        <div class="campo"><label for="motivo-descarte">Motivo</label>
+          <textarea id="motivo-descarte" name="motivo" rows="2" required minlength="5" maxlength="500"></textarea>
+        </div>
+        <div class="form-rodape"><button class="botao perigo pequeno" type="submit" data-confirmar="O arquivo da conversa é apagado e a entrevista volta a criada. O motivo fica na auditoria." data-confirmar-titulo="Descartar a conversa de {{ e.id }}?" data-confirmar-acao="Descartar" data-perigo>{{ ic("trash-2") }}Descartar a conversa</button></div>
+      </form>
+    </section>
+    {% endif %}
   </aside>
 </div>
 

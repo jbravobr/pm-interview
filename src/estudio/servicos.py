@@ -1223,6 +1223,28 @@ class Estudio:
                 )
         return True
 
+    def descartar_conversa(
+        self, usuario: Usuario, projeto_id: str, entrevista_id: str, motivo: str
+    ) -> Entrevista:
+        motivo = self._redigir(motivo).texto
+        ws = self.workspace(projeto_id)
+        with ws.exclusivo():
+            entrevista = ws.ler_entrevista(entrevista_id)
+            novo = ENTREVISTA.disparar(entrevista.status, "descartar_conversa", usuario.papeis)
+            self.conversas.apagar(ws, usuario.login, entrevista_id, motivo=motivo)
+            entrevista = entrevista.model_copy(update={"status": novo})
+            with ws.transacao(usuario, f"entrevista({entrevista_id}): descarta a conversa") as w:
+                w.salvar_entrevista(entrevista)
+                self._registrar(
+                    w,
+                    usuario,
+                    "entrevista.conversa_descartada",
+                    entrevista_id=entrevista_id,
+                    alvo=entrevista_id,
+                    detalhes={"motivo": motivo},
+                )
+        return entrevista
+
     # ---------- análise ----------
 
     def analisar_entrevista(self, usuario: Usuario, projeto_id: str, entrevista_id: str) -> Analise:

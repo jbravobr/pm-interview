@@ -339,3 +339,20 @@ def test_conversa_que_nao_chegou_a_abrir_aparece_no_projeto(nav: Navegador, app,
     assert f'href="{CONVERSA}"' in lista and "nenhum turno gravado" in lista
     conversa = unescape(nav.get(CONVERSA).text)
     assert "A conversa não chegou a abrir" in conversa
+
+
+def test_so_o_admin_ve_e_usa_o_descarte_da_conversa(nav: Navegador, app):
+    nav.entrar("ana")
+    _ate_elicitar(nav, app)
+    assert f'action="{CONVERSA}/descartar"' not in nav.get(CONVERSA).text
+    assert nav.post(f"{CONVERSA}/descartar", data={"motivo": "A área tenta descartar."}).status_code == 409
+    nav.entrar("admin")
+    assert f'action="{CONVERSA}/descartar"' in nav.get(CONVERSA).text
+    r = nav.post(
+        f"{CONVERSA}/descartar", data={"motivo": "Conversa presa; a área recomeça."}, follow_redirects=False
+    )
+    assert r.status_code == 303 and r.headers["location"].startswith(CONVERSA)
+    ws = app.state.estudio.workspace("credito-pj")
+    assert ws.ler_entrevista("ENT-0001").status is StatusEntrevista.CRIADA
+    nav.entrar("ana")
+    assert f'action="{CONVERSA}/iniciar"' in nav.get(CONVERSA).text

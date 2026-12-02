@@ -43,7 +43,9 @@ def test_papel_desconhecido_continua_recusado():
         (
             ADMIN,
             {s: sorted(DA_AREA[s] + DO_APROVADOR[s]) for s in E}
-            | {E.EM_ENTREVISTA: sorted([*DA_AREA[E.EM_ENTREVISTA], "expirar_conversa"])},
+            | {
+                E.EM_ENTREVISTA: sorted([*DA_AREA[E.EM_ENTREVISTA], "descartar_conversa", "expirar_conversa"])
+            },
         ),
     ],
     ids=["area", "aprovador", "admin"],

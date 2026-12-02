@@ -26,7 +26,7 @@ from estudio.web.base import (
     pagina,
     url_tarefa,
 )
-from estudio.web.formularios import Enquadrar, Fala, NovaConversa
+from estudio.web.formularios import Descarte, Enquadrar, Fala, NovaConversa
 from estudio.web.rotas.entrevistas import ETAPAS, resultado_da_analise
 
 router = APIRouter(prefix="/projetos/{projeto_id}")
@@ -176,6 +176,8 @@ def conversa(
             "notacao": _notacao(escolhida.diagrama) if escolhida else "",
             "pode_encerrar": livre and c.propoe_encerrar and "encerrar" in eventos,
             "pode_pedir": vez.sem_resposta and permitido(usuario, CRIAR),
+            "pode_descartar": not vez.ocupado
+            and "descartar_conversa" in ENTREVISTA.eventos(ent.status, usuario.papeis),
             "pode_analisar": c.status is StatusConversa.SUFICIENTE
             and tarefa_ativa is None
             and "analisar_conversa" in ENTREVISTA.eventos(ent.status, usuario.papeis),
@@ -283,6 +285,21 @@ def encerrar(
     _exigir_vez(request, projeto_id, entrevista_id)
     estudio.encerrar_conversa(usuario, projeto_id, entrevista_id)
     return _analisar(request, usuario, estudio, projeto_id, entrevista_id)
+
+
+@router.post("/entrevistas/{entrevista_id}/conversa/descartar")
+def descartar(
+    request: Request,
+    projeto_id: ProjetoId,
+    entrevista_id: EntrevistaId,
+    usuario: UsuarioDep,
+    estudio: EstudioDep,
+) -> Response:
+    exigir_projeto_livre(request, projeto_id)
+    _exigir_vez(request, projeto_id, entrevista_id)
+    f: Descarte = campos(request, Descarte)
+    estudio.descartar_conversa(usuario, projeto_id, entrevista_id, f.motivo)
+    return ir(_conversa(projeto_id, entrevista_id))
 
 
 @router.post("/entrevistas/{entrevista_id}/conversa/analisar")
