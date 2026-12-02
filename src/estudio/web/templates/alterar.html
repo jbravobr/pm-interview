@@ -22,7 +22,7 @@
 <header class="cabecalho">
   <div class="cabecalho-texto">
     <p class="sobretitulo">{{ ic("pencil") }}Alterar resposta · {{ id_artefato(e.id, base) }} {{ selo_status(e.status) }}</p>
-    <div class="titulo-linha"><h1>Alterar a resposta de {{ id_artefato(p.id) }}</h1></div>
+    <div class="titulo-linha"><h1>Alterar a resposta de {{ id_artefato(p.id) }}</h1>{% if p.rnf_sugerido %}{{ selo("Sugerido pelo modelo", "roxo", "sparkles") }}{% endif %}</div>
     <p class="lead">{{ p.titulo }}</p>
   </div>
   <div class="cabecalho-acoes"><a class="botao fantasma" href="{{ base }}/arvore?no={{ p.id }}#painel">{{ ic("arrow-left") }}Voltar à árvore</a></div>

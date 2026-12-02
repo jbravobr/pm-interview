@@ -66,7 +66,7 @@
       {{ fonte_trecho(projeto, r.fontes[0], entrevista_de) }}
       {% if r.fontes|length > 1 %}<p class="nota">e mais {{ r.fontes|length - 1 }} trecho(s) no <a href="{{ raiz }}/requisitos/{{ r.id }}#fontes">requisito</a>.</p>{% endif %}
       {% elif r.decisoes %}
-      <p class="nota">{{ ic("scale", "icone-sm") }}{% if r.id in sugeridos %}Não foi dito na entrevista: o modelo sugeriu e a área adotou. Decisões: {% else %}Sustentado pela decisão {% endif %}{% for d in r.decisoes %}<a class="id" href="{{ raiz }}/decisoes/{{ d }}">{{ d }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</p>
+      <p class="nota">{{ ic("scale", "icone-sm") }}{% if r.id in sugeridos %}Não foi dito na entrevista: o modelo sugeriu {% if r.status.value == "rejeitado" %}e o requisito foi rejeitado{% else %}e a área adotou{% endif %}. Decisões: {% else %}Sustentado pela decisão {% endif %}{% for d in r.decisoes %}<a class="id" href="{{ raiz }}/decisoes/{{ d }}">{{ d }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</p>
       {% endif %}
     </li>
     {% endfor %}

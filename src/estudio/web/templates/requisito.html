@@ -12,7 +12,7 @@
 <div class="cabecalho">
   <div class="cabecalho-texto">
     <p class="sobretitulo">{{ ic(icone_de(r.tipo)) }}{{ rotulo(r.tipo) }}{% if r.categoria_rnf %} · {{ rotulo(r.categoria_rnf) }}{% endif %} · prioridade {{ r.prioridade.value|capitalize }}</p>
-    <div class="titulo-linha"><h1><span class="id">{{ r.id }}</span> {{ r.titulo }}</h1>{{ selo_status(r.status) }}</div>
+    <div class="titulo-linha"><h1><span class="id">{{ r.id }}</span> {{ r.titulo }}</h1>{% if sugerido %}{{ selo("Sugerido pelo modelo", "roxo", "sparkles") }}{% endif %}{{ selo_status(r.status) }}</div>
   </div>
   <div class="cabecalho-acoes">{{ copiar_link(url) }}</div>
 </div>
@@ -60,7 +60,7 @@
         {% endfor %}
       </ol>
       {% else %}
-      <p class="vazio">Sem trecho de transcrição: este requisito é sustentado só por decisão.</p>
+      <p class="vazio">{% if sugerido %}Não foi dito na entrevista: o modelo sugeriu este requisito, e as decisões da área sobre ele estão abaixo.{% else %}Sem trecho de transcrição: este requisito é sustentado só por decisão.{% endif %}</p>
       {% endif %}
     </section>
 

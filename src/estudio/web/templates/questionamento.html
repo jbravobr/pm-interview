@@ -102,7 +102,7 @@
       {% else %}
       <li class="pergunta-cartao respondida" id="{{ p.id }}">
         <div class="pergunta-legenda"><span class="pergunta-numero feita" aria-hidden="true">{{ ic("check") }}</span><span class="pergunta-titulo"><span class="sr">Pergunta {{ loop.index }}: </span>{{ p.titulo }}</span></div>
-        <div class="pergunta-meta">{{ id_artefato(p.id, base ~ "/arvore?no=" ~ p.id ~ "#painel") }} {{ selo_status(p.status) }}{% if p.decisao_id %} {{ id_artefato(p.decisao_id, "/projetos/" ~ projeto.id ~ "/decisoes/" ~ p.decisao_id) }}{% endif %}</div>
+        <div class="pergunta-meta">{{ id_artefato(p.id, base ~ "/arvore?no=" ~ p.id ~ "#painel") }} {{ selo_status(p.status) }}{% if p.rnf_sugerido %} {{ selo("Sugerido pelo modelo", "roxo", "sparkles") }}{% endif %}{% if p.decisao_id %} {{ id_artefato(p.decisao_id, "/projetos/" ~ projeto.id ~ "/decisoes/" ~ p.decisao_id) }}{% endif %}</div>
         <p class="pergunta-resposta">{{ p.resposta }}</p>
         {% if pode_alterar %}<a class="botao pequeno secundario" aria-label="Alterar a resposta de {{ p.id }}" href="{{ base }}/perguntas/{{ p.id }}/alterar">alterar</a>{% endif %}
       </li>
