@@ -36,7 +36,7 @@ from estudio.store.conversas import (
     ConversaAdulterada,
     sha256_linha,
 )
-from estudio.tarefas import EstadoTurno, FalhaTarefa, FilaTurnos, PedidoTurno, SituacaoTurno
+from estudio.tarefas import FalhaTarefa, FilaTurnos, PedidoTurno, SituacaoTurno, UltimoTurno
 
 from .conftest import AGORA, renderizar_falso
 
@@ -234,14 +234,14 @@ def test_falha_do_turno_fica_visivel_ate_o_proximo_pedido():
 
     fila.submeter("p/ENT-0001", falha, pedido=PedidoTurno.ILUSTRACAO, versao="4-abc")
     estado = fila.aguardar("p/ENT-0001", 5)
-    assert estado == EstadoTurno(
+    assert estado == UltimoTurno(
         SituacaoTurno.FALHOU,
         PedidoTurno.ILUSTRACAO,
         "4-abc",
         FalhaTarefa(status=502, titulo="Falha", detalhe="fora do ar"),
     )
     assert fila.submeter("p/ENT-0001", lambda: None, **_PEDIDO)
-    assert fila.aguardar("p/ENT-0001", 5) == EstadoTurno(SituacaoTurno.CONCLUIDO, **_PEDIDO)
+    assert fila.aguardar("p/ENT-0001", 5) == UltimoTurno(SituacaoTurno.CONCLUIDO, **_PEDIDO)
     fila.encerrar()
 
 

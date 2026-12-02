@@ -544,7 +544,7 @@ class PedidoTurno(StrEnum):
 
 
 @dataclass(frozen=True)
-class EstadoTurno:
+class UltimoTurno:
     situacao: SituacaoTurno
     pedido: PedidoTurno
     versao: str
@@ -559,14 +559,14 @@ class FilaTurnos:
     def __init__(self, *, trabalhadores: int = 2, descrever: Callable[[BaseException], FalhaTarefa]):
         self._descrever = descrever
         self._mudou = threading.Condition()
-        self._estados: dict[str, EstadoTurno] = {}
+        self._estados: dict[str, UltimoTurno] = {}
         self._pendentes: dict[str, Callable[[], object]] = {}
         self._trabalhadores = _Trabalhadores("estudio-turnos", trabalhadores, self._trabalhar)
 
     def iniciar(self) -> None:
         self._trabalhadores.iniciar()
 
-    def estado(self, chave: str) -> EstadoTurno | None:
+    def estado(self, chave: str) -> UltimoTurno | None:
         with self._mudou:
             return self._estados.get(chave)
 
@@ -578,7 +578,7 @@ class FilaTurnos:
             if atual is not None and atual.ativo:
                 return False
             self._pendentes[chave] = trabalho
-            self._mudar(chave, EstadoTurno(SituacaoTurno.NA_FILA, pedido, versao))
+            self._mudar(chave, UltimoTurno(SituacaoTurno.NA_FILA, pedido, versao))
         self._trabalhadores.por(chave)
         return True
 
@@ -587,7 +587,7 @@ class FilaTurnos:
             if (atual := self._estados.get(chave)) is not None and not atual.ativo:
                 del self._estados[chave]
 
-    def aguardar(self, chave: str, timeout: float) -> EstadoTurno | None:
+    def aguardar(self, chave: str, timeout: float) -> UltimoTurno | None:
         with self._mudou:
             if not self._mudou.wait_for(lambda: not (e := self._estados.get(chave)) or not e.ativo, timeout):
                 raise TimeoutError(f"turno de {chave} ainda ativo depois de {timeout} s")
@@ -601,7 +601,7 @@ class FilaTurnos:
             self._mudou.notify_all()
         self._trabalhadores.parar(timeout)
 
-    def _mudar(self, chave: str, estado: EstadoTurno) -> None:
+    def _mudar(self, chave: str, estado: UltimoTurno) -> None:
         with self._mudou:
             self._estados[chave] = estado
             self._mudou.notify_all()

@@ -14,7 +14,7 @@ from estudio.pipeline.conversa import Conversa, exigir_ilustravel, exigir_versao
 from estudio.servicos import CRIAR, AcessoNegado, Estudio, Ocupado, expira_em, permitido
 from estudio.store.conversas import ConversaIlegivel
 from estudio.store.workspace import NaoEncontrado
-from estudio.tarefas import EstadoTurno, PedidoTurno, Resultado, SituacaoTurno
+from estudio.tarefas import PedidoTurno, Resultado, SituacaoTurno, UltimoTurno
 from estudio.web.apresentacao import ROTULOS_ETAPAS
 from estudio.web.base import (
     EntrevistaId,
@@ -58,7 +58,7 @@ class Situacao(StrEnum):
 class Vez:
     situacao: Situacao
     versao: str
-    falhou: EstadoTurno | None = None
+    falhou: UltimoTurno | None = None
 
 
 def _vez(request: Request, c: Conversa, projeto_id: str, entrevista_id: str) -> Vez:
