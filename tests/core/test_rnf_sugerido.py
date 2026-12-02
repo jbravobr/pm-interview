@@ -3,10 +3,12 @@
 import pytest
 from pydantic import ValidationError
 
+from estudio.connectors import Conectores
 from estudio.domain.models import (
     NaturezaPergunta,
     Pergunta,
     RNFSugerido,
+    StatusEntrevista,
     StatusPergunta,
     UsoLLM,
 )
@@ -14,12 +16,15 @@ from estudio.llm import RespostaLLM, gerar_validado
 from estudio.llm.fake import LLMFake
 from estudio.pipeline.analisar import MAX_SUGESTOES, analisar, executar_tarefas
 from estudio.pipeline.impacto import Alteracao, avaliar_impacto
-from estudio.pipeline.questionamento import ADOTAR, NAO_ADOTAR, fronteira
+from estudio.pipeline.questionamento import ADOTAR, NAO_ADOTAR, PerguntaPendente, fronteira
 from estudio.pipeline.tarefas import SaidaSugerirRNF
 from estudio.prompts import montar_usuario
+from estudio.servicos import Arquivo, ConfirmacaoBloqueada, Estudio
 
-from .conftest import renderizar_falso
+from .conftest import rejeitar_conflitos, renderizar_falso
+from .test_alteracao import Relogio
 from .test_analisar import _entrevista_e_transcricao
+from .test_servicos import SAMPLES, FonteDocs, Rastreador, WikiFalsa
 
 SUGESTAO = {
     "titulo": "Registrar quem consultou o rating do cliente",
@@ -160,3 +165,60 @@ def test_sugestoes_alem_do_limite_ficam_de_fora_com_aviso():
     a = _analisar(LLMTrocado(sugerir_rnf={"sugestoes": sugestoes}))
     assert sum(p.rnf_sugerido is not None for p in a.resultado.perguntas) == MAX_SUGESTOES == 5
     assert "Registrar o acesso número 5: RNF sugerido além do limite de 5, ignorado" in a.avisos
+
+
+@pytest.fixture
+def llm():
+    return LLMTrocado()
+
+
+@pytest.fixture
+def estudio(tmp_path, llm):
+    conectores = Conectores([FonteDocs()], Rastreador(), WikiFalsa())
+    return Estudio(tmp_path, llm, renderizar_falso, conectores, dominio="bancario", relogio=Relogio())
+
+
+def _ate_as_sugeridas(estudio, ana, area):
+    """Entrevista carregada e analisada, com a área respondendo "sim" a tudo até sobrarem só as perguntas de RNF
+    sugerido. Devolve os ids delas."""
+    projeto = estudio.criar_projeto(
+        ana, nome="Crédito PJ", descricao="Testes.", segmento="PJ", produtos=["capital de giro"]
+    ).id
+    ent = estudio.criar_entrevista(
+        ana,
+        projeto,
+        titulo="Renovação",
+        area="Crédito PJ",
+        entrevistados=["Fábio"],
+        produto="capital de giro",
+        segmento="PJ",
+        data="2026-11-20",
+    ).id
+    conteudo = (SAMPLES / "a-capital-giro-pj.txt").read_bytes()
+    estudio.carregar_transcricoes(ana, projeto, ent, [Arquivo("a.txt", conteudo)])
+    estudio.analisar_entrevista(ana, projeto, ent)
+    estudio.iniciar_questionamento(ana, projeto, ent)
+    ws = estudio.workspace(projeto)
+    abertas = fronteira(ws.listar_perguntas(ent))
+    while not all(p.rnf_sugerido for p in abertas):
+        estudio.responder_perguntas(area, projeto, ent, {p.id: "sim" for p in abertas})
+        abertas = fronteira(ws.listar_perguntas(ent))
+    assert len(abertas) == 2
+    return projeto, ent, ws, [p.id for p in abertas]
+
+
+def test_rnf_sugerido_sem_decisao_trava_a_confirmacao(estudio, ana, area):
+    projeto, ent, _, (s1, s2) = _ate_as_sugeridas(estudio, ana, area)
+    rejeitar_conflitos(estudio, area, projeto, ent)
+
+    with pytest.raises(ConfirmacaoBloqueada) as bloqueada:
+        estudio.confirmar_entendimento(area, projeto, ent)
+
+    assert bloqueada.value.bloqueios == [
+        PerguntaPendente(s1, StatusPergunta.ABERTA),
+        PerguntaPendente(s2, StatusPergunta.ABERTA),
+    ]
+    estudio.responder_perguntas(area, projeto, ent, {s1: "sim", s2: "2"})
+    assert (
+        estudio.confirmar_entendimento(area, projeto, ent).status is StatusEntrevista.ENTENDIMENTO_CONFIRMADO
+    )
