@@ -18,7 +18,7 @@ from estudio.llm import RespostaLLM, SaidaInvalida, gerar_validado
 from estudio.llm.fake import LLMFake
 from estudio.pipeline.analisar import MAX_SUGESTOES, PREFIXO_SUGERIDA, analisar, executar_tarefas
 from estudio.pipeline.impacto import Alteracao, avaliar_impacto, descendentes
-from estudio.pipeline.questionamento import ADOTAR, NAO_ADOTAR, PerguntaPendente, fronteira
+from estudio.pipeline.questionamento import ADOTAR, CONTEUDO_RNF, NAO_ADOTAR, PerguntaPendente, fronteira
 from estudio.pipeline.tarefas import SaidaSugerirRNF
 from estudio.prompts import montar_usuario
 from estudio.servicos import Arquivo, ConfirmacaoBloqueada, Estudio
@@ -495,6 +495,20 @@ def test_readotar_sem_mudar_o_conteudo_tambem_tira_o_aceite_do_rnf_aprovado(estu
     readotado = ws.ler_requisito(rnf.id)
     assert readotado.status is StatusRequisito.RASCUNHO
     assert readotado.descricao == rnf.descricao
+
+
+def test_adotar_como_esta_desfaz_o_ajuste_que_a_propria_pergunta_tinha_feito(estudio, ana, area):
+    projeto, ent, ws, (s1, s2) = _ate_as_sugeridas(estudio, ana, area)
+    estudio.responder_perguntas(area, projeto, ent, {s1: "Adotar, mas só no app.", s2: "2"})
+    (rnf,) = [r for r in ws.listar_requisitos() if ws.ler_pergunta(s1).decisao_id in r.decisoes]
+    assert "só no app" in rnf.descricao
+
+    r = estudio.alterar_resposta(area, projeto, s1, "1", "Vale em todos os canais.")
+
+    assert r.decisao.decisao == ADOTAR
+    readotado = ws.ler_requisito(rnf.id)
+    sugestao = ws.ler_pergunta(s1).rnf_sugerido
+    assert readotado.model_dump(include=CONTEUDO_RNF) == sugestao.model_dump(include=CONTEUDO_RNF)
 
 
 def test_alterar_de_nao_adotar_para_adotar_e_de_volta(estudio, ana, area, aprovador):

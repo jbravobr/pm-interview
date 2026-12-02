@@ -502,8 +502,8 @@ class Transicao(NamedTuple):
 CONTEUDO_RNF = frozenset({"titulo", "descricao", "criterios_aceite", "prioridade", "ator"})
 
 
-def base_da_adocao(sugestao: RNFSugerido, vivo: Requisito | None) -> RNFSugerido:
-    if vivo is None:
+def base_da_adocao(sugestao: RNFSugerido, vivo: Requisito | None, da_pergunta: frozenset[str]) -> RNFSugerido:
+    if vivo is None or set(vivo.decisoes) <= da_pergunta:
         return sugestao
     return sugestao.model_copy(update={c: getattr(vivo, c) for c in CONTEUDO_RNF})
 

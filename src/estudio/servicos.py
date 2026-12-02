@@ -1705,8 +1705,9 @@ class Estudio:
             ),
             None,
         )
+        da_pergunta = frozenset(d.id for d in ws.listar_decisoes() if d.pergunta_id == decisao.pergunta_id)
         rnf, transicao = materializar_rnf(
-            rnf_adotado(base_da_adocao(sugestao, vivo), decisao, llm, dominio=self.dominio),
+            rnf_adotado(base_da_adocao(sugestao, vivo, da_pergunta), decisao, llm, dominio=self.dominio),
             decisao,
             vivo,
             entrevista=entrevista,
