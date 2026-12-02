@@ -483,6 +483,20 @@ def test_alterar_a_adocao_com_ajuste_revisa_o_rnf_aprovado(estudio, ana, area, a
     assert (evento.alvo, evento.detalhes["decisao_id"]) == (rnf.id, r.decisao.id)
 
 
+def test_readotar_sem_mudar_o_conteudo_tambem_tira_o_aceite_do_rnf_aprovado(estudio, ana, area, aprovador):
+    projeto, ent, ws, (s1, s2) = _aceita_com_sugeridas(estudio, ana, area, aprovador, ["sim", "2"])
+    (rnf,) = [r for r in ws.listar_requisitos() if ws.ler_pergunta(s1).decisao_id in r.decisoes]
+    folha = _folha_acima_das_sugeridas(ws, ent, [s1, s2])
+    estudio.alterar_resposta(area, projeto, folha.id, "A área mudou de ideia aqui.", "Mudou.")
+    assert s1 in {p.id for p in fronteira(ws.listar_perguntas(ent))}
+
+    estudio.responder_perguntas(area, projeto, ent, {s1: "sim"})
+
+    readotado = ws.ler_requisito(rnf.id)
+    assert readotado.status is StatusRequisito.RASCUNHO
+    assert readotado.descricao == rnf.descricao
+
+
 def test_alterar_de_nao_adotar_para_adotar_e_de_volta(estudio, ana, area, aprovador):
     projeto, _, ws, (s1, _) = _aceita_com_sugeridas(estudio, ana, area, aprovador, ["2", "2"])
     antes = {r.id for r in ws.listar_requisitos()}

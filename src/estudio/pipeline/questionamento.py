@@ -546,9 +546,8 @@ def materializar_rnf(
             decisoes=[decisao.id],
         ), None
     conteudo = {} if adotado is None else adotado.model_dump(include=CONTEUDO_RNF)
-    muda = adotado is None or any(getattr(vivo, c) != v for c, v in conteudo.items())
     eventos: list[Literal["revisar", "rejeitar"]] = (
-        ["revisar"] if vivo.status is StatusRequisito.APROVADO and muda else []
+        ["revisar"] if vivo.status is StatusRequisito.APROVADO else []
     )
     if adotado is None:
         eventos.append("rejeitar")
