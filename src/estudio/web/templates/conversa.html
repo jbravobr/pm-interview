@@ -171,7 +171,7 @@
       <div class="cartao-cabeca"><h2 id="t-descartar">{{ ic("trash-2") }}Descartar a conversa</h2></div>
       <p class="nota">Só a administração. Apaga o arquivo da conversa, registra o motivo na auditoria e devolve a entrevista a criada, para a área começar de novo.</p>
       <form method="post" action="{{ conversa }}/descartar" class="conversa-form">
-        {{ csrf_input(csrf) }}
+        {{ csrf_input(csrf) }}<input type="hidden" name="versao" value="{{ versao_registrada }}">
         <div class="campo"><label for="motivo-descarte">Motivo</label>
           <textarea id="motivo-descarte" name="motivo" rows="2" required minlength="5" maxlength="500"></textarea>
         </div>

@@ -84,6 +84,13 @@ def ocupado(app: FastAPI) -> Ocupado:
     return conferir
 
 
+def _versao_registrada(estudio: Estudio, projeto_id: str, entrevista_id: str) -> str:
+    try:
+        return estudio.versao_registrada(projeto_id, entrevista_id)
+    except ConversaIlegivel:
+        return ""
+
+
 def _exigir_vez(request: Request, projeto_id: str, entrevista_id: str) -> None:
     estado = request.app.state.conversas.estado(_chave(projeto_id, entrevista_id))
     if estado is not None and estado.ativo:
@@ -181,6 +188,9 @@ def conversa(
     livre = vez.situacao is Situacao.LIVRE
     numero = min(ilustracao or len(c.ilustracoes), len(c.ilustracoes))
     escolhida = c.ilustracoes[numero - 1] if numero else None
+    pode_descartar = vez.situacao is not Situacao.OCUPADO and "descartar_conversa" in ENTREVISTA.eventos(
+        ent.status, usuario.papeis
+    )
     return pagina(
         request,
         "conversa.html",
@@ -207,8 +217,8 @@ def conversa(
             "notacao": _notacao(escolhida.diagrama) if escolhida else "",
             "pode_encerrar": livre and c.propoe_encerrar and "encerrar" in eventos,
             "pode_pedir": vez.situacao is Situacao.SEM_RESPOSTA and permitido(usuario, CRIAR),
-            "pode_descartar": vez.situacao is not Situacao.OCUPADO
-            and "descartar_conversa" in ENTREVISTA.eventos(ent.status, usuario.papeis),
+            "pode_descartar": pode_descartar,
+            "versao_registrada": _versao_registrada(estudio, projeto_id, entrevista_id) if pode_descartar else "",
             "pode_analisar": c.status is StatusConversa.SUFICIENTE
             and tarefa_ativa is None
             and "analisar_conversa" in ENTREVISTA.eventos(ent.status, usuario.papeis),
@@ -340,7 +350,7 @@ def descartar(
     exigir_projeto_livre(request, projeto_id)
     _exigir_vez(request, projeto_id, entrevista_id)
     f: Descarte = campos(request, Descarte)
-    estudio.descartar_conversa(usuario, projeto_id, entrevista_id, f.motivo, ocupado(request.app))
+    estudio.descartar_conversa(usuario, projeto_id, entrevista_id, f.motivo, ocupado(request.app), f.versao)
     request.app.state.conversas.limpar(_chave(projeto_id, entrevista_id))
     return ir(_conversa(projeto_id, entrevista_id))
 

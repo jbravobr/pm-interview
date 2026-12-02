@@ -48,6 +48,17 @@ def _na_conversa(nav: Navegador, acao: str, dados: dict | None = None, pagina: s
     return nav.post(f"{CONVERSA}/{acao}", data={**(dados or {}), "versao": versao}, follow_redirects=False)
 
 
+_VERSAO_DESCARTE = re.compile(
+    r'action="[^"]*/descartar"(?:(?!</form>).)*?name="versao" value="([^"]*)"', re.DOTALL
+)
+
+
+def _descartar(nav: Navegador, motivo: str, pagina: str | None = None):
+    m = _VERSAO_DESCARTE.search(pagina if pagina is not None else nav.get(CONVERSA).text)
+    versao = m.group(1) if m else ""
+    return nav.post(f"{CONVERSA}/descartar", data={"motivo": motivo, "versao": versao}, follow_redirects=False)
+
+
 def _projeto(nav: Navegador) -> None:
     r = nav.post(
         "/projetos",
@@ -285,6 +296,8 @@ def test_auditoria_que_nao_se_le_deixa_a_conversa_ilegivel_sem_derrubar_as_pagin
     assert conversa.status_code == 200
     html = unescape(conversa.text)
     assert "Conversa ilegível" in html and "não é um evento válido" in html
+    nav.entrar("admin")
+    assert nav.get(CONVERSA).status_code == 200
 
 
 def test_expiracao_espera_a_tarefa_longa_do_projeto_terminar(tmp_path, monkeypatch):
@@ -423,12 +436,10 @@ def test_so_o_admin_ve_e_usa_o_descarte_da_conversa(nav: Navegador, app):
     nav.entrar("ana")
     _ate_elicitar(nav, app)
     assert f'action="{CONVERSA}/descartar"' not in nav.get(CONVERSA).text
-    assert nav.post(f"{CONVERSA}/descartar", data={"motivo": "A área tenta descartar."}).status_code == 409
+    assert _descartar(nav, "A área tenta descartar.").status_code == 409
     nav.entrar("admin")
     assert f'action="{CONVERSA}/descartar"' in nav.get(CONVERSA).text
-    r = nav.post(
-        f"{CONVERSA}/descartar", data={"motivo": "Conversa presa; a área recomeça."}, follow_redirects=False
-    )
+    r = _descartar(nav, "Conversa presa; a área recomeça.")
     assert r.status_code == 303 and r.headers["location"].startswith(CONVERSA)
     ws = app.state.estudio.workspace("credito-pj")
     assert ws.ler_entrevista("ENT-0001").status is StatusEntrevista.CRIADA
@@ -486,9 +497,7 @@ def test_formulario_da_aba_velha_nao_cai_na_conversa_nova(app):
     aba_velha = ana.get(CONVERSA).text
     assert 'name="texto"' in aba_velha
     admin.entrar("admin")
-    r = admin.post(
-        f"{CONVERSA}/descartar", data={"motivo": "Conversa presa; a área recomeça."}, follow_redirects=False
-    )
+    r = _descartar(admin, "Conversa presa; a área recomeça.")
     assert r.status_code == 303, r.text
     bruno.entrar("bruno")
     assert (
@@ -530,11 +539,7 @@ def test_descarte_confere_a_tarefa_ativa_sob_a_trava(nav: Navegador, app):
     resposta = {}
 
     def descartar() -> None:
-        resposta["r"] = admin.post(
-            f"{CONVERSA}/descartar",
-            data={"motivo": "Corrida: descarta durante a tarefa."},
-            follow_redirects=False,
-        )
+        resposta["r"] = _descartar(admin, "Corrida: descarta durante a tarefa.")
 
     fio = threading.Thread(target=descartar)
     fio.start()
@@ -629,9 +634,7 @@ def test_falha_da_resposta_nao_vira_aviso_de_diagrama_nem_passa_do_descarte(nav:
     assert "O diagrama pedido não chegou" not in html
 
     nav.entrar("admin")
-    r = nav.post(
-        f"{CONVERSA}/descartar", data={"motivo": "Conversa presa; recomeça."}, follow_redirects=False
-    )
+    r = _descartar(nav, "Conversa presa; recomeça.")
     assert r.status_code == 303, r.text
     assert app.state.conversas.estado("credito-pj/ENT-0001") is None
     nav.entrar("ana")
@@ -755,3 +758,45 @@ def test_fala_sem_resposta_depois_do_reinicio_avisa_o_reinicio(nav: Navegador, a
     html = unescape(nav.get(CONVERSA).text)
     aviso = "O entrevistador não respondeu. O servidor pode ter reiniciado; a sua mensagem ficou gravada."
     assert aviso in html
+
+
+def test_descarte_da_aba_velha_do_admin_nao_apaga_a_conversa_nova(app):
+    ana, bruno, admin, outro_admin = (Navegador(TestClient(app)) for _ in range(4))
+    ana.entrar("ana")
+    _ate_elicitar(ana, app)
+    admin.entrar("admin")
+    aba_velha = admin.get(CONVERSA).text
+    outro_admin.entrar("admin")
+    assert _descartar(outro_admin, "Conversa presa; a área recomeça.").status_code == 303
+    bruno.entrar("bruno")
+    r = bruno.post(f"{CONVERSA}/iniciar", data={"intencao": INTENCAO}, follow_redirects=False)
+    assert r.status_code == 303
+    _esperar(app)
+    assert _na_conversa(bruno, "enquadramento", ENQUADRAMENTO).status_code == 303
+    _esperar(app)
+    estudio = app.state.estudio
+    nova = estudio.conversa("credito-pj", "ENT-0001")
+    assert len(nova.turnos) == 4 and nova.turnos[0].por == "bruno"
+
+    r = _descartar(admin, "Descarto a conversa da Ana que estava aberta.", pagina=aba_velha)
+    assert r.status_code == 409 and "mudou desde que a página foi aberta" in unescape(r.text)
+    assert estudio.conversa("credito-pj", "ENT-0001") == nova
+    assert estudio.workspace("credito-pj").ler_entrevista("ENT-0001").status is StatusEntrevista.EM_ENTREVISTA
+
+
+@pytest.mark.parametrize("estrago", ["adulterada", "apagar_interrompido"])
+def test_admin_descarta_conversa_que_nao_se_le_com_a_versao_da_auditoria(nav: Navegador, app, estrago):
+    nav.entrar("ana")
+    _ate_elicitar(nav, app)
+    estudio = app.state.estudio
+    arquivo = estudio.conversas.arquivo("credito-pj", "ENT-0001")
+    if estrago == "adulterada":
+        arquivo.write_bytes(arquivo.read_bytes().replace(b"capital de giro", b"capital de risco"))
+    else:
+        arquivo.replace(arquivo.with_suffix(".apagando"))
+    nav.entrar("admin")
+    pagina = nav.get(CONVERSA).text
+    assert _VERSAO_DESCARTE.search(pagina).group(1).startswith("4-")
+    assert _descartar(nav, "Conversa estragada; a área recomeça.", pagina).status_code == 303
+    assert estudio.workspace("credito-pj").ler_entrevista("ENT-0001").status is StatusEntrevista.CRIADA
+    assert list(arquivo.parent.iterdir()) == []

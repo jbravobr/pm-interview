@@ -165,6 +165,11 @@ class Conversas:
             f.truncate(f.seek(0, os.SEEK_END) - len(sobra))
             os.fsync(f.fileno())
 
+    def versao(self, ws: Workspace, entrevista_id: str) -> str:
+        with ws.exclusivo():
+            registrados = self._registrados(ws, entrevista_id)
+        return f"{len(registrados)}-{registrados[0][:16]}" if registrados else "0"
+
     def existe(self, ws: Workspace, entrevista_id: str) -> bool:
         with ws.exclusivo():
             return (

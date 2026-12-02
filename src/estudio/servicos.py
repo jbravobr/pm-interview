@@ -1012,6 +1012,9 @@ class Estudio:
     def conversa(self, projeto_id: str, entrevista_id: str) -> Conversa:
         return self._conversa(self.workspace(projeto_id), entrevista_id)
 
+    def versao_registrada(self, projeto_id: str, entrevista_id: str) -> str:
+        return self.conversas.versao(self.workspace(projeto_id), entrevista_id)
+
     def _turno(
         self,
         ws: Workspace,
@@ -1268,6 +1271,7 @@ class Estudio:
         entrevista_id: str,
         motivo: str,
         ocupado: Ocupado = _livre,
+        versao: str | None = None,
     ) -> Entrevista:
         motivo = self._redigir(motivo).texto
         ws = self.workspace(projeto_id)
@@ -1278,6 +1282,11 @@ class Estudio:
                 raise TransicaoInvalida(
                     "Há uma tarefa do projeto ou uma resposta do entrevistador em andamento nesta conversa. "
                     "Descarte quando terminar."
+                )
+            if versao is not None and versao != self.conversas.versao(ws, entrevista_id):
+                raise TurnoForaDeOrdem(
+                    "a conversa mudou desde que a página foi aberta: nada foi apagado. Recarregue a página "
+                    "para ver a conversa atual"
                 )
             self.conversas.apagar(ws, usuario.login, entrevista_id, motivo=motivo)
             entrevista = entrevista.model_copy(update={"status": novo})
