@@ -37,6 +37,7 @@ from estudio.servicos import (
     EstadoEnvio,
     Estudio,
     permitido,
+    por_chat,
 )
 from estudio.store.workspace import NaoEncontrado, Workspace
 from estudio.tarefas import Resultado
@@ -206,6 +207,9 @@ def entrevista(
     participou = "aceitar" in eventos and usuario.login in estudio.participantes_da_entrevista(ws, ent)
     if participou:
         eventos.remove("aceitar")
+    transcricoes = ws.listar_transcricoes(entrevista_id)
+    if "carregar_transcricao" in eventos and por_chat(transcricoes):
+        eventos.remove("carregar_transcricao")
     return pagina(
         request,
         "entrevista.html",
@@ -227,7 +231,7 @@ def entrevista(
             "relatorio": relatorio,
             "analise": analises[-1] if analises else None,
             "resumo": ResumoAnalise.model_validate(analises[-1].detalhes) if analises else None,
-            "transcricoes": ws.listar_transcricoes(entrevista_id),
+            "transcricoes": transcricoes,
             "requisitos": requisitos,
             "por_status": {s: sum(r.status is s for r in requisitos) for s in StatusRequisito},
             "progresso": progresso(perguntas),

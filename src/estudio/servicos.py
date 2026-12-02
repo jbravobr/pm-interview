@@ -562,6 +562,10 @@ def _dados_pergunta(p: Pergunta) -> dict[str, object]:
     }
 
 
+def por_chat(transcricoes: Iterable[Transcricao]) -> bool:
+    return any(t.formato == "chat" for t in transcricoes)
+
+
 def _ciclo(entrevista: Entrevista) -> dict[str, object]:
     return {"ciclo_de": entrevista.ciclo_de} if entrevista.ciclo_de else {}
 
@@ -1006,6 +1010,11 @@ class Estudio:
             raise ValueError("nenhum arquivo enviado")
         ws = self.workspace(projeto_id)
         ENTREVISTA.disparar(ws.ler_entrevista(entrevista_id).status, "carregar_transcricao", usuario.papeis)
+        if por_chat(ws.listar_transcricoes(entrevista_id)):
+            raise TransicaoInvalida(
+                f"{entrevista_id} é uma entrevista por chat: a conversa é a transcrição dela, e ela não recebe "
+                "transcrição carregada"
+            )
         lidos = [(a, ler(a.nome, a.conteudo, self.limite_upload)) for a in arquivos]
         with ws.exclusivo():
             numerar = Numerador(ws.proximo_id)

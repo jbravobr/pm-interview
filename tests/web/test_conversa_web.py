@@ -116,6 +116,8 @@ def test_area_entrevista_por_chat_ate_a_analise(nav: Navegador, app):
     assert ws.ler_entrevista("ENT-0001").status is StatusEntrevista.ANALISADA
     entrevista = unescape(nav.get(f"{BASE}/entrevistas/ENT-0001").text)
     assert "CHAT" in entrevista and f'href="{CONVERSA}"' in entrevista
+    assert f'action="{BASE}/entrevistas/ENT-0001/transcricoes"' not in entrevista
+    assert "Carregar transcrições" not in entrevista
     final = unescape(nav.get(CONVERSA).text)
     assert 'name="texto"' not in final and "A conversa terminou" in final
 

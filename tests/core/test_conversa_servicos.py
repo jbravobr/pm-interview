@@ -28,7 +28,7 @@ from estudio.llm.fake import LLMFake
 from estudio.pipeline.conversa import TurnoForaDeOrdem, transcricao_da_conversa
 from estudio.pipeline.fontes import verificar_requisitos
 from estudio.pipeline.tarefas import SaidaEntrevistar, SaidaIlustrar
-from estudio.servicos import AcessoNegado, Estudio
+from estudio.servicos import AcessoNegado, Arquivo, Estudio
 from estudio.store.auditoria import CadeiaQuebrada, LogAuditoria
 from estudio.store.conversas import (
     ACAO_APAGADA,
@@ -366,6 +366,20 @@ def test_conversa_suficiente_vira_transcricao_e_a_entrevista_fica_analisada(estu
     assert "Quem participa desse processo" not in gravada and "precisa aprovar a renovação" in gravada
     (carga,) = estudio.auditoria(pid).consultar(acao="transcricao.carregar", entrevista_id=ent)
     assert carga.detalhes["formato"] == "chat"
+
+
+def test_entrevista_por_chat_nao_recebe_transcricao_carregada(estudio, ana, pid):
+    ent = _suficiente(estudio, ana, pid)
+    estudio.analisar_conversa(ana, pid, ent)
+    ws = estudio.workspace(pid)
+    antes = ws.head()
+
+    with pytest.raises(TransicaoInvalida, match="por chat"):
+        estudio.carregar_transcricoes(
+            ana, pid, ent, [Arquivo("a.txt", "A área precisa de um relatório.".encode())]
+        )
+
+    assert ws.head() == antes and ws.ler_entrevista(ent).status is StatusEntrevista.ANALISADA
 
 
 def test_conversa_que_nao_confere_com_a_auditoria_nao_e_analisada(estudio, ana, pid):
