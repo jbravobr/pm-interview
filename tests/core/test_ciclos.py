@@ -13,6 +13,7 @@ from estudio.domain.models import (
     StatusEntrevista,
     StatusPergunta,
     StatusRequisito,
+    TipoRequisito,
     Usuario,
 )
 from estudio.domain.states import TransicaoInvalida
@@ -328,35 +329,76 @@ def test_ligacao_ao_vigente_nao_colide_com_o_id_provisorio_da_analise():
     assert outra.afeta == ["RF-0005"], "só a pergunta ligada recebe o vigente"
 
 
-class LLMQueRepeteOVigente(LLMFake):
-    def __init__(self):
+def _colidir(resposta: RespostaLLM, conflitos: dict[str, list[str]] | None = None) -> RespostaLLM:
+    contadores: dict[str, int] = {}
+    requisitos = []
+    for r in resposta.dados["requisitos"]:
+        prefixo = r["id"].split("-")[0]
+        contadores[prefixo] = contadores.get(prefixo, 0) + 1
+        rid = f"{prefixo}-{contadores[prefixo]:04d}"
+        requisitos.append({**r, "id": rid, "conflitos": (conflitos or {}).get(rid, r.get("conflitos", []))})
+    return RespostaLLM({"requisitos": requisitos}, resposta.uso)
+
+
+class LLMQueColide(LLMFake):
+    def __init__(self, conflitos):
         super().__init__()
-        self.pedidos: list[str] = []
+        self.conflitos = conflitos
 
     def gerar_json(self, tarefa, sistema, usuario, schema):
         resposta = super().gerar_json(tarefa, sistema, usuario, schema)
-        if tarefa != "requisitos":
-            return resposta
-        self.pedidos.append(usuario)
-        if len(self.pedidos) > 1:
-            return resposta
-        requisitos = resposta.dados["requisitos"]
-        i = next(i for i, r in enumerate(requisitos) if r["id"].startswith("RF-"))
-        forcado = [*requisitos[:i], {**requisitos[i], "id": "RF-0001"}, *requisitos[i + 1 :]]
-        return RespostaLLM({"requisitos": forcado}, resposta.uso)
+        return _colidir(resposta, self.conflitos) if tarefa == "requisitos" else resposta
 
 
-def test_id_provisorio_igual_ao_de_um_vigente_volta_ao_modelo():
+def test_id_provisorio_igual_ao_de_um_vigente_e_renumerado_com_as_referencias_da_resposta():
     entrevista, transcricao = _entrevista_e_transcricao()
-    llm = LLMQueRepeteOVigente()
-
-    bruto = executar_tarefas(
-        entrevista, [transcricao], llm, dominio="bancario", requisitos_vigentes=[_req("RF-0001", "TRN-0001")]
+    llm = LLMQueColide({"RNF-0001": ["RF-0001"]})
+    rnf_em_rascunho = _req("RNF-0001", "TRN-0001", status=StatusRequisito.RASCUNHO).model_copy(
+        update={"tipo": TipoRequisito.NAO_FUNCIONAL, "categoria_rnf": "desempenho"}
     )
 
-    _, correcao = llm.pedidos
-    assert "RF-0001 é id de requisito vigente" in correcao
-    assert "RF-0001" not in [r.id for r in bruto.requisitos]
+    bruto = executar_tarefas(
+        entrevista,
+        [transcricao],
+        llm,
+        dominio="bancario",
+        requisitos_vigentes=[_req("RF-0001", "TRN-0001")],
+        rnf_vigentes=[rnf_em_rascunho],
+    )
+
+    assert llm.chamadas.count("requisitos") == 1
+    assert {r.id: r.conflitos for r in bruto.requisitos} == {"RF-0002": [], "RNF-0002": ["RF-0002"]}
+
+
+def test_ciclo_cujo_modelo_repete_ids_dos_vigentes_e_analisado_sem_nova_chamada(
+    estudio, llm, projeto, aceita, monkeypatch
+):
+    ws = estudio.workspace(projeto)
+    vigentes = {r.id: r for r in ws.listar_requisitos()}
+    gerar = llm.gerar_json
+    provisorios: list[str] = []
+
+    def colidir(tarefa, sistema, usuario, schema):
+        resposta = gerar(tarefa, sistema, usuario, schema)
+        if tarefa != "requisitos":
+            return resposta
+        resposta = _colidir(resposta)
+        provisorios.extend(r["id"] for r in resposta.dados["requisitos"])
+        return resposta
+
+    monkeypatch.setattr(llm, "gerar_json", colidir)
+    llm.contextos.clear()
+
+    ciclo = _analisada_por_chat(estudio, DORA, projeto, FALAS_CICLO, ciclo_de=aceita)
+
+    assert set(provisorios) & set(vigentes), "o modelo repetiu o id de um vigente"
+    assert [t for t, _ in llm.contextos].count("requisitos") == 1
+    assert ws.ler_entrevista(ciclo).status is StatusEntrevista.ANALISADA
+    (ctx,) = [c for t, c in llm.contextos if t == "perguntas"]
+    assert not {r["id"] for r in ctx["requisitos"]} & set(vigentes)
+    assert all(ws.ler_requisito(rid) == r for rid, r in vigentes.items())
+    novos = [r for r in ws.listar_requisitos() if r.id not in vigentes]
+    assert len(novos) == len(provisorios)
 
 
 @pytest.mark.parametrize(

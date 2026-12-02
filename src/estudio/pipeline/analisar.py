@@ -12,6 +12,7 @@ import logging
 from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass
 from difflib import SequenceMatcher
+from itertools import count
 from typing import Protocol
 
 from estudio.domain.models import (
@@ -111,12 +112,24 @@ def contexto_entrevista(entrevista: Entrevista, transcricoes: Sequence[Transcric
     }
 
 
-def erros_dos_ids(saida: SaidaRequisitos, vigentes: Collection[str]) -> list[str]:
-    return [
-        f"requisitos.{i}.id: {r.id} é id de requisito vigente; use outro id provisório"
-        for i, r in enumerate(saida.requisitos)
-        if r.id in vigentes
-    ]
+def renumerar_provisorios(saida: SaidaRequisitos, ocupados: Collection[str]) -> SaidaRequisitos:
+    usados = {*ocupados, *(r.id for r in saida.requisitos)}
+    mapa: dict[str, str] = {}
+    for r in saida.requisitos:
+        if r.id in ocupados and r.id not in mapa:
+            prefixo = r.id.rsplit("-", 1)[0]
+            mapa[r.id] = next(i for n in count(1) if (i := f"{prefixo}-{n:04d}") not in usados)
+            usados.add(mapa[r.id])
+    return saida.model_copy(
+        update={
+            "requisitos": [
+                r.model_copy(
+                    update={"id": mapa.get(r.id, r.id), "conflitos": [mapa.get(c, c) for c in r.conflitos]}
+                )
+                for r in saida.requisitos
+            ]
+        }
+    )
 
 
 def erros_das_ligacoes(saida: SaidaPerguntas, vigentes: Collection[str]) -> list[str]:
@@ -196,12 +209,9 @@ def executar_tarefas(
     ctx = contexto_entrevista(entrevista, transcricoes)
     vigentes = {"requisitos_vigentes": contexto_vigentes(requisitos_vigentes)}
     ids_vigentes = {r.id for r in requisitos_vigentes}
-    saida = tarefa(
-        "requisitos",
-        SaidaRequisitos,
-        {**ctx, **vigentes},
-        obrigatoria=True,
-        verificar=lambda s: erros_dos_ids(s, ids_vigentes),
+    saida = renumerar_provisorios(
+        tarefa("requisitos", SaidaRequisitos, {**ctx, **vigentes}, obrigatoria=True),
+        ids_vigentes | {r.id for r in rnf_vigentes},
     )
     candidatos = [
         r.model_copy(update={"status": StatusRequisito.RASCUNHO, "publicacoes": {}}) for r in saida.requisitos

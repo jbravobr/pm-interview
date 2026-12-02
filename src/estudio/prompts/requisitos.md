@@ -1,5 +1,5 @@
 ---
-versao: 1.2.0
+versao: 1.2.1
 ---
 ## Tarefa: requisitos
 
@@ -10,7 +10,8 @@ Responda com `{"requisitos": [...]}`.
   o sistema precisa ter: desempenho, disponibilidade, segurança, privacidade, auditabilidade,
   conformidade...) ou `regra_negocio` (política, alçada, limite, prazo ou condição que a área impõe ao
   negócio).
-- `id` provisório pelo tipo: `RF-0001`, `RNF-0001`, `RN-0001`, cada prefixo numerado a partir de `0001`.
+- `id` provisório pelo tipo: `RF-0001`, `RNF-0001`, `RN-0001`, cada prefixo numerado a partir do primeiro número
+  que nenhum vigente usa.
 - `titulo`: de 5 a 140 caracteres, afirmativo e específico ({{exemplo_titulo_requisito}}).
 - `descricao`: o que se pede e por quê, com as palavras da área. Sem solução técnica que ninguém citou.
 - `segmento` e `produto`: os do contexto, salvo quando a fala trata de outro.

@@ -98,7 +98,6 @@ def _vigente_citado(ctx: dict, frase: str) -> dict | None:
 
 def _requisitos(ctx: dict, linhas: list[Linha]) -> dict:
     contadores = {"RF": 0, "RNF": 0, "RN": 0}
-    ocupados = {v["id"] for v in ctx.get("requisitos_vigentes", [])}
     vistos: set[str] = set()
     saida = []
     for linha, frase in _frases(linhas):
@@ -114,8 +113,6 @@ def _requisitos(ctx: dict, linhas: list[Linha]) -> dict:
         else:
             tipo, prefixo, categoria = "funcional", "RF", None
         contadores[prefixo] += 1
-        while f"{prefixo}-{contadores[prefixo]:04d}" in ocupados:
-            contadores[prefixo] += 1
         ator = _ator(linha)
         titulo = frase if len(frase) <= 140 else frase[:137].rstrip() + "..."
         saida.append(
