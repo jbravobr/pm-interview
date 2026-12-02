@@ -66,6 +66,7 @@ ENTREVISTA = Maquina[StatusEntrevista](
         # publicar é opcional e repetível: não muda o estado
         (E.ACEITA, "publicar"): (E.ACEITA, frozenset({P})),
         (E.ACEITA, "enviar"): (E.ACEITA, frozenset({P})),
+        (E.ACEITA, "novo_ciclo"): (E.ACEITA, frozenset({A})),
         # outra entrevista levou um requisito desta de volta a rascunho: a aceita espera um novo aceite
         (E.ACEITA, "requisito_revisado"): (E.ENTENDIMENTO_CONFIRMADO, frozenset({A})),
         # alterar uma resposta já dada reabre o questionamento a partir do galho alterado

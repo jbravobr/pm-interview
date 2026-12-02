@@ -15,7 +15,7 @@ DA_AREA = {
     E.ANALISADA: ["carregar_transcricao", "iniciar_questionamento"],
     E.EM_QUESTIONAMENTO: ["alterar_resposta", "confirmar_entendimento"],
     E.ENTENDIMENTO_CONFIRMADO: ["alterar_resposta", "reabrir"],
-    E.ACEITA: ["alterar_resposta", "requisito_revisado"],
+    E.ACEITA: ["alterar_resposta", "novo_ciclo", "requisito_revisado"],
 }
 DO_APROVADOR = {s: [] for s in E} | {
     E.ENTENDIMENTO_CONFIRMADO: ["aceitar", "devolver"],
@@ -70,6 +70,9 @@ def test_area_nunca_aceita_e_aprovador_nunca_cria_nem_responde():
     assert ENTREVISTA.disparar(E.ACEITA, "publicar", APROVADOR) is E.ACEITA
     assert ENTREVISTA.disparar(E.ACEITA, "alterar_resposta", AREA) is E.EM_QUESTIONAMENTO
     assert ENTREVISTA.disparar(E.ACEITA, "requisito_revisado", AREA) is E.ENTENDIMENTO_CONFIRMADO
+    assert ENTREVISTA.disparar(E.ACEITA, "novo_ciclo", AREA) is E.ACEITA
+    with pytest.raises(TransicaoInvalida, match="não podem disparar 'novo_ciclo'"):
+        ENTREVISTA.disparar(E.ACEITA, "novo_ciclo", APROVADOR)
 
 
 @pytest.mark.parametrize(("gravado", "lido"), [("publicada", E.ACEITA), *((s.value, s) for s in E)])
@@ -88,6 +91,29 @@ def test_status_antigo_da_entrevista(gravado, lido):
         }
     )
     assert e.status is lido
+
+
+def _entrevista(**kw) -> Entrevista:
+    base = {
+        "id": "ENT-0002",
+        "titulo": "t",
+        "area": "a",
+        "entrevistados": [],
+        "produto": "p",
+        "segmento": "PJ",
+        "data": "2026-11-20",
+        "status": "criada",
+        "transcricoes": [],
+    }
+    return Entrevista.model_validate({**base, **kw})
+
+
+def test_ciclo_de_aponta_so_para_entrevista_anterior():
+    assert _entrevista().ciclo_de is None
+    assert _entrevista(ciclo_de="ENT-0001").ciclo_de == "ENT-0001"
+    for posterior in ("ENT-0002", "ENT-0003"):
+        with pytest.raises(ValueError, match="ciclo_de"):
+            _entrevista(ciclo_de=posterior)
 
 
 @pytest.mark.parametrize(

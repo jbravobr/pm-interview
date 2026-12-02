@@ -99,6 +99,7 @@ class Entrevista(Modelo):
     data: str  # AAAA-MM-DD da entrevista real
     status: StatusEntrevista
     transcricoes: list[Id]  # TRN-0001
+    ciclo_de: Id | None = None
 
     @field_validator("entrevistados", mode="before")
     @classmethod
@@ -112,6 +113,12 @@ class Entrevista(Modelo):
     def _aceita_status_legado(cls, v: object) -> object:
         """A entrevista publicada antes do aceite por entrevista vale como aceita."""
         return "aceita" if v == "publicada" else v
+
+    @model_validator(mode="after")
+    def _ciclo_de_anterior(self) -> Entrevista:
+        if self.ciclo_de is not None and self.ciclo_de >= self.id:
+            raise ValueError(f"ciclo_de {self.ciclo_de} não é anterior a {self.id}")
+        return self
 
 
 class Aceite(Modelo):
