@@ -9,7 +9,8 @@ from estudio.servicos import CRIAR, RESPONDER, permitido
 AREA, APROVADOR, ADMIN = (frozenset({p}) for p in (Papel.AREA, Papel.APROVADOR, Papel.ADMIN))
 E, R = StatusEntrevista, StatusRequisito
 DA_AREA = {
-    E.CRIADA: ["carregar_transcricao"],
+    E.CRIADA: ["carregar_transcricao", "conversar"],
+    E.EM_ENTREVISTA: ["analisar_conversa"],
     E.TRANSCRICOES_CARREGADAS: ["analisar", "carregar_transcricao"],
     E.ANALISADA: ["carregar_transcricao", "iniciar_questionamento"],
     E.EM_QUESTIONAMENTO: ["alterar_resposta", "confirmar_entendimento"],

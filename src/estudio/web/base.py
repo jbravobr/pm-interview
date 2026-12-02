@@ -48,7 +48,7 @@ templates.env.globals.update(
     externo=apresentacao.externo,
     icone=lambda status: apresentacao.ICONES_PERGUNTA.get(status, ""),
     icone_de=apresentacao.icone_de,
-    ciclo_entrevista=apresentacao.CICLO_ENTREVISTA,
+    ciclo_entrevista=apresentacao.ciclo_entrevista,
     sprite=SPRITE,
     campo_csrf=CAMPO_CSRF,
     origem_custo=apresentacao.ORIGEM_CUSTO,

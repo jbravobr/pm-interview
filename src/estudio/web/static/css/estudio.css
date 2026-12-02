@@ -369,7 +369,7 @@ a.kpi:hover { border-color: var(--cor-marca); box-shadow: var(--sombra-2); }
   color: var(--s-texto); background: var(--s-fundo); border: 1px solid var(--s-borda); }
 .selo .icone { width: .95rem; height: .95rem; vertical-align: 0; }
 h1 .selo { font-size: var(--t-sm); }
-.selo-info, .selo-transcricoes_carregadas, .selo-analisada, .selo-papel {
+.selo-info, .selo-em_entrevista, .selo-transcricoes_carregadas, .selo-analisada, .selo-papel {
   --s-texto: var(--cor-info); --s-fundo: var(--cor-info-fundo); --s-borda: var(--cor-info-borda); }
 .selo-roxo, .selo-em_questionamento {
   --s-texto: var(--cor-roxo); --s-fundo: var(--cor-roxo-fundo); --s-borda: var(--cor-roxo-borda); }

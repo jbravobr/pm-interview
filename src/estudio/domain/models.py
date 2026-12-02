@@ -68,6 +68,7 @@ class Projeto(Modelo):
 
 class StatusEntrevista(StrEnum):
     CRIADA = "criada"
+    EM_ENTREVISTA = "em_entrevista"
     TRANSCRICOES_CARREGADAS = "transcricoes_carregadas"
     ANALISADA = "analisada"
     EM_QUESTIONAMENTO = "em_questionamento"

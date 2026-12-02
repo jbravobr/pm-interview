@@ -45,9 +45,10 @@
 
 {# Stepper do ciclo de vida: `atual` é o status presente; os anteriores ficam feitos. #}
 {% macro etapas_entrevista(atual) -%}
-{% set indice = ciclo_entrevista.index(atual) %}
+{% set ciclo = ciclo_entrevista(atual) %}
+{% set indice = ciclo.index(atual) %}
 <ol class="etapas" aria-label="Ciclo de vida da entrevista">
-  {% for s in ciclo_entrevista %}
+  {% for s in ciclo %}
   {% set estado = "feita" if loop.index0 < indice else ("atual" if loop.index0 == indice else "futura") %}
   <li class="etapa {{ estado }}"{% if estado == "atual" %} aria-current="step"{% endif %}>
     <span class="etapa-marca">{% if estado == "feita" %}{{ ic("check") }}{% else %}{{ loop.index }}{% endif %}</span>

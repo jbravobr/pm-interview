@@ -74,6 +74,7 @@ ROTULOS: dict[object, str] = {
     StatusRequisito.APROVADO: "Aprovado",
     StatusRequisito.REJEITADO: "Rejeitado",
     StatusEntrevista.CRIADA: "Criada",
+    StatusEntrevista.EM_ENTREVISTA: "Em conversa",
     StatusEntrevista.TRANSCRICOES_CARREGADAS: "Transcrições carregadas",
     StatusEntrevista.ANALISADA: "Analisada",
     StatusEntrevista.EM_QUESTIONAMENTO: "Em questionamento",
@@ -111,6 +112,7 @@ def rotulo(valor: object) -> str:
 # O status nunca depende só da cor: cada selo leva um ícone do sprite (lucide) e o texto.
 ICONES: dict[object, str] = {
     StatusEntrevista.CRIADA: "circle-dashed",
+    StatusEntrevista.EM_ENTREVISTA: "messages-square",
     StatusEntrevista.TRANSCRICOES_CARREGADAS: "file-up",
     StatusEntrevista.ANALISADA: "sparkles",
     StatusEntrevista.EM_QUESTIONAMENTO: "message-circle-question",
@@ -172,8 +174,21 @@ def icone_de(valor: object) -> str:
     return ICONES.get(valor, "circle-dot")
 
 
+# A conversa e o upload são duas portas da mesma etapa do ciclo: a conversa vira transcrição na análise.
+MESMA_ETAPA = {StatusEntrevista.EM_ENTREVISTA: StatusEntrevista.TRANSCRICOES_CARREGADAS}
 # Ciclo de vida da entrevista, na ordem do stepper.
-CICLO_ENTREVISTA = list(StatusEntrevista)
+CICLO_ENTREVISTA = [s for s in StatusEntrevista if s not in MESMA_ETAPA]
+
+
+def ciclo_entrevista(atual: StatusEntrevista) -> list[StatusEntrevista]:
+    """As etapas do stepper, com a porta por onde a entrevista está passando agora."""
+    porta = MESMA_ETAPA.get(atual)
+    return [atual if s is porta else s for s in CICLO_ENTREVISTA]
+
+
+def etapa(status: StatusEntrevista) -> int:
+    return CICLO_ENTREVISTA.index(MESMA_ETAPA.get(status, status)) + 1
+
 
 ICONES_PERGUNTA = {
     StatusPergunta.ABERTA: "○",
