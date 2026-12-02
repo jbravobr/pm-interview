@@ -106,8 +106,8 @@ from estudio.pipeline.questionamento import (
     PerguntaFechada,
     Progresso,
     Rodada,
-    adocao,
     alterar,
+    base_da_adocao,
     bloqueios,
     fronteira,
     incorporar,
@@ -118,6 +118,7 @@ from estudio.pipeline.questionamento import (
     questionario_md,
     resolver_fatos,
     responder,
+    rnf_adotado,
     validar_alteracao,
 )
 from estudio.pipeline.redact import Redacao, Redator, RedatorRegexBR, redigir_segmentos
@@ -1681,18 +1682,20 @@ class Estudio:
         itens: dict[str, Requisito | Diagrama],
         numerar: Numerador,
     ) -> list[tuple[str, str, str, str]]:
-        atual = next(
+        vivo = next(
             (
                 r
                 for r in (itens.get(q.id, q) for q in ws.listar_requisitos())
-                if substituida is not None and substituida.id in r.decisoes
+                if substituida is not None
+                and substituida.id in r.decisoes
+                and r.status is not StatusRequisito.REJEITADO
             ),
             None,
         )
         rnf, eventos = materializar_rnf(
-            adocao(sugestao, decisao, llm, dominio=self.dominio),
+            rnf_adotado(base_da_adocao(sugestao, vivo), decisao, llm, dominio=self.dominio),
             decisao,
-            atual,
+            vivo,
             entrevista=entrevista,
             novo_id=lambda: numerar("RNF"),
             papeis=usuario.papeis,

@@ -414,6 +414,28 @@ def test_readocao_no_mesmo_lote_da_devolucao_parte_do_rnf_que_a_devolucao_mudou(
     assert ws.ler_pergunta(dev).decisao_id in ws.ler_requisito(rnf.id).decisoes
 
 
+def test_readotar_parte_do_rnf_atual_e_mantem_o_ajuste_de_outra_decisao(estudio, ana, area, aprovador):
+    projeto, ent, ws, (s1, s2), rnf, dev = _devolvida_com_ajuste_no_adotado(estudio, ana, area, aprovador)
+    estudio.responder_perguntas(area, projeto, ent, {dev: "Guardar o registro por 5 anos."})
+    ajustado = ws.ler_requisito(rnf.id)
+    assert "5 anos" in ajustado.descricao
+    folha = _folha_acima_das_sugeridas(ws, ent, [s1, s2])
+    estudio.alterar_resposta(area, projeto, folha.id, "A área mudou de ideia aqui.", "Mudou.")
+    chamadas = len(estudio.llm.chamadas)
+
+    estudio.responder_perguntas(area, projeto, ent, {s1: "sim"})
+
+    readotado = ws.ler_requisito(rnf.id)
+    assert "materializar_rnf" not in estudio.llm.chamadas[chamadas:]
+    assert readotado.model_copy(update={"decisoes": ajustado.decisoes}) == ajustado
+    assert readotado.decisoes == [*ajustado.decisoes, ws.ler_pergunta(s1).decisao_id]
+
+    estudio.alterar_resposta(area, projeto, s1, "Adotar, mas só no app.", "Canal.")
+
+    descricao = ws.ler_requisito(rnf.id).descricao
+    assert "5 anos" in descricao and "só no app" in descricao
+
+
 def test_alterar_de_adotar_para_nao_adotar_rejeita_o_rnf_aprovado(estudio, ana, area, aprovador):
     projeto, ent, ws, (s1, _) = _aceita_com_sugeridas(estudio, ana, area, aprovador, ["sim", "2"])
     adotou = ws.ler_pergunta(s1).decisao_id

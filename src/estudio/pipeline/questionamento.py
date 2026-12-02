@@ -490,7 +490,16 @@ def incorporar(
     return Incorporacao(novos_requisitos, novos_diagramas, glossario, ignorados)
 
 
-def adocao(sugestao: RNFSugerido, decisao: Decisao, llm: LLM, *, dominio: str) -> RNFSugerido | None:
+CONTEUDO_RNF = frozenset({"titulo", "descricao", "criterios_aceite", "prioridade", "ator"})
+
+
+def base_da_adocao(sugestao: RNFSugerido, vivo: Requisito | None) -> RNFSugerido:
+    if vivo is None:
+        return sugestao
+    return sugestao.model_copy(update={c: getattr(vivo, c) for c in CONTEUDO_RNF})
+
+
+def rnf_adotado(sugestao: RNFSugerido, decisao: Decisao, llm: LLM, *, dominio: str) -> RNFSugerido | None:
     if decisao.decisao in (ADOTAR, NAO_ADOTAR):
         return sugestao if decisao.decisao == ADOTAR else None
     contexto = {
@@ -510,31 +519,28 @@ def adocao(sugestao: RNFSugerido, decisao: Decisao, llm: LLM, *, dominio: str) -
 def materializar_rnf(
     adotado: RNFSugerido | None,
     decisao: Decisao,
-    atual: Requisito | None,
+    vivo: Requisito | None,
     *,
     entrevista: Entrevista,
     novo_id: Callable[[], str],
     papeis: frozenset[Papel],
 ) -> tuple[Requisito | None, list[str]]:
-    vivo = atual if atual is not None and atual.status is not StatusRequisito.REJEITADO else None
     if vivo is None and adotado is None:
         return None, []
     if vivo is None:
-        conteudo = adotado.model_dump(exclude={"motivo", "motivado_por"})
         return Requisito(
-            **conteudo,
+            **adotado.model_dump(exclude={"motivo", "motivado_por"}),
             id=novo_id(),
             tipo=TipoRequisito.NAO_FUNCIONAL,
             segmento=entrevista.segmento,
             produto=entrevista.produto,
             decisoes=[decisao.id],
         ), []
-    eventos = ["revisar"] if vivo.status is StatusRequisito.APROVADO else []
+    conteudo = {} if adotado is None else adotado.model_dump(include=CONTEUDO_RNF)
+    muda = adotado is None or any(getattr(vivo, c) != v for c, v in conteudo.items())
+    eventos = ["revisar"] if vivo.status is StatusRequisito.APROVADO and muda else []
     if adotado is None:
         eventos.append("rejeitar")
-        conteudo = {}
-    else:
-        conteudo = adotado.model_dump(exclude={"motivo", "motivado_por"})
     status = vivo.status
     for evento in eventos:
         status = REQUISITO.disparar(status, evento, papeis)
