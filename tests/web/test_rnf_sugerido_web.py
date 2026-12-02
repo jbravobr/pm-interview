@@ -102,7 +102,7 @@ def test_a_origem_aparece_na_resposta_no_requisito_na_alteracao_e_na_recusa(app)
     assert SELO in cartao and "a área adotou" not in cartao and "foi rejeitado" in cartao
 
 
-def test_previa_mostra_o_rnf_aprovado_que_sai_da_aprovacao_e_a_confirmacao_diz_quem_foi_rejeitado(app):
+def test_previa_mostra_o_rnf_que_sai_da_aprovacao_ou_pode_ser_rejeitado_e_quem_foi_rejeitado(app):
     estudio = app.state.estudio
     dev = usuarios_dev(app.state.cfg_web.usuarios_dev)
     ana, bruno, carla = dev["ana"], dev["bruno"], dev["carla"]
@@ -126,11 +126,8 @@ def test_previa_mostra_o_rnf_aprovado_que_sai_da_aprovacao_e_a_confirmacao_diz_q
         rodada = estudio.responder_perguntas(bruno, projeto, ent, {p.id: "sim" for p in rodada.perguntas})
     s1, s2 = (p.id for p in rodada.perguntas)
     estudio.responder_perguntas(bruno, projeto, ent, {s1: "sim", s2: "2"})
-    rejeitar_conflitos(estudio, bruno, projeto, ent)
-    estudio.confirmar_entendimento(bruno, projeto, ent)
-    estudio.aceitar(carla, projeto, ent)
     (rnf,) = [r for r in ws.listar_requisitos() if ws.ler_pergunta(s1).decisao_id in r.decisoes]
-    assert rnf.status is StatusRequisito.APROVADO
+    assert rnf.status is StatusRequisito.RASCUNHO
     nav = Navegador(TestClient(app))
     nav.entrar("bruno")
     base = f"/projetos/{projeto}/entrevistas/{ent}"
@@ -143,6 +140,15 @@ def test_previa_mostra_o_rnf_aprovado_que_sai_da_aprovacao_e_a_confirmacao_diz_q
 
     def secao(html: str, ident: str) -> str:
         return html.split(f'id="{ident}"', 1)[1].split("</div>", 1)[0]
+
+    rascunho = previa({f"escolha-{s1}": "outra", f"texto-{s1}": "Não, o canal é só interno."})
+    assert rnf.id in secao(rascunho, "t-rejeitar-se-recusa") and 'id="t-revisar-ou-rejeitar"' not in rascunho
+    assert "; 1 podem ser rejeitados, conforme a leitura da resposta" in rascunho
+
+    rejeitar_conflitos(estudio, bruno, projeto, ent)
+    estudio.confirmar_entendimento(bruno, projeto, ent)
+    estudio.aceitar(carla, projeto, ent)
+    assert ws.ler_requisito(rnf.id).status is StatusRequisito.APROVADO
 
     livre = previa({f"escolha-{s1}": "outra", f"texto-{s1}": "Adotar, mas só no app."})
     assert rnf.id in secao(livre, "t-revisar-ou-rejeitar")

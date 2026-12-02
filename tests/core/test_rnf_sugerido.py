@@ -486,6 +486,20 @@ def test_alterar_a_adocao_com_ajuste_revisa_o_rnf_aprovado(estudio, ana, area, a
     assert (evento.alvo, evento.detalhes["decisao_id"]) == (rnf.id, r.decisao.id)
 
 
+def test_previa_da_resposta_livre_mostra_o_rnf_em_rascunho_que_pode_ser_rejeitado(estudio, ana, area):
+    projeto, ent, ws, (s1, s2) = _ate_as_sugeridas(estudio, ana, area)
+    estudio.responder_perguntas(area, projeto, ent, {s1: "sim", s2: "2"})
+    (rnf,) = [r for r in ws.listar_requisitos() if ws.ler_pergunta(s1).decisao_id in r.decisoes]
+    assert rnf.status is StatusRequisito.RASCUNHO
+
+    av = estudio.avaliar_alteracao(area, projeto, s1, "Não, o canal é só interno.", "Mudou.")
+
+    assert av.rejeitar_na_confirmacao_se_recusa == [rnf.id]
+    assert av.revisar_na_confirmacao == av.rejeitar_na_confirmacao == []
+    assert av.revisar_ou_rejeitar_na_confirmacao == []
+    assert estudio.confirmar_alteracao(area, projeto, av.token).rejeitados == [rnf.id]
+
+
 def test_previa_de_adotar_como_esta_mostra_o_rnf_aprovado_voltando_a_rascunho(estudio, ana, area, aprovador):
     projeto, _, ws, (s1, _) = _aceita_com_sugeridas(
         estudio, ana, area, aprovador, ["Adotar, mas só no app.", "2"]
@@ -521,6 +535,7 @@ def test_previa_com_a_descendente_reaberta_mostra_o_rnf_aprovado_uma_vez_so(estu
             av.revisar_quando_reaberta_respondida,
             av.rejeitar_na_confirmacao,
             av.revisar_ou_rejeitar_na_confirmacao,
+            av.rejeitar_na_confirmacao_se_recusa,
         ]
         assert list(av.previsao.reabertas) == [dev]
         assert [r for ids in listas for r in ids] == [rnf.id]

@@ -305,6 +305,7 @@ class AvaliacaoAlteracao:
     revisar_quando_reaberta_respondida: list[str]
     rejeitar_na_confirmacao: list[str]
     revisar_ou_rejeitar_na_confirmacao: list[str]
+    rejeitar_na_confirmacao_se_recusa: list[str]
     assinatura: str
     criada_em: datetime
 
@@ -1822,6 +1823,7 @@ class Estudio:
         reabertas = [r.id for r in aprovados if revogadas & set(r.decisoes) and r.id not in certos]
         rejeitar: list[str] = []
         revisar_ou_rejeitar: list[str] = []
+        rejeitar_se_recusa: list[str] = []
         if p.rnf_sugerido is not None:
             vivos = [
                 r.id
@@ -1829,7 +1831,9 @@ class Estudio:
                 if p.decisao_id in r.decisoes and r.status is not StatusRequisito.REJEITADO
             ]
             rejeitar = vivos if decidido == NAO_ADOTAR else []
-            revisar_ou_rejeitar = certos if decidido not in (ADOTAR, NAO_ADOTAR) else []
+            livre = decidido not in (ADOTAR, NAO_ADOTAR)
+            revisar_ou_rejeitar = certos if livre else []
+            rejeitar_se_recusa = [r for r in vivos if r not in certos] if livre else []
             certos = certos if decidido == ADOTAR else []
             possiveis = []
         avaliacao = AvaliacaoAlteracao(
@@ -1848,6 +1852,7 @@ class Estudio:
             revisar_quando_reaberta_respondida=reabertas,
             rejeitar_na_confirmacao=rejeitar,
             revisar_ou_rejeitar_na_confirmacao=revisar_ou_rejeitar,
+            rejeitar_na_confirmacao_se_recusa=rejeitar_se_recusa,
             assinatura=assinatura(perguntas, requisitos, entrevista.status),
             criada_em=agora,
         )
