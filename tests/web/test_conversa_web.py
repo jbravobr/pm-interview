@@ -230,6 +230,20 @@ def test_conversa_ilegivel_nao_derruba_a_pagina_do_projeto_nem_a_da_conversa(nav
         assert 'name="texto"' not in html and f'action="{CONVERSA}/ilustrar"' not in html
 
 
+def test_auditoria_que_nao_se_le_deixa_a_conversa_ilegivel_sem_derrubar_as_paginas(nav: Navegador, app):
+    nav.entrar("ana")
+    _ate_elicitar(nav, app)
+    with app.state.estudio.workspace("credito-pj").arquivo_auditoria.open("ab") as f:
+        f.write(b'{"meia linha"\n')
+    projeto = nav.get(BASE)
+    assert projeto.status_code == 200
+    assert "Conversa ilegível" in unescape(projeto.text).split("Conversas em andamento", 1)[1]
+    conversa = nav.get(CONVERSA)
+    assert conversa.status_code == 200
+    html = unescape(conversa.text)
+    assert "Conversa ilegível" in html and "não é um evento válido" in html
+
+
 def test_expiracao_espera_a_tarefa_longa_do_projeto_terminar(tmp_path, monkeypatch):
     monkeypatch.setattr(app_web, "INTERVALO_EXPIRACAO", timedelta(milliseconds=20))
     app = criar_app(

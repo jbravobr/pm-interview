@@ -11,7 +11,7 @@ from pathlib import Path
 from pydantic import TypeAdapter, ValidationError
 
 from estudio.domain.models import Turno
-from estudio.store.auditoria import log_do_projeto
+from estudio.store.auditoria import ErroAuditoria, log_do_projeto
 from estudio.store.workspace import Workspace
 
 log = logging.getLogger(__name__)
@@ -79,8 +79,14 @@ class Conversas:
         return self.raiz / projeto_id / f"{entrevista_id}.jsonl"
 
     def _registrados(self, ws: Workspace, entrevista_id: str) -> list[str]:
+        try:
+            eventos = log_do_projeto(ws, self._relogio).consultar(
+                acao="conversa", entrevista_id=entrevista_id
+            )
+        except ErroAuditoria as e:
+            raise ConversaIlegivel(f"a auditoria do projeto não pôde ser lida: {e}") from e
         registrados: list[str] = []
-        for e in log_do_projeto(ws, self._relogio).consultar(acao="conversa", entrevista_id=entrevista_id):
+        for e in eventos:
             if e.acao == ACAO_APAGADA:
                 registrados = []
             elif e.acao == ACAO_TURNO:
