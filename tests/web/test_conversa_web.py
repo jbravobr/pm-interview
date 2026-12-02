@@ -179,6 +179,7 @@ def test_ilustracao_pedida_aparece_no_chat_com_o_visor_de_diagramas(nav: Navegad
     html = unescape(nav.get(CONVERSA).text)
     assert 'id="visor"' in html and f'data-fonte="{CONVERSA}/ilustracoes/1/fonte"' in html
     assert 'data-notacao="bpmn"' in html and "/static/js/diagrama.js" in html
+    assert "O entrevistador sugere um diagrama" not in html, "a sugestão já foi atendida"
     fonte = nav.get(f"{CONVERSA}/ilustracoes/1/fonte")
     assert fonte.status_code == 200 and fonte.headers["content-type"].startswith("application/xml")
     assert "<bpmn:definitions" in fonte.text or "<definitions" in fonte.text

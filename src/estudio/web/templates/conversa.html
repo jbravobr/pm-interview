@@ -116,7 +116,7 @@
       {% if pode_ilustrar %}
       <form method="post" action="{{ conversa }}/ilustrar" class="conversa-ilustrar">
         {{ csrf_input(csrf) }}
-        {% if c.ultima_pergunta and c.ultima_pergunta.ilustrar %}<p class="nota">{{ ic("lightbulb", "icone-sm") }}O entrevistador sugere um diagrama do que entendeu até aqui, para você conferir.</p>{% endif %}
+        {% if c.turnos[-1].tipo == "pergunta" and c.turnos[-1].ilustrar %}<p class="nota">{{ ic("lightbulb", "icone-sm") }}O entrevistador sugere um diagrama do que entendeu até aqui, para você conferir.</p>{% endif %}
         <button class="botao secundario pequeno" type="submit">{{ ic("workflow") }}Pedir um diagrama do que foi dito</button>
       </form>
       {% endif %}
