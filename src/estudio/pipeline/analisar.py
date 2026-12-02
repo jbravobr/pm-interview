@@ -119,7 +119,7 @@ def contexto_entrevista(entrevista: Entrevista, transcricoes: Sequence[Transcric
 
 
 def renumerar_provisorios(saida: SaidaRequisitos, ocupados: Collection[str]) -> SaidaRequisitos:
-    usados = {*ocupados, *(r.id for r in saida.requisitos)}
+    usados = {*ocupados, *(i for r in saida.requisitos for i in (r.id, *r.conflitos))}
     mapa: dict[str, str] = {}
     for r in saida.requisitos:
         if r.id in ocupados and r.id not in mapa:

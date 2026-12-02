@@ -19,8 +19,9 @@ from estudio.domain.models import (
 from estudio.domain.states import TransicaoInvalida
 from estudio.llm import RespostaLLM
 from estudio.llm.fake import LLMFake
-from estudio.pipeline.analisar import consolidar, executar_tarefas
+from estudio.pipeline.analisar import consolidar, executar_tarefas, renumerar_provisorios
 from estudio.pipeline.questionamento import fronteira, pergunta_de_rnf
+from estudio.pipeline.tarefas import SaidaRequisitos
 from estudio.prompts import carregar, ler_usuario
 from estudio.servicos import (
     AcessoNegado,
@@ -368,6 +369,15 @@ def test_id_provisorio_igual_ao_de_um_vigente_e_renumerado_com_as_referencias_da
 
     assert llm.chamadas.count("requisitos") == 1
     assert {r.id: r.conflitos for r in bruto.requisitos} == {"RF-0002": [], "RNF-0002": ["RF-0002"]}
+
+
+def test_numero_novo_do_provisorio_nao_captura_conflito_com_id_ausente_da_resposta():
+    pendurado = _req("RF-0003", "TRN-0001").model_copy(update={"conflitos": ["RF-0002"]})
+    saida = SaidaRequisitos(requisitos=[_req("RF-0001", "TRN-0001"), pendurado])
+
+    renumerada = renumerar_provisorios(saida, {"RF-0001"})
+
+    assert {r.id: r.conflitos for r in renumerada.requisitos} == {"RF-0004": [], "RF-0003": ["RF-0002"]}
 
 
 def test_ciclo_cujo_modelo_repete_ids_dos_vigentes_e_analisado_sem_nova_chamada(
