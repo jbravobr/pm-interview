@@ -16,6 +16,7 @@ from estudio.llm.fake import LLMFake
 from estudio.servicos import Arquivo, Estudio
 from estudio.tarefas import (
     INTERROMPIDA,
+    NAO_INICIADA,
     ArmazemTarefas,
     Cancelou,
     Concluiu,
@@ -407,6 +408,23 @@ def test_cancelar_na_fila_por_admin_e_recusar_nao_cancelavel(tmp_path):
         ex.cancelar(na_fila.id, "bruno", admin=False)
     with pytest.raises(KeyError):
         ex.obter("f" * 32)
+
+
+def test_desligar_nao_comeca_a_tarefa_que_esperava_na_fila(tmp_path):
+    ex = Executor(ArmazemTarefas(tmp_path), trabalhadores=1, relogio=lambda: T0, descrever=_descrever)
+    liberar, rodou = threading.Event(), []
+    ocupada = _submeter(ex, projeto_id=None, trabalho=_esperando(liberar))
+    na_fila = _submeter(ex, projeto_id=None, trabalho=lambda: rodou.append(1) or Resultado("rodou"))
+    desligar = threading.Thread(target=ex.encerrar, kwargs={"timeout": 5})
+    desligar.start()
+    try:
+        parada = ex.aguardar(na_fila.id, 2)
+    finally:
+        liberar.set()
+        desligar.join(5)
+    assert parada.estado is EstadoTarefa.FALHOU and parada.falha == NAO_INICIADA
+    assert ex.obter(ocupada.id).estado is EstadoTarefa.CONCLUIDA
+    assert rodou == [] and not desligar.is_alive()
 
 
 def test_trabalho_que_falha_termina_falhou_e_o_worker_segue(tmp_path, caplog):

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import re
 import threading
+from contextlib import ExitStack
 from datetime import UTC, datetime, timedelta
 from html import unescape
 
@@ -12,7 +13,7 @@ from estudio.domain.models import Papel, Segmento, StatusEntrevista, TurnoFala, 
 from estudio.llm import ConfiguracaoLLM, ErroProvedor
 from estudio.servicos import Arquivo
 from estudio.store.conversas import Conversas
-from estudio.tarefas import EstadoTarefa, Resultado
+from estudio.tarefas import EstadoTarefa, Resultado, SituacaoTurno
 from estudio.web import app as app_web
 from estudio.web.app import criar_app
 from estudio.web.config import ConfiguracaoWeb
@@ -295,7 +296,8 @@ def test_expiracao_espera_a_tarefa_longa_do_projeto_terminar(tmp_path, monkeypat
     estudio = app.state.estudio
     ana = Usuario(login="ana", nome="Ana Souza", papeis=frozenset({Papel.AREA}))
     porta, entrou = threading.Event(), threading.Event()
-    try:
+    with TestClient(app), ExitStack() as fim:
+        fim.callback(porta.set)
         pid = estudio.criar_projeto(
             ana, nome="Crédito PJ", descricao="x", segmento=Segmento.PJ, produtos=["capital de giro"]
         ).id
@@ -351,11 +353,6 @@ def test_expiracao_espera_a_tarefa_longa_do_projeto_terminar(tmp_path, monkeypat
                 break
             voltas.acquire(timeout=1)
         assert ws.ler_entrevista(abandonada).status is StatusEntrevista.CRIADA
-    finally:
-        porta.set()
-        app.state.parar_expiracao.set()
-        app.state.tarefas.encerrar()
-        app.state.conversas.encerrar()
 
 
 def test_desligar_o_app_para_as_threads_de_fundo(tmp_path):
@@ -368,7 +365,32 @@ def test_desligar_o_app_para_as_threads_de_fundo(tmp_path):
         pass
     assert app.state.parar_expiracao.is_set()
     for fila in (app.state.conversas, app.state.tarefas):
-        assert not any(t.is_alive() for t in fila._threads)
+        assert fila._trabalhadores.threads and not any(t.is_alive() for t in fila._trabalhadores.threads)
+
+
+def test_threads_de_fundo_nascem_em_cada_ciclo_do_app_e_nao_em_criar_app(tmp_path):
+    def expiracoes() -> int:
+        return sum(t.name == "estudio-expira-conversas" for t in threading.enumerate())
+
+    antes = expiracoes()
+    app = criar_app(
+        ConfiguracaoWeb(_env_file=None, dados=tmp_path, modo_dev=True),
+        llm=ConfiguracaoLLM(provedor="fake"),
+        conectores=ConfiguracaoConectores(_env_file=None, fontes=["fake"], rastreador="fake", wiki="fake"),
+    )
+    assert expiracoes() == antes
+    with TestClient(app):
+        pass
+    with TestClient(app):
+        assert app.state.expiracao.is_alive()
+        assert app.state.conversas.submeter("p/ENT-0001", lambda: None)
+        assert app.state.conversas.aguardar("p/ENT-0001", 5).situacao is SituacaoTurno.CONCLUIDO
+        t = app.state.tarefas.submeter(
+            tipo="teste", titulo="Teste", usuario="ana", projeto_id=None, entrevista_id=None, etapas=[],
+            trabalho=lambda: Resultado("ok"),
+        )  # fmt: skip
+        assert app.state.tarefas.aguardar(t.id, 5).estado is EstadoTarefa.CONCLUIDA
+    assert not app.state.expiracao.is_alive()
 
 
 def test_resposta_que_nao_entra_na_fila_avisa_em_vez_de_calar(nav: Navegador, app, monkeypatch):

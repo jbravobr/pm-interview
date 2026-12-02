@@ -111,6 +111,16 @@ def _expirar_conversas(estudio: Estudio, tarefas: Executor, parar: threading.Eve
 
 @asynccontextmanager
 async def _ciclo(app: FastAPI) -> AsyncIterator[None]:
+    app.state.tarefas.iniciar()
+    app.state.conversas.iniciar()
+    app.state.parar_expiracao = threading.Event()
+    app.state.expiracao = threading.Thread(
+        target=_expirar_conversas,
+        args=(app.state.estudio, app.state.tarefas, app.state.parar_expiracao),
+        name="estudio-expira-conversas",
+        daemon=True,
+    )
+    app.state.expiracao.start()
     yield
     app.state.parar_expiracao.set()
     app.state.conversas.encerrar()
@@ -172,14 +182,6 @@ def criar_app(
         ArmazemTarefas(cfg.dados / "tarefas"), trabalhadores=2, rotulos=ROTULOS_ETAPAS, descrever=_falha
     )
     app.state.conversas = FilaTurnos(trabalhadores=2, descrever=_falha)
-    app.state.parar_expiracao = threading.Event()
-    app.state.expiracao = threading.Thread(
-        target=_expirar_conversas,
-        args=(estudio, app.state.tarefas, app.state.parar_expiracao),
-        name="estudio-expira-conversas",
-        daemon=True,
-    )
-    app.state.expiracao.start()
 
     for modulo in (
         sessao,

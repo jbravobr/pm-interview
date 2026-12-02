@@ -207,6 +207,22 @@ def test_fila_roda_um_turno_por_conversa_de_cada_vez():
     fila.encerrar()
 
 
+def test_desligar_nao_comeca_o_turno_que_esperava_na_fila():
+    fila = FilaTurnos(trabalhadores=1, descrever=_descrever)
+    solta, rodou = threading.Event(), []
+    assert fila.submeter("p/ENT-0001", lambda: solta.wait(5))
+    assert fila.submeter("p/ENT-0002", lambda: rodou.append("b"))
+    desligar = threading.Thread(target=fila.encerrar, kwargs={"timeout": 5})
+    desligar.start()
+    try:
+        assert fila.aguardar("p/ENT-0002", 2) is None
+    finally:
+        solta.set()
+        desligar.join(5)
+    assert rodou == [] and not desligar.is_alive()
+    assert fila.estado("p/ENT-0001").situacao is SituacaoTurno.CONCLUIDO
+
+
 def test_falha_do_turno_fica_visivel_ate_o_proximo_pedido():
     fila = FilaTurnos(trabalhadores=1, descrever=_descrever)
 
