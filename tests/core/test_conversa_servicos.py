@@ -28,7 +28,7 @@ from estudio.pipeline.conversa import transcricao_da_conversa
 from estudio.pipeline.fontes import verificar_requisitos
 from estudio.pipeline.tarefas import SaidaEntrevistar, SaidaIlustrar
 from estudio.servicos import AcessoNegado, Estudio
-from estudio.store.auditoria import LogAuditoria
+from estudio.store.auditoria import CadeiaQuebrada, LogAuditoria
 from estudio.store.conversas import (
     ACAO_APAGADA,
     ACAO_DESCARTADO,
@@ -537,7 +537,7 @@ def test_analise_recusa_conversa_cuja_auditoria_teve_a_cadeia_quebrada(estudio, 
     estudio.conversa(pid, ent)
 
     head = ws.head()
-    with pytest.raises(ConversaAdulterada, match="cadeia da auditoria"):
+    with pytest.raises(CadeiaQuebrada, match="auditoria do projeto tem a cadeia quebrada na linha"):
         estudio.analisar_conversa(ana, pid, ent)
     assert ws.head() == head and ws.ler_entrevista(ent).status is StatusEntrevista.EM_ENTREVISTA
     assert ws.listar_transcricoes(ent) == []

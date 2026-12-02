@@ -50,6 +50,10 @@ class ErroAuditoria(Exception):
     pass
 
 
+class CadeiaQuebrada(Exception):
+    pass
+
+
 class ResultadoIntegridade(BaseModel):
     model_config = ConfigDict(frozen=True)
 

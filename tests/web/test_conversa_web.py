@@ -248,6 +248,24 @@ def test_turno_gravado_fora_do_fluxo_mostra_ilegivel_e_o_admin_descarta(nav: Nav
     assert f'action="{CONVERSA}/descartar"' in nav.get(CONVERSA).text
 
 
+def test_cadeia_quebrada_na_auditoria_barra_a_analise_com_mensagem_propria(nav: Navegador, app):
+    nav.entrar("ana")
+    _ate_elicitar(nav, app)
+    for fala in FALAS:
+        assert nav.post(f"{CONVERSA}/falas", data={"texto": fala}, follow_redirects=False).status_code == 303
+        _esperar(app)
+    log = app.state.estudio.workspace("credito-pj").arquivo_auditoria
+    log.write_bytes(log.read_bytes().replace(b"projeto.criar", b"projeto.criaR", 1))
+
+    r = nav.post(f"{CONVERSA}/encerrar", follow_redirects=False)
+    assert r.status_code == 303, r.text
+    t = app.state.tarefas.aguardar(r.headers["location"].rsplit("/", 1)[1], 30)
+    assert t.estado is EstadoTarefa.FALHOU
+    assert t.falha.titulo == "A auditoria do projeto não confere"
+    assert "a auditoria do projeto tem a cadeia quebrada na linha 1" in t.falha.detalhe
+    assert "arquivo da conversa" not in t.falha.detalhe
+
+
 def test_auditoria_que_nao_se_le_deixa_a_conversa_ilegivel_sem_derrubar_as_paginas(nav: Navegador, app):
     nav.entrar("ana")
     _ate_elicitar(nav, app)

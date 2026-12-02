@@ -127,13 +127,14 @@ from estudio.store.auditoria import (
     ACAO_REABERTA,
     ACAO_RESOLVER_FONTE,
     ACAO_RESPONDER,
+    CadeiaQuebrada,
     LogAuditoria,
     RespostaAuditada,
     log_do_projeto,
     log_global,
     perguntas_e_respostas,
 )
-from estudio.store.conversas import ConversaAdulterada, ConversaIlegivel, Conversas
+from estudio.store.conversas import ConversaIlegivel, Conversas
 from estudio.store.custos import Custos, MediaAnalise, ResumoCusto, media_por_analise
 from estudio.store.rascunhos import Pendentes, RascunhoPendente
 from estudio.store.workspace import SLUG, ErroWorkspace, NaoEncontrado, Origin, Workspace, sem_credencial
@@ -1268,8 +1269,8 @@ class Estudio:
         with ws.exclusivo():
             integridade = self.auditoria(projeto_id).verificar_integridade()
             if not integridade.ok:
-                raise ConversaAdulterada(
-                    f"a cadeia da auditoria do projeto quebra na linha {integridade.primeira_quebrada} "
+                raise CadeiaQuebrada(
+                    f"a auditoria do projeto tem a cadeia quebrada na linha {integridade.primeira_quebrada} "
                     f"({integridade.motivo}): a conversa de {entrevista_id} não é analisada"
                 )
             c = self._conversa(ws, entrevista_id)

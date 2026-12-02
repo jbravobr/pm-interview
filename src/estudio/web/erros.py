@@ -24,6 +24,7 @@ from estudio.servicos import (
     DesfechoDivergente,
     ProjetoMudou,
 )
+from estudio.store.auditoria import CadeiaQuebrada
 from estudio.store.conversas import ConversaAdulterada, ConversaIlegivel
 from estudio.store.workspace import CaminhoInvalido, ErroWorkspace, NaoEncontrado
 from estudio.tarefas import TarefaEmAndamento
@@ -55,6 +56,7 @@ _MAPA: dict[type[BaseException], tuple[int, str, str | None]] = {
         "O arquivo da conversa mudou fora do Estúdio depois de gravado. A análise não roda sobre ele.",
     ),
     ConversaIlegivel: (409, "Conversa ilegível", ""),
+    CadeiaQuebrada: (409, "A auditoria do projeto não confere", ""),
     AvaliacaoInvalida: (409, "Avaliação vencida ou desatualizada", ""),
     NaoEncontrado: (404, "Não encontrado", "O item pedido não existe neste projeto."),
     CaminhoInvalido: (400, "Endereço inválido", "O caminho ou a revisão pedida não é válida."),
