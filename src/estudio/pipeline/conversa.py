@@ -3,6 +3,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime
+from functools import reduce
 
 from estudio.domain.models import (
     Enquadramento,
@@ -28,7 +29,6 @@ from estudio.pipeline.tarefas import SaidaEntrevistar, SaidaIlustrar
 from estudio.prompts import carregar, montar_usuario
 
 C = StatusConversa
-GRAVADO = frozenset(Papel)
 _DA_PESSOA = (TurnoAbertura, TurnoEnquadramento, TurnoFala)
 
 
@@ -95,8 +95,16 @@ def _exigir(condicao: bool, motivo: str) -> None:
         raise TurnoForaDeOrdem(motivo)
 
 
-def aplicar(c: Conversa, turno: Turno, papeis: frozenset[Papel]) -> Conversa:
-    status = c.status
+_EVENTO: dict[type, str] = {
+    TurnoEnquadramento: "confirmar_enquadramento",
+    TurnoFala: "falar",
+    TurnoEncerramento: "encerrar",
+}
+
+
+def _seguir(c: Conversa, turno: Turno) -> Conversa:
+    evento = _EVENTO.get(type(turno))
+    status = CONVERSA.destino(c.status, evento) if evento else c.status
     match turno:
         case TurnoAbertura():
             _exigir(not c.turnos, "a conversa já foi aberta")
@@ -115,21 +123,21 @@ def aplicar(c: Conversa, turno: Turno, papeis: frozenset[Papel]) -> Conversa:
             _exigir(
                 c.proposta is not None and not c.aguardando, "confirme o enquadramento depois da proposta"
             )
-            status = CONVERSA.disparar(c.status, "confirmar_enquadramento", papeis)
         case TurnoFala():
-            status = CONVERSA.disparar(c.status, "falar", papeis)
             _exigir(not c.aguardando, "aguarde a resposta do entrevistador antes de falar de novo")
         case TurnoEncerramento():
-            status = CONVERSA.disparar(c.status, "encerrar", papeis)
             _exigir(c.propoe_encerrar, "a conversa só encerra quando o entrevistador propõe e você concorda")
     return Conversa((*c.turnos, turno), status)
 
 
+def aplicar(c: Conversa, turno: Turno, papeis: frozenset[Papel]) -> Conversa:
+    if evento := _EVENTO.get(type(turno)):
+        CONVERSA.disparar(c.status, evento, papeis)
+    return _seguir(c, turno)
+
+
 def conversa_de(turnos: Iterable[Turno]) -> Conversa:
-    c = Conversa()
-    for t in turnos:
-        c = aplicar(c, t, GRAVADO)
-    return c
+    return reduce(_seguir, turnos, Conversa())
 
 
 def _projeto(p: Projeto) -> dict:

@@ -18,11 +18,17 @@ class Maquina(Generic[S]):
     def __init__(self, tabela: dict[tuple[S, str], tuple[S, frozenset[Papel]]]):
         self._tabela = tabela
 
-    def disparar(self, atual: S, evento: str, papeis: frozenset[Papel]) -> S:
+    def _regra(self, atual: S, evento: str) -> tuple[S, frozenset[Papel]]:
         regra = self._tabela.get((atual, evento))
         if regra is None:
             raise TransicaoInvalida(f"evento '{evento}' inválido no estado '{atual}'")
-        destino, permitidos = regra
+        return regra
+
+    def destino(self, atual: S, evento: str) -> S:
+        return self._regra(atual, evento)[0]
+
+    def disparar(self, atual: S, evento: str, papeis: frozenset[Papel]) -> S:
+        destino, permitidos = self._regra(atual, evento)
         if not (papeis & (permitidos | {Papel.ADMIN})):
             raise TransicaoInvalida(f"papéis {sorted(papeis)} não podem disparar '{evento}'")
         return destino
