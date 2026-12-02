@@ -26,7 +26,7 @@ from estudio.llm import ErroProvedor, SaidaInvalida
 from estudio.llm.fake import LLMFake
 from estudio.pipeline.conversa import transcricao_da_conversa
 from estudio.pipeline.fontes import verificar_requisitos
-from estudio.pipeline.tarefas import SaidaIlustrar
+from estudio.pipeline.tarefas import SaidaEntrevistar, SaidaIlustrar
 from estudio.servicos import AcessoNegado, Estudio
 from estudio.store.auditoria import LogAuditoria
 from estudio.store.conversas import ACAO_TURNO, ConversaAdulterada
@@ -462,3 +462,11 @@ def test_conversa_que_nao_confere_nao_paga_a_chamada_do_entrevistador(estudio, a
     with pytest.raises(ConversaAdulterada):
         estudio.responder_conversa(ana, pid, ent)
     assert estudio.llm.chamadas == chamadas
+
+
+def test_cada_item_levantado_tem_teto_de_tamanho():
+    SaidaEntrevistar(pergunta="Quem aprova a renovação?", levantado=["x" * 500])
+    with pytest.raises(ValidationError, match="levantado.0"):
+        SaidaEntrevistar(pergunta="Quem aprova a renovação?", levantado=["x" * 501])
+    with pytest.raises(ValidationError, match="levantado.0"):
+        SaidaEntrevistar(pergunta="Quem aprova a renovação?", levantado=[""])

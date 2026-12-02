@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Annotated
+
 from pydantic import Field, model_validator
 
 from estudio.domain.models import (
@@ -61,7 +63,9 @@ class SaidaAvaliacaoImpacto(Modelo):
 
 class SaidaEntrevistar(Modelo):
     pergunta: str = Field(min_length=3, max_length=2000)
-    levantado: list[str] = Field(default_factory=list, max_length=60)
+    levantado: list[Annotated[str, Field(min_length=1, max_length=500)]] = Field(
+        default_factory=list, max_length=60
+    )
     basta: bool = False
     ilustrar: bool = False
 
