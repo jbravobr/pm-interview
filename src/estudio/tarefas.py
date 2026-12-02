@@ -265,6 +265,11 @@ NAO_INICIADA = FalhaTarefa(
     titulo="Tarefa não iniciada",
     detalhe="O servidor desligou antes de a tarefa começar. Rode a operação de novo.",
 )
+NAO_ENFILEIRADA = FalhaTarefa(
+    status=503,
+    titulo="Tarefa não iniciada",
+    detalhe="O servidor não conseguiu pôr a tarefa na fila. Rode a operação de novo.",
+)
 
 
 def _agora() -> datetime:
@@ -492,7 +497,7 @@ class Executor:
             try:
                 aceita = self._trabalhadores.por((tarefa.id, trabalho))
             except BaseException:
-                self._aplicar(tarefa.id, Falhou(NAO_INICIADA))
+                self._aplicar(tarefa.id, Falhou(NAO_ENFILEIRADA))
                 raise
             if not aceita:
                 return self._aplicar(tarefa.id, Falhou(NAO_INICIADA))
@@ -570,9 +575,12 @@ class Executor:
             with progresso.ouvindo(ouvir):
                 r = trabalho()
             return Concluiu(r.mensagem, r.link, r.dados)
-        except progresso.Cancelada:
-            log.info("tarefa %s cancelada", tarefa_id)
-            return Cancelou()
+        except progresso.Cancelada as e:
+            if self._tarefas[tarefa_id].cancelamento_pedido:
+                log.info("tarefa %s cancelada", tarefa_id)
+                return Cancelou()
+            log.exception("tarefa %s parou sem pedido de cancelamento", tarefa_id)
+            return Falhou(_descrita(self._descrever, e))
         except BaseException as e:
             log.exception("tarefa %s falhou", tarefa_id)
             return Falhou(_descrita(self._descrever, e))

@@ -16,7 +16,9 @@ from estudio.domain.models import StatusEntrevista, StatusPergunta
 from estudio.llm.fake import LLMFake
 from estudio.servicos import Arquivo, Estudio
 from estudio.tarefas import (
+    FALHA_SEM_DESCRICAO,
     INTERROMPIDA,
+    NAO_ENFILEIRADA,
     NAO_INICIADA,
     ArmazemTarefas,
     Cancelou,
@@ -703,5 +705,55 @@ def test_tarefa_que_nao_entra_na_fila_falha_e_libera_o_projeto(tmp_path, monkeyp
         _submeter(ex, projeto_id="credito-pj")
     monkeypatch.undo()
     assert ex.ativa("credito-pj") is None
+    (recusada,) = ex._tarefas.values()
+    assert recusada.estado is EstadoTarefa.FALHOU and recusada.falha == NAO_ENFILEIRADA
     assert ex.aguardar(_submeter(ex, projeto_id="credito-pj").id, 2).estado is EstadoTarefa.CONCLUIDA
     ex.encerrar(timeout=2)
+
+
+def test_cancelada_sem_pedido_falha_com_a_descricao_do_erro(tmp_path):
+    ex = Executor(ArmazemTarefas(tmp_path), trabalhadores=1, relogio=lambda: T0, descrever=_descrever)
+    falhou = ex.aguardar(_submeter(ex, projeto_id="credito-pj", trabalho=_cancela_sem_pedido).id, 2)
+    assert falhou.estado is EstadoTarefa.FALHOU
+    assert falhou.falha == FalhaTarefa(status=500, titulo="Não deu certo", detalhe="gravar")
+    ex.encerrar(timeout=2)
+
+
+def test_fila_de_turnos_segue_quando_gravar_o_fim_do_turno_falha(monkeypatch):
+    mortes: list[threading.ExceptHookArgs] = []
+    monkeypatch.setattr(threading, "excepthook", mortes.append)
+    fila = FilaTurnos(trabalhadores=1, descrever=_descrever)
+    mudar, falhas = fila._mudar, []
+
+    def mudar_que_falha_uma_vez(chave, estado):
+        if estado.situacao is SituacaoTurno.CONCLUIDO and not falhas:
+            falhas.append(chave)
+            raise RuntimeError("estado não gravado")
+        mudar(chave, estado)
+
+    monkeypatch.setattr(fila, "_mudar", mudar_que_falha_uma_vez)
+    assert fila.submeter("p/ENT-0001", lambda: None, pedido=PedidoTurno.RESPOSTA, versao="1")
+    primeiro = fila.aguardar("p/ENT-0001", 2)
+    assert primeiro.situacao is SituacaoTurno.FALHOU and primeiro.falha == FALHA_SEM_DESCRICAO
+    assert fila.submeter("p/ENT-0002", lambda: None, pedido=PedidoTurno.RESPOSTA, versao="1")
+    assert fila.aguardar("p/ENT-0002", 2).situacao is SituacaoTurno.CONCLUIDO
+    assert mortes == []
+    fila.encerrar(timeout=2)
+
+
+def test_leva_cuja_thread_sobe_e_depois_falha_nao_deixa_thread_presa(monkeypatch):
+    leva = _Trabalhadores("estudio-orfa", 2, lambda fila: [None for _ in iter(fila.get, None)])
+    comecar, subiu = leva._comecar, []
+
+    def segunda_sobe_e_falha(nome, fila):
+        subiu.append(comecar(nome, fila))
+        if len(subiu) == 2:
+            raise RuntimeError("falhou depois de subir")
+        return subiu[-1]
+
+    monkeypatch.setattr(leva, "_comecar", segunda_sobe_e_falha)
+    with pytest.raises(RuntimeError):
+        leva.iniciar()
+    for thread in subiu:
+        thread.join(2)
+    assert len(subiu) == 2 and not any(t.is_alive() for t in subiu)
