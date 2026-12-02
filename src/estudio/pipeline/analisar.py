@@ -155,7 +155,7 @@ def podar_ligacoes(saida: SaidaPerguntas, vigentes: Collection[str]) -> tuple[Sa
     avisos: list[str] = []
     for lig in saida.ligacoes:
         ficam = [v for v in lig.vigentes if v in vigentes]
-        fora = [v for v in lig.vigentes if v not in vigentes]
+        fora = list(dict.fromkeys(v for v in lig.vigentes if v not in vigentes))
         if lig.pergunta not in perguntas:
             avisos.append(f"ligação de {lig.pergunta} descartada: a pergunta não está nesta resposta")
         elif not ficam:
