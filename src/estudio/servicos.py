@@ -460,8 +460,6 @@ def entrevistas_ligadas(
     por_decisao: Mapping[str, str],
     por_sugestao: Mapping[str, str],
 ) -> frozenset[str | None]:
-    """Entrevistas de onde o requisito vem: as das transcrições das fontes; sem fontes, a da pergunta que sugeriu o
-    RNF ou, sem ela, as das perguntas das decisões. `None` marca a referência que nenhuma entrevista tem."""
     if requisito.fontes:
         return frozenset(por_transcricao.get(f.transcricao_id) for f in requisito.fontes)
     if sugeridas := [d for d in requisito.decisoes if d in por_sugestao]:
