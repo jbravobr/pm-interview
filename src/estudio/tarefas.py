@@ -348,7 +348,7 @@ FALHA_SEM_DESCRICAO = FalhaTarefa(
 def _descrita(descrever: Callable[[BaseException], FalhaTarefa], e: BaseException) -> FalhaTarefa:
     try:
         return descrever(e)
-    except Exception:
+    except BaseException:
         log.exception("a descrição da falha também falhou")
         return FALHA_SEM_DESCRICAO
 
@@ -375,7 +375,7 @@ class _Trabalhadores:
                 for nome in self._nomes:
                     threads.append(self._comecar(nome, fila))
             except BaseException:
-                for _ in threads:
+                for _ in self._nomes:
                     fila.put(None)
                 raise
             self._fila, self.threads = fila, threads
@@ -489,7 +489,12 @@ class Executor:
             if projeto_id is not None and (outra := self.ativa(projeto_id)) is not None:
                 raise TarefaEmAndamento(outra)
             self._guardar(tarefa)
-            if not self._trabalhadores.por((tarefa.id, trabalho)):
+            try:
+                aceita = self._trabalhadores.por((tarefa.id, trabalho))
+            except BaseException:
+                self._aplicar(tarefa.id, Falhou(NAO_INICIADA))
+                raise
+            if not aceita:
                 return self._aplicar(tarefa.id, Falhou(NAO_INICIADA))
         return tarefa
 
@@ -539,8 +544,20 @@ class Executor:
     def _trabalhar(self, fila: queue.Queue) -> None:
         while (item := fila.get()) is not None:
             tarefa_id, trabalho = item
-            if self._iniciar(tarefa_id):
-                self._aplicar(tarefa_id, self._executar(tarefa_id, trabalho))
+            try:
+                if self._iniciar(tarefa_id):
+                    self._aplicar(tarefa_id, self._executar(tarefa_id, trabalho))
+            except BaseException:
+                log.exception("tarefa %s: falha fora do trabalho", tarefa_id)
+                self._falhar_se_ativa(tarefa_id)
+
+    def _falhar_se_ativa(self, tarefa_id: str) -> None:
+        try:
+            with self._mudou:
+                if self._tarefas[tarefa_id].estado not in TERMINAIS:
+                    self._aplicar(tarefa_id, Falhou(FALHA_SEM_DESCRICAO))
+        except BaseException:
+            log.exception("tarefa %s: a falha também não pôde ser gravada", tarefa_id)
 
     def _executar(self, tarefa_id: str, trabalho: Trabalho) -> Evento:
         def ouvir(etapa: str) -> None:
@@ -643,19 +660,29 @@ class FilaTurnos:
 
     def _trabalhar(self, fila: queue.Queue) -> None:
         while (chave := fila.get()) is not None:
-            with self._mudou:
-                trabalho = self._pendentes.pop(chave, None)
-                if trabalho is not None:
-                    estado = replace(self._estados[chave], situacao=SituacaoTurno.RODANDO)
-                    self._mudar(chave, estado)
-            if trabalho is None:
-                continue
             try:
-                trabalho()
-            except BaseException as e:
-                log.exception("turno de %s falhou", chave)
-                self._mudar(
-                    chave, replace(estado, situacao=SituacaoTurno.FALHOU, falha=_descrita(self._descrever, e))
-                )
-            else:
-                self._mudar(chave, replace(estado, situacao=SituacaoTurno.CONCLUIDO))
+                self._rodar(chave)
+            except BaseException:
+                log.exception("turno de %s: falha fora do trabalho", chave)
+                with self._mudou:
+                    if (atual := self._estados.get(chave)) is not None and atual.ativo:
+                        self._mudar(
+                            chave, replace(atual, situacao=SituacaoTurno.FALHOU, falha=FALHA_SEM_DESCRICAO)
+                        )
+
+    def _rodar(self, chave: str) -> None:
+        with self._mudou:
+            trabalho = self._pendentes.pop(chave, None)
+            if trabalho is None:
+                return
+            estado = replace(self._estados[chave], situacao=SituacaoTurno.RODANDO)
+            self._mudar(chave, estado)
+        try:
+            trabalho()
+        except BaseException as e:
+            log.exception("turno de %s falhou", chave)
+            self._mudar(
+                chave, replace(estado, situacao=SituacaoTurno.FALHOU, falha=_descrita(self._descrever, e))
+            )
+        else:
+            self._mudar(chave, replace(estado, situacao=SituacaoTurno.CONCLUIDO))

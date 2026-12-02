@@ -601,10 +601,30 @@ def _descrever_que_quebra(e: BaseException) -> FalhaTarefa:
     raise RuntimeError("descrição quebrada")
 
 
+def _descrever_que_sai(e: BaseException) -> FalhaTarefa:
+    raise SystemExit("descrição saindo")
+
+
+def _cancela_sem_pedido() -> Resultado:
+    raise progresso.Cancelada("gravar")
+
+
 @pytest.mark.parametrize(
     ("trabalho", "descrever"),
-    [(lambda: None, _descrever), (lambda: (_ for _ in ()).throw(ValueError("x")), _descrever_que_quebra)],
-    ids=["resultado_invalido", "descricao_que_quebra"],
+    [
+        (lambda: None, _descrever),
+        (lambda: Resultado("pronto", dados=None), _descrever),
+        (_cancela_sem_pedido, _descrever),
+        (lambda: (_ for _ in ()).throw(ValueError("x")), _descrever_que_quebra),
+        (lambda: (_ for _ in ()).throw(ValueError("x")), _descrever_que_sai),
+    ],
+    ids=[
+        "resultado_invalido",
+        "dados_invalidos",
+        "cancelada_sem_pedido",
+        "descricao_que_quebra",
+        "descricao_que_sai",
+    ],
 )
 def test_executor_nao_perde_o_trabalhador_por_falha_fora_do_trabalho(
     tmp_path, monkeypatch, trabalho, descrever
@@ -621,10 +641,11 @@ def test_executor_nao_perde_o_trabalhador_por_falha_fora_do_trabalho(
     ex.encerrar(timeout=2)
 
 
-def test_fila_de_turnos_nao_perde_o_trabalhador_quando_a_descricao_da_falha_quebra(monkeypatch):
+@pytest.mark.parametrize("descrever", [_descrever_que_quebra, _descrever_que_sai], ids=["quebra", "sai"])
+def test_fila_de_turnos_nao_perde_o_trabalhador_quando_a_descricao_da_falha_quebra(monkeypatch, descrever):
     mortes: list[threading.ExceptHookArgs] = []
     monkeypatch.setattr(threading, "excepthook", mortes.append)
-    fila = FilaTurnos(trabalhadores=1, descrever=_descrever_que_quebra)
+    fila = FilaTurnos(trabalhadores=1, descrever=descrever)
 
     def falha() -> None:
         raise ValueError("x")
@@ -669,3 +690,18 @@ def test_leva_que_nao_sobe_inteira_nao_fica_pela_metade_e_sobe_no_proximo_pedido
     assert len(leva.threads) == 2 and all(t.is_alive() for t in leva.threads)
     for thread in leva.parar():
         thread.join(2)
+
+
+def test_tarefa_que_nao_entra_na_fila_falha_e_libera_o_projeto(tmp_path, monkeypatch):
+    ex = Executor(ArmazemTarefas(tmp_path), trabalhadores=1, relogio=lambda: T0, descrever=_descrever)
+
+    def por_que_levanta(item):
+        raise RuntimeError("can't start new thread")
+
+    monkeypatch.setattr(ex._trabalhadores, "por", por_que_levanta)
+    with pytest.raises(RuntimeError):
+        _submeter(ex, projeto_id="credito-pj")
+    monkeypatch.undo()
+    assert ex.ativa("credito-pj") is None
+    assert ex.aguardar(_submeter(ex, projeto_id="credito-pj").id, 2).estado is EstadoTarefa.CONCLUIDA
+    ex.encerrar(timeout=2)
