@@ -492,6 +492,29 @@ def entrevista_dona(
     return next(iter(ligadas)) if len(ligadas) == 1 and not orfas else None
 
 
+def cadeia(entrevista: Entrevista, entrevistas: Iterable[Entrevista]) -> list[str]:
+    anterior = {e.id: e.ciclo_de for e in entrevistas}
+    ids, atual = [], entrevista.ciclo_de
+    while atual is not None:
+        ids.append(atual)
+        atual = anterior.get(atual)
+    return ids
+
+
+def vigentes_da_cadeia(
+    entrevista: Entrevista,
+    entrevistas: Iterable[Entrevista],
+    requisitos: Iterable[Requisito],
+    origens: tuple[Mapping[str, str], Mapping[str, str], Mapping[str, str]],
+) -> list[Requisito]:
+    anteriores = set(cadeia(entrevista, entrevistas))
+    return [
+        r
+        for r in requisitos
+        if r.status is StatusRequisito.APROVADO and entrevista_dona(r, *origens) in anteriores
+    ]
+
+
 def voltaram_a_rascunho(transicoes: Iterable[Transicao]) -> list[str]:
     return [t.requisito for t in transicoes if t.evento == "revisar"]
 
@@ -1239,14 +1262,16 @@ class Estudio:
         if not c.aguardando:
             return None
         llm = self._llm_auditado(usuario, ws, entrevista_id)
+        entrevista = ws.ler_entrevista(entrevista_id)
+        vigentes = self._vigentes(ws, entrevista)
         turno: Turno
         if c.status is StatusConversa.ENQUADRANDO:
             proposta = enquadrar(
-                llm, c, ws.ler_projeto(), ws.ler_entrevista(entrevista_id), dominio=self.dominio
+                llm, c, ws.ler_projeto(), entrevista, dominio=self.dominio, vigentes=vigentes
             )
             turno = TurnoProposta(ts=self.relogio(), enquadramento=proposta)
         else:
-            s = entrevistar(llm, c, ws.ler_projeto(), dominio=self.dominio)
+            s = entrevistar(llm, c, ws.ler_projeto(), dominio=self.dominio, vigentes=vigentes)
             turno = TurnoPergunta(
                 ts=self.relogio(),
                 texto=s.pergunta,
@@ -1459,6 +1484,7 @@ class Estudio:
             self._llm_auditado(usuario, ws, entrevista_id),
             dominio=self.dominio,
             decisoes_validas=frozenset(d.id for d in ws.listar_decisoes() if d.pergunta_id in perguntas),
+            requisitos_vigentes=self._vigentes(ws, entrevista),
         )
         notificar("gravar")
         with ws.exclusivo():
@@ -2255,6 +2281,11 @@ class Estudio:
         por_decisao = {d.id: da_pergunta[d.pergunta_id] for d in decisoes}
         por_sugestao = {d.id: da_pergunta[d.pergunta_id] for d in decisoes if d.pergunta_id in sugeriu}
         return por_transcricao, por_decisao, por_sugestao
+
+    def _vigentes(self, ws: Workspace, entrevista: Entrevista) -> list[Requisito]:
+        return vigentes_da_cadeia(
+            entrevista, ws.listar_entrevistas(), ws.listar_requisitos(), self._origens(ws)
+        )
 
     @staticmethod
     def participantes_da_entrevista(ws: Workspace, entrevista: Entrevista) -> frozenset[str]:

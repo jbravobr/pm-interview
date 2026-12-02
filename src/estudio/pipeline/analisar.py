@@ -108,6 +108,11 @@ def contexto_entrevista(entrevista: Entrevista, transcricoes: Sequence[Transcric
     }
 
 
+def contexto_vigentes(vigentes: Sequence[Requisito]) -> list[dict]:
+    campos = {"id", "tipo", "titulo", "descricao", "categoria_rnf", "criterios_aceite"}
+    return [r.model_dump(mode="json", include=campos) for r in vigentes]
+
+
 def executar_tarefas(
     entrevista: Entrevista,
     transcricoes: Sequence[Transcricao],
@@ -115,6 +120,7 @@ def executar_tarefas(
     *,
     dominio: str,
     decisoes_validas: frozenset[str] = frozenset(),
+    requisitos_vigentes: Sequence[Requisito] = (),
     rnf_vigentes: Sequence[Requisito] = (),
     recusadas: Sequence[RNFSugerido] = (),
 ) -> Bruto:
@@ -136,7 +142,8 @@ def executar_tarefas(
             return None
 
     ctx = contexto_entrevista(entrevista, transcricoes)
-    saida = tarefa("requisitos", SaidaRequisitos, ctx, obrigatoria=True)
+    vigentes = {"requisitos_vigentes": contexto_vigentes(requisitos_vigentes)}
+    saida = tarefa("requisitos", SaidaRequisitos, {**ctx, **vigentes}, obrigatoria=True)
     candidatos = [
         r.model_copy(update={"status": StatusRequisito.RASCUNHO, "publicacoes": {}}) for r in saida.requisitos
     ]
@@ -152,7 +159,11 @@ def executar_tarefas(
         if saida_d is not None:
             diagramas += getattr(saida_d, nome)
 
-    ctx_perguntas = {**ctx_itens, "diagramas": [{"id": d.id, "titulo": d.titulo} for d in diagramas]}
+    ctx_perguntas = {
+        **ctx_itens,
+        "diagramas": [{"id": d.id, "titulo": d.titulo} for d in diagramas],
+        **vigentes,
+    }
     saida_p = tarefa("perguntas", SaidaPerguntas, ctx_perguntas)
     perguntas = [
         p.model_copy(

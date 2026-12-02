@@ -2,23 +2,57 @@ import pytest
 
 from estudio.connectors import Conectores
 from estudio.connectors.fake import RastreadorFake, WikiFake
-from estudio.domain.models import Papel, StatusEntrevista, Usuario
+from estudio.domain.models import (
+    Entrevista,
+    Fonte,
+    Papel,
+    Requisito,
+    StatusEntrevista,
+    StatusRequisito,
+    Usuario,
+)
 from estudio.domain.states import TransicaoInvalida
 from estudio.llm.fake import LLMFake
 from estudio.pipeline.questionamento import fronteira
-from estudio.servicos import AcessoNegado, Estudio
+from estudio.prompts import carregar, ler_usuario
+from estudio.servicos import AcessoNegado, Estudio, vigentes_da_cadeia
 
 from .conftest import rejeitar_conflitos, renderizar_falso
 from .test_alteracao import Relogio
 from .test_conversa_servicos import ENQ, FALAS, INTENCAO
 
 DORA = Usuario(login="dora", nome="Dora Lima", papeis=frozenset({Papel.AREA}))
+FALAS_FORA = (
+    "O analista de risco precisa revisar o rating de cada cliente todo mês.",
+    "Sim, é isso mesmo.",
+    "O cliente com atraso não pode ter o rating revisado para cima.",
+)
+FALAS_CICLO = (
+    "O gerente PJ precisa aprovar a renovação em até um dia útil.",
+    "Sim, é isso mesmo.",
+    "O cliente precisa receber o aviso da renovação no app.",
+)
+
+
+class LLMQueGuarda(LLMFake):
+    def __init__(self):
+        super().__init__()
+        self.contextos: list[tuple[str, dict]] = []
+
+    def gerar_json(self, tarefa, sistema, usuario, schema):
+        self.contextos.append((tarefa, ler_usuario(usuario)[0]))
+        return super().gerar_json(tarefa, sistema, usuario, schema)
 
 
 @pytest.fixture
-def estudio(tmp_path):
+def llm():
+    return LLMQueGuarda()
+
+
+@pytest.fixture
+def estudio(tmp_path, llm):
     conectores = Conectores([], RastreadorFake(), WikiFake())
-    return Estudio(tmp_path, LLMFake(), renderizar_falso, conectores, dominio="bancario", relogio=Relogio())
+    return Estudio(tmp_path, llm, renderizar_falso, conectores, dominio="bancario", relogio=Relogio())
 
 
 @pytest.fixture
@@ -133,3 +167,105 @@ def test_cadeia_linear_a_aceita_tem_um_ciclo_seguinte_so(estudio, ana, projeto, 
             ciclo_de=aceita,
         )
     assert len(estudio.workspace(projeto).listar_entrevistas()) == 2
+
+
+def _ent(eid, trn, ciclo_de=None) -> Entrevista:
+    return Entrevista(
+        id=eid,
+        titulo="t",
+        area="a",
+        entrevistados=[],
+        produto="p",
+        segmento="PJ",
+        data="2026-12-01",
+        status="aceita",
+        transcricoes=[trn],
+        ciclo_de=ciclo_de,
+    )
+
+
+def _req(rid, *trns, status=StatusRequisito.APROVADO) -> Requisito:
+    return Requisito(
+        id=rid,
+        tipo="funcional",
+        titulo=f"Requisito {rid} da fala",
+        descricao="d",
+        segmento="PJ",
+        produto="p",
+        ator="a",
+        criterios_aceite=["Dado x Quando y Então z"],
+        prioridade="must",
+        status=status,
+        fontes=[Fonte(transcricao_id=t, segmento=1, trecho="três palavras aqui") for t in trns],
+    )
+
+
+def test_vigentes_da_cadeia_sao_os_aprovados_das_anteriores_pelo_ciclo_de():
+    e1, e2, e3 = (
+        _ent("ENT-0001", "TRN-0001"),
+        _ent("ENT-0002", "TRN-0002", "ENT-0001"),
+        _ent("ENT-0003", "TRN-0003", "ENT-0002"),
+    )
+    fora = _ent("ENT-0004", "TRN-0004")
+    entrevistas = [e1, e2, e3, fora]
+    requisitos = [
+        _req("RF-0001", "TRN-0001"),
+        _req("RF-0002", "TRN-0001", status=StatusRequisito.RASCUNHO),
+        _req("RF-0003", "TRN-0002"),
+        _req("RF-0004", "TRN-0002", status=StatusRequisito.REJEITADO),
+        _req("RF-0005", "TRN-0003"),
+        _req("RF-0006", "TRN-0004"),
+        _req("RF-0007", "TRN-0001", "TRN-0004"),
+    ]
+    origens = ({t: e.id for e in entrevistas for t in e.transcricoes}, {}, {})
+
+    def ids(e):
+        return [r.id for r in vigentes_da_cadeia(e, entrevistas, requisitos, origens)]
+
+    assert ids(e3) == ["RF-0001", "RF-0003"]
+    assert ids(e2) == ["RF-0001"]
+    assert ids(e1) == [] and ids(fora) == []
+
+
+def test_prompts_do_ciclo_falam_dos_requisitos_vigentes():
+    for tarefa in ("enquadrar", "entrevistar", "requisitos"):
+        assert "requisitos_vigentes" in carregar(tarefa, "bancario").texto, tarefa
+
+
+def _vigentes_por_tarefa(contextos) -> dict[str, list[list[str] | None]]:
+    recebidos: dict[str, list[list[str] | None]] = {}
+    for tarefa, ctx in contextos:
+        vigentes = ctx.get("requisitos_vigentes")
+        recebidos.setdefault(tarefa, []).append(
+            None if vigentes is None else sorted(r["id"] for r in vigentes)
+        )
+    return recebidos
+
+
+def test_ciclo_recebe_os_aprovados_da_cadeia_no_chat_e_na_analise(
+    estudio, llm, ana, area, aprovador, projeto, aceita
+):
+    ws = estudio.workspace(projeto)
+    llm.contextos.clear()
+    fora = _analisada_por_chat(estudio, ana, projeto, FALAS_FORA)
+    _aceitar(estudio, area, aprovador, projeto, fora)
+    da_fora = _vigentes_por_tarefa(llm.contextos)
+    aprovados = {
+        e: sorted(
+            r.id
+            for r in estudio.requisitos_da_entrevista(ws, ws.ler_entrevista(e))
+            if r.status is StatusRequisito.APROVADO
+        )
+        for e in (aceita, fora)
+    }
+    assert aprovados[aceita] and aprovados[fora]
+    llm.contextos.clear()
+
+    _analisada_por_chat(estudio, ana, projeto, FALAS_CICLO, ciclo_de=aceita)
+
+    do_ciclo = _vigentes_por_tarefa(llm.contextos)
+    for tarefa in ("enquadrar", "entrevistar", "requisitos", "perguntas"):
+        assert do_ciclo[tarefa] and all(ids == aprovados[aceita] for ids in do_ciclo[tarefa]), tarefa
+        assert da_fora[tarefa] and all(ids == [] for ids in da_fora[tarefa]), tarefa
+    for tarefa in ("processos", "sequencias", "workflows", "jornadas", "glossario"):
+        assert do_ciclo[tarefa] == [None], tarefa

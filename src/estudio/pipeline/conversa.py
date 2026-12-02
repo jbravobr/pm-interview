@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import hashlib
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from functools import reduce
@@ -11,6 +11,7 @@ from estudio.domain.models import (
     Entrevista,
     Papel,
     Projeto,
+    Requisito,
     SegmentoTranscricao,
     StatusConversa,
     Transcricao,
@@ -25,7 +26,7 @@ from estudio.domain.models import (
 )
 from estudio.domain.states import CONVERSA, TransicaoInvalida
 from estudio.llm import LLM, gerar_validado
-from estudio.pipeline.analisar import Renderizador
+from estudio.pipeline.analisar import Renderizador, contexto_vigentes
 from estudio.pipeline.tarefas import SaidaEntrevistar, SaidaIlustrar
 from estudio.prompts import carregar, montar_usuario
 
@@ -189,12 +190,19 @@ def historico(c: Conversa) -> list[dict]:
 
 
 def enquadrar(
-    llm: LLM, c: Conversa, projeto: Projeto, entrevista: Entrevista, *, dominio: str
+    llm: LLM,
+    c: Conversa,
+    projeto: Projeto,
+    entrevista: Entrevista,
+    *,
+    dominio: str,
+    vigentes: Sequence[Requisito] = (),
 ) -> Enquadramento:
     contexto = {
         "intencao": c.intencao,
         "projeto": _projeto(projeto),
         "entrevista": {"titulo": entrevista.titulo, "area": entrevista.area, "produto": entrevista.produto},
+        "requisitos_vigentes": contexto_vigentes(vigentes),
     }
     prompt = carregar("enquadrar", dominio)
     return gerar_validado(llm, "enquadrar", prompt.texto, montar_usuario(contexto), Enquadramento)
@@ -211,9 +219,13 @@ def _contexto_da_conversa(c: Conversa, projeto: Projeto) -> dict:
     }
 
 
-def entrevistar(llm: LLM, c: Conversa, projeto: Projeto, *, dominio: str) -> SaidaEntrevistar:
+def entrevistar(
+    llm: LLM, c: Conversa, projeto: Projeto, *, dominio: str, vigentes: Sequence[Requisito] = ()
+) -> SaidaEntrevistar:
     prompt = carregar("entrevistar", dominio)
-    usuario = montar_usuario(_contexto_da_conversa(c, projeto))
+    usuario = montar_usuario(
+        {**_contexto_da_conversa(c, projeto), "requisitos_vigentes": contexto_vigentes(vigentes)}
+    )
     return gerar_validado(llm, "entrevistar", prompt.texto, usuario, SaidaEntrevistar)
 
 

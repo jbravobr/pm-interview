@@ -1,5 +1,5 @@
 ---
-versao: 1.1.1
+versao: 1.2.0
 ---
 ## Tarefa: requisitos
 
@@ -48,6 +48,10 @@ Responda com `{"requisitos": [...]}`.
 - `conflitos`: ids provisórios de outros requisitos desta resposta que contradizem este (valores
   diferentes para a mesma regra, falas que se anulam). Gere os dois lados do conflito como requisitos
   separados e aponte um para o outro. Não escolha um lado.
+- **Requisitos vigentes.** Num ciclo novo de uma entrevista já aceita, o contexto traz `requisitos_vigentes`: os
+  requisitos que os ciclos anteriores aprovaram, com ids definitivos. Não extraia de novo o que um vigente já diz,
+  nem a versão dele que a fala muda: a tarefa de perguntas pergunta à área se o vigente muda. Extraia só o que é
+  novo neste ciclo, e nunca use o id de um vigente nesta resposta.
 
 Um requisito por necessidade. Não junte necessidades diferentes num item só e não divida uma
 necessidade em vários itens. Ignore perguntas do entrevistador que o entrevistado não confirmou.
