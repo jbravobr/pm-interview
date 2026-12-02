@@ -36,7 +36,7 @@ from estudio.store.conversas import (
     ConversaAdulterada,
     sha256_linha,
 )
-from estudio.tarefas import EstadoTurno, FalhaTarefa, FilaTurnos, SituacaoTurno
+from estudio.tarefas import EstadoTurno, FalhaTarefa, FilaTurnos, PedidoTurno, SituacaoTurno
 
 from .conftest import AGORA, renderizar_falso
 
@@ -187,6 +187,9 @@ def test_fala_gravada_sobrevive_a_falha_do_llm_e_a_pessoa_pede_de_novo(estudio, 
     assert isinstance(estudio.responder_conversa(ana, pid, ent), TurnoPergunta)
 
 
+_PEDIDO = {"pedido": PedidoTurno.RESPOSTA, "versao": "1-abc"}
+
+
 def _descrever(e: BaseException) -> FalhaTarefa:
     return FalhaTarefa(status=502, titulo="Falha", detalhe=str(e))
 
@@ -195,9 +198,9 @@ def test_fila_roda_um_turno_por_conversa_de_cada_vez():
     fila = FilaTurnos(trabalhadores=2, descrever=_descrever)
     solta = threading.Event()
     rodou: list[str] = []
-    assert fila.submeter("p/ENT-0001", lambda: (solta.wait(5), rodou.append("a")))
-    assert not fila.submeter("p/ENT-0001", lambda: rodou.append("b"))
-    assert fila.submeter("p/ENT-0002", lambda: rodou.append("c"))
+    assert fila.submeter("p/ENT-0001", lambda: (solta.wait(5), rodou.append("a")), **_PEDIDO)
+    assert not fila.submeter("p/ENT-0001", lambda: rodou.append("b"), **_PEDIDO)
+    assert fila.submeter("p/ENT-0002", lambda: rodou.append("c"), **_PEDIDO)
     assert fila.aguardar("p/ENT-0002", 5).situacao is SituacaoTurno.CONCLUIDO
     assert fila.estado("p/ENT-0001").situacao in (SituacaoTurno.NA_FILA, SituacaoTurno.RODANDO)
     solta.set()
@@ -210,8 +213,8 @@ def test_fila_roda_um_turno_por_conversa_de_cada_vez():
 def test_desligar_nao_comeca_o_turno_que_esperava_na_fila():
     fila = FilaTurnos(trabalhadores=1, descrever=_descrever)
     solta, rodou = threading.Event(), []
-    assert fila.submeter("p/ENT-0001", lambda: solta.wait(5))
-    assert fila.submeter("p/ENT-0002", lambda: rodou.append("b"))
+    assert fila.submeter("p/ENT-0001", lambda: solta.wait(5), **_PEDIDO)
+    assert fila.submeter("p/ENT-0002", lambda: rodou.append("b"), **_PEDIDO)
     desligar = threading.Thread(target=fila.encerrar, kwargs={"timeout": 5})
     desligar.start()
     try:
@@ -229,11 +232,16 @@ def test_falha_do_turno_fica_visivel_ate_o_proximo_pedido():
     def falha():
         raise ErroProvedor("fora do ar")
 
-    fila.submeter("p/ENT-0001", falha)
+    fila.submeter("p/ENT-0001", falha, pedido=PedidoTurno.ILUSTRACAO, versao="4-abc")
     estado = fila.aguardar("p/ENT-0001", 5)
-    assert estado.situacao is SituacaoTurno.FALHOU and estado.falha.detalhe == "fora do ar"
-    assert fila.submeter("p/ENT-0001", lambda: None)
-    assert fila.aguardar("p/ENT-0001", 5) == EstadoTurno(SituacaoTurno.CONCLUIDO)
+    assert estado == EstadoTurno(
+        SituacaoTurno.FALHOU,
+        PedidoTurno.ILUSTRACAO,
+        "4-abc",
+        FalhaTarefa(status=502, titulo="Falha", detalhe="fora do ar"),
+    )
+    assert fila.submeter("p/ENT-0001", lambda: None, **_PEDIDO)
+    assert fila.aguardar("p/ENT-0001", 5) == EstadoTurno(SituacaoTurno.CONCLUIDO, **_PEDIDO)
     fila.encerrar()
 
 
@@ -508,7 +516,7 @@ def test_turno_interrompido_fora_de_exception_nao_fica_rodando():
     def sai():
         raise SystemExit("processo saindo")
 
-    fila.submeter("p/ENT-0001", sai)
+    fila.submeter("p/ENT-0001", sai, **_PEDIDO)
     estado = fila.aguardar("p/ENT-0001", 5)
     assert estado.situacao is SituacaoTurno.FALHOU and not estado.ativo
     fila.encerrar(timeout=1)

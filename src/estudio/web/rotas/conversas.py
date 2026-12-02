@@ -14,7 +14,7 @@ from estudio.pipeline.conversa import Conversa, exigir_ilustravel, exigir_versao
 from estudio.servicos import CRIAR, AcessoNegado, Estudio, Ocupado, expira_em, permitido
 from estudio.store.conversas import ConversaIlegivel
 from estudio.store.workspace import NaoEncontrado
-from estudio.tarefas import FalhaTarefa, Resultado
+from estudio.tarefas import EstadoTurno, PedidoTurno, Resultado, SituacaoTurno
 from estudio.web.apresentacao import ROTULOS_ETAPAS
 from estudio.web.base import (
     EntrevistaId,
@@ -52,27 +52,27 @@ class Situacao(StrEnum):
     LIVRE = "livre"
     OCUPADO = "ocupado"
     SEM_RESPOSTA = "sem_resposta"
-    FALHOU = "falhou"
 
 
 @dataclass(frozen=True)
 class Vez:
     situacao: Situacao
-    falha: FalhaTarefa | None
     versao: str
+    falhou: EstadoTurno | None = None
 
 
 def _vez(request: Request, c: Conversa, projeto_id: str, entrevista_id: str) -> Vez:
     estado = request.app.state.conversas.estado(_chave(projeto_id, entrevista_id))
     versao = f"{c.versao}:{estado.situacao.value if estado else ''}"
-    falha = estado.falha if estado is not None else None
     if estado is not None and estado.ativo:
-        return Vez(Situacao.OCUPADO, None, versao)
-    if c.aguardando:
-        return Vez(Situacao.SEM_RESPOSTA, falha, versao)
-    if falha is not None:
-        return Vez(Situacao.FALHOU, falha, versao)
-    return Vez(Situacao.LIVRE, None, versao)
+        return Vez(Situacao.OCUPADO, versao)
+    falhou = estado is not None and estado.situacao is SituacaoTurno.FALHOU and estado.versao == c.versao
+    return Vez(Situacao.SEM_RESPOSTA if c.aguardando else Situacao.LIVRE, versao, estado if falhou else None)
+
+
+def expirar(app: FastAPI) -> None:
+    for e in app.state.estudio.expirar_conversas(ocupado(app)):
+        app.state.conversas.limpar(_chave(e.projeto_id, e.entrevista_id))
 
 
 def ocupado(app: FastAPI) -> Ocupado:
@@ -97,9 +97,13 @@ def _responder(
     entrevista_id: str,
     versao: str | None = None,
 ) -> None:
+    if versao is None:
+        versao = estudio.conversa(projeto_id, entrevista_id).versao
     if not request.app.state.conversas.submeter(
         _chave(projeto_id, entrevista_id),
         lambda: estudio.responder_conversa(usuario, projeto_id, entrevista_id, versao),
+        pedido=PedidoTurno.RESPOSTA,
+        versao=versao,
     ):
         raise TransicaoInvalida(
             "O entrevistador já está trabalhando nesta conversa. O que você enviou ficou gravado: "
@@ -172,7 +176,7 @@ def conversa(
         return JSONResponse({"versao": vez.versao, "esperando": vez.situacao is Situacao.OCUPADO})
     eventos = CONVERSA.eventos(c.status, usuario.papeis)
     tarefa_ativa = request.app.state.tarefas.ativa(projeto_id)
-    livre = vez.situacao in (Situacao.LIVRE, Situacao.FALHOU)
+    livre = vez.situacao is Situacao.LIVRE
     numero = min(ilustracao or len(c.ilustracoes), len(c.ilustracoes))
     escolhida = c.ilustracoes[numero - 1] if numero else None
     return pagina(
@@ -265,6 +269,8 @@ def ilustrar(
     if not request.app.state.conversas.submeter(
         _chave(projeto_id, entrevista_id),
         lambda: estudio.ilustrar_conversa(usuario, projeto_id, entrevista_id, f.versao),
+        pedido=PedidoTurno.ILUSTRACAO,
+        versao=f.versao,
     ):
         raise TransicaoInvalida(_AGUARDE)
     return ir(_conversa(projeto_id, entrevista_id) + "#fala")
@@ -333,6 +339,7 @@ def descartar(
     _exigir_vez(request, projeto_id, entrevista_id)
     f: Descarte = campos(request, Descarte)
     estudio.descartar_conversa(usuario, projeto_id, entrevista_id, f.motivo, ocupado(request.app))
+    request.app.state.conversas.limpar(_chave(projeto_id, entrevista_id))
     return ir(_conversa(projeto_id, entrevista_id))
 
 

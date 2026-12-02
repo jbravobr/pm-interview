@@ -21,7 +21,7 @@ from estudio.config.permissoes import Concessao
 from estudio.connectors import ConfiguracaoConectores
 from estudio.diagrams import renderizar
 from estudio.llm import ConfiguracaoLLM
-from estudio.servicos import Estudio, Ocupado
+from estudio.servicos import Estudio
 from estudio.tarefas import ArmazemTarefas, Executor, FalhaTarefa, FilaTurnos
 from estudio.web import erros
 from estudio.web.apresentacao import ROTULOS_ETAPAS
@@ -96,10 +96,10 @@ def _falha(e: BaseException) -> FalhaTarefa:
     return FalhaTarefa(status=status, titulo=titulo, detalhe=detalhe)
 
 
-def _expirar_conversas(estudio: Estudio, ocupado: Ocupado, parar: threading.Event) -> None:
+def _expirar_conversas(app: FastAPI, parar: threading.Event) -> None:
     while True:
         try:
-            estudio.expirar_conversas(ocupado)
+            conversas.expirar(app)
         except Exception:
             log.exception("a expiração das conversas falhou; tenta de novo na próxima volta")
         if parar.wait(INTERVALO_EXPIRACAO.total_seconds()):
@@ -113,7 +113,7 @@ async def _ciclo(app: FastAPI) -> AsyncIterator[None]:
     app.state.parar_expiracao = threading.Event()
     app.state.expiracao = threading.Thread(
         target=_expirar_conversas,
-        args=(app.state.estudio, conversas.ocupado(app), app.state.parar_expiracao),
+        args=(app, app.state.parar_expiracao),
         name="estudio-expira-conversas",
         daemon=True,
     )

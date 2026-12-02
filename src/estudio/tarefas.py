@@ -15,7 +15,7 @@ import re
 import secrets
 import threading
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from enum import StrEnum
 from pathlib import Path
@@ -542,9 +542,19 @@ class SituacaoTurno(StrEnum):
     FALHOU = "falhou"
 
 
+class PedidoTurno(StrEnum):
+    RESPOSTA = "resposta"
+    ILUSTRACAO = "ilustracao"
+
+
 @dataclass(frozen=True)
 class EstadoTurno:
+    """O último pedido feito ao entrevistador numa conversa: o que foi pedido, sobre qual versão dela e como
+    terminou."""
+
     situacao: SituacaoTurno
+    pedido: PedidoTurno
+    versao: str
     falha: FalhaTarefa | None = None
 
     @property
@@ -567,15 +577,22 @@ class FilaTurnos:
         with self._mudou:
             return self._estados.get(chave)
 
-    def submeter(self, chave: str, trabalho: Callable[[], object]) -> bool:
+    def submeter(
+        self, chave: str, trabalho: Callable[[], object], *, pedido: PedidoTurno, versao: str
+    ) -> bool:
         with self._mudou:
             atual = self._estados.get(chave)
             if atual is not None and atual.ativo:
                 return False
             self._pendentes[chave] = trabalho
-            self._mudar(chave, EstadoTurno(SituacaoTurno.NA_FILA))
+            self._mudar(chave, EstadoTurno(SituacaoTurno.NA_FILA, pedido, versao))
         self._trabalhadores.por(chave)
         return True
+
+    def limpar(self, chave: str) -> None:
+        with self._mudou:
+            if (atual := self._estados.get(chave)) is not None and not atual.ativo:
+                del self._estados[chave]
 
     def aguardar(self, chave: str, timeout: float) -> EstadoTurno | None:
         with self._mudou:
@@ -601,15 +618,16 @@ class FilaTurnos:
             with self._mudou:
                 trabalho = self._pendentes.pop(chave, None)
                 if trabalho is not None:
-                    self._mudar(chave, EstadoTurno(SituacaoTurno.RODANDO))
+                    estado = replace(self._estados[chave], situacao=SituacaoTurno.RODANDO)
+                    self._mudar(chave, estado)
             if trabalho is None:
                 continue
             try:
                 trabalho()
             except BaseException as e:
                 log.exception("turno de %s falhou", chave)
-                self._mudar(chave, EstadoTurno(SituacaoTurno.FALHOU, self._descrever(e)))
+                self._mudar(chave, replace(estado, situacao=SituacaoTurno.FALHOU, falha=self._descrever(e)))
                 if not isinstance(e, Exception):
                     raise
             else:
-                self._mudar(chave, EstadoTurno(SituacaoTurno.CONCLUIDO))
+                self._mudar(chave, replace(estado, situacao=SituacaoTurno.CONCLUIDO))

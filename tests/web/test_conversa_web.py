@@ -13,7 +13,7 @@ from estudio.domain.models import Papel, Segmento, StatusEntrevista, TurnoFala, 
 from estudio.llm import ConfiguracaoLLM, ErroProvedor
 from estudio.servicos import Arquivo
 from estudio.store.conversas import Conversas
-from estudio.tarefas import EstadoTarefa, Resultado, SituacaoTurno
+from estudio.tarefas import EstadoTarefa, PedidoTurno, Resultado, SituacaoTurno
 from estudio.web import app as app_web
 from estudio.web.app import criar_app
 from estudio.web.config import ConfiguracaoWeb
@@ -33,6 +33,7 @@ BASE = "/projetos/credito-pj"
 CONVERSA = f"{BASE}/entrevistas/ENT-0001/conversa"
 
 
+_PEDIDO = {"pedido": PedidoTurno.RESPOSTA, "versao": "1-abc"}
 _VERSAO = re.compile(r'name="versao" value="([^"]*)"')
 
 
@@ -112,7 +113,7 @@ def test_estado_em_json_diz_quando_o_entrevistador_esta_respondendo(nav: Navegad
     nav.entrar("ana")
     _ate_elicitar(nav, app)
     solta = threading.Event()
-    app.state.conversas.submeter("credito-pj/ENT-0001", lambda: solta.wait(5))
+    app.state.conversas.submeter("credito-pj/ENT-0001", lambda: solta.wait(5), **_PEDIDO)
     ocupada = nav.get(f"{CONVERSA}?formato=json").json()
     assert ocupada["esperando"] is True
     r = _na_conversa(nav, "falas", {"texto": "Fala com o entrevistador ocupado."})
@@ -383,7 +384,7 @@ def test_threads_de_fundo_nascem_em_cada_ciclo_do_app_e_nao_em_criar_app(tmp_pat
         pass
     with TestClient(app):
         assert app.state.expiracao.is_alive()
-        assert app.state.conversas.submeter("p/ENT-0001", lambda: None)
+        assert app.state.conversas.submeter("p/ENT-0001", lambda: None, **_PEDIDO)
         assert app.state.conversas.aguardar("p/ENT-0001", 5).situacao is SituacaoTurno.CONCLUIDO
         t = app.state.tarefas.submeter(
             tipo="teste", titulo="Teste", usuario="ana", projeto_id=None, entrevista_id=None, etapas=[],
@@ -396,7 +397,7 @@ def test_threads_de_fundo_nascem_em_cada_ciclo_do_app_e_nao_em_criar_app(tmp_pat
 def test_resposta_que_nao_entra_na_fila_avisa_em_vez_de_calar(nav: Navegador, app, monkeypatch):
     nav.entrar("ana")
     _ate_elicitar(nav, app)
-    monkeypatch.setattr(app.state.conversas, "submeter", lambda chave, trabalho: False)
+    monkeypatch.setattr(app.state.conversas, "submeter", lambda *a, **kw: False)
     r = _na_conversa(nav, "falas", {"texto": FALAS[0]})
     assert r.status_code == 409 and "ficou gravad" in unescape(r.text)
 
@@ -444,7 +445,7 @@ def test_abrir_conversa_com_resposta_velha_em_andamento_e_recusado(nav: Navegado
               "data": "2026-11-30"},
     )  # fmt: skip
     solta = threading.Event()
-    app.state.conversas.submeter("credito-pj/ENT-0001", lambda: solta.wait(5))
+    app.state.conversas.submeter("credito-pj/ENT-0001", lambda: solta.wait(5), **_PEDIDO)
     try:
         r = nav.post(f"{CONVERSA}/iniciar", data={"intencao": INTENCAO}, follow_redirects=False)
         assert r.status_code == 409 and "Aguarde o entrevistador" in unescape(r.text)
@@ -601,3 +602,90 @@ def test_expiracao_espera_a_resposta_do_entrevistador_terminar(tmp_path, monkeyp
         porta.set()
         assert _esperar(app).situacao is SituacaoTurno.CONCLUIDO
         assert estudio.conversa("credito-pj", "ENT-0001").turnos[-1].tipo == "pergunta"
+
+
+class _Fora:
+    def __init__(self, llm, tarefas: tuple[str, ...] = ()):
+        self.info = llm.info
+        self._llm = llm
+        self._tarefas = tarefas
+
+    def gerar_json(self, tarefa, *a):
+        if not self._tarefas or tarefa in self._tarefas:
+            raise ErroProvedor("provedor fora do ar", status=503)
+        return self._llm.gerar_json(tarefa, *a)
+
+
+def test_falha_da_resposta_nao_vira_aviso_de_diagrama_nem_passa_do_descarte(nav: Navegador, app):
+    nav.entrar("ana")
+    _ate_elicitar(nav, app)
+    estudio = app.state.estudio
+    llm, estudio.llm = estudio.llm, _Fora(estudio.llm)
+    _na_conversa(nav, "falas", {"texto": FALAS[0]})
+    _esperar(app)
+    estudio.llm = llm
+    html = unescape(nav.get(CONVERSA).text)
+    assert "O entrevistador não respondeu: Falha no modelo de linguagem" in html
+    assert "O diagrama pedido não chegou" not in html
+
+    nav.entrar("admin")
+    r = nav.post(
+        f"{CONVERSA}/descartar", data={"motivo": "Conversa presa; recomeça."}, follow_redirects=False
+    )
+    assert r.status_code == 303, r.text
+    assert app.state.conversas.estado("credito-pj/ENT-0001") is None
+    nav.entrar("ana")
+    html = unescape(nav.get(CONVERSA).text)
+    assert "A conversa ainda não começou" in html
+    assert "O diagrama pedido não chegou" not in html and "O entrevistador não respondeu" not in html
+
+
+def test_falha_do_diagrama_some_quando_a_conversa_anda(nav: Navegador, app):
+    nav.entrar("ana")
+    _ate_elicitar(nav, app)
+    for fala in FALAS:
+        assert _na_conversa(nav, "falas", {"texto": fala}).status_code == 303
+        _esperar(app)
+    estudio = app.state.estudio
+    llm, estudio.llm = estudio.llm, _Fora(estudio.llm, ("ilustrar",))
+    assert _na_conversa(nav, "ilustrar").status_code == 303
+    _esperar(app)
+    assert "O diagrama pedido não chegou" in unescape(nav.get(CONVERSA).text)
+    estudio.llm = llm
+
+    assert _na_conversa(nav, "encerrar").status_code == 303
+    html = unescape(nav.get(CONVERSA).text)
+    assert "A conversa terminou" in html and "O diagrama pedido não chegou" not in html
+
+
+def test_expiracao_limpa_o_estado_do_turno_da_conversa(tmp_path, monkeypatch):
+    monkeypatch.setattr(app_web, "INTERVALO_EXPIRACAO", timedelta(milliseconds=20))
+    app = criar_app(
+        ConfiguracaoWeb(_env_file=None, dados=tmp_path, modo_dev=True),
+        llm=ConfiguracaoLLM(provedor="fake"),
+        conectores=ConfiguracaoConectores(_env_file=None, fontes=["fake"], rastreador="fake", wiki="fake"),
+    )
+    estudio = app.state.estudio
+    nav = Navegador(TestClient(app))
+    with TestClient(app):
+        nav.entrar("ana")
+        _ate_elicitar(nav, app)
+        llm, estudio.llm = estudio.llm, _Fora(estudio.llm)
+        _na_conversa(nav, "falas", {"texto": FALAS[0]})
+        assert _esperar(app).situacao is SituacaoTurno.FALHOU
+        estudio.llm = llm
+        voltas = threading.Semaphore(0)
+        varrer = estudio.expirar_conversas
+
+        def contar(*a, **kw):
+            try:
+                return varrer(*a, **kw)
+            finally:
+                voltas.release()
+
+        estudio.expirar_conversas = contar
+        real = estudio.relogio
+        estudio.relogio = lambda: real() + 2 * estudio.prazo_conversa
+        assert all(voltas.acquire(timeout=10) for _ in range(3))
+        assert estudio.workspace("credito-pj").ler_entrevista("ENT-0001").status is StatusEntrevista.CRIADA
+        assert app.state.conversas.estado("credito-pj/ENT-0001") is None
