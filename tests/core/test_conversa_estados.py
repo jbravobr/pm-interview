@@ -60,9 +60,12 @@ PROPOSTA = TurnoProposta(ts=AGORA, enquadramento=ENQ)
 CONFIRMA = TurnoEnquadramento(ts=AGORA, por="ana", enquadramento=ENQ)
 
 
-def _pergunta(basta=False) -> TurnoPergunta:
+def _pergunta(propoe_encerrar=False) -> TurnoPergunta:
     return TurnoPergunta(
-        ts=AGORA, texto="Quem aprova a renovação?", levantado=["renovação pelo app"], basta=basta
+        ts=AGORA,
+        texto="Quem aprova a renovação?",
+        levantado=["renovação pelo app"],
+        propoe_encerrar=propoe_encerrar,
     )
 
 
@@ -76,7 +79,7 @@ def test_conversa_segue_enquadrando_elicitando_suficiente():
     c = aplicar(c, _pergunta(), AREA)
     assert (c.aguardando, c.levantado, c.propoe_encerrar) == (False, ["renovação pelo app"], False)
     c = aplicar(c, fala("O gerente aprova até a alçada."), AREA)
-    c = aplicar(c, _pergunta(basta=True), AREA)
+    c = aplicar(c, _pergunta(propoe_encerrar=True), AREA)
     assert c.propoe_encerrar
     c = aplicar(c, TurnoEncerramento(ts=AGORA, por="ana"), AREA)
     assert c.status is C.SUFICIENTE and len(c.turnos) == 7

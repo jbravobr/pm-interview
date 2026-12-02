@@ -78,7 +78,7 @@ class Conversa:
             self.status is C.ELICITANDO
             and not self.aguardando
             and self.ultima_pergunta is not None
-            and self.ultima_pergunta.basta
+            and self.ultima_pergunta.propoe_encerrar
         )
 
     @property

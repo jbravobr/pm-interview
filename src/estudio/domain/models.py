@@ -404,7 +404,7 @@ class TurnoPergunta(Modelo):
     ts: datetime
     texto: str = Field(min_length=1)
     levantado: list[str] = []
-    basta: bool = False
+    propoe_encerrar: bool = False
     ilustrar: bool = False
 
 

@@ -121,7 +121,7 @@ def test_enquadramento_confirmado_grava_a_entrevista_redigida_e_traz_a_primeira_
     assert (gravada.area, gravada.produto, gravada.segmento) == ("Crédito PJ", "capital de giro", Segmento.PJ)
 
     pergunta = estudio.responder_conversa(ana, pid, ent.id)
-    assert isinstance(pergunta, TurnoPergunta) and not pergunta.basta
+    assert isinstance(pergunta, TurnoPergunta) and not pergunta.propoe_encerrar
     assert estudio.conversa(pid, ent.id).status is StatusConversa.ELICITANDO
 
 
@@ -135,7 +135,7 @@ def test_entrevistador_propoe_encerrar_e_leva_o_que_ja_foi_levantado(estudio, an
         estudio.falar(ana, pid, ent, texto)
         ultima = estudio.responder_conversa(ana, pid, ent)
     c = estudio.conversa(pid, ent)
-    assert ultima.basta and c.propoe_encerrar
+    assert ultima.propoe_encerrar and c.propoe_encerrar
     assert len(c.levantado) == 3 and c.levantado[0].startswith("O gerente PJ pede")
 
 

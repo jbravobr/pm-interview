@@ -1096,7 +1096,11 @@ class Estudio:
         else:
             s = entrevistar(llm, c, ws.ler_projeto(), dominio=self.dominio)
             turno = TurnoPergunta(
-                ts=self.relogio(), texto=s.pergunta, levantado=s.levantado, basta=s.basta, ilustrar=s.ilustrar
+                ts=self.relogio(),
+                texto=s.pergunta,
+                levantado=s.levantado,
+                propoe_encerrar=s.basta,
+                ilustrar=s.ilustrar,
             )
         self._turno(ws, usuario, entrevista_id, turno)
         return turno
