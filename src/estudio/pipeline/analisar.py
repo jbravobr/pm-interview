@@ -49,6 +49,7 @@ log = logging.getLogger(__name__)
 Diagrama = ProcessoBPMN | DiagramaSequencia | Workflow | Jornada
 LIMIAR_CONFLITO = 0.8
 MAX_SUGESTOES = 5
+PREFIXO_SUGERIDA = "SUG"
 PREFIXO_REQUISITO = {
     TipoRequisito.FUNCIONAL: "RF",
     TipoRequisito.NAO_FUNCIONAL: "RNF",
@@ -347,11 +348,16 @@ def consolidar(
     existentes: Sequence[Requisito] = (),
 ) -> Analise:
     sugeridas = [
-        pergunta_de_rnf(f"SUG-{i:04d}", bruto.entrevista.id, s, [p.id for p in bruto.perguntas])
+        pergunta_de_rnf(f"{PREFIXO_SUGERIDA}-{i:04d}", bruto.entrevista.id, s, [p.id for p in bruto.perguntas])
         for i, s in enumerate(bruto.sugestoes[:MAX_SUGESTOES], start=1)
     ]
+    provisorios = {s.id for s in sugeridas}
+    do_llm = [
+        p.model_copy(update={"depende_de": [d for d in p.depende_de if d not in provisorios]})
+        for p in bruto.perguntas
+    ]
     requisitos, diagramas, perguntas, avisos = remapear_ids(
-        bruto.requisitos, bruto.diagramas, [*bruto.perguntas, *sugeridas], Numerador(proximo_id)
+        bruto.requisitos, bruto.diagramas, [*do_llm, *sugeridas], Numerador(proximo_id)
     )
     avisos += [
         f"{s.titulo}: RNF sugerido além do limite de {MAX_SUGESTOES}, ignorado"

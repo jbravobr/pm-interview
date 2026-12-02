@@ -15,7 +15,7 @@ from estudio.domain.models import (
 )
 from estudio.llm import RespostaLLM, SaidaInvalida, gerar_validado
 from estudio.llm.fake import LLMFake
-from estudio.pipeline.analisar import MAX_SUGESTOES, analisar, executar_tarefas
+from estudio.pipeline.analisar import MAX_SUGESTOES, PREFIXO_SUGERIDA, analisar, executar_tarefas
 from estudio.pipeline.impacto import Alteracao, avaliar_impacto
 from estudio.pipeline.questionamento import ADOTAR, NAO_ADOTAR, PerguntaPendente, fronteira
 from estudio.pipeline.tarefas import SaidaSugerirRNF
@@ -154,6 +154,23 @@ def test_analise_poe_cada_rnf_sugerido_numa_pergunta_de_decisao_da_ultima_rodada
         assert p.rnf_sugerido.motivado_por == ["RF-0010"], "o id provisório vira o definitivo"
     assert [p.id for p in sugeridas] == ["PRG-0014", "PRG-0015"]
     assert not {p.id for p in sugeridas} & {p.id for p in fronteira(a.resultado.perguntas)}
+
+
+def test_pergunta_do_llm_que_cita_o_id_provisorio_da_sugerida_nao_a_tira_da_ultima_rodada():
+    class DependeDaSugerida(LLMTrocado):
+        def gerar_json(self, tarefa, sistema, usuario, schema):
+            resposta = super().gerar_json(tarefa, sistema, usuario, schema)
+            if tarefa == "perguntas":
+                resposta.dados["perguntas"][0]["depende_de"] = [f"{PREFIXO_SUGERIDA}-0001"]
+            return resposta
+
+    a = _analisar(DependeDaSugerida())
+
+    sugeridas = [p for p in a.resultado.perguntas if p.rnf_sugerido]
+    outras = [p for p in a.resultado.perguntas if not p.rnf_sugerido]
+    assert [p.depende_de for p in sugeridas] == [[p.id for p in outras]] * 2
+    assert not {p.id for p in sugeridas} & {d for p in outras for d in p.depende_de}
+    assert not [x for x in a.avisos if "ciclo" in x]
 
 
 def test_falha_de_sugerir_rnf_vira_falha_de_tarefa_e_a_analise_segue():
