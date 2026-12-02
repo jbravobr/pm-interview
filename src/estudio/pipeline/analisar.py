@@ -71,6 +71,12 @@ class Falha:
 
 
 @dataclass(frozen=True)
+class LigacaoPodada:
+    pergunta: str
+    molde: str
+
+
+@dataclass(frozen=True)
 class Bruto:
     """Saída da fase 1: itens validados e com fontes verificadas, ainda com ids provisórios."""
 
@@ -85,7 +91,7 @@ class Bruto:
     descartes: list[Descarte]
     correcoes: list[str]
     falhas: list[Falha]
-    avisos: list[str]
+    podas: list[LigacaoPodada]
     versoes_prompt: dict[str, str]
     llm: LLMInfo
 
@@ -149,26 +155,31 @@ def erros_das_ligacoes(saida: SaidaPerguntas, vigentes: Collection[str]) -> list
     ]
 
 
-def podar_ligacoes(saida: SaidaPerguntas, vigentes: Collection[str]) -> tuple[SaidaPerguntas, list[str]]:
+def podar_ligacoes(
+    saida: SaidaPerguntas, vigentes: Collection[str]
+) -> tuple[SaidaPerguntas, list[LigacaoPodada]]:
     perguntas = {p.id for p in saida.perguntas}
     validas: list[Ligacao] = []
-    avisos: list[str] = []
+    podas: list[LigacaoPodada] = []
     for lig in saida.ligacoes:
         ficam = [v for v in lig.vigentes if v in vigentes]
         fora = list(dict.fromkeys(v for v in lig.vigentes if v not in vigentes))
         if lig.pergunta not in perguntas:
-            avisos.append(f"ligação de {lig.pergunta} descartada: a pergunta não está nesta resposta")
+            molde = "ligação de {pergunta} descartada: a pergunta não está nesta resposta"
+            podas.append(LigacaoPodada(lig.pergunta, molde))
         elif not ficam:
-            avisos.append(
-                f"ligação de {lig.pergunta} descartada: {', '.join(fora)} fora de requisitos_vigentes"
-            )
+            molde = f"ligação de {{pergunta}} descartada: {', '.join(fora)} fora de requisitos_vigentes"
+            podas.append(LigacaoPodada(lig.pergunta, molde))
         else:
-            avisos += [
-                f"vigente {v} descartado da ligação de {lig.pergunta}: fora de requisitos_vigentes"
+            podas += [
+                LigacaoPodada(
+                    lig.pergunta,
+                    f"vigente {v} descartado da ligação de {{pergunta}}: fora de requisitos_vigentes",
+                )
                 for v in fora
             ]
             validas.append(lig.model_copy(update={"vigentes": ficam}))
-    return saida.model_copy(update={"ligacoes": validas}), avisos
+    return saida.model_copy(update={"ligacoes": validas}), podas
 
 
 def contexto_vigentes(vigentes: Sequence[Requisito]) -> list[dict]:
@@ -189,7 +200,7 @@ def executar_tarefas(
 ) -> Bruto:
     versoes: dict[str, str] = {}
     falhas: list[Falha] = []
-    avisos: list[str] = []
+    podas: list[LigacaoPodada] = []
 
     def tarefa(
         nome: str,
@@ -198,7 +209,7 @@ def executar_tarefas(
         *,
         obrigatoria: bool = False,
         verificar: Callable[[Modelo], list[str]] = lambda _: [],
-        podar: Callable[[Modelo], tuple[Modelo, list[str]]] | None = None,
+        podar: Callable[[Modelo], tuple[Modelo, list[LigacaoPodada]]] | None = None,
     ) -> Modelo | None:
         """Sem requisitos não há análise: só essa tarefa propaga `SaidaInvalida`; as demais viram falha no relatório."""
         prompt = carregar(nome, dominio)
@@ -209,8 +220,8 @@ def executar_tarefas(
             )
         except SaidaInvalida as e:
             if podar is not None and isinstance(e.saida, modelo):
-                saida, descartes = podar(e.saida)
-                avisos.extend(descartes)
+                saida, podadas = podar(e.saida)
+                podas.extend(podadas)
                 return saida
             if obrigatoria:
                 raise
@@ -292,7 +303,7 @@ def executar_tarefas(
         descartes=verificacao.descartes,
         correcoes=verificacao.correcoes,
         falhas=falhas,
-        avisos=avisos,
+        podas=podas,
         versoes_prompt=versoes,
         llm=llm.info,
     )
@@ -319,6 +330,7 @@ def remapear_ids(
     perguntas: Sequence[Pergunta],
     novo_id: Callable[[str], str],
     ligacoes: Sequence[Ligacao] = (),
+    podas: Sequence[LigacaoPodada] = (),
 ) -> tuple[list[Requisito], list[Diagrama], list[Pergunta], list[str]]:
     """Troca ids provisórios por definitivos e remapeia todas as referências cruzadas.
 
@@ -382,6 +394,9 @@ def remapear_ids(
             }
         )
         for novo, p in novas_prg
+    ]
+    avisos += [
+        p.molde.format(pergunta=mapa_prg.get(p.pergunta, f"{p.pergunta} (id provisório)")) for p in podas
     ]
     return requisitos_finais, diagramas_finais, perguntas_finais, avisos
 
@@ -464,9 +479,13 @@ def consolidar(
         for p in bruto.perguntas
     ]
     requisitos, diagramas, perguntas, avisos = remapear_ids(
-        bruto.requisitos, bruto.diagramas, [*do_llm, *sugeridas], Numerador(proximo_id), bruto.ligacoes
+        bruto.requisitos,
+        bruto.diagramas,
+        [*do_llm, *sugeridas],
+        Numerador(proximo_id),
+        bruto.ligacoes,
+        bruto.podas,
     )
-    avisos += bruto.avisos
     avisos += [
         f"{s.titulo}: RNF sugerido além do limite de {MAX_SUGESTOES}, ignorado"
         for s in bruto.sugestoes[MAX_SUGESTOES:]
