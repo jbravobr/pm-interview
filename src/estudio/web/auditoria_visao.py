@@ -78,6 +78,7 @@ ACOES: dict[str, str] = {
     "decisao.substituida": "Decisão substituída",
     "requisito.transicionar": "Requisito mudou de situação",
     "requisito.revisado": "Requisito voltou para revisão",
+    "requisito.rejeitado_ignorado": "Requisito rejeitado mantido",
     ACAO_LLM: "Chamada ao modelo",
     "config.alterar": "Configuração alterada",
     "config.testar_llm": "Teste do modelo de linguagem",
@@ -237,6 +238,13 @@ def _transicionar(d: Mapping[str, object], e: EventoAuditoria) -> str:
     return f"De {_enum(StatusRequisito, d.get('de'))} para {_enum(StatusRequisito, d.get('para'))}{pela}"
 
 
+def _rejeitado_ignorado(d: Mapping[str, object], e: EventoAuditoria) -> str:
+    return (
+        f"{e.alvo or '—'} está rejeitado; a decisão {d.get('decisao_id', '—')} "
+        f"da {d.get('pergunta_id', '—')} não o muda"
+    )
+
+
 def _confirmar(d: Mapping[str, object], e: EventoAuditoria) -> str:
     return f"{_plural(int(d.get('perguntas') or 0), 'pergunta conferida', 'perguntas conferidas')}"  # type: ignore[call-overload]
 
@@ -364,6 +372,7 @@ RESUMOS: dict[str, Callable[[Mapping[str, object], EventoAuditoria], str]] = {
     "decisao.substituida": _substituida,
     "requisito.transicionar": _transicionar,
     "requisito.revisado": _transicionar,
+    "requisito.rejeitado_ignorado": _rejeitado_ignorado,
     ACAO_LLM: _llm,
     "config.alterar": _config_alterar,
     "config.testar_llm": _config_teste,

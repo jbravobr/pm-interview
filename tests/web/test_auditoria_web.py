@@ -167,6 +167,22 @@ def test_resumo_da_transicao_cita_a_decisao_que_a_causou():
     assert resumo(revisado) == "De Aprovado para Rascunho pela decisão DEC-0009"
 
 
+def test_resumo_do_rejeitado_que_a_decisao_nao_muda():
+    ignorado = EventoAuditoria(
+        ts=datetime(2026, 11, 29, 16, 0, tzinfo=UTC),
+        usuario="bruno",
+        acao="requisito.rejeitado_ignorado",
+        entrevista_id="ENT-0002",
+        alvo="RF-0001",
+        detalhes={"pergunta_id": "PRG-0010", "decisao_id": "DEC-0013"},
+        hash_anterior="0",
+        hash="1",
+    )
+
+    assert rotulo_acao(ignorado.acao) == "Requisito rejeitado mantido"
+    assert resumo(ignorado) == "RF-0001 está rejeitado; a decisão DEC-0013 da PRG-0010 não o muda"
+
+
 def test_filtro_invalido_vira_aviso_e_nao_erro(nav: Navegador, projeto):
     nav.entrar("ana")
     r = nav.get(BASE + "?desde=ontem&acao=DROP%20TABLE&entrevista=x")
