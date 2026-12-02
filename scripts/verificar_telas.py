@@ -333,6 +333,17 @@ def fluxo(s, nav, p: Percurso) -> dict[str, str]:
     ana.fill("#nc-intencao", "Quero avisar o cliente PJ quando o limite do cartão estiver perto do fim.")
     enviar(ana, "form[action$='/conversas'] button[type=submit]")
     ana.wait_for_selector("form[action$='/conversa/enquadramento']", timeout=TEMPO_TAREFA_MS)
+    ana.goto(f"{ent}#novo-ciclo")
+    ana.locator("#novo-ciclo").evaluate("d => { d.open = true; }")
+    p.marcar(ana, "novo-ciclo", "ana", agora=True)
+    ana.fill("#ciclo-intencao", "Quero que o compliance valide o contrato social em até quatro horas.")
+    enviar(ana, "form[action$='/ciclos'] button[type=submit]")
+    ana.wait_for_selector("form[action$='/conversa/enquadramento']", timeout=TEMPO_TAREFA_MS)
+    p.marcar(ana, "ciclo-enquadramento", "ana", agora=True)
+    ana.goto(ana.url.split("/conversa")[0])
+    p.marcar(ana, "ciclo", "ana")
+    ana.goto(ent)
+    p.marcar(ana, "entrevista-com-ciclo", "ana", agora=True)
 
     # --- Auditoria e custo ---
     ana.goto(f"{base}/projetos/{projeto}/auditoria")

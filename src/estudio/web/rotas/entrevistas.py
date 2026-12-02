@@ -36,6 +36,7 @@ from estudio.servicos import (
     DesfechoSemImpressao,
     EstadoEnvio,
     Estudio,
+    ciclo_seguinte,
     permitido,
     por_chat,
 )
@@ -210,6 +211,9 @@ def entrevista(
     transcricoes = ws.listar_transcricoes(entrevista_id)
     if "carregar_transcricao" in eventos and por_chat(transcricoes):
         eventos.remove("carregar_transcricao")
+    seguinte = ciclo_seguinte(entrevista_id, ws.listar_entrevistas())
+    if "novo_ciclo" in eventos and seguinte:
+        eventos.remove("novo_ciclo")
     return pagina(
         request,
         "entrevista.html",
@@ -224,6 +228,8 @@ def entrevista(
             "motivo_aceite": PARTICIPOU if participou else "",
             "sem_dona": sem_dona,
             "pode_carregar": "carregar_transcricao" in eventos,
+            "pode_ciclo": "novo_ciclo" in eventos,
+            "ciclo_seguinte": seguinte,
             "aceitos": ",".join(f".{x}" for x in sorted(EXTENSOES)),
             "limite_mb": estudio.limite_upload // (1024 * 1024),
             "limite_bytes": estudio.limite_upload,

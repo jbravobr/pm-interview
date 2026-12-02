@@ -866,6 +866,11 @@ class Workspace:
                 f"- **Desfecho:** [{desfecho}]({desfecho}), sha256 `{a.desfecho_sha256}`.",
                 f"- **Requisitos aprovados:** {requisitos or 'nenhum'}.",
                 f"- **Diagramas definitivos:** {diagramas or 'nenhum'}.",
+                *(
+                    [f"- **Ciclo de:** {e.ciclo_de}, a entrevista anterior desta cadeia."]
+                    if e.ciclo_de
+                    else []
+                ),
                 "",
             ]
         return linhas

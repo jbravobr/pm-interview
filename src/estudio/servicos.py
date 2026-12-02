@@ -502,6 +502,10 @@ def cadeia(entrevista: Entrevista, entrevistas: Iterable[Entrevista]) -> list[st
     return ids
 
 
+def ciclo_seguinte(entrevista_id: str, entrevistas: Iterable[Entrevista]) -> str | None:
+    return next((e.id for e in entrevistas if e.ciclo_de == entrevista_id), None)
+
+
 def vigentes_da_cadeia(
     entrevista: Entrevista,
     entrevistas: Iterable[Entrevista],
@@ -1036,7 +1040,7 @@ class Estudio:
     def _anterior_do_ciclo(ws: Workspace, usuario: Usuario, entrevista_id: str) -> Entrevista:
         anterior = ws.ler_entrevista(entrevista_id)
         ENTREVISTA.disparar(anterior.status, "novo_ciclo", usuario.papeis)
-        if seguinte := next((e.id for e in ws.listar_entrevistas() if e.ciclo_de == anterior.id), None):
+        if seguinte := ciclo_seguinte(anterior.id, ws.listar_entrevistas()):
             raise TransicaoInvalida(
                 f"{anterior.id} já tem o ciclo {seguinte}: cada entrevista tem um ciclo seguinte só"
             )

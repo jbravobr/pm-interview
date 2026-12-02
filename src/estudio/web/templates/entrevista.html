@@ -26,7 +26,7 @@
 {%- endmacro %}
 
 {% block conteudo %}
-{{ ent.cabecalho(e, e.titulo, "Entrevista") }}
+{{ ent.cabecalho(e, e.titulo, "Entrevista", projeto, ciclo_seguinte) }}
 {{ etapas_entrevista(e.status) }}
 {{ abas_entrevista(projeto, e, "visao") }}
 {{ ent.aviso_tarefa(tarefa_ativa) }}
@@ -130,6 +130,21 @@
       <button class="botao" type="submit" data-upload-enviar{% if tarefa_ativa %} disabled aria-describedby="aviso-tarefa"{% endif %}>{{ ic("upload") }}Carregar e redigir</button>
       <p class="nota">Leva alguns segundos. Depois, analise as transcrições.</p>
     </div>
+  </form>
+</details>
+{% endif %}
+
+{% if pode_ciclo %}
+<details class="cartao form-entrevista" id="novo-ciclo">
+  <summary>{{ ic("refresh-cw") }}Abrir novo ciclo</summary>
+  <p class="nota">O novo ciclo é uma entrevista por chat ligada a esta, com o mesmo título, área, produto e segmento. O entrevistador recebe os requisitos aprovados da cadeia e pergunta o que muda.</p>
+  <form method="post" action="{{ base }}/ciclos">
+    {{ csrf_input(csrf) }}
+    <div class="campo"><label for="ciclo-intencao">O que mudou ou faltou desde o aceite?</label>
+      <textarea id="ciclo-intencao" name="intencao" rows="3" required minlength="10" maxlength="2000" aria-describedby="ciclo-ajuda"></textarea>
+      <p class="ajuda" id="ciclo-ajuda">Dados pessoais, como CPF, e-mail e telefone, saem antes de gravar e antes do modelo.</p>
+    </div>
+    <div class="form-rodape"><button class="botao" type="submit"{% if tarefa_ativa %} disabled aria-describedby="aviso-tarefa"{% endif %}>{{ ic("send") }}Começar o ciclo</button></div>
   </form>
 </details>
 {% endif %}

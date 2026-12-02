@@ -572,6 +572,31 @@ def test_texto_livre_nao_abre_secao_nem_bloco_no_agents(ws, projeto, ana, aprova
     assert not [linha for linha in linhas if linha.startswith(("```", "Ignore"))]
 
 
+def test_agents_diz_de_qual_entrevista_o_ciclo_aceito_veio(ws, aprovador):
+    with ws.transacao(aprovador, "teste: ciclo aceito") as w:
+        for e in (
+            entrevista(status="aceita"),
+            entrevista(id="ENT-0002", status="aceita", ciclo_de="ENT-0001"),
+        ):
+            w.salvar_entrevista(e)
+            w.salvar_aceite(
+                Aceite(
+                    entrevista_id=e.id,
+                    tag=f"aceite/{e.id}",
+                    aceito_por="carla",
+                    aceito_em=AGORA,
+                    desfecho_sha256="0" * 64,
+                    requisitos=[],
+                    diagramas=[],
+                )
+            )
+
+    _, primeira, ciclo, *_ = ws.ler_texto("AGENTS.md").split("\n### ")
+
+    assert "- **Ciclo de:** ENT-0001, a entrevista anterior desta cadeia." in ciclo.splitlines()
+    assert ciclo.startswith("ENT-0002") and "Ciclo de" not in primeira
+
+
 @pytest.mark.parametrize(
     ("texto", "saneado"),
     [

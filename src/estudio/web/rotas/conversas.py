@@ -147,6 +147,21 @@ def nova(request: Request, projeto_id: ProjetoId, usuario: UsuarioDep, estudio: 
     return ir(_conversa(projeto_id, entrevista.id) + "#fala")
 
 
+@router.post("/entrevistas/{entrevista_id}/ciclos")
+def ciclo(
+    request: Request,
+    projeto_id: ProjetoId,
+    entrevista_id: EntrevistaId,
+    usuario: UsuarioDep,
+    estudio: EstudioDep,
+) -> Response:
+    exigir_projeto_livre(request, projeto_id)
+    f: NovaConversa = campos(request, NovaConversa)
+    entrevista = estudio.iniciar_conversa(usuario, projeto_id, f.intencao, ciclo_de=entrevista_id)
+    _responder(request, usuario, estudio, projeto_id, entrevista.id)
+    return ir(_conversa(projeto_id, entrevista.id) + "#fala")
+
+
 @router.post("/entrevistas/{entrevista_id}/conversa/iniciar")
 def iniciar(
     request: Request,

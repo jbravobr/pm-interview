@@ -21,7 +21,7 @@
 {%- endmacro %}
 
 {% block conteudo %}
-{{ ent.cabecalho(e, e.titulo, "Entrevista por chat") }}
+{{ ent.cabecalho(e, e.titulo, "Entrevista por chat", projeto) }}
 {{ etapas_entrevista(e.status) }}
 {{ abas_entrevista(projeto, e, "conversa") }}
 {{ ent.aviso_tarefa(tarefa_ativa) }}

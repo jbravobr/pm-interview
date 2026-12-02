@@ -471,6 +471,15 @@ _PASSOS_POR_PRIORIDADE: dict[str, Passo] = {
         "/aceitar",
         post=False,
     ),
+    "novo_ciclo": Passo(
+        "Abrir novo ciclo",
+        "Uma entrevista nova por chat, ligada a esta, para o que mudou ou faltou. O entrevistador já conhece os "
+        "requisitos aprovados; se um deles mudar, ele volta a rascunho e esta entrevista passa por novo aceite.",
+        "Cada resposta do entrevistador leva alguns segundos.",
+        "refresh-cw",
+        "#novo-ciclo",
+        post=False,
+    ),
     "reabrir": Passo(
         "Reabrir questionamento",
         "Volta ao questionamento para rever respostas antes do aceite.",
