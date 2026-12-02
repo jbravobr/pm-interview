@@ -17,9 +17,11 @@ Estender o app para que a área inicie uma entrevista por chat, só pela intenç
 - A simplificação vale para o fluxo de upload e para o chat.
 - Aceite entre entrevistas: 1.a. Rejeitar conta como participação.
 
+Fase atual: F6
+
 ## Estado
 
-F0 a F5 prontas, revisadas e commitadas (F5 até `fadc21c`). Última verificação: `uv run pytest -q` = 1132 passed, 95 deselected; ruff limpo; `verificar_telas --larguras 1440,390` 91/0. Nada enviado ao remoto. O `decisions.tsv` é a trilha completa; linhas `open` são pendências.
+F0 a F6 prontas, revisadas e commitadas (F6 em `57eabe2..3270330`, trilha no commit seguinte). Última verificação: `uv run pytest -q` = 1215 passed, 95 deselected (medido em `3270330`); ruff limpo; `verificar_telas --larguras 1440,390` 106/0 (subagente). Próxima fase: F7, só com autorização do usuário. Abertos da F6 para considerar na F7: prompts do chat nunca rodaram contra LLM real; análise sem as perguntas do entrevistador; GET da conversa que corta linha não confirmada; poll de 2 s relendo a auditoria. Adiados para depois da F6: login `sistema` não reservado em `participantes`; pergunta de fato reaberta / responder fora da rodada. Nada enviado ao remoto. O `decisions.tsv` é a trilha completa; linhas `open` são pendências.
 
 ## Fases restantes (cada uma só com autorização do usuário)
 
