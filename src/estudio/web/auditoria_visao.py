@@ -233,11 +233,8 @@ def _substituida(d: Mapping[str, object], e: EventoAuditoria) -> str:
 
 
 def _transicionar(d: Mapping[str, object], e: EventoAuditoria) -> str:
-    return f"De {_enum(StatusRequisito, d.get('de'))} para {_enum(StatusRequisito, d.get('para'))}"
-
-
-def _revisado(d: Mapping[str, object], e: EventoAuditoria) -> str:
-    return f"{_transicionar(d, e)} pela decisão {d.get('decisao_id', '—')}"
+    pela = f" pela decisão {d['decisao_id']}" if "decisao_id" in d else ""
+    return f"De {_enum(StatusRequisito, d.get('de'))} para {_enum(StatusRequisito, d.get('para'))}{pela}"
 
 
 def _confirmar(d: Mapping[str, object], e: EventoAuditoria) -> str:
@@ -366,7 +363,7 @@ RESUMOS: dict[str, Callable[[Mapping[str, object], EventoAuditoria], str]] = {
     "pergunta.rascunho": _rascunho,
     "decisao.substituida": _substituida,
     "requisito.transicionar": _transicionar,
-    "requisito.revisado": _revisado,
+    "requisito.revisado": _transicionar,
     ACAO_LLM: _llm,
     "config.alterar": _config_alterar,
     "config.testar_llm": _config_teste,

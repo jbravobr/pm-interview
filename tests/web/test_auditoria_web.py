@@ -147,6 +147,21 @@ def test_resumo_do_aceite_desfeito_e_dos_sem_dona():
     assert resumo(aceite) == "1 requisito aprovado · 1 sem entrevista dona, fora do aceite"
 
 
+def test_resumo_da_transicao_cita_a_decisao_que_a_causou():
+    def transicao(**detalhes):
+        quando = datetime(2026, 11, 29, 16, 0, tzinfo=UTC)
+        acao = "requisito.transicionar"
+        return EventoAuditoria(
+            ts=quando, usuario="dora", acao=acao, detalhes=detalhes, hash_anterior="0", hash="1"
+        )
+
+    automatica = transicao(evento="rejeitar", de="aprovado", para="rejeitado", decisao_id="DEC-0008")
+    manual = transicao(evento="rejeitar", de="rascunho", para="rejeitado")
+
+    assert resumo(automatica) == "De Aprovado para Rejeitado pela decisão DEC-0008"
+    assert resumo(manual) == "De Rascunho para Rejeitado"
+
+
 def test_filtro_invalido_vira_aviso_e_nao_erro(nav: Navegador, projeto):
     nav.entrar("ana")
     r = nav.get(BASE + "?desde=ontem&acao=DROP%20TABLE&entrevista=x")
