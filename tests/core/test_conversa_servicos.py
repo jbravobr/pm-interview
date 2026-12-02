@@ -8,7 +8,9 @@ from estudio.connectors import Conectores
 from estudio.connectors.fake import RastreadorFake, WikiFake
 from estudio.domain.models import (
     Enquadramento,
+    Fonte,
     Papel,
+    Requisito,
     Segmento,
     StatusConversa,
     StatusEntrevista,
@@ -19,7 +21,10 @@ from estudio.domain.models import (
 from estudio.domain.states import TransicaoInvalida
 from estudio.llm import ErroProvedor
 from estudio.llm.fake import LLMFake
+from estudio.pipeline.conversa import transcricao_da_conversa
+from estudio.pipeline.fontes import verificar_requisitos
 from estudio.servicos import AcessoNegado, Estudio
+from estudio.store.conversas import ConversaAdulterada
 from estudio.tarefas import FalhaTarefa, FilaTurnos, SituacaoTurno
 
 from .conftest import AGORA, renderizar_falso
@@ -205,3 +210,102 @@ def test_falha_do_turno_fica_visivel_ate_o_proximo_pedido():
     assert fila.submeter("p/ENT-0001", lambda: None)
     assert fila.aguardar("p/ENT-0001", 5) is None
     fila.encerrar()
+
+
+# ---------- a conversa suficiente vira transcrição e segue para a análise ----------
+
+FALAS = (
+    "O gerente PJ precisa aprovar a renovação em até dois dias úteis.",
+    "Sim, exato.",
+    "O limite renovado não pode passar do limite anterior.",
+)
+
+
+def _suficiente(estudio, usuario, pid) -> str:
+    ent = _elicitando(estudio, usuario, pid)
+    for texto in FALAS:
+        estudio.falar(usuario, pid, ent, texto)
+        estudio.responder_conversa(usuario, pid, ent)
+    estudio.encerrar_conversa(usuario, pid, ent)
+    return ent
+
+
+def test_transcricao_da_conversa_so_tem_as_falas_da_pessoa(estudio, ana, pid):
+    ent = _suficiente(estudio, ana, pid)
+    c = estudio.conversa(pid, ent)
+    t = transcricao_da_conversa(c, "TRN-0001", ent, "ana", AGORA)
+    assert t.formato == "chat" and t.pii_removidas == 1
+    assert [s.texto for s in t.segmentos] == [c.intencao, *FALAS]
+    assert {s.falante for s in t.segmentos} == {"Ana Souza"}
+    perguntas = [p.texto for p in c.turnos if isinstance(p, TurnoPergunta)]
+    assert perguntas and not any(p in s.texto for p in perguntas for s in t.segmentos)
+
+
+def test_fala_curta_e_pergunta_do_entrevistador_nao_viram_fonte(estudio, ana, pid):
+    ent = _suficiente(estudio, ana, pid)
+    c = estudio.conversa(pid, ent)
+    t = transcricao_da_conversa(c, "TRN-0001", ent, "ana", AGORA)
+    pergunta = next(p.texto for p in c.turnos if isinstance(p, TurnoPergunta))
+
+    def requisito(rid: str, trecho: str, segmento: int) -> Requisito:
+        return Requisito(
+            id=rid,
+            tipo="funcional",
+            titulo=f"Requisito {rid}",
+            descricao="x",
+            segmento="PJ",
+            produto="capital de giro",
+            ator="Gerente PJ",
+            criterios_aceite=["Dado x Quando y Então z"],
+            prioridade="must",
+            fontes=[Fonte(transcricao_id="TRN-0001", segmento=segmento, trecho=trecho)],
+        )
+
+    v = verificar_requisitos(
+        [
+            requisito("RF-0001", "Sim, exato.", 3),
+            requisito("RF-0002", pergunta, 2),
+            requisito("RF-0003", "precisa aprovar a renovação em até dois dias úteis", 2),
+        ],
+        [t],
+    )
+    assert [r.id for r in v.aceitos] == ["RF-0003"]
+    assert sorted(d.item_id for d in v.descartes) == ["RF-0001", "RF-0002"]
+
+
+def test_conversa_suficiente_vira_transcricao_e_a_entrevista_fica_analisada(estudio, ana, area, pid):
+    ent = _elicitando(estudio, ana, pid)
+    estudio.falar(area, pid, ent, "Bruno: o gerente PJ precisa aprovar a renovação em até dois dias úteis.")
+    estudio.responder_conversa(area, pid, ent)
+    for texto in FALAS[1:]:
+        estudio.falar(ana, pid, ent, texto)
+        estudio.responder_conversa(ana, pid, ent)
+    with pytest.raises(TransicaoInvalida, match="ainda não terminou"):
+        estudio.analisar_conversa(ana, pid, ent)
+    estudio.encerrar_conversa(ana, pid, ent)
+
+    analise = estudio.analisar_conversa(ana, pid, ent)
+    ws = estudio.workspace(pid)
+    entrevista = ws.ler_entrevista(ent)
+    assert entrevista.status is StatusEntrevista.ANALISADA
+    (trn,) = ws.listar_transcricoes(ent)
+    assert trn.formato == "chat" and entrevista.transcricoes == [trn.id]
+    assert {e.nome for e in entrevista.entrevistados} == {"Ana Souza", "Bruno Lima"}
+    assert analise.resultado.requisitos
+    assert all(f.transcricao_id == trn.id for r in analise.resultado.requisitos for f in r.fontes)
+    gravada = ws.ler_texto(f"entrevistas/{ent}/{trn.id}.md")
+    assert "Quem participa desse processo" not in gravada and "precisa aprovar a renovação" in gravada
+    (carga,) = estudio.auditoria(pid).consultar(acao="transcricao.carregar", entrevista_id=ent)
+    assert carga.detalhes["formato"] == "chat"
+
+
+def test_conversa_que_nao_confere_com_a_auditoria_nao_e_analisada(estudio, ana, pid):
+    ent = _suficiente(estudio, ana, pid)
+    arquivo = estudio.conversas.arquivo(pid, ent)
+    arquivo.write_bytes(arquivo.read_bytes().replace(b"dois dias", b"dez dias"))
+    head = estudio.workspace(pid).head()
+    with pytest.raises(ConversaAdulterada):
+        estudio.analisar_conversa(ana, pid, ent)
+    ws = estudio.workspace(pid)
+    assert ws.head() == head and ws.ler_entrevista(ent).status is StatusEntrevista.EM_ENTREVISTA
+    assert estudio.llm.chamadas.count("requisitos") == 0

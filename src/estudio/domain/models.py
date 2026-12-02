@@ -137,7 +137,7 @@ class Transcricao(Modelo):
     id: Id  # TRN-0001
     entrevista_id: Id
     nome_arquivo: str
-    formato: Literal["txt", "md", "vtt", "docx"]
+    formato: Literal["txt", "md", "vtt", "docx", "chat"]
     segmentos: list[SegmentoTranscricao]
     pii_removidas: int = Field(ge=0)
     carregada_por: str
@@ -390,6 +390,7 @@ class TurnoAbertura(Modelo):
     por: str
     nome: str
     texto: str = Field(min_length=1)
+    pii_removidas: int = Field(default=0, ge=0)
 
 
 class TurnoProposta(Modelo):
@@ -422,6 +423,7 @@ class TurnoFala(Modelo):
     por: str
     nome: str
     texto: str = Field(min_length=1)
+    pii_removidas: int = Field(default=0, ge=0)
 
 
 class TurnoIlustracao(Modelo):

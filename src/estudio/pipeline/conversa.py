@@ -15,7 +15,9 @@ from estudio.domain.models import (
     Entrevista,
     Papel,
     Projeto,
+    SegmentoTranscricao,
     StatusConversa,
+    Transcricao,
     Turno,
     TurnoAbertura,
     TurnoEncerramento,
@@ -183,3 +185,24 @@ def entrevistar(llm: LLM, c: Conversa, projeto: Projeto, *, dominio: str) -> Sai
     }
     prompt = carregar("entrevistar", dominio)
     return gerar_validado(llm, "entrevistar", prompt.texto, montar_usuario(contexto), SaidaEntrevistar)
+
+
+def transcricao_da_conversa(
+    c: Conversa, transcricao_id: str, entrevista_id: str, carregada_por: str, carregada_em: datetime
+) -> Transcricao:
+    """Só as falas da pessoa, uma por segmento. As do entrevistador ficam fora do índice de fontes: o LLM não cita
+    a si mesmo."""
+    falas = [t for t in c.turnos if isinstance(t, TurnoAbertura | TurnoFala)]
+    return Transcricao(
+        id=transcricao_id,
+        entrevista_id=entrevista_id,
+        nome_arquivo="conversa por chat",
+        formato="chat",
+        segmentos=[
+            SegmentoTranscricao(n=n, falante=t.nome, inicio=None, texto=" ".join(t.texto.split()))
+            for n, t in enumerate(falas, start=1)
+        ],
+        pii_removidas=sum(t.pii_removidas for t in falas),
+        carregada_por=carregada_por,
+        carregada_em=carregada_em,
+    )

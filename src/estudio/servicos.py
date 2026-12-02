@@ -51,6 +51,7 @@ from estudio.domain.models import (
     Transcricao,
     Turno,
     TurnoAbertura,
+    TurnoEncerramento,
     TurnoEnquadramento,
     TurnoFala,
     TurnoPergunta,
@@ -62,7 +63,14 @@ from estudio.domain.states import ENTREVISTA, ESPERA_O_ACEITE, REQUISITO, Transi
 from estudio.llm import LLM, ConfiguracaoLLM, ErroLLM, ErroProvedor, RespostaLLM, SaidaInvalida, criar_llm
 from estudio.pipeline import definitivos
 from estudio.pipeline.analisar import Analise, Diagrama, Numerador, Renderizador, consolidar, executar_tarefas
-from estudio.pipeline.conversa import Conversa, aplicar, conversa_de, enquadrar, entrevistar
+from estudio.pipeline.conversa import (
+    Conversa,
+    aplicar,
+    conversa_de,
+    enquadrar,
+    entrevistar,
+    transcricao_da_conversa,
+)
 from estudio.pipeline.desfecho import (
     Desfecho,
     Impressao,
@@ -103,7 +111,7 @@ from estudio.pipeline.questionamento import (
     responder,
     validar_alteracao,
 )
-from estudio.pipeline.redact import Redator, RedatorRegexBR, redigir_segmentos
+from estudio.pipeline.redact import Redacao, Redator, RedatorRegexBR, redigir_segmentos
 from estudio.progresso import notificar
 from estudio.prompts import ACEITE, TAREFAS, carregar
 from estudio.store.auditoria import (
@@ -957,11 +965,11 @@ class Estudio:
             self.conversas.acrescentar(ws, usuario.login, entrevista_id, turno)
         return c
 
-    def _redigido(self, texto: str) -> str:
-        redigido = self.redator.redigir(texto.strip()).texto
-        if not redigido:
+    def _redigir(self, texto: str) -> Redacao:
+        redacao = self.redator.redigir(texto.strip())
+        if not redacao.texto:
             raise ValueError("escreva a mensagem antes de enviar")
-        return redigido
+        return redacao
 
     def iniciar_conversa(
         self, usuario: Usuario, projeto_id: str, intencao: str, entrevista_id: str | None = None
@@ -969,7 +977,7 @@ class Estudio:
         """Abre a entrevista por chat só com a intenção. Sem `entrevista_id`, cria a entrevista com os dados do
         projeto, que o enquadramento confirmado troca. A intenção fica fora do Git, redigida."""
         _exigir(usuario, CRIAR)
-        texto = self._redigido(intencao)
+        intencao_redigida = self._redigir(intencao)
         ws = self.workspace(projeto_id)
         projeto = ws.ler_projeto()
         with ws.exclusivo():
@@ -990,7 +998,13 @@ class Estudio:
             else:
                 entrevista = ws.ler_entrevista(entrevista_id)
             novo = ENTREVISTA.disparar(entrevista.status, "conversar", usuario.papeis)
-            abertura = TurnoAbertura(ts=self.relogio(), por=usuario.login, nome=usuario.nome, texto=texto)
+            abertura = TurnoAbertura(
+                ts=self.relogio(),
+                por=usuario.login,
+                nome=usuario.nome,
+                texto=intencao_redigida.texto,
+                pii_removidas=intencao_redigida.total,
+            )
             aplicar(conversa_de(self.conversas.ler(ws.slug, entrevista.id)), abertura, usuario.papeis)
             entrevista = entrevista.model_copy(update={"status": novo})
             with ws.transacao(
@@ -1015,7 +1029,7 @@ class Estudio:
         enquadramento = Enquadramento.model_validate(
             {
                 **enquadramento.model_dump(),
-                **{c: self._redigido(getattr(enquadramento, c)) for c in ("titulo", "area", "produto")},
+                **{c: self._redigir(getattr(enquadramento, c)).texto for c in ("titulo", "area", "produto")},
             }
         )
         ws = self.workspace(projeto_id)
@@ -1040,8 +1054,13 @@ class Estudio:
 
     def falar(self, usuario: Usuario, projeto_id: str, entrevista_id: str, texto: str) -> Conversa:
         """Grava a fala da pessoa antes de chamar o entrevistador: num reinício, só a resposta dele se perde."""
+        redacao = self._redigir(texto)
         turno = TurnoFala(
-            ts=self.relogio(), por=usuario.login, nome=usuario.nome, texto=self._redigido(texto)
+            ts=self.relogio(),
+            por=usuario.login,
+            nome=usuario.nome,
+            texto=redacao.texto,
+            pii_removidas=redacao.total,
         )
         return self._turno(self.workspace(projeto_id), usuario, entrevista_id, turno)
 
@@ -1069,14 +1088,77 @@ class Estudio:
     # ---------- análise ----------
 
     def analisar_entrevista(self, usuario: Usuario, projeto_id: str, entrevista_id: str) -> Analise:
+        return self._analisar(usuario, self.workspace(projeto_id), entrevista_id, "analisar")
+
+    def encerrar_conversa(self, usuario: Usuario, projeto_id: str, entrevista_id: str) -> Conversa:
+        """A pessoa concorda com a proposta de encerrar do entrevistador: a conversa basta para a análise."""
+        turno = TurnoEncerramento(ts=self.relogio(), por=usuario.login)
+        return self._turno(self.workspace(projeto_id), usuario, entrevista_id, turno)
+
+    def analisar_conversa(self, usuario: Usuario, projeto_id: str, entrevista_id: str) -> Analise:
+        """A conversa suficiente vira a transcrição da entrevista, só com as falas da pessoa, e a análise segue como a
+        do upload. Recusa a conversa cujo arquivo não confere com os hashes da auditoria."""
         ws = self.workspace(projeto_id)
+        ENTREVISTA.disparar(ws.ler_entrevista(entrevista_id).status, "analisar_conversa", usuario.papeis)
+        with ws.exclusivo():
+            self.conversas.conferir(ws, entrevista_id)
+            c = conversa_de(self.conversas.ler(ws.slug, entrevista_id))
+            if c.status is not StatusConversa.SUFICIENTE:
+                raise TransicaoInvalida(
+                    "a conversa ainda não terminou: a análise começa quando você concorda em encerrar"
+                )
+            trn = transcricao_da_conversa(
+                c, ws.proximo_id("TRN"), entrevista_id, usuario.login, self.relogio()
+            )
+        return self._analisar(usuario, ws, entrevista_id, "analisar_conversa", trn)
+
+    def _com_transcricoes(
+        self, w: Workspace, usuario: Usuario, entrevista: Entrevista, novas: Sequence[Transcricao]
+    ) -> Entrevista:
+        """Grava as transcrições novas na entrevista, com quem fala nelas entre os entrevistados."""
+        nomes = {e.nome for e in entrevista.entrevistados}
+        falantes = [
+            f for f in dict.fromkeys(s.falante for t in novas for s in t.segmentos) if f and f not in nomes
+        ]
+        for t in novas:
+            if w.proximo_id("TRN") != t.id:
+                raise ProjetoMudou(f"{t.id} foi usado por outra operação durante a análise; nada foi gravado")
+            w.salvar_transcricao(t)
+            self._registrar(
+                w,
+                usuario,
+                "transcricao.carregar",
+                entrevista_id=entrevista.id,
+                alvo=t.id,
+                detalhes={
+                    "formato": t.formato,
+                    "segmentos": len(t.segmentos),
+                    "pii_removidas": t.pii_removidas,
+                },
+            )
+        return entrevista.model_copy(
+            update={
+                "transcricoes": [*entrevista.transcricoes, *(t.id for t in novas)],
+                "entrevistados": [*entrevista.entrevistados, *(Entrevistado(nome=f) for f in falantes)],
+            }
+        )
+
+    def _analisar(
+        self,
+        usuario: Usuario,
+        ws: Workspace,
+        entrevista_id: str,
+        evento: str,
+        da_conversa: Transcricao | None = None,
+    ) -> Analise:
         entrevista = ws.ler_entrevista(entrevista_id)
-        ENTREVISTA.disparar(entrevista.status, "analisar", usuario.papeis)
+        ENTREVISTA.disparar(entrevista.status, evento, usuario.papeis)
+        novas = [da_conversa] if da_conversa else []
         # Só decisão de pergunta desta entrevista sustenta requisito sem fonte: todo requisito novo é dela.
         perguntas = {p.id for p in ws.listar_perguntas(entrevista_id)}
         bruto = executar_tarefas(
             entrevista,
-            ws.listar_transcricoes(entrevista_id),
+            [*ws.listar_transcricoes(entrevista_id), *novas],
             self._llm_auditado(usuario, ws, entrevista_id),
             dominio=self.dominio,
             decisoes_validas=frozenset(d.id for d in ws.listar_decisoes() if d.pergunta_id in perguntas),
@@ -1100,9 +1182,12 @@ class Estudio:
             )
             if velhos_req or velhos_diag:
                 mensagem += f"; substitui {', '.join(sorted(velhos_req | velhos_diag))}"
+            if da_conversa:
+                mensagem += f"; a conversa vira {da_conversa.id}"
             with ws.transacao(usuario, mensagem) as w:
                 entrevista = w.ler_entrevista(entrevista_id)
-                novo = ENTREVISTA.disparar(entrevista.status, "analisar", usuario.papeis)
+                novo = ENTREVISTA.disparar(entrevista.status, evento, usuario.papeis)
+                entrevista = self._com_transcricoes(w, usuario, entrevista, novas)
                 for velho in velhos_req:
                     w.remover_requisito(velho)
                 for velho in velhos_diag:
