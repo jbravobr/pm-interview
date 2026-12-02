@@ -78,6 +78,9 @@ class Conversas:
     def arquivo(self, projeto_id: str, entrevista_id: str) -> Path:
         return self.raiz / projeto_id / f"{entrevista_id}.jsonl"
 
+    def _apagando(self, projeto_id: str, entrevista_id: str) -> Path:
+        return self.arquivo(projeto_id, entrevista_id).with_suffix(".apagando")
+
     def _registrados(self, ws: Workspace, entrevista_id: str) -> list[str]:
         try:
             eventos = log_do_projeto(ws, self._relogio).consultar(
@@ -94,6 +97,8 @@ class Conversas:
         return registrados
 
     def _visao(self, ws: Workspace, entrevista_id: str) -> _Visao:
+        if self._apagando(ws.slug, entrevista_id).exists():
+            return _Visao([])
         try:
             dados = self.arquivo(ws.slug, entrevista_id).read_bytes()
         except FileNotFoundError:
@@ -117,6 +122,13 @@ class Conversas:
         linha = _TURNO.dump_json(turno)
         alvo = self.arquivo(ws.slug, entrevista_id)
         with ws.exclusivo():
+            if self._apagando(ws.slug, entrevista_id).exists():
+                self.apagar(
+                    ws,
+                    usuario,
+                    entrevista_id,
+                    motivo="apagamento interrompido, concluído antes do turno novo",
+                )
             visao = self._visao(ws, entrevista_id)
             n = len(visao.linhas) + 1
             if visao.sobra:
@@ -157,19 +169,26 @@ class Conversas:
 
     def existe(self, ws: Workspace, entrevista_id: str) -> bool:
         with ws.exclusivo():
-            return self.arquivo(ws.slug, entrevista_id).exists() or bool(self._registrados(ws, entrevista_id))
+            return (
+                self.arquivo(ws.slug, entrevista_id).exists()
+                or self._apagando(ws.slug, entrevista_id).exists()
+                or bool(self._registrados(ws, entrevista_id))
+            )
 
     def apagar(self, ws: Workspace, usuario: str, entrevista_id: str, *, motivo: str) -> None:
         with ws.exclusivo():
-            if not self.existe(ws, entrevista_id):
-                return
-            turnos = len(self._registrados(ws, entrevista_id))
-            self.arquivo(ws.slug, entrevista_id).unlink(missing_ok=True)
-            log_do_projeto(ws, self._relogio).registrar(
-                usuario,
-                ACAO_APAGADA,
-                projeto=ws.slug,
-                entrevista_id=entrevista_id,
-                alvo=entrevista_id,
-                detalhes={"turnos": turnos, "motivo": motivo},
-            )
+            alvo, apagando = self.arquivo(ws.slug, entrevista_id), self._apagando(ws.slug, entrevista_id)
+            registrados = self._registrados(ws, entrevista_id)
+            havia = alvo.exists()
+            if havia:
+                alvo.replace(apagando)
+            if havia or registrados:
+                log_do_projeto(ws, self._relogio).registrar(
+                    usuario,
+                    ACAO_APAGADA,
+                    projeto=ws.slug,
+                    entrevista_id=entrevista_id,
+                    alvo=entrevista_id,
+                    detalhes={"turnos": len(registrados), "motivo": motivo},
+                )
+            apagando.unlink(missing_ok=True)

@@ -3,7 +3,7 @@ import threading
 import pytest
 
 from estudio.domain.models import TurnoAbertura
-from estudio.store.auditoria import log_do_projeto
+from estudio.store.auditoria import LogAuditoria, log_do_projeto
 from estudio.store.conversas import (
     _TURNO,
     ACAO_APAGADA,
@@ -74,6 +74,33 @@ def test_arquivo_apagado_ou_truncado_fora_do_estudio_nao_recomeca_a_conversa(ws,
         conversas.acrescentar(ws, "ana", "ENT-0001", fala("Fala depois do estrago."))
     with pytest.raises(ConversaAdulterada):
         conversas.ler(ws, "ENT-0001")
+
+
+def test_apagar_interrompido_fica_pendente_na_leitura_e_a_escrita_conclui(ws, conversas, monkeypatch):
+    conversas.acrescentar(ws, "ana", "ENT-0001", fala("Conversa que vai embora."))
+    original = LogAuditoria.registrar
+
+    def cai(self, usuario, acao, **kw):
+        if acao == ACAO_APAGADA:
+            raise OSError("queda depois de renomear")
+        return original(self, usuario, acao, **kw)
+
+    monkeypatch.setattr(LogAuditoria, "registrar", cai)
+    with pytest.raises(OSError):
+        conversas.apagar(ws, "sistema", "ENT-0001", motivo="expirou")
+    monkeypatch.undo()
+
+    pasta = conversas.arquivo(ws.slug, "ENT-0001").parent
+    no_disco = {p.name: p.read_bytes() for p in pasta.iterdir()}
+    assert list(no_disco) == ["ENT-0001.apagando"]
+    assert conversas.ler(ws, "ENT-0001") == [] and conversas.existe(ws, "ENT-0001")
+    assert {p.name: p.read_bytes() for p in pasta.iterdir()} == no_disco
+
+    conversas.acrescentar(ws, "ana", "ENT-0001", fala("Conversa nova, do zero."))
+    (apagada,) = log_do_projeto(ws).consultar(acao=ACAO_APAGADA)
+    assert apagada.detalhes["turnos"] == 1
+    assert [p.name for p in pasta.iterdir()] == ["ENT-0001.jsonl"]
+    assert [t.texto for t in conversas.ler(ws, "ENT-0001")] == ["Conversa nova, do zero."]
 
 
 def test_duas_abas_ao_mesmo_tempo_nao_se_sobrescrevem(ws, conversas):

@@ -11,6 +11,7 @@ from estudio.domain.states import TransicaoInvalida
 from estudio.llm.fake import LLMFake
 from estudio.pipeline.conversa import TurnoForaDeOrdem
 from estudio.servicos import PRAZO_CONVERSA, ConversaSemLeitura, Estudio
+from estudio.store.auditoria import LogAuditoria
 from estudio.store.conversas import ACAO_APAGADA, ConversaIlegivel, Conversas
 
 from .conftest import AGORA, renderizar_falso
@@ -163,29 +164,59 @@ def test_projeto_que_nao_abre_nao_para_a_expiracao_dos_outros(estudio, ana, pid,
     assert estudio.expirar_conversas() == [(outro, de_outro)]
 
 
-def test_arquivo_que_nao_se_apaga_adia_a_expiracao_para_a_proxima_volta(
-    estudio, ana, pid, relogio, monkeypatch
+def _cair_uma_vez(monkeypatch, onde: str, arquivo: Path) -> None:
+    armado = [True]
+
+    def disparar() -> None:
+        armado[0] = False
+        raise PermissionError(32, f"queda ao {onde}")
+
+    if onde == "registrar":
+        original = LogAuditoria.registrar
+
+        def registrar(self, usuario, acao, **kw):
+            if armado[0] and acao == ACAO_APAGADA:
+                disparar()
+            return original(self, usuario, acao, **kw)
+
+        monkeypatch.setattr(LogAuditoria, "registrar", registrar)
+        return
+    metodo = "replace" if onde == "renomear" else "unlink"
+    original = getattr(Path, metodo)
+    alvo = arquivo if onde == "renomear" else arquivo.with_suffix(".apagando")
+
+    def preso(self, *a, **kw):
+        if armado[0] and self == alvo:
+            disparar()
+        return original(self, *a, **kw)
+
+    monkeypatch.setattr(Path, metodo, preso)
+
+
+@pytest.mark.parametrize("onde", ["renomear", "registrar", "apagar"])
+def test_apagar_interrompido_fica_pendente_e_a_expiracao_conclui_na_volta_seguinte(
+    estudio, ana, pid, relogio, monkeypatch, onde
 ):
     ent = _em_entrevista(estudio, ana, pid)
     arquivo = estudio.conversas.arquivo(pid, ent)
-    apagar = Path.unlink
-
-    def preso(self, missing_ok=False):
-        if self == arquivo:
-            raise PermissionError(32, "o arquivo está aberto em outro processo")
-        return apagar(self, missing_ok=missing_ok)
-
-    monkeypatch.setattr(Path, "unlink", preso)
+    _cair_uma_vez(monkeypatch, onde, arquivo)
     relogio.agora = AGORA + 2 * PRAZO_CONVERSA
     assert estudio.expirar_conversas() == []
     ws = estudio.workspace(pid)
-    assert ws.ler_entrevista(ent).status is StatusEntrevista.EM_ENTREVISTA and arquivo.is_file()
-    assert estudio.auditoria(pid).consultar(acao=ACAO_APAGADA) == []
+    assert ws.ler_entrevista(ent).status is StatusEntrevista.EM_ENTREVISTA
 
-    monkeypatch.setattr(Path, "unlink", apagar)
+    no_disco = {p.name: p.read_bytes() for p in arquivo.parent.iterdir()}
+    estudio.conversa(pid, ent)
+    assert not isinstance(
+        next(a for a in estudio.conversas_em_andamento(pid) if a.entrevista.id == ent), ConversaSemLeitura
+    )
+    assert {p.name: p.read_bytes() for p in arquivo.parent.iterdir()} == no_disco
+
     assert estudio.expirar_conversas() == [(pid, ent)]
-    assert ws.ler_entrevista(ent).status is StatusEntrevista.CRIADA and not arquivo.exists()
-    assert len(estudio.auditoria(pid).consultar(acao=ACAO_APAGADA)) == 1
+    assert ws.ler_entrevista(ent).status is StatusEntrevista.CRIADA
+    assert list(arquivo.parent.iterdir()) == []
+    (apagada,) = estudio.auditoria(pid).consultar(acao=ACAO_APAGADA)
+    assert apagada.detalhes == {"turnos": 4, "motivo": "expirou"}
 
 
 def test_abrir_conversa_numa_entrevista_criada_com_conversa_orfa_limpa_e_registra(estudio, ana, pid):
