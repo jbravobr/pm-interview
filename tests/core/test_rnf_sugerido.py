@@ -17,7 +17,7 @@ from estudio.domain.models import (
 from estudio.llm import RespostaLLM, SaidaInvalida, gerar_validado
 from estudio.llm.fake import LLMFake
 from estudio.pipeline.analisar import MAX_SUGESTOES, PREFIXO_SUGERIDA, analisar, executar_tarefas
-from estudio.pipeline.impacto import Alteracao, avaliar_impacto
+from estudio.pipeline.impacto import Alteracao, avaliar_impacto, descendentes
 from estudio.pipeline.questionamento import ADOTAR, NAO_ADOTAR, PerguntaPendente, fronteira
 from estudio.pipeline.tarefas import SaidaSugerirRNF
 from estudio.prompts import montar_usuario
@@ -378,6 +378,40 @@ def test_decisao_de_outra_entrevista_sobre_o_rnf_adotado_devolve_a_dona_aceita(e
     assert ws.ler_requisito(rnf.id).status is StatusRequisito.RASCUNHO
     assert ws.ler_entrevista(ent1).status is StatusEntrevista.ENTENDIMENTO_CONFIRMADO
     assert rnf.id in {r.id for r in estudio.requisitos_da_entrevista(ws, ws.ler_entrevista(ent1))}
+
+
+def _folha_acima_das_sugeridas(ws, ent, sugeridas):
+    todas = ws.listar_perguntas(ent)
+    return next(
+        p
+        for p in todas
+        if not p.rnf_sugerido
+        and p.status is StatusPergunta.RESPONDIDA
+        and {d.id for d in descendentes(todas, p.id)} == set(sugeridas)
+    )
+
+
+def _devolvida_com_ajuste_no_adotado(estudio, ana, area, aprovador):
+    projeto, ent, ws, sugeridas = _ate_as_sugeridas(estudio, ana, area)
+    estudio.responder_perguntas(area, projeto, ent, dict(zip(sugeridas, ["sim", "2"], strict=True)))
+    (rnf,) = [r for r in ws.listar_requisitos() if ws.ler_pergunta(sugeridas[0]).decisao_id in r.decisoes]
+    rejeitar_conflitos(estudio, area, projeto, ent)
+    estudio.confirmar_entendimento(area, projeto, ent)
+    dev = estudio.devolver(aprovador, projeto, ent, "O prazo do registro precisa ser de 5 anos.", [rnf.id])
+    return projeto, ent, ws, sugeridas, rnf, dev.id
+
+
+def test_readocao_no_mesmo_lote_da_devolucao_parte_do_rnf_que_a_devolucao_mudou(
+    estudio, ana, area, aprovador
+):
+    projeto, ent, ws, (s1, s2), rnf, dev = _devolvida_com_ajuste_no_adotado(estudio, ana, area, aprovador)
+    folha = _folha_acima_das_sugeridas(ws, ent, [s1, s2])
+    estudio.alterar_resposta(area, projeto, folha.id, "A área mudou de ideia aqui.", "Mudou.")
+    assert {dev, s1} <= {p.id for p in fronteira(ws.listar_perguntas(ent))}
+
+    estudio.responder_perguntas(area, projeto, ent, {dev: "Guardar o registro por 5 anos.", s1: "sim"})
+
+    assert ws.ler_pergunta(dev).decisao_id in ws.ler_requisito(rnf.id).decisoes
 
 
 def test_alterar_de_adotar_para_nao_adotar_rejeita_o_rnf_aprovado(estudio, ana, area, aprovador):

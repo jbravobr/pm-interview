@@ -1682,7 +1682,11 @@ class Estudio:
         numerar: Numerador,
     ) -> list[tuple[str, str, str, str]]:
         atual = next(
-            (r for r in ws.listar_requisitos() if substituida is not None and substituida.id in r.decisoes),
+            (
+                r
+                for r in (itens.get(q.id, q) for q in ws.listar_requisitos())
+                if substituida is not None and substituida.id in r.decisoes
+            ),
             None,
         )
         rnf, eventos = materializar_rnf(
