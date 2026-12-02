@@ -2200,7 +2200,6 @@ class Estudio:
 
     @staticmethod
     def _origens(ws: Workspace) -> tuple[dict[str, str], dict[str, str], dict[str, str]]:
-        """Entrevista de cada transcrição e de cada decisão (pela pergunta), para `entrevista_dona`."""
         perguntas = ws.listar_perguntas()
         da_pergunta = {p.id: p.entrevista_id for p in perguntas}
         sugeriu = {p.id for p in perguntas if p.rnf_sugerido}
