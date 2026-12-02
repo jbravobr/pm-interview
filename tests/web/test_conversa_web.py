@@ -6,6 +6,7 @@ from contextlib import ExitStack
 from datetime import UTC, datetime, timedelta
 from html import unescape
 
+import pytest
 from fastapi.testclient import TestClient
 
 from estudio.connectors import ConfiguracaoConectores
@@ -718,3 +719,39 @@ def test_pagina_le_o_turno_antes_da_conversa_e_nao_acusa_falta_de_resposta(nav: 
     assert app.state.conversas.estado("credito-pj/ENT-0001").situacao is SituacaoTurno.CONCLUIDO
     assert "O entrevistador não respondeu" not in html and "data-esperando" in html
     assert "O entrevistador não respondeu" not in unescape(nav.get(CONVERSA).text)
+
+
+@pytest.mark.parametrize("falha_no_diagrama", [False, True])
+def test_falha_da_resposta_encoberta_pelo_diagrama_nao_vira_reinicio(nav: Navegador, app, falha_no_diagrama):
+    nav.entrar("ana")
+    _ate_elicitar(nav, app)
+    estudio = app.state.estudio
+    estudio.llm = _Fora(estudio.llm, ("entrevistar", "ilustrar") if falha_no_diagrama else ("entrevistar",))
+    assert _na_conversa(nav, "falas", {"texto": FALAS[0]}).status_code == 303
+    _esperar(app)
+    html = unescape(nav.get(CONVERSA).text)
+    assert "O entrevistador não respondeu: Falha no modelo de linguagem" in html
+    assert _na_conversa(nav, "ilustrar", pagina=html).status_code == 303
+    _esperar(app)
+    html = unescape(nav.get(CONVERSA).text)
+    assert "O servidor pode ter reiniciado" not in html
+    assert "O entrevistador não respondeu. A resposta não chegou; peça de novo." in html
+    assert f'action="{CONVERSA}/responder"' in html
+    assert ("O diagrama pedido não chegou: Falha no modelo de linguagem" in html) is falha_no_diagrama
+
+
+def test_fala_sem_resposta_depois_do_reinicio_avisa_o_reinicio(nav: Navegador, app, tmp_path):
+    nav.entrar("ana")
+    _ate_elicitar(nav, app)
+    ana = Usuario(login="ana", nome="Ana Souza", papeis=frozenset({Papel.AREA}))
+    app.state.estudio.falar(ana, "credito-pj", "ENT-0001", FALAS[0])
+    reiniciado = criar_app(
+        ConfiguracaoWeb(_env_file=None, dados=tmp_path, modo_dev=True),
+        llm=ConfiguracaoLLM(provedor="fake"),
+        conectores=ConfiguracaoConectores(_env_file=None, fontes=["fake"], rastreador="fake", wiki="fake"),
+    )
+    nav = Navegador(TestClient(reiniciado))
+    nav.entrar("ana")
+    html = unescape(nav.get(CONVERSA).text)
+    aviso = "O entrevistador não respondeu. O servidor pode ter reiniciado; a sua mensagem ficou gravada."
+    assert aviso in html

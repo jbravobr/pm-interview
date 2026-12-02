@@ -58,15 +58,17 @@ class Situacao(StrEnum):
 class Vez:
     situacao: Situacao
     versao: str
+    ultimo: UltimoTurno | None
     falhou: UltimoTurno | None = None
 
 
 def _vez(estado: UltimoTurno | None, c: Conversa) -> Vez:
     versao = f"{c.versao}:{estado.situacao.value if estado else ''}"
     if estado is not None and estado.ativo:
-        return Vez(Situacao.OCUPADO, versao)
+        return Vez(Situacao.OCUPADO, versao, estado)
     falhou = estado is not None and estado.situacao is SituacaoTurno.FALHOU and estado.versao == c.versao
-    return Vez(Situacao.SEM_RESPOSTA if c.aguardando else Situacao.LIVRE, versao, estado if falhou else None)
+    situacao = Situacao.SEM_RESPOSTA if c.aguardando else Situacao.LIVRE
+    return Vez(situacao, versao, estado, estado if falhou else None)
 
 
 def expirar(app: FastAPI) -> None:

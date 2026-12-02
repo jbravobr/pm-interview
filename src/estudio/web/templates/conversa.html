@@ -80,7 +80,7 @@
       <p class="fala-esperando" role="status">{{ ic("loader-circle", "girando") }}O entrevistador está escrevendo. A resposta aparece aqui sozinha.</p>
       {% elif vez.situacao.value == "sem_resposta" %}
       <div class="aviso aviso-alerta" role="status">{{ ic("triangle-alert") }}<div>
-        <p>O entrevistador não respondeu{% if vez.falhou and vez.falhou.pedido.value == "resposta" %}: {{ vez.falhou.falha.titulo }}. {{ vez.falhou.falha.detalhe }}{% else %}. O servidor pode ter reiniciado; a sua mensagem ficou gravada.{% endif %}</p>
+        <p>O entrevistador não respondeu{% if vez.falhou and vez.falhou.pedido.value == "resposta" %}: {{ vez.falhou.falha.titulo }}. {{ vez.falhou.falha.detalhe }}{% elif vez.ultimo %}. A resposta não chegou; peça de novo.{% else %}. O servidor pode ter reiniciado; a sua mensagem ficou gravada.{% endif %}</p>
         {% if pode_pedir %}
         <form method="post" action="{{ conversa }}/responder">{{ csrf_input(csrf) }}<input type="hidden" name="versao" value="{{ c.versao }}"><button class="botao pequeno" type="submit">{{ ic("refresh-cw") }}Pedir a resposta de novo</button></form>
         {% endif %}
