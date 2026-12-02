@@ -1,13 +1,13 @@
 from __future__ import annotations
 
 import threading
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from html import unescape
 
 from fastapi.testclient import TestClient
 
 from estudio.connectors import ConfiguracaoConectores
-from estudio.domain.models import Papel, Segmento, StatusEntrevista, Usuario
+from estudio.domain.models import Papel, Segmento, StatusEntrevista, TurnoFala, Usuario
 from estudio.llm import ConfiguracaoLLM, ErroProvedor
 from estudio.servicos import Arquivo
 from estudio.store.conversas import Conversas
@@ -228,6 +228,24 @@ def test_conversa_ilegivel_nao_derruba_a_pagina_do_projeto_nem_a_da_conversa(nav
         html = unescape(conversa.text)
         assert "Conversa ilegível" in html and "não casa com a auditoria" in html
         assert 'name="texto"' not in html and f'action="{CONVERSA}/ilustrar"' not in html
+
+
+def test_turno_gravado_fora_do_fluxo_mostra_ilegivel_e_o_admin_descarta(nav: Navegador, app):
+    nav.entrar("ana")
+    _projeto(nav)
+    assert (
+        nav.post(f"{BASE}/conversas", data={"intencao": INTENCAO}, follow_redirects=False).status_code == 303
+    )
+    _esperar(app)
+    estudio = app.state.estudio
+    fora = TurnoFala(ts=datetime.now(UTC), por="ana", nome="Ana Souza", texto="Fala antes do enquadramento.")
+    estudio.conversas.acrescentar(estudio.workspace("credito-pj"), "ana", "ENT-0001", fora)
+
+    assert nav.get(BASE).status_code == 200
+    conversa = nav.get(CONVERSA)
+    assert conversa.status_code == 200 and "Conversa ilegível" in unescape(conversa.text)
+    nav.entrar("admin")
+    assert f'action="{CONVERSA}/descartar"' in nav.get(CONVERSA).text
 
 
 def test_auditoria_que_nao_se_le_deixa_a_conversa_ilegivel_sem_derrubar_as_paginas(nav: Navegador, app):

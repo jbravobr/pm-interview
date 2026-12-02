@@ -116,7 +116,10 @@ def exigir_ilustravel(c: Conversa) -> None:
 
 def _seguir(c: Conversa, turno: Turno) -> Conversa:
     evento = _EVENTO.get(type(turno))
-    status = CONVERSA.destino(c.status, evento) if evento else c.status
+    try:
+        status = CONVERSA.destino(c.status, evento) if evento else c.status
+    except TransicaoInvalida as e:
+        raise TurnoForaDeOrdem(str(e)) from e
     match turno:
         case TurnoAbertura():
             _exigir(not c.turnos, "a conversa já foi aberta")

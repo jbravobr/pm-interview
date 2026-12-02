@@ -6,12 +6,12 @@ import pytest
 
 from estudio.connectors import Conectores
 from estudio.connectors.fake import RastreadorFake, WikiFake
-from estudio.domain.models import Segmento, StatusConversa, StatusEntrevista, TurnoAbertura
+from estudio.domain.models import Segmento, StatusConversa, StatusEntrevista, TurnoAbertura, TurnoFala
 from estudio.domain.states import TransicaoInvalida
 from estudio.llm.fake import LLMFake
 from estudio.pipeline.conversa import TurnoForaDeOrdem
 from estudio.servicos import PRAZO_CONVERSA, ConversaSemLeitura, Estudio
-from estudio.store.conversas import ACAO_APAGADA, Conversas
+from estudio.store.conversas import ACAO_APAGADA, ConversaIlegivel, Conversas
 
 from .conftest import AGORA, renderizar_falso
 from .test_conversa_servicos import ENQ, INTENCAO
@@ -132,6 +132,22 @@ def test_conversa_ilegivel_aparece_na_lista_e_nao_para_a_expiracao_das_outras(es
     relogio.agora = AGORA + 2 * PRAZO_CONVERSA
     assert sorted(estudio.expirar_conversas()) == sorted([(pid, vizinha), (outro, de_outro)])
     assert estudio.workspace(pid).ler_entrevista(ruim).status is StatusEntrevista.EM_ENTREVISTA
+
+
+def test_turnos_gravados_fora_do_fluxo_deixam_a_conversa_ilegivel_e_a_expiracao_segue(
+    estudio, ana, pid, relogio
+):
+    ruim = estudio.iniciar_conversa(ana, pid, INTENCAO).id
+    vizinha = _em_entrevista(estudio, ana, pid)
+    fora = TurnoFala(ts=AGORA, por="ana", nome="Ana Souza", texto="Fala gravada antes do enquadramento.")
+    estudio.conversas.acrescentar(estudio.workspace(pid), "ana", ruim, fora)
+
+    with pytest.raises(ConversaIlegivel, match="fora de ordem"):
+        estudio.conversa(pid, ruim)
+    ilegivel = next(a for a in estudio.conversas_em_andamento(pid) if a.entrevista.id == ruim)
+    assert isinstance(ilegivel, ConversaSemLeitura) and "falar" in ilegivel.motivo
+    relogio.agora = AGORA + 2 * PRAZO_CONVERSA
+    assert estudio.expirar_conversas() == [(pid, vizinha)]
 
 
 def test_projeto_que_nao_abre_nao_para_a_expiracao_dos_outros(estudio, ana, pid, relogio):
