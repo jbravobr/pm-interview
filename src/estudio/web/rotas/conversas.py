@@ -61,8 +61,7 @@ class Vez:
     falhou: UltimoTurno | None = None
 
 
-def _vez(request: Request, c: Conversa, projeto_id: str, entrevista_id: str) -> Vez:
-    estado = request.app.state.conversas.estado(_chave(projeto_id, entrevista_id))
+def _vez(estado: UltimoTurno | None, c: Conversa) -> Vez:
     versao = f"{c.versao}:{estado.situacao.value if estado else ''}"
     if estado is not None and estado.ativo:
         return Vez(Situacao.OCUPADO, versao)
@@ -167,11 +166,12 @@ def conversa(
 ) -> Response:
     ws = estudio.workspace(projeto_id)
     ent = ws.ler_entrevista(entrevista_id)
+    turno = request.app.state.conversas.estado(_chave(projeto_id, entrevista_id))
     try:
         c, ilegivel = estudio.conversa(projeto_id, entrevista_id), None
     except ConversaIlegivel as e:
         c, ilegivel = Conversa(), str(e)
-    vez = _vez(request, c, projeto_id, entrevista_id)
+    vez = _vez(turno, c)
     if formato == "json":
         return JSONResponse({"versao": vez.versao, "esperando": vez.situacao is Situacao.OCUPADO})
     eventos = CONVERSA.eventos(c.status, usuario.papeis)

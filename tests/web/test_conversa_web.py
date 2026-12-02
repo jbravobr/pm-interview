@@ -688,3 +688,33 @@ def test_expiracao_limpa_o_estado_do_turno_da_conversa(tmp_path, monkeypatch):
         assert all(voltas.acquire(timeout=10) for _ in range(3))
         assert estudio.workspace("credito-pj").ler_entrevista("ENT-0001").status is StatusEntrevista.CRIADA
         assert app.state.conversas.estado("credito-pj/ENT-0001") is None
+
+
+def test_pagina_le_o_turno_antes_da_conversa_e_nao_acusa_falta_de_resposta(nav: Navegador, app, monkeypatch):
+    nav.entrar("ana")
+    _ate_elicitar(nav, app)
+    estudio = app.state.estudio
+    porta = threading.Event()
+    responder = estudio.responder_conversa
+
+    def segurar(*a, **kw):
+        porta.wait(10)
+        return responder(*a, **kw)
+
+    monkeypatch.setattr(estudio, "responder_conversa", segurar)
+    assert _na_conversa(nav, "falas", {"texto": FALAS[0]}).status_code == 303
+    ler = type(estudio).conversa
+
+    def ler_e_deixar_o_turno_terminar(self, projeto_id, entrevista_id):
+        c = ler(self, projeto_id, entrevista_id)
+        if not porta.is_set():
+            porta.set()
+            _esperar(app)
+        return c
+
+    monkeypatch.setattr(type(estudio), "conversa", ler_e_deixar_o_turno_terminar)
+    html = unescape(nav.get(CONVERSA).text)
+    monkeypatch.undo()
+    assert app.state.conversas.estado("credito-pj/ENT-0001").situacao is SituacaoTurno.CONCLUIDO
+    assert "O entrevistador não respondeu" not in html and "data-esperando" in html
+    assert "O entrevistador não respondeu" not in unescape(nav.get(CONVERSA).text)
