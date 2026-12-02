@@ -27,6 +27,7 @@ from estudio.servicos import Arquivo, ConfirmacaoBloqueada, Estudio
 from .conftest import rejeitar_conflitos, renderizar_falso
 from .test_alteracao import Relogio
 from .test_analisar import _entrevista_e_transcricao
+from .test_conversa_servicos import ENQ, FALAS, INTENCAO
 from .test_servicos import SAMPLES, FonteDocs, Rastreador, WikiFalsa
 
 SUGESTAO = {
@@ -356,3 +357,84 @@ def test_alterar_de_nao_adotar_para_adotar_e_de_volta(estudio, ana, area, aprova
     de_novo = estudio.alterar_resposta(area, projeto, s1, "sim", "A área voltou atrás.").decisao.id
     (outro,) = [r for r in ws.listar_requisitos() if r.id not in {*antes, rnf.id}]
     assert (outro.status, outro.decisoes) == (StatusRequisito.RASCUNHO, [de_novo]), "o rejeitado não volta"
+
+
+def rnf_sem_decisao(ws) -> list[str]:
+    """RNF que não vem da transcrição nem de uma decisão gravada: o que nunca pode existir."""
+    decisoes = {d.id for d in ws.listar_decisoes()}
+    return [
+        r.id
+        for r in ws.listar_requisitos()
+        if r.tipo is TipoRequisito.NAO_FUNCIONAL and not r.fontes and not decisoes & set(r.decisoes)
+    ]
+
+
+def _por_upload(estudio, ana, projeto):
+    ent = estudio.criar_entrevista(
+        ana,
+        projeto,
+        titulo="Renovação",
+        area="Crédito PJ",
+        entrevistados=["Fábio"],
+        produto="capital de giro",
+        segmento="PJ",
+        data="2026-11-20",
+    ).id
+    yield ent
+    conteudo = (SAMPLES / "a-capital-giro-pj.txt").read_bytes()
+    estudio.carregar_transcricoes(ana, projeto, ent, [Arquivo("a.txt", conteudo)])
+    yield ent
+    estudio.analisar_entrevista(ana, projeto, ent)
+    yield ent
+
+
+def _por_chat(estudio, ana, projeto):
+    ent = estudio.iniciar_conversa(ana, projeto, INTENCAO).id
+    yield ent
+    estudio.responder_conversa(ana, projeto, ent)
+    estudio.confirmar_enquadramento(ana, projeto, ent, ENQ)
+    for texto in ("", *FALAS):
+        if texto:
+            estudio.falar(ana, projeto, ent, texto)
+        estudio.responder_conversa(ana, projeto, ent)
+        yield ent
+    estudio.encerrar_conversa(ana, projeto, ent)
+    estudio.analisar_conversa(ana, projeto, ent)
+    yield ent
+
+
+@pytest.mark.parametrize("ate_analisada", [_por_upload, _por_chat])
+def test_ponta_a_ponta_nenhum_rnf_sem_decisao_e_o_adotado_vai_para_o_agents(
+    estudio, ana, area, aprovador, ate_analisada
+):
+    projeto = estudio.criar_projeto(
+        ana, nome="Crédito PJ", descricao="Testes.", segmento="PJ", produtos=["capital de giro"]
+    ).id
+    ws = estudio.workspace(projeto)
+    for ent in ate_analisada(estudio, ana, projeto):
+        assert rnf_sem_decisao(ws) == []
+    assert ws.ler_entrevista(ent).status is StatusEntrevista.ANALISADA
+    assert all(r.fontes for r in ws.listar_requisitos()), "a análise não cria RNF sugerido"
+    estudio.iniciar_questionamento(area, projeto, ent)
+    while abertas := fronteira(ws.listar_perguntas(ent)):
+        sugeridas = [p.id for p in abertas if p.rnf_sugerido]
+        assert sugeridas in ([], [p.id for p in abertas]), "as sugeridas saem sozinhas, na última rodada"
+        respostas = (
+            dict(zip(sugeridas, ["sim", "2"], strict=True)) if sugeridas else {p.id: "sim" for p in abertas}
+        )
+        estudio.responder_perguntas(area, projeto, ent, respostas)
+        assert rnf_sem_decisao(ws) == []
+    adotada, recusada = (ws.ler_pergunta(s) for s in sugeridas)
+    (rnf,) = [r for r in ws.listar_requisitos() if not r.fontes]
+    assert rnf.decisoes == [adotada.decisao_id] and rnf.categoria_rnf == adotada.rnf_sugerido.categoria_rnf
+    rejeitar_conflitos(estudio, area, projeto, ent)
+    estudio.confirmar_entendimento(area, projeto, ent)
+    assert rnf_sem_decisao(ws) == []
+
+    aceite = estudio.aceitar(aprovador, projeto, ent)
+
+    assert rnf_sem_decisao(ws) == []
+    assert rnf.id in aceite.aprovados and ws.ler_requisito(rnf.id).status is StatusRequisito.APROVADO
+    assert ws.ler_decisao(recusada.decisao_id).decisao == NAO_ADOTAR
+    pronto = ws.ler_texto("AGENTS.md").split("## Pronto para desenvolvimento", 1)[1].split("\n## ", 1)[0]
+    assert f"[{rnf.id}](requisitos/{rnf.id}.md)" in pronto
