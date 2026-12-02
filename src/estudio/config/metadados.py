@@ -67,6 +67,7 @@ TAREFAS_LLM: dict[str, str] = {
     "workflows": "Workflows de estados",
     "jornadas": "Jornadas do cliente",
     "perguntas": "Perguntas para a área",
+    "sugerir_rnf": "Sugerir RNF para a área decidir",
     "glossario": "Glossário",
     "incorporar_resposta": "Incorporar resposta da área",
     "resolver_fato": "Resolver fato nas fontes",

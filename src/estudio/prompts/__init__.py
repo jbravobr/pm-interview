@@ -33,6 +33,7 @@ _COM_ARQUIVO = (
     "workflows",
     "jornadas",
     "perguntas",
+    "sugerir_rnf",
     "glossario",
     "incorporar_resposta",
     "resolver_fato",

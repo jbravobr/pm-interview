@@ -12,7 +12,7 @@ import time
 import unicodedata
 from collections.abc import Callable
 
-from estudio.domain.models import UsoLLM
+from estudio.domain.models import CategoriaRNF, UsoLLM
 from estudio.llm.porta import LLMInfo, RespostaLLM
 from estudio.prompts import Linha, ler_usuario
 
@@ -360,6 +360,33 @@ def _perguntas(ctx: dict, linhas: list[Linha]) -> dict:
     return {"perguntas": perguntas}
 
 
+def _sugerir_rnf(ctx: dict, linhas: list[Linha]) -> dict:
+    """Até duas categorias que nenhum requisito, vigente ou recusa cobre, motivadas pelo primeiro funcional."""
+    requisitos = ctx.get("requisitos", [])
+    cobertas = {
+        r.get("categoria_rnf") for r in [*requisitos, *ctx.get("rnf_vigentes", []), *ctx.get("recusadas", [])]
+    }
+    rf = [r["id"] for r in requisitos if r["tipo"] == "funcional"][:1]
+    produto = ctx.get("produto", "produto")
+    return {
+        "sugestoes": [
+            {
+                "titulo": f"Atender a {c.value} em {produto}",
+                "descricao": f"O sistema de {produto} atende ao que a lista base pede para {c.value}.",
+                "categoria_rnf": c.value,
+                "criterios_aceite": [
+                    f"Dado o uso de {produto} Quando a área verificar {c.value} Então o critério combinado é atendido"
+                ],
+                "prioridade": "should",
+                "ator": "Área de negócio",
+                "motivo": f"Nenhum requisito da entrevista trata de {c.value}.",
+                "motivado_por": rf,
+            }
+            for c in [c for c in CategoriaRNF if c.value not in cobertas][:2]
+        ]
+    }
+
+
 def _glossario(ctx: dict, linhas: list[Linha]) -> dict:
     texto = _norm(" ".join(linha.segmento.texto for linha in linhas))
     return {"termos": _termos_em(texto, ctx.get("entrevista_id"))}
@@ -499,6 +526,7 @@ _TAREFAS: dict[str, Callable[[dict, list[Linha]], dict]] = {
     "aceite_workflows": _workflows,
     "aceite_jornadas": _jornadas,
     "perguntas": _perguntas,
+    "sugerir_rnf": _sugerir_rnf,
     "glossario": _glossario,
     "incorporar_resposta": _incorporar,
     "resolver_fato": _resolver_fato,

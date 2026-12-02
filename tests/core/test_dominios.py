@@ -90,3 +90,8 @@ def test_variante_do_aceite_e_a_tarefa_do_diagrama_mais_a_base_do_desfecho(tipo)
     llm = LLMFake()
     saida = llm.gerar_json(f"aceite_{tipo}", variante.texto, montar_usuario({"requisitos": []}), {})
     assert set(saida.dados) == {tipo}
+
+
+def test_so_a_tarefa_de_sugerir_rnf_usa_a_lista_base_de_rnf():
+    base = ler_perfil("bancario").trechos["rnf_base"]
+    assert [t for t in TAREFAS if base in carregar(t, "bancario").texto] == ["sugerir_rnf"]

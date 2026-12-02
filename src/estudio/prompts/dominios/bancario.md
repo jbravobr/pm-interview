@@ -1,5 +1,5 @@
 ---
-versao: 1.0.1
+versao: 1.1.0
 nome: Bancário
 ---
 ## persona
@@ -82,3 +82,36 @@ no mercado bancário brasileiro
 
 ## da_organizacao
 do banco
+
+## rnf_base
+- `seguranca`: acesso a cada funcionalidade e a cada dado conforme o perfil de quem usa; autenticação
+  reforçada para operação que movimenta dinheiro ou muda limite; quem solicita não aprova a própria
+  solicitação; credenciais e segredos fora do código e dos registros. Norma, quando cabe: Resolução CMN
+  4.893.
+- `privacidade`: dado pessoal mascarado para quem não precisa dele; cada dado pessoal coletado tem
+  finalidade declarada; consentimento quando a base legal o exige; o titular consegue consultar e
+  corrigir os próprios dados. Norma, quando cabe: LGPD (Lei 13.709/2018).
+- `auditabilidade`: toda decisão, aprovação, exceção e consulta a dado sensível fica registrada com quem
+  fez, o quê, quando e sobre qual cliente; o registro não pode ser alterado nem apagado por quem opera
+  o sistema.
+- `conformidade`: a regra da norma é aplicada pelo sistema, não só pelo procedimento, e fica evidência
+  de que foi aplicada. Normas, quando cabem: Resolução CMN 4.949 para relacionamento com clientes,
+  Resolução BCB 1 para o Pix, Resolução Conjunta 1/2020 para o Open Finance, Resolução CVM 30 para
+  suitability.
+- `disponibilidade`: janela de funcionamento de cada canal (horário comercial ou o dia todo); o que o
+  sistema faz quando um sistema de que depende fica fora do ar; a operação em curso não se perde numa
+  queda.
+- `desempenho`: tempo de resposta das telas e das operações que o cliente ou o gerente esperam na hora;
+  prazo do processamento em lote.
+- `escalabilidade`: o pico de volume (fim de mês, data de pagamento, campanha) é atendido sem perder
+  desempenho.
+- `observabilidade`: alerta quando uma operação falha ou fica parada; volume e erros acompanhados por
+  canal e por produto.
+- `interoperabilidade`: integração com os sistemas internos e com terceiros (bureau, bandeira, outra
+  instituição) por contrato versionado; o que acontece quando o terceiro não responde.
+- `usabilidade`: linguagem do cliente, sem jargão interno; confirmação antes de operação irreversível;
+  mensagem de erro que diz o que fazer.
+- `acessibilidade`: canais digitais usáveis com leitor de tela e só com o teclado; texto com contraste e
+  tamanho ajustável.
+- `manutenibilidade`: parâmetro de negócio (limite, prazo, alçada, taxa) muda sem nova versão do
+  sistema, e a mudança fica registrada com quem a fez.

@@ -4,10 +4,12 @@ import pytest
 from pydantic import ValidationError
 
 from estudio.domain.models import NaturezaPergunta, Pergunta, RNFSugerido, UsoLLM
-from estudio.llm import RespostaLLM
+from estudio.llm import RespostaLLM, gerar_validado
 from estudio.llm.fake import LLMFake
 from estudio.pipeline.analisar import executar_tarefas
 from estudio.pipeline.impacto import Alteracao, avaliar_impacto
+from estudio.pipeline.tarefas import SaidaSugerirRNF
+from estudio.prompts import montar_usuario
 
 from .test_analisar import _entrevista_e_transcricao
 
@@ -75,3 +77,21 @@ def test_rnf_sugerido_nas_perguntas_novas_do_impacto_nao_passa_da_fronteira():
         Alteracao(_pergunta(), "a", "b", "m"), [], [], [], NovaComSugestao(), dominio="bancario"
     )
     assert [n.rnf_sugerido for n in imp.novas] == [None]
+
+
+def test_fake_sugere_ate_duas_categorias_ausentes_motivadas_pelo_primeiro_rf():
+    contexto = {
+        "produto": "Giro",
+        "requisitos": [
+            {"id": "RNF-0001", "tipo": "nao_funcional", "titulo": "Abrir em 3 s", "categoria_rnf": "desempenho"},
+            {"id": "RN-0001", "tipo": "regra_negocio", "titulo": "Alçada", "categoria_rnf": None},
+            {"id": "RF-0002", "tipo": "funcional", "titulo": "Mostrar rating", "categoria_rnf": None},
+        ],
+        "rnf_vigentes": [{"id": "RNF-0009", "titulo": "Funcionar 24x7", "categoria_rnf": "disponibilidade"}],
+        "recusadas": [{**SUGESTAO, "categoria_rnf": "seguranca"}],
+    }
+    saida = gerar_validado(LLMFake(), "sugerir_rnf", "", montar_usuario(contexto), SaidaSugerirRNF)
+    assert [(s.categoria_rnf.value, s.motivado_por) for s in saida.sugestoes] == [
+        ("privacidade", ["RF-0002"]),
+        ("usabilidade", ["RF-0002"]),
+    ]

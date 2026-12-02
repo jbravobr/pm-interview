@@ -13,6 +13,7 @@ from estudio.domain.models import (
     Pergunta,
     ProcessoBPMN,
     Requisito,
+    RNFSugerido,
     TermoGlossario,
     VeredictoImpacto,
     Workflow,
@@ -41,6 +42,10 @@ class SaidaJornadas(Modelo):
 
 class SaidaPerguntas(Modelo):
     perguntas: list[Pergunta]
+
+
+class SaidaSugerirRNF(Modelo):
+    sugestoes: list[RNFSugerido] = Field(default_factory=list)
 
 
 class SaidaGlossario(Modelo):
