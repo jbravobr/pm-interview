@@ -45,7 +45,7 @@ from playwright.sync_api import BrowserContext, Locator, Page, sync_playwright
 from playwright.sync_api import TimeoutError as Esgotado
 
 sys.path.insert(0, str(Path(__file__).parent))
-from linha import ATRASO_FALA, MINIMO_S, Acelerado, Linha, Marca, Nota, Quadro, Relogio
+from linha import ATRASO_FALA, MINIMO_S, Acelerado, Linha, Marca, Nota, Quadro, Relogio, inicio_natural
 
 RAIZ = Path(__file__).resolve().parents[2]
 SAMPLES = RAIZ / "samples" / "transcricoes"
@@ -447,7 +447,8 @@ class Ritmo:
         self.cena = cena
         self.inicio = time.time()
         self.ponteiro = 0
-        self.falas = [ATRASO_FALA + f["inicio"] for f in cena["frases"]]
+        self.natural = inicio_natural(cena["frases"])
+        self.inicio_das_frases = list(self.natural)
 
     def decorrido(self) -> float:
         r = self.g.relogio()
@@ -463,15 +464,15 @@ class Ritmo:
         k = frase_da_ancora(self.cena, trecho, self.ponteiro)
         self.ponteiro = k
         self._adiar_frases_desde(k)
-        self._ate(self.falas[k])
+        self._ate(self.inicio_das_frases[k])
 
     def _adiar_frases_desde(self, k: int) -> None:
-        atraso = self.decorrido() - self.falas[k]
+        atraso = self.decorrido() - self.inicio_das_frases[k]
         if atraso > 0:
-            self.falas[k:] = [t + atraso for t in self.falas[k:]]
+            self.inicio_das_frases[k:] = [t + atraso for t in self.inicio_das_frases[k:]]
 
     def espera_da_fala(self) -> float:
-        return self.falas[-1] - ATRASO_FALA - self.cena["frases"][-1]["inicio"]
+        return self.inicio_das_frases[-1] - self.natural[-1]
 
     def fim(self) -> None:
         self._ate(ATRASO_FALA + self.cena["duracao"] + self.espera_da_fala() + FOLGA_FIM)
@@ -888,7 +889,7 @@ class Tour:
             CENAS[id_](self, ritmo)
             ritmo.fim()
             marca.fim = time.time()
-            marca.falas = [round(t, 3) for t in ritmo.falas]
+            marca.inicio_das_frases = [round(t, 3) for t in ritmo.inicio_das_frases]
             if ritmo.espera_da_fala() >= 1:
                 print(f"    a fala esperou as ações: {ritmo.espera_da_fala():.0f} s de vídeo")
             self.g.salvar()

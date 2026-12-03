@@ -31,7 +31,7 @@ import yaml
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 sys.path.insert(0, str(Path(__file__).parent))
-from linha import ATRASO_FALA, Linha, Relogio
+from linha import Linha, Relogio, inicio_natural
 
 RAIZ = Path(__file__).resolve().parents[2]
 ROTEIRO = Path(__file__).with_name("roteiro.yaml")
@@ -207,11 +207,12 @@ def montar(gravacao: Path, narr_dir: Path, saida: Path, docs: Path) -> int:
         inicio = rel.saida(c.inicio)
         fim = rel.saida(linha.cenas[k + 1].inicio) if k + 1 < len(linha.cenas) else fim_video
         n = narracao[c.id]
-        falas = [round(inicio + t, 3) for t in c.falas or [ATRASO_FALA + f["inicio"] for f in n["frases"]]]
+        relativos = inicio_natural(n["frases"]) if c.inicio_das_frases is None else c.inicio_das_frases
+        frases = [round(inicio + t, 3) for t in relativos]
         ultima = n["frases"][-1]
         cenas.append({"id": c.id, "titulo": n["titulo"], "inicio": round(inicio, 3), "fim": round(fim, 3),
-                      "falas": falas, "fala_inicio": falas[0],
-                      "fala_fim": round(falas[-1] + ultima["fim"] - ultima["inicio"], 3),
+                      "inicio_das_frases": frases, "fala_inicio": frases[0],
+                      "fala_fim": round(frases[-1] + ultima["fim"] - ultima["inicio"], 3),
                       "texto": " ".join(f["texto"] for f in n["frases"])})  # fmt: skip
     sobreposicoes = [
         Sobreposicao(c["inicio"], c["inicio"] + TITULO_S, "titulo", f"{k + 1} · {c['titulo']}")
@@ -282,7 +283,7 @@ def montar(gravacao: Path, narr_dir: Path, saida: Path, docs: Path) -> int:
             pcm = np.frombuffer(w.readframes(w.getnframes()), np.int16)
         if c["fala_fim"] > c["fim"] + 0.05:
             print(f"AVISO: a fala de {c['id']} passa {c['fala_fim'] - c['fim']:.1f} s do fim da cena")
-        for frase, t in zip(narracao[c["id"]]["frases"], c["falas"], strict=True):
+        for frase, t in zip(narracao[c["id"]]["frases"], c["inicio_das_frases"], strict=True):
             trecho = pcm[int(frase["inicio"] * taxa) : int(frase["fim"] * taxa)]
             inicio = int(t * taxa)
             audio[inicio : inicio + len(trecho)] = trecho[: max(0, len(audio) - inicio)]
@@ -296,7 +297,7 @@ def montar(gravacao: Path, narr_dir: Path, saida: Path, docs: Path) -> int:
     # legenda
     srt, n = [], 0
     for c in cenas:
-        for frase, t0 in zip(narracao[c["id"]]["frases"], c["falas"], strict=True):
+        for frase, t0 in zip(narracao[c["id"]]["frases"], c["inicio_das_frases"], strict=True):
             partes = pedacos(frase["texto"])
             total = sum(len(p) for p in partes)
             duracao = frase["fim"] - frase["inicio"]

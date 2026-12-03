@@ -17,6 +17,11 @@ MINIMO_S = 4.0
 ATRASO_FALA = 0.4
 
 
+def inicio_natural(frases: list[dict]) -> list[float]:
+    """Onde cada frase começa, em segundos desde o início da cena, quando nenhuma ação a atrasa."""
+    return [ATRASO_FALA + f["inicio"] for f in frases]
+
+
 @dataclass
 class Acelerado:
     inicio: float
@@ -45,7 +50,13 @@ class Marca:
     id: str
     inicio: float
     fim: float = 0.0
-    falas: list[float] = field(default_factory=list)
+    inicio_das_frases: list[float] | None = None  # None: a cena foi interrompida antes do fim
+
+    @classmethod
+    def ler(cls, d: dict) -> Marca:
+        # A gravação 3 (2026-12-03) chama o campo de "falas" e grava [] na cena interrompida.
+        inicios = d["inicio_das_frases"] if "inicio_das_frases" in d else d.get("falas") or None
+        return cls(d["id"], d["inicio"], d["fim"], inicios)
 
 
 @dataclass
@@ -70,7 +81,7 @@ class Linha:
         d = json.loads(caminho.read_text(encoding="utf-8"))
         return cls(
             [Quadro(**q) for q in d["quadros"]],
-            [Marca(**c) for c in d["cenas"]],
+            [Marca.ler(c) for c in d["cenas"]],
             [Acelerado(**a) for a in d["acelerados"]],
             [Nota(**n) for n in d["notas"]],
         )
