@@ -272,7 +272,6 @@ def montar(gravacao: Path, narr_dir: Path, saida: Path, docs: Path) -> int:
         f.write(f"file '{trechos[-1][0].resolve().as_posix()}'\n")
     print(f"Quadros: {len(trechos)} trechos, {len(feitos)} compostos, vídeo de {fim_video / 60:.1f} min")
 
-    # narração: cada frase no instante em que a gravação a pôs, sem invadir a cena seguinte
     taxa = 22050
     audio = np.zeros(int((fim_video + 1) * taxa), dtype=np.int16)
     for c in cenas:

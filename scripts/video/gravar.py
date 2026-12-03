@@ -61,8 +61,6 @@ MOTIVO = "A área revisou a política com o comitê de crédito e mudou o crité
 INTENCAO_CICLO = (
     "A diretoria de crédito mudou o prazo do parecer da renovação: de cinco para três dias úteis."
 )
-# A primeira fala repete, com o prazo novo, a frase da transcrição sobre o acordo de nível de serviço: o LLM de
-# demonstração só liga uma fala a um requisito vigente quando o texto é quase igual ao título dele.
 FALAS_CICLO = (
     (
         "O prazo de parecer da renovação que está no acordo de nível de serviço agora é de 3 dias úteis, não 5. "
@@ -111,7 +109,6 @@ def preparar(dados: Path) -> None:
         return [p for p in perguntas if p.status is StatusPergunta.ABERTA]
 
     def rejeitar_conflitos(projeto: str, ent: str) -> None:
-        """Como a área faz antes de confirmar: rejeita o lado de id maior de cada conflito em aberto."""
         ws = est.workspace(projeto)
         while conflito := next(
             (b for b in est.bloqueios(ws, ws.ler_entrevista(ent)) if isinstance(b, ConflitoAberto)), None
@@ -183,7 +180,6 @@ def preparar(dados: Path) -> None:
 
 
 def custo_llm(dados: Path) -> float:
-    """O custo do LLM em US$, somado das auditorias da pasta de dados: a global e a de cada projeto."""
     total = 0.0
     for arquivo in dados.glob("**/auditoria/*.jsonl"):
         for linha in arquivo.read_text(encoding="utf-8").splitlines():
@@ -259,11 +255,6 @@ def encerrar(proc: subprocess.Popen) -> None:
         proc.kill()
 
 
-# ---------------------------------------------------------------------------------------------------------------
-# Gravador: screencast, quadros e linha do tempo.
-# ---------------------------------------------------------------------------------------------------------------
-
-
 class Gravador:
     def __init__(self, saida: Path):
         self.saida = saida
@@ -318,8 +309,6 @@ class Gravador:
 
     @contextmanager
     def acelerar(self) -> Iterator[None]:
-        """Trecho de espera: no vídeo, ele encolhe e ganha o rótulo "acelerado Nx". Dentro de outro trecho
-        acelerado, não abre um segundo."""
         if self.acelerando:
             yield
             return
@@ -456,7 +445,6 @@ class Ritmo:
         self.cena = cena
         self.inicio = time.time()
         self.ponteiro = 0
-        # Início de cada frase, em segundos de vídeo desde o início da cena: o montar.py põe a fala ali.
         self.falas = [ATRASO_FALA + f["inicio"] for f in cena["frases"]]
 
     def decorrido(self) -> float:
@@ -470,8 +458,6 @@ class Ritmo:
             self.pagina().wait_for_timeout(int(min(0.2, alvo - self.decorrido() + 0.01) * 1000))
 
     def frase(self, trecho: str) -> None:
-        """Junta a ação e a primeira frase (daqui em diante) que contém `trecho`: a ação espera a narração chegar à
-        frase e, se a ação chegou atrasada, a frase e as seguintes esperam por ela."""
         frases = self.cena["frases"]
         for k in range(self.ponteiro, len(frases)):
             if trecho in frases[k]["texto"]:
@@ -486,7 +472,6 @@ class Ritmo:
         )
 
     def espera_da_fala(self) -> float:
-        """Quanto a narração da cena esperou pelas ações, em segundos de vídeo."""
         return self.falas[-1] - ATRASO_FALA - self.cena["frases"][-1]["inicio"]
 
     def fim(self) -> None:
@@ -513,8 +498,6 @@ def cena(id_: str):
 
 
 def ancoras(funcao: Callable) -> list[str]:
-    """Os trechos de cada r.frase(...) da cena, na ordem do código. Um trecho vindo de um for sobre uma tupla
-    literal conta um por item."""
     trechos: list[str] = []
 
     def ligados_pelo_for(no: ast.For) -> dict[str, list]:
@@ -555,8 +538,6 @@ def ancoras(funcao: Callable) -> list[str]:
 
 
 def ancoras_sem_frase(narracao: dict, ids: list[str]) -> list[str]:
-    """As âncoras que o Ritmo.frase não acharia: cada uma casa com a primeira frase da cena, da âncora anterior em
-    diante, que a contém."""
     frases = {c["id"]: [f["texto"] for f in c["frases"]] for c in narracao["cenas"]}
     erros = []
     for id_ in ids:
@@ -618,7 +599,6 @@ class Tour:
         return self.ws().listar_perguntas(entrevista)
 
     def so_sugeridas(self, entrevista: str) -> bool:
-        """A rodada atual só tem RNF sugeridos: é a última, que a cena rnf-sugerido mostra."""
         from estudio.pipeline.questionamento import fronteira
 
         abertas = [p for p in fronteira(self.perguntas(entrevista)) if p.status.value == "aberta"]
@@ -719,15 +699,12 @@ class Tour:
     def responder_rodada(
         self, entrevista: str = ENTREVISTA, parar_no_rnf: bool = False, rapido: bool = True
     ) -> bool:
-        """Aceita a recomendação de cada pergunta aberta e registra. Devolve False se não havia o que responder ou,
-        com `parar_no_rnf`, se só sobrou a rodada dos RNF sugeridos."""
         if parar_no_rnf and self.so_sugeridas(entrevista):
             return False
         self.aba("Questionamento")
         return self.responder_aqui(rapido)
 
     def responder_aqui(self, rapido: bool = True) -> bool:
-        """Na rodada aberta na tela, aceita a recomendação das perguntas ainda sem escolha e registra."""
         fieldsets = self.p.locator("form[data-rascunhos] fieldset[data-rascunho]")
         if not fieldsets.count():
             return False
@@ -748,7 +725,6 @@ class Tour:
         return [p for p in fronteira(self.perguntas(entrevista)) if p.status.value == "aberta"]
 
     def pergunta_sobre_vigente(self, entrevista: str) -> tuple[str, str]:
-        """A pergunta aberta do ciclo que afeta um requisito já aprovado, e esse requisito."""
         aprovados = {q.id for q in self.ws().listar_requisitos() if q.status.value == "aprovado"}
         for p in self.perguntas(entrevista):
             ligados = [i for i in p.afeta if i in aprovados]
@@ -779,11 +755,7 @@ class Tour:
             self.esperar_tarefa(tempo_real=4.0)
             self.ver_resultado()
 
-    # --- chat ---
-
     def esperar_entrevistador(self, conversa: str) -> None:
-        """Espera, acelerada, a resposta do entrevistador. O conversa.js recarrega a página quando ela chega; se o
-        turno falhou, pede a resposta de novo, até duas vezes."""
         for _ in range(3):
             if self.p.request.get(f"{self.base}{conversa}?formato=json").json()["esperando"]:
                 with self.g.acelerar():
@@ -808,8 +780,6 @@ class Tour:
         self.esperar_entrevistador(conversa)
 
     def ilustrar(self, conversa: str) -> bool:
-        """Pede um diagrama do que foi dito e o abre no visor. Devolve False se o pedido não estava disponível ou
-        se o diagrama não chegou."""
         botao = self.p.locator(f"form[action='{conversa}/ilustrar'] button")
         if not botao.count():
             return False
@@ -826,11 +796,7 @@ class Tour:
         self.a.esperar(0.8)
         return True
 
-    # --- portão, confirmação e aceite ---
-
     def resolver_bloqueios(self, entrevista: str) -> list[str]:
-        """Como a área faz antes de confirmar: em cada conflito do portão, rejeita o lado em rascunho de id maior;
-        um requisito funcional sem critério de aceite também é rejeitado."""
         rejeitados = []
         for _ in range(20):
             self.ir(f"{self.url_entrevista(entrevista)}/questionamento")
@@ -862,7 +828,6 @@ class Tour:
         raise RuntimeError("conflitos demais no portão")
 
     def confirmar(self, entrevista: str) -> None:
-        """Do portão do questionamento, abre o desfecho e confirma o entendimento."""
         base = self.url_entrevista(entrevista)
         self.ir(f"{base}/questionamento")
         portao = self.p.locator("section.portao")
@@ -873,8 +838,6 @@ class Tour:
         self.clicar_e_navegar(botao)
 
     def aceitar(self, entrevista: str) -> None:
-        """Na tela de aceite, mostra a tag que o aceite vai criar, aceita, confirma o diálogo e espera os diagramas
-        definitivos."""
         base = self.url_entrevista(entrevista)
         if not self.p.url.endswith(f"{base}/aceitar"):
             self.ir(f"{base}/aceitar")
