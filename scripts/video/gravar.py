@@ -3,7 +3,7 @@
 O script prepara a pasta de dados (dois projetos feitos antes, com o LLM de demonstração), sobe `uv run estudio`
 com essa pasta e percorre a interface como as pessoas percorrem, uma cena por id do roteiro.yaml. O LLM é o da
 configuração padrão da máquina, o Claude Code com o Opus; `--fake` troca pelo de demonstração, para ensaiar sem
-custo. A análise, as rodadas, a alteração de resposta e a publicação acontecem durante a gravação.
+custo. A análise, as rodadas, a alteração de resposta, o aceite e o chat chamam o modelo durante a gravação.
 
 A imagem vem do screencast do DevTools, a 1920x1080, de uma página com device_scale_factor 2: os quadros saem
 com o texto nítido. O cursor e o destaque de clique são o
