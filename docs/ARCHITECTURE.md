@@ -27,7 +27,7 @@ Nenhum pacote importa um pacote de uma linha abaixo dele na tabela.
 | `config` | `domain`, `llm`, `store`, `connectors` | `ConfiguracaoStore`: a configuração salva pela tela **Configurações**, com as permissões e o repositório Git, e a montagem do LLM e dos conectores. |
 | `servicos.py` | `domain`, `progresso.py`, `prompts`, `llm`, `store`, `connectors`, `pipeline`, `config` | Classe `Estudio`: um método por caso de uso, com papel, transição e commit. |
 | `tarefas.py` | `progresso.py` | `Executor`: fila, threads e estado em JSON das tarefas em segundo plano. |
-| `web` | todos, menos `prompts` | FastAPI e Jinja sobre `Estudio`. |
+| `web` | todos | FastAPI e Jinja sobre `Estudio`. De `prompts`, a web importa só `ACEITE`, para as etapas da tarefa de aceite. |
 
 `servicos.py` não importa `diagrams`. `Estudio` recebe o renderizador por injeção, tipado pelo protocolo `Renderizador` de `src/estudio/pipeline/analisar.py`. `criar_app` passa `estudio.diagrams.renderizar`.
 
@@ -53,7 +53,7 @@ Estas transições saem do caminho principal:
 
 - `reabrir`, da área, volta de `entendimento_confirmado` a `em_questionamento`. `devolver`, do aprovador, faz o mesmo e cria uma pergunta nova para a área.
 - `alterar_resposta` leva a entrevista a `em_questionamento` a partir de `em_questionamento`, `entendimento_confirmado` ou `aceita`.
-- `requisito_revisado` volta uma entrevista `aceita` a `entendimento_confirmado` quando uma decisão de outra entrevista revisa um requisito aprovado dela. O próximo aceite grava uma tag nova.
+- `requisito_revisado` volta uma entrevista `aceita` a `entendimento_confirmado` quando uma decisão de outra entrevista revisa um requisito aprovado dela. O conteúdo do requisito mudou desde a confirmação, então o aceite recusa com `DesfechoDivergente`. Para o aceite novo, o aprovador devolve, e a área confirma de novo. O aceite seguinte grava uma tag nova.
 - `expirar_conversa` e `descartar_conversa`, só do `admin`, voltam `em_entrevista` a `criada`.
 - `publicar`, `enviar` e `novo_ciclo` saem de `aceita` e voltam a `aceita`.
 - O estado antigo `publicada` é lido como `aceita`.
@@ -72,7 +72,7 @@ Depois da análise e antes do questionamento, a área pode carregar outra transc
 
 Os valores antigos `analista` e `area_negocio` viram `area` em toda leitura de texto externo, como `ESTUDIO_USUARIOS_DEV` e `ESTUDIO_ENTRA_PAPEIS`.
 
-Quem participou de uma entrevista não a aceita. A função `participantes`, em `src/estudio/servicos.py`, reúne o usuário de cada evento da entrevista no log do projeto. Ela deixa de fora o usuário `sistema` e as ações do aprovador: aceitar, publicar, devolver, enviar e as chamadas ao LLM do aceite. Rejeitar um requisito conta como participação. `Estudio.onde_participou` estende a regra às outras entrevistas de onde vem uma decisão de algum requisito do desfecho. A regra vale também para o `admin`. A violação levanta `ParticipouDaEntrevista`, e a tela de aceite mostra o motivo no lugar do botão.
+Quem participou de uma entrevista não a aceita. A função `participantes`, em `src/estudio/servicos.py`, reúne o usuário de cada evento da entrevista no log do projeto. Ela deixa de fora o usuário `sistema` e as ações do aprovador: aceitar, publicar, devolver, enviar e as chamadas ao LLM do aceite. Rejeitar um requisito conta como participação na entrevista dona dele: `transicionar_requisito` grava o evento com o id da dona. `Estudio.onde_participou` estende a regra às outras entrevistas de onde vem uma decisão de algum requisito do desfecho. A regra vale também para o `admin`. A violação levanta `ParticipouDaEntrevista`, e a tela de aceite mostra o motivo no lugar do botão.
 
 ## Entrevista por chat
 
@@ -85,7 +85,7 @@ enquadrando -> elicitando -> suficiente
 1. `iniciar_conversa` cria a entrevista com o título "Entrevista por chat" e o usuário como entrevistado, e a leva a `em_entrevista`. A tarefa `enquadrar` propõe título, área de negócio, produto e segmento.
 2. A área corrige o enquadramento e confirma. A conversa passa a `elicitando`.
 3. A cada fala da área, a tarefa `entrevistar` devolve a próxima pergunta e a lista do que já foi levantado. Quando o modelo acha que a conversa basta, ele propõe encerrar.
-4. Durante a conversa, a tarefa `ilustrar` desenha o fluxo como o entrevistador entendeu, a pedido da área ou por iniciativa do modelo. O diagrama é contexto da conversa, não base da análise.
+4. Durante a conversa, a tarefa `ilustrar` desenha o fluxo como o entrevistador entendeu. Só o clique da área em **Pedir um diagrama do que foi dito** dispara a tarefa. O modelo pode sugerir o diagrama pelo campo `ilustrar` da resposta de `entrevistar`, e a tela mostra a sugestão ao lado do botão. O diagrama é contexto da conversa, não base da análise.
 5. A área concorda em encerrar. A conversa passa a `suficiente`, e a tarefa `analisar_conversa` roda a mesma análise do upload.
 
 **Fora do Git até a análise.** Os turnos ficam em `<dados>/conversas/<projeto>/<ENT>.jsonl`, só de acréscimo, com cada fala já redigida. O sha256 de cada turno entra no log de auditoria do projeto, no evento `conversa.turno`. Na análise, o Estúdio confere a cadeia contra o arquivo e transforma a conversa numa `Transcricao` de formato `chat`. Essa transcrição tem só as falas da área. As perguntas do entrevistador não valem como fonte. Uma entrevista por chat recusa upload.
@@ -98,12 +98,13 @@ enquadrando -> elicitando -> suficiente
 
 Um ciclo é uma entrevista por chat nova, ligada a uma entrevista aceita pelo campo `Entrevista.ciclo_de`. Ele serve para mudar ou completar o que foi aceito. A entrevista aceita pode ter vindo do upload ou do chat. Cada entrevista tem no máximo um ciclo seguinte, e a rota é `POST /projetos/{projeto_id}/entrevistas/{entrevista_id}/ciclos`.
 
-- O ciclo copia título, área, produto e segmento da entrevista anterior.
+- O ciclo parte do título, da área, do produto e do segmento da entrevista anterior. O enquadramento que a área confirma pode mudar esses campos.
 - `vigentes_da_cadeia` reúne os requisitos aprovados de toda a cadeia de ciclos. As tarefas `enquadrar`, `entrevistar`, `requisitos` e `perguntas` recebem essa lista. O entrevistador pergunta o que muda em relação a ela.
 - A análise do ciclo renumera os ids provisórios que colidem com os dos vigentes (`renumerar_provisorios`). Uma ligação de pergunta a requisito vigente que não vale sai, com aviso.
-- Uma decisão do ciclo que altera um requisito aprovado de outra entrevista o devolve a `rascunho`. Se a dona estava `aceita`, ela volta a `entendimento_confirmado`, com o evento `entrevista.requisito_revisado`, e espera um aceite novo.
+- Uma decisão do ciclo que altera um requisito aprovado de outra entrevista o devolve a `rascunho`. Se a dona estava `aceita`, ela volta a `entendimento_confirmado`, com o evento `entrevista.requisito_revisado`. O aceite dela recusa com `DesfechoDivergente` até o aprovador devolver e a área confirmar de novo.
 - Um requisito já rejeitado de outra entrevista fica fora da incorporação, com o evento `requisito.rejeitado_ignorado`.
 - O `AGENTS.md` mostra a linha **Ciclo de** em cada entrevista de ciclo.
+- Quando a conversa do ciclo é descartada ou expira, o ciclo volta a `criada`. Nesse estado, ele aceita outra conversa ou uma transcrição carregada. O ciclo continua ligado pelo `ciclo_de`, então `ciclo_seguinte` ainda o acha, e a aceita não abre outro ciclo.
 
 ## Análise em duas fases
 
@@ -196,7 +197,7 @@ Quando a pessoa sai da página, `rascunho.js` manda o texto pendente por `sendBe
 
 **Questionário.** Ao abrir uma rodada com perguntas, o Estúdio grava `questionarios/<ENT>-rodada-NN.md` no workspace. A tela oferece o download para resposta assíncrona. O Estúdio não importa o arquivo respondido.
 
-**Portão de confirmação.** `bloqueios`, em `src/estudio/pipeline/questionamento.py`, lista o que impede a confirmação: pergunta aberta ou suspensa, conflito entre dois requisitos que não estão rejeitados e requisito funcional sem critério de aceite. Sem bloqueio, `confirmar_entendimento` grava o desfecho em `entrevistas/<ENT>/desfecho.md`. O desfecho lista o que a entrevista decidiu e os requisitos de que ela é dona. O evento `entrevista.confirmar` guarda o sha256 do desfecho e uma impressão digital do conteúdo de cada requisito. Com o entendimento confirmado, os requisitos da entrevista não mudam de situação até o aceite ou a devolução: a rejeição fica travada.
+**Portão de confirmação.** `bloqueios`, em `src/estudio/pipeline/questionamento.py`, lista o que impede a confirmação: pergunta aberta ou suspensa, conflito entre dois requisitos que não estão rejeitados e requisito funcional sem critério de aceite. Sem bloqueio, `confirmar_entendimento` grava o desfecho em `entrevistas/<ENT>/desfecho.md`. O desfecho lista o que a entrevista decidiu e os requisitos de que ela é dona. O evento `entrevista.confirmar` guarda o sha256 do desfecho e uma impressão digital do conteúdo de cada requisito. Com o entendimento confirmado, a rejeição dos requisitos da entrevista fica travada. `rejeicao_travada` confere só o estado da dona, `ESPERA_O_ACEITE`, então a trava cai quando o aceite, a devolução, a reabertura ou a alteração de uma resposta tiram a entrevista desse estado.
 
 **Dona do requisito.** O aceite e a publicação valem só para os requisitos de que a entrevista é dona. `entrevista_dona`, em `src/estudio/servicos.py`, decide a dona pelas fontes. Sem fonte, pelas decisões da sugestão de RNF e, por último, pelas outras decisões. Um rascunho que vem desta e de outra entrevista fica sem dona, e nenhum aceite o aprova. A tela da entrevista avisa esses casos.
 
@@ -209,7 +210,7 @@ O aceite é o check formal de engenharia ou arquitetura. `Estudio.aceitar` exige
 
 O aceite roda como tarefa, com as etapas `aceite_processos`, `aceite_sequencias`, `aceite_workflows`, `aceite_jornadas` e `gravar`:
 
-1. O LLM gera os diagramas definitivos a partir do desfecho e das ilustrações da conversa, pelo prompt `aceite.md`. O código fica em `src/estudio/pipeline/definitivos.py`.
+1. O LLM gera os diagramas definitivos a partir do desfecho e dos diagramas do projeto ligados aos requisitos dele, pelo prompt `aceite.md`. Os diagramas da conversa por chat não entram. O código fica em `src/estudio/pipeline/definitivos.py`.
 2. Sob a trava, o Estúdio confere que os requisitos, as decisões e os diagramas não mudaram durante a geração. Se mudaram, nada é aceito.
 3. Num único commit, os rascunhos da entrevista dona passam a `aprovado` pela transição `aprovar`, os diagramas definitivos substituem os do aceite anterior, e o Estúdio grava `entrevistas/<ENT>/aceite.yaml`. A entrevista passa a `aceita`.
 4. A tag `aceite/<ENT>` marca o commit. A partir do segundo aceite da mesma entrevista, a tag ganha o número: `aceite/<ENT>-2`.
@@ -268,7 +269,7 @@ Todo usuário logado abre uma tarefa de projeto, como abre o projeto. Só quem a
 
 **Uma tarefa por projeto.** `Executor.submeter` recusa com `TarefaEmAndamento`, que vira 409, quando o projeto já tem uma tarefa ativa. A fase do LLM roda fora da trava do workspace. Uma segunda tarefa no mesmo projeto pagaria as chamadas ao LLM para depois esbarrar na primeira, com `ProjetoMudou` ou com uma transição que já não vale.
 
-As escritas síncronas no projeto chamam `exigir_projeto_livre`, em `src/estudio/web/base.py`: upload, nova entrevista, confirmação, reabertura e transição de requisito. Em vez de esperar minutos pela trava, elas recusam com a mesma `TarefaEmAndamento`. A mensagem diz qual tarefa roda, quem a iniciou e a que horas. O rascunho automático não vira erro: a rota responde `gravado: false`, e a tela tenta de novo em 15 segundos. As telas da entrevista mostram o aviso da tarefa em andamento e desabilitam os botões de envio.
+As escritas síncronas no projeto chamam `exigir_projeto_livre`, em `src/estudio/web/base.py`: upload, nova entrevista, confirmação, reabertura, devolução, transição de requisito, nova conversa, novo ciclo, início da conversa, confirmação do enquadramento e descarte da conversa. Em vez de esperar minutos pela trava, elas recusam com a mesma `TarefaEmAndamento`. A mensagem diz qual tarefa roda, quem a iniciou e a que horas. `/conversa/falas`, `/conversa/ilustrar` e `/conversa/responder` não chamam a função, e a conversa segue durante uma tarefa do projeto. O rascunho automático não vira erro: a rota responde `gravado: false`, e a tela tenta de novo em 15 segundos. As telas da entrevista mostram o aviso da tarefa em andamento e desabilitam os botões de envio.
 
 **Fase longa fora da trava.** `responder_perguntas`, `confirmar_alteracao` e `publicar` fazem as chamadas ao LLM, às fontes e ao rastreador sem segurar `Workspace.exclusivo`. Toda leitura de arquivo do projeto também toma essa trava. Com a trava presa durante o LLM, a página de progresso e as telas do projeto ficariam paradas por minutos.
 
@@ -276,7 +277,7 @@ O context manager `_fase_longa`, em `src/estudio/servicos.py`, guarda o HEAD do 
 
 `analisar_entrevista` e `iniciar_questionamento` também chamam o LLM fora da trava. Elas não comparam o HEAD. Em vez disso, conferem a transição da entrevista de novo dentro da transação. `aceitar` confere a transição e também que os requisitos, as decisões e os diagramas da entrevista não mudaram durante a geração dos diagramas definitivos.
 
-**Cancelamento.** Só quem iniciou a tarefa ou o `admin` cancela. Na fila, a tarefa cancela na hora. Rodando, o pedido marca `cancelamento_pedido`, e o ouvinte levanta `progresso.Cancelada` no próximo aviso de etapa. Como os casos de uso avisam antes de chamar o LLM e antes de gravar, o cancelamento nunca interrompe uma gravação, e a tarefa cancelada não faz commit. As chamadas já feitas ao LLM ficam no log de auditoria e no custo. A publicação não cancela, porque o envio ao rastreador e à wiki não volta atrás. O teste de LLM também não cancela.
+**Cancelamento.** Só quem iniciou a tarefa ou o `admin` cancela. Na fila, a tarefa cancela na hora. Rodando, o pedido marca `cancelamento_pedido`, e o ouvinte levanta `progresso.Cancelada` no próximo aviso de etapa. Como os casos de uso avisam antes de chamar o LLM e antes de gravar, o cancelamento nunca interrompe uma gravação, e a tarefa cancelada não faz commit. As chamadas já feitas ao LLM ficam no log de auditoria e no custo. A publicação não cancela, porque o envio ao rastreador e à wiki não volta atrás. O envio ao remoto também não cancela, porque o `push` não volta atrás. O teste de LLM também não cancela. As três rotas submetem a tarefa com `cancelavel=False`.
 
 **Falha e reinício.** Uma exceção no trabalho vira `FalhaTarefa` por `erros.descrever`, a mesma tradução das páginas de erro: status, título e detalhe, sem stack trace. Nenhuma thread sobrevive a um reinício. Ao abrir, `ArmazemTarefas` marca como `falhou` toda tarefa que ficou ativa no disco, com o título "Tarefa interrompida". A pessoa roda a operação de novo.
 
@@ -347,7 +348,7 @@ Para listar os arquivos de um workspace real, rode `git -C data/workspaces/<proj
 - `auditoria/eventos.jsonl` é o log de auditoria do projeto, só de acréscimo e encadeado por hash. Os eventos gravados fora de uma transação, como as chamadas ao LLM, entram no commit seguinte. Veja **Auditoria**, em [Segurança](#segurança).
 - `Workspace.proximo_id` nunca devolve um id removido. Ele conta os arquivos do diretório, os do HEAD e os removidos em qualquer commit. Assim, a URL de um artefato removido nunca abre outro artefato.
 
-O arquivo original de cada transcrição vai para `data/raw/<projeto>/<ENT>/<TRN>.<extensão>`. Essa pasta fica fora do Git, e o conteúdo dela não vai para o LLM. O rascunho que passa do limite de commits forçados fica em `data/rascunhos/<projeto>/<PRG>.json`, também fora do Git. A conversa por chat fica em `data/conversas/<projeto>/<ENT>.jsonl` até a análise. Veja **Rascunho**, em [Questionamento](#questionamento).
+O arquivo original de cada transcrição vai para `data/raw/<projeto>/<ENT>/<TRN>.<extensão>`. Essa pasta fica fora do Git, e o conteúdo dela não vai para o LLM. O rascunho que passa do limite de commits forçados fica em `data/rascunhos/<projeto>/<PRG>.json`, também fora do Git. A conversa por chat fica em `data/conversas/<projeto>/<ENT>.jsonl`, também fora do Git. A análise não apaga o arquivo. Só a expiração, o descarte e a abertura de outra conversa sobre um arquivo órfão o apagam. Veja **Rascunho**, em [Questionamento](#questionamento).
 
 **Transação.** `Workspace.transacao`, em `src/estudio/store/workspace.py`, abre a trava, deixa o caso de uso escrever, regenera o `AGENTS.md`, roda `git add -A` e faz o commit. Uma exceção dentro do bloco roda `git reset --hard HEAD` e `git clean -fd`. O desfazer preserva as linhas do log de auditoria gravadas antes da transação, como as chamadas ao LLM. Escrita fora de transação levanta `ErroWorkspace`.
 
@@ -392,7 +393,7 @@ Na sequência, `conferir_partes` também exige um SVG por parte, numeração con
 
 **O que a bateria achou.** Ela pegou defeitos que a geometria não via: mensagem de sequência cortada na borda, linha de rótulo coberta pelo fundo da linha de baixo, título de lane BPMN encostado na borda da faixa e quebra de linha diferente da do bpmn-js. Cada correção mudou a origem: o renderizador, o `diagrama.js` ou o `verificar_layout`. A medição mudou duas vezes. Ela passou a medir o texto linha a linha em vez da caixa do `text` inteiro, conferido numa screenshot só. Com isso parou de acusar o ícone de tarefa BPMN, e o defeito real no mesmo ponto, a quebra no hífen, só apareceu quando as figuras pequenas entraram na medição. A jornada cortada com reticências não veio da bateria: as reticências são do gerador, e a contagem foi feita na fonte. Um teste unitário a guarda. O workflow não precisou de mudança.
 
-**Telas.** A mesma ideia vale para a interface. `tests/web/telas.py` sobe o Estúdio real numa pasta temporária, monta um cenário de demonstração com o LLM fake e mede cada tela no Edge: rolagem horizontal, erros de console, inclusive violações de CSP, `pageerror` e as violações do axe-core 4.14.0. O axe-core vem de `tests/web/vendor/axe-core/` e entra na página por `page.evaluate`, que a CSP não bloqueia. A aplicação nunca o serve. `tests/web/test_telas_navegador.py` exige zero violação grave ou crítica, zero rolagem e zero erro em 28 telas, em 1440 e 390 px. `scripts/verificar_telas.py` percorre o fluxo inteiro e fotografa cada tela em quatro larguras. O cenário precifica os tokens do fake pela tabela do `claude-opus-5-5`, então o custo das telas de demonstração é uma estimativa.
+**Telas.** A mesma ideia vale para a interface. `tests/web/telas.py` sobe o Estúdio real numa pasta temporária, monta um cenário de demonstração com o LLM fake e mede cada tela no Edge: rolagem horizontal, erros de console, inclusive violações de CSP, `pageerror` e as violações do axe-core 4.14.0. O axe-core vem de `tests/web/vendor/axe-core/` e entra na página por `page.evaluate`, que a CSP não bloqueia. A aplicação nunca o serve. `tests/web/test_telas_navegador.py` exige zero violação grave ou crítica, zero rolagem e zero erro nas 29 telas da lista `TELAS`, em 1440 e 390 px. `scripts/verificar_telas.py` percorre o fluxo inteiro e fotografa cada tela em quatro larguras. O cenário precifica os tokens do fake pela tabela do `claude-opus-5-5`, então o custo das telas de demonstração é uma estimativa.
 
 ## Portas e adaptadores
 
@@ -554,7 +555,7 @@ Com um provedor pago, a macro `aviso_custo` põe um aviso em quatro lugares:
 - No questionamento, ao lado do envio das respostas, o aviso traz o custo da entrevista até agora.
 - No aceite, o aviso diz que o aceite chama o modelo quatro vezes, uma por tipo de diagrama.
 
-Os avisos são texto e não bloqueiam a ação. Cada fala do chat também chama o modelo, sem aviso.
+Os avisos são texto e não bloqueiam a ação. O início da conversa (`enquadrar`), cada fala do chat (`entrevistar`) e **Pedir um diagrama do que foi dito** (`ilustrar`) também chamam o modelo, sem aviso.
 
 As ações da entrevista são POST nestes caminhos:
 
