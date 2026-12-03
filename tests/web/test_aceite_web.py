@@ -198,7 +198,6 @@ def test_reaceite_mostra_no_cartao_e_no_dialogo_a_tag_que_vai_ser_criada(tmp_pat
 
 
 def _categoria_crua(monkeypatch) -> None:
-    """Como o Estúdio escrevia a categoria antes: o valor gravado do enum, "seguranca", sem cedilha."""
     monkeypatch.setattr(CategoriaRNF, "nome", property(lambda c: c.value))
 
 
