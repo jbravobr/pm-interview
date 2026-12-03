@@ -176,3 +176,14 @@ def test_push_no_aceite_desligado_diz_que_fica_local_e_mantem_o_botao_de_enviar(
     tela = unescape(nav.get(f"{base}/aceitar").text)
     assert "O envio automático está desligado" in tela
     assert f'action="{base}/enviar"' in tela and "Enviar ao repositório remoto" in tela
+
+
+def test_reaceite_mostra_no_cartao_e_no_dialogo_a_tag_que_vai_ser_criada(tmp_path):
+    _, _, ws, nav, base = _confirmada(tmp_path)
+    assert "<code>aceite/ENT-0001</code>" in nav.get(f"{base}/aceitar").text
+    subprocess.run(["git", "-C", str(ws.dir), "tag", "aceite/ENT-0001"], check=True)
+
+    tela = nav.get(f"{base}/aceitar").text
+
+    assert "<code>aceite/ENT-0001-2</code>" in tela and "a tag aceite/ENT-0001-2 marca o commit" in tela
+    assert "<code>aceite/ENT-0001</code>" not in tela

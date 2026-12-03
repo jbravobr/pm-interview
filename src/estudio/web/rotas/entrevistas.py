@@ -755,6 +755,7 @@ def aceitar_tela(
                 if r.status is not StatusRequisito.REJEITADO
             ],
             "aceite": aceite,
+            "proxima_tag": ws.proxima_tag_aceite(entrevista_id),
             "diagramas": [ws.ler_diagrama(d) for d in aceite.diagramas] if aceite else [],
             "envio": estudio.situacao_envio(projeto_id, entrevista_id) if aceite else None,
             "envio_automatico": estudio.repositorio().push_no_aceite,
