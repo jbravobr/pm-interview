@@ -42,11 +42,13 @@ class Nota:
 
 @dataclass
 class Marca:
-    """Uma cena: o id do roteiro e os instantes reais de início e fim."""
+    """Uma cena: o id do roteiro, os instantes reais de início e fim e o início de cada frase da narração, em
+    segundos de vídeo desde o início da cena. Sem `falas` (cena interrompida), as frases seguem a narração."""
 
     id: str
     inicio: float
     fim: float = 0.0
+    falas: list[float] = field(default_factory=list)
 
 
 @dataclass

@@ -9,7 +9,8 @@ A imagem vem do screencast do DevTools, a 1920x1080, de uma página com device_s
 com o texto nítido. O cursor e o destaque de clique são o
 cursor.js, injetado só nesta gravação, num contexto com `bypass_csp=True`; a aplicação segue com a CSP intacta.
 
-Cada cena espera a narração terminar antes da próxima. `Ritmo.frase` segura uma ação até a frase que a descreve.
+Cada cena espera a narração terminar antes da próxima. `Ritmo.frase` junta uma ação e a frase que a descreve: a que
+chegar primeiro espera a outra, e o linha.json guarda onde cada frase começa.
 As esperas longas do modelo entram em `acelerar()`: o montar.py as encolhe e marca "acelerado Nx".
 
 Uso:
@@ -449,6 +450,8 @@ class Ritmo:
         self.cena = cena
         self.inicio = time.time()
         self.ponteiro = 0
+        # Início de cada frase, em segundos de vídeo desde o início da cena: o montar.py põe a fala ali.
+        self.falas = [ATRASO_FALA + f["inicio"] for f in cena["frases"]]
 
     def decorrido(self) -> float:
         r = self.g.relogio()
@@ -461,19 +464,27 @@ class Ritmo:
             self.pagina().wait_for_timeout(int(min(0.2, alvo - self.decorrido() + 0.01) * 1000))
 
     def frase(self, trecho: str) -> None:
-        """Segura a ação até a narração chegar à primeira frase (daqui em diante) que contém `trecho`."""
+        """Junta a ação e a primeira frase (daqui em diante) que contém `trecho`: a ação espera a narração chegar à
+        frase e, se a ação chegou atrasada, a frase e as seguintes esperam por ela."""
         frases = self.cena["frases"]
         for k in range(self.ponteiro, len(frases)):
             if trecho in frases[k]["texto"]:
                 self.ponteiro = k
-                self._ate(ATRASO_FALA + frases[k]["inicio"])
+                atraso = self.decorrido() - self.falas[k]
+                if atraso > 0:
+                    self.falas[k:] = [t + atraso for t in self.falas[k:]]
+                self._ate(self.falas[k])
                 return
         raise KeyError(
             f"cena {self.cena['id']}: nenhuma frase com {trecho!r} a partir da frase {self.ponteiro}"
         )
 
+    def espera_da_fala(self) -> float:
+        """Quanto a narração da cena esperou pelas ações, em segundos de vídeo."""
+        return self.falas[-1] - ATRASO_FALA - self.cena["frases"][-1]["inicio"]
+
     def fim(self) -> None:
-        self._ate(ATRASO_FALA + self.cena["duracao"] + FOLGA_FIM)
+        self._ate(ATRASO_FALA + self.cena["duracao"] + self.espera_da_fala() + FOLGA_FIM)
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -842,6 +853,9 @@ class Tour:
             CENAS[id_](self, ritmo)
             ritmo.fim()
             marca.fim = time.time()
+            marca.falas = [round(t, 3) for t in ritmo.falas]
+            if ritmo.espera_da_fala() >= 1:
+                print(f"    a fala esperou as ações: {ritmo.espera_da_fala():.0f} s de vídeo")
             self.g.salvar()
         self.a.esperar(1.5)
         self.g.desligar()

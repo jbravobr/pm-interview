@@ -205,9 +205,11 @@ def montar(gravacao: Path, narr_dir: Path, saida: Path, docs: Path) -> int:
         inicio = rel.saida(c.inicio)
         fim = rel.saida(linha.cenas[k + 1].inicio) if k + 1 < len(linha.cenas) else fim_video
         n = narracao[c.id]
+        falas = [round(inicio + t, 3) for t in c.falas or [ATRASO_FALA + f["inicio"] for f in n["frases"]]]
+        ultima = n["frases"][-1]
         cenas.append({"id": c.id, "titulo": n["titulo"], "inicio": round(inicio, 3), "fim": round(fim, 3),
-                      "fala_inicio": round(inicio + ATRASO_FALA, 3),
-                      "fala_fim": round(inicio + ATRASO_FALA + n["duracao"], 3),
+                      "falas": falas, "fala_inicio": falas[0],
+                      "fala_fim": round(falas[-1] + ultima["fim"] - ultima["inicio"], 3),
                       "texto": " ".join(f["texto"] for f in n["frases"])})  # fmt: skip
     sobreposicoes = [
         Sobreposicao(c["inicio"], c["inicio"] + TITULO_S, "titulo", f"{k + 1} · {c['titulo']}")
@@ -270,17 +272,19 @@ def montar(gravacao: Path, narr_dir: Path, saida: Path, docs: Path) -> int:
         f.write(f"file '{trechos[-1][0].resolve().as_posix()}'\n")
     print(f"Quadros: {len(trechos)} trechos, {len(feitos)} compostos, vídeo de {fim_video / 60:.1f} min")
 
-    # narração: cada cena no seu início, sem invadir a seguinte
+    # narração: cada frase no instante em que a gravação a pôs, sem invadir a cena seguinte
     taxa = 22050
     audio = np.zeros(int((fim_video + 1) * taxa), dtype=np.int16)
-    for k, c in enumerate(cenas):
+    for c in cenas:
         with wave.open(str(narr_dir / narracao[c["id"]]["arquivo"]), "rb") as w:
             taxa = w.getframerate()
             pcm = np.frombuffer(w.readframes(w.getnframes()), np.int16)
-        inicio = int(c["fala_inicio"] * taxa)
         if c["fala_fim"] > c["fim"] + 0.05:
             print(f"AVISO: a fala de {c['id']} passa {c['fala_fim'] - c['fim']:.1f} s do fim da cena")
-        audio[inicio : inicio + len(pcm)] = pcm[: len(audio) - inicio]
+        for frase, t in zip(narracao[c["id"]]["frases"], c["falas"], strict=True):
+            trecho = pcm[int(frase["inicio"] * taxa) : int(frase["fim"] * taxa)]
+            inicio = int(t * taxa)
+            audio[inicio : inicio + len(trecho)] = trecho[: len(audio) - inicio]
     trilha = saida / "narracao.wav"
     with wave.open(str(trilha), "wb") as w:
         w.setnchannels(1)
@@ -291,10 +295,9 @@ def montar(gravacao: Path, narr_dir: Path, saida: Path, docs: Path) -> int:
     # legenda
     srt, n = [], 0
     for c in cenas:
-        for frase in narracao[c["id"]]["frases"]:
+        for frase, t0 in zip(narracao[c["id"]]["frases"], c["falas"], strict=True):
             partes = pedacos(frase["texto"])
             total = sum(len(p) for p in partes)
-            t0 = c["fala_inicio"] + frase["inicio"]
             duracao = frase["fim"] - frase["inicio"]
             for p in partes:
                 t1 = t0 + duracao * len(p) / total
