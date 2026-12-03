@@ -18,10 +18,12 @@ from __future__ import annotations
 
 import argparse
 import json
+import struct
 import subprocess
 import sys
 import textwrap
 import wave
+from collections.abc import Iterator
 from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
@@ -346,7 +348,9 @@ def montar(gravacao: Path, narr_dir: Path, saida: Path, docs: Path) -> int:
            "-i", str(capitulos), "-map", "0:v", "-map", "1:a", "-map", "2:s", "-map_metadata", "3",
            "-map_chapters", "3", "-c:v", "copy", "-c:a", "aac", "-b:a", "160k", "-ar", "48000",
            "-c:s", "mov_text", "-metadata:s:a:0", "language=por", "-metadata:s:s:0", "language=por",
-           "-metadata:s:s:0", "title=Português (Brasil)", "-t", f"{fim_video:.3f}", "-movflags", "+faststart", str(final)])  # fmt: skip
+           "-metadata:s:s:0", "title=Português (Brasil)", "-metadata:s:s:0", "handler_name=Português (Brasil)",
+           "-t", f"{fim_video:.3f}", "-movflags", "+faststart", str(final)])  # fmt: skip
+    desligar_legenda(final)
     (docs / f"{NOME}.srt").write_text(arquivo_srt.read_text(encoding="utf-8"), encoding="utf-8")
     readme(docs, cenas, fim_video, roteiro["voz"], custo)
     print(f"Vídeo: {final} ({fim_video / 60:.1f} min, {len(cenas)} capítulos)")
@@ -355,6 +359,37 @@ def montar(gravacao: Path, narr_dir: Path, saida: Path, docs: Path) -> int:
 
 def rodar(cmd: list[str]) -> None:
     subprocess.run(cmd, check=True)
+
+
+def caixas(dados: bytes, inicio: int, fim: int) -> Iterator[tuple[bytes, int, int]]:
+    while inicio < fim:
+        tamanho, tipo = struct.unpack(">I4s", dados[inicio : inicio + 8])
+        yield tipo, inicio, inicio + tamanho
+        inicio += tamanho
+
+
+def desligar_legenda(mp4: Path) -> None:
+    """Limpa o bit "habilitada" do tkhd da faixa de legenda. O muxer MP4 do ffmpeg liga a primeira faixa de cada
+    tipo quando nenhuma é padrão, e `-disposition:s:0 0` não desliga a legenda."""
+    with mp4.open("r+b") as f:
+        inicio = 0
+        while True:
+            f.seek(inicio)
+            tamanho, tipo = struct.unpack(">I4s", f.read(8))
+            if tipo == b"moov":
+                break
+            inicio += tamanho
+        f.seek(inicio)
+        moov = f.read(tamanho)
+        for tipo, a, b in caixas(moov, 8, len(moov)):
+            if tipo != b"trak":
+                continue
+            trak = {t: (x, y) for t, x, y in caixas(moov, a + 8, b)}
+            mdia = {t: x for t, x, _ in caixas(moov, trak[b"mdia"][0] + 8, trak[b"mdia"][1])}
+            if moov[mdia[b"hdlr"] + 16 : mdia[b"hdlr"] + 20] == b"sbtl":
+                bandeiras = trak[b"tkhd"][0] + 11
+                f.seek(inicio + bandeiras)
+                f.write(bytes([moov[bandeiras] & 0xFE]))
 
 
 def readme(docs: Path, cenas: list[dict], duracao: float, voz: str, custo: float) -> None:
