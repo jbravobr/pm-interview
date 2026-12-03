@@ -295,32 +295,35 @@ class Servidor:
 def servidor(
     porta: int = 0, *, atraso_s: float = 0.0, cenario: bool = True, taxa: float | None = 5.4
 ) -> Iterator[Servidor]:
-    dados = Path(tempfile.mkdtemp(prefix="estudio-telas-"))
-    app = criar_app(
-        ConfiguracaoWeb(_env_file=None, dados=dados, modo_dev=True),
-        llm=ConfiguracaoLLM(provedor="fake"),
-        conectores=ConfiguracaoConectores(_env_file=None, fontes=["fake"], rastreador="fake", wiki="fake"),
-    )
-    est: Estudio = app.state.estudio
-    demo = LLMDemo(est.llm)
-    est.llm = demo
-    if taxa and est.configuracao is not None:
-        est.configuracao.definir_taxa_usd_brl(U["admin"], taxa)
-    ids = montar_cenario(est) if cenario else {}
-    demo.atraso_s = atraso_s
-    config = uvicorn.Config(app, host="127.0.0.1", port=porta, log_level="warning")
-    srv = uvicorn.Server(config)
-    fio = threading.Thread(target=srv.run, daemon=True)
-    fio.start()
-    while not srv.started:
-        time.sleep(0.05)
-    porta_real = srv.servers[0].sockets[0].getsockname()[1]
-    try:
-        yield Servidor(app, f"http://127.0.0.1:{porta_real}", dados, ids)
-    finally:
-        srv.should_exit = True
-        fio.join(5)
-        app.state.tarefas.encerrar(1)
+    with tempfile.TemporaryDirectory(prefix="estudio-telas-") as pasta:
+        dados = Path(pasta)
+        app = criar_app(
+            ConfiguracaoWeb(_env_file=None, dados=dados, modo_dev=True),
+            llm=ConfiguracaoLLM(provedor="fake"),
+            conectores=ConfiguracaoConectores(
+                _env_file=None, fontes=["fake"], rastreador="fake", wiki="fake"
+            ),
+        )
+        est: Estudio = app.state.estudio
+        demo = LLMDemo(est.llm)
+        est.llm = demo
+        if taxa and est.configuracao is not None:
+            est.configuracao.definir_taxa_usd_brl(U["admin"], taxa)
+        ids = montar_cenario(est) if cenario else {}
+        demo.atraso_s = atraso_s
+        config = uvicorn.Config(app, host="127.0.0.1", port=porta, log_level="warning")
+        srv = uvicorn.Server(config)
+        fio = threading.Thread(target=srv.run, daemon=True)
+        fio.start()
+        while not srv.started:
+            time.sleep(0.05)
+        porta_real = srv.servers[0].sockets[0].getsockname()[1]
+        try:
+            yield Servidor(app, f"http://127.0.0.1:{porta_real}", dados, ids)
+        finally:
+            srv.should_exit = True
+            fio.join(5)
+            app.state.tarefas.encerrar(1)
 
 
 class EdgeAusente(RuntimeError):
