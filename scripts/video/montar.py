@@ -181,7 +181,7 @@ def pedacos(frase: str) -> list[str]:
         opcoes = []
         for j in range(i + 1, n + 1):
             texto = " ".join(palavras[i:j])
-            if not cabe(texto):
+            if j > i + 1 and not cabe(texto):
                 break
             (curtas, fora, total, quadrados), resto = melhor[j]
             sem_pontuacao = j < n and texto[-1] not in ",;:"
