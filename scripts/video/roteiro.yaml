@@ -240,8 +240,8 @@ cenas:
   - id: rnf-sugerido
     titulo: Requisitos não funcionais sugeridos
     texto: >-
-      A última rodada chega quando todas as outras perguntas têm resposta. Nela, o modelo sugere requisitos não
-      funcionais que a entrevista não citou, a partir de uma lista base do domínio bancário. Cada sugestão é uma
+      A última rodada chega quando todas as outras perguntas têm resposta. Ela traz os não funcionais que o modelo
+      sugeriu na análise para o que a entrevista não citou, da lista base do domínio bancário. Cada sugestão é uma
       pergunta de decisão, com a categoria, a descrição, os critérios de aceite e o motivo. Nenhuma sugestão vira
       requisito sem decisão da área. Bruno adota as que valem para a renovação e recusa a que não vale. O
       requisito adotado aparece entre os não funcionais, marcado como sugerido pelo modelo, com a decisão que o
@@ -270,7 +270,7 @@ cenas:
       Agora entra Carla, a aprovadora. Ela não participou da entrevista, por isso pode aceitá-la. A tela de aceite
       mostra o desfecho como a área o confirmou. Se algo não estiver certo, Carla devolve à área com um motivo, que
       vira uma pergunta nova. Aceitar aprova de uma vez os requisitos em rascunho e pede ao modelo os diagramas
-      definitivos, um por tipo. Tudo vai num só commit, marcado por uma tag de aceite. A entrevista fica pronta para
+      definitivos de cada tipo. Tudo vai num só commit, marcado por uma tag de aceite. A entrevista fica pronta para
       desenvolvimento.
 
   - id: publicar
