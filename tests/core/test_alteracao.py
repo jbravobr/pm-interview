@@ -413,6 +413,34 @@ def test_aprovado_da_pergunta_suspensa_volta_a_rascunho_se_ela_for_reaberta_e_re
     assert ws.ler_requisito(r3).status is StatusRequisito.RASCUNHO
 
 
+def _afeta_tambem_um_diagrama(ws, ana, pid):
+    with ws.transacao(ana, "teste: a pergunta afeta também um diagrama") as w:
+        p = w.ler_pergunta(pid)
+        w.salvar_pergunta(p.model_copy(update={"afeta": [*p.afeta, ws.listar_diagramas()[0].id]}))
+
+
+def test_alterar_resposta_de_pergunta_que_afeta_diagrama(estudio, ana, area):
+    projeto, ent, ws = _arvore(estudio, ana)
+    _afeta_tambem_um_diagrama(ws, ana, P6)
+    _responder_tudo(estudio, area, projeto, ent, ws)
+
+    estudio.alterar_resposta(area, projeto, P6, "2", "A área mudou de ideia.")
+
+    assert ws.ler_pergunta(P6).resposta == "Opção B"
+
+
+def test_reaberta_que_afeta_diagrama_e_respondida_de_novo(estudio, ana, area):
+    projeto, ent, ws = _arvore(estudio, ana)
+    _afeta_tambem_um_diagrama(ws, ana, P2)
+    _responder_tudo(estudio, area, projeto, ent, ws)
+    estudio.alterar_resposta(area, projeto, P1, "2", "A área mudou de ideia.")
+    assert ws.ler_pergunta(P2).status is StatusPergunta.ABERTA
+
+    estudio.responder_perguntas(area, projeto, ent, {P2: "1"})
+
+    assert ws.ler_pergunta(P2).status is StatusPergunta.RESPONDIDA
+
+
 def _ent2(estudio, ana, projeto):
     """Segunda entrevista do projeto, com transcrição carregada e ainda não analisada."""
     ent2 = estudio.criar_entrevista(
