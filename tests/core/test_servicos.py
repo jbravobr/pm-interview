@@ -478,6 +478,18 @@ def test_resposta_a_devolucao_sem_item_afetado_nao_chama_o_llm(estudio, ana, are
     assert ws.ler_pergunta(p.id).status is StatusPergunta.RESPONDIDA
 
 
+def test_resposta_livre_a_devolucao_sem_item_afetado_grava_o_termo_no_glossario(
+    estudio, ana, area, aprovador
+):
+    projeto, ent, ws = _ate_confirmar(estudio, ana, area, *CASOS[0])
+    p = estudio.devolver(aprovador, projeto.id, ent.id, "Detalhar o critério de renovação.")
+
+    estudio.responder_perguntas(area, projeto.id, ent.id, {p.id: "A alçada do gerente é de até R$ 50 mil."})
+
+    decisao = ws.ler_pergunta(p.id).decisao_id
+    assert ("alçada", decisao) in [(t.termo, t.fonte) for t in ws.ler_glossario()]
+
+
 def test_area_nao_devolve(estudio, ana, area):
     projeto, ent, ws = _ate_confirmar(estudio, ana, area, *CASOS[0])
     head = ws.head()

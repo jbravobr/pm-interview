@@ -1801,7 +1801,7 @@ class Estudio:
         ]
         for rid in ignorados:
             del afetados[rid]
-        if not afetados:
+        if not afetados and pergunta.resposta in (pergunta.recomendacao, *pergunta.opcoes):
             return [], [], ignorados
         inc = incorporar(
             decisao,
