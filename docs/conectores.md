@@ -8,7 +8,7 @@ O Estúdio fala com sistemas externos por três portas. A [seção Portas e adap
 | `RastreadorTrabalho` | Publica requisitos aprovados como itens de trabalho. | Publicação, depois do aceite |
 | `Wiki` | Publica páginas Markdown. | Publicação, depois do aceite |
 
-A publicação é opcional. O aceite já aprova os requisitos e grava a tag `aceite/ENT-NNNN` no repositório Git do projeto, que é o produto final para quem desenvolve. Publicar só copia os requisitos aprovados para o rastreador e para a wiki. Quem publica é o papel aprovador ou o admin, na aba **Publicação** de uma entrevista aceita.
+A publicação é opcional. O aceite já aprova os requisitos e grava a tag `aceite/ENT-NNNN` no repositório Git do projeto, que é o produto final para quem desenvolve. A partir do segundo aceite da mesma entrevista, a tag ganha o número, como `aceite/ENT-NNNN-2` e `aceite/ENT-NNNN-3`. Publicar envia os requisitos aprovados ao rastreador e à wiki, grava os links em cada requisito e faz um commit no repositório do projeto. Com o envio automático ligado em **Configurações › Repositório Git**, a publicação também envia o repositório ao remoto. Quem publica é o papel aprovador ou o admin, na aba **Publicação** de uma entrevista aceita.
 
 Cada porta tem uma implementação fake, em memória, e implementações reais via REST. O padrão é fake nas três portas. Trocar fake por real é só configuração. Os conectores reais, porém, só rodaram contra transporte simulado. Antes do primeiro uso, leia [O que não foi verificado contra serviço real](#o-que-não-foi-verificado-contra-serviço-real).
 
@@ -43,7 +43,7 @@ Uma variável de ambiente vence o arquivo, campo a campo. A tela mostra esse cam
 	uv run python -c "from estudio.connectors import montar_conectores; print(montar_conectores())"
 	```
 
-	A saída lista um objeto por conector, como `JiraConector` e `ConfluenceConector`. Com uma variável ausente, o erro termina em `ConfiguracaoInvalida: faltam variáveis: ESTUDIO_JIRA_URL, ESTUDIO_JIRA_TOKEN`. O comando lê só o ambiente e o `.env`. Ele não lê o `conexoes.json`.
+	A saída é um `Conectores(fontes=[...], rastreador=..., wiki=...)`, com um objeto por conector, como `<estudio.connectors.jira.JiraConector object at 0x...>`. Com uma variável ausente, o erro termina em `ConfiguracaoInvalida: faltam variáveis: ESTUDIO_JIRA_URL, ESTUDIO_JIRA_TOKEN`. O comando lê só o ambiente e o `.env`. Ele não lê o `conexoes.json`.
 
 O Estúdio lê a configuração com estas regras:
 
