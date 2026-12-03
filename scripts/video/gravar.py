@@ -63,12 +63,15 @@ INTENCAO_CICLO = (
 FALAS_CICLO = (
     (
         "O prazo de parecer da renovação que está no acordo de nível de serviço agora é de 3 dias úteis, não 5. "
-        "Vale para toda renovação de capital de giro PJ, de qualquer valor."
+        "Vale para toda renovação de capital de giro PJ, de qualquer valor, desde 1º de fevereiro."
     ),
-    "O prazo conta da chegada da proposta completa ao Crédito, com todos os documentos do regime tributário.",
     (
-        "Se o prazo estourar, o coordenador de crédito recebe um alerta no segundo dia útil e redistribui a "
-        "proposta para outro analista."
+        "O prazo conta da chegada da proposta completa ao Crédito, com todos os documentos do regime tributário. "
+        "Proposta que já estava no Crédito antes de fevereiro segue com 5 dias úteis."
+    ),
+    (
+        "Se o parecer não sair até o fim do segundo dia útil, o coordenador de crédito recebe um alerta e "
+        "redistribui a proposta para outro analista, que ainda tem o terceiro dia."
     ),
     "O gerente PJ vê a data limite do parecer na tela da proposta. O cliente não vê o prazo interno.",
     "É só isso. O resto da renovação continua como combinamos na entrevista anterior; pode encerrar.",
