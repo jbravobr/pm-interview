@@ -459,18 +459,12 @@ class Ritmo:
             self.pagina().wait_for_timeout(int(min(0.2, alvo - self.decorrido() + 0.01) * 1000))
 
     def frase(self, trecho: str) -> None:
-        frases = self.cena["frases"]
-        for k in range(self.ponteiro, len(frases)):
-            if trecho in frases[k]["texto"]:
-                self.ponteiro = k
-                atraso = self.decorrido() - self.falas[k]
-                if atraso > 0:
-                    self.falas[k:] = [t + atraso for t in self.falas[k:]]
-                self._ate(self.falas[k])
-                return
-        raise KeyError(
-            f"cena {self.cena['id']}: nenhuma frase com {trecho!r} a partir da frase {self.ponteiro}"
-        )
+        k = frase_da_ancora(self.cena, trecho, self.ponteiro)
+        self.ponteiro = k
+        atraso = self.decorrido() - self.falas[k]
+        if atraso > 0:
+            self.falas[k:] = [t + atraso for t in self.falas[k:]]
+        self._ate(self.falas[k])
 
     def espera_da_fala(self) -> float:
         return self.falas[-1] - ATRASO_FALA - self.cena["frases"][-1]["inicio"]
@@ -538,20 +532,26 @@ def ancoras(funcao: Callable) -> list[str]:
     return trechos
 
 
+def frase_da_ancora(cena: dict, trecho: str, desde: int) -> int:
+    frases = cena["frases"]
+    k = next((k for k in range(desde, len(frases)) if trecho in frases[k]["texto"]), None)
+    if k is None:
+        raise ValueError(f"cena {cena['id']}: nenhuma frase com {trecho!r} a partir da frase {desde}")
+    return k
+
+
 def ancoras_sem_frase(narracao: dict, ids: list[str]) -> list[str]:
-    frases = {c["id"]: [f["texto"] for f in c["frases"]] for c in narracao["cenas"]}
+    cenas = {c["id"]: c for c in narracao["cenas"]}
     erros = []
     for id_ in ids:
         if id_ not in CENAS:
             continue
-        textos = frases[id_]
         k = 0
         for trecho in ancoras(CENAS[id_]):
-            achou = next((j for j in range(k, len(textos)) if trecho in textos[j]), None)
-            if achou is None:
-                erros.append(f"cena {id_}: nenhuma frase com {trecho!r} a partir da frase {k}")
-            else:
-                k = achou
+            try:
+                k = frase_da_ancora(cenas[id_], trecho, k)
+            except ValueError as erro:
+                erros.append(str(erro))
     return erros
 
 
