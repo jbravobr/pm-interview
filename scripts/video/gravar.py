@@ -61,11 +61,12 @@ MOTIVO = "A área revisou a política com o comitê de crédito e mudou o crité
 INTENCAO_CICLO = (
     "A diretoria de crédito mudou o prazo do parecer da renovação: de cinco para três dias úteis."
 )
+PRAZO_DA_TRANSCRICAO = "O prazo de parecer da renovação que está no nosso acordo de nível de serviço é de 5 dias úteis, não dois."
+PRAZO_REVISTO = PRAZO_DA_TRANSCRICAO.replace("no nosso acordo", "no acordo").replace(
+    "é de 5 dias úteis, não dois", "agora é de 3 dias úteis, não 5"
+)
 FALAS_CICLO = (
-    (
-        "O prazo de parecer da renovação que está no acordo de nível de serviço agora é de 3 dias úteis, não 5. "
-        "Vale para toda renovação de capital de giro PJ, de qualquer valor, desde 1º de fevereiro."
-    ),
+    f"{PRAZO_REVISTO} Vale para toda renovação de capital de giro PJ, de qualquer valor, desde 1º de fevereiro.",
     (
         "O prazo conta da chegada da proposta completa ao Crédito, com todos os documentos do regime tributário. "
         "Proposta que já estava no Crédito antes de fevereiro segue com 5 dias úteis."
@@ -1830,6 +1831,8 @@ def main() -> int:
         ids = [i for i in ids if i in o.cenas.split(",")]
     if erros := ancoras_sem_frase(narracao, ids):
         raise SystemExit("Âncoras r.frase(...) sem frase na narração:\n  " + "\n  ".join(erros))
+    if PRAZO_DA_TRANSCRICAO not in (SAMPLES / "a-capital-giro-pj.txt").read_text(encoding="utf-8"):
+        raise SystemExit("PRAZO_DA_TRANSCRICAO saiu de a-capital-giro-pj.txt: o ciclo não citaria o vigente")
 
     for pasta in (o.dados, o.saida):
         if pasta.exists():
