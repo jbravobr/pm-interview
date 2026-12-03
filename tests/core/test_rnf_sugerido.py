@@ -120,6 +120,18 @@ def test_fake_sugere_ate_duas_categorias_ausentes_motivadas_pelo_primeiro_rf():
     ]
 
 
+def test_fake_escreve_a_categoria_sugerida_com_o_nome_legivel():
+    contexto = {
+        "produto": "Giro",
+        "requisitos": [{"id": "RF-0001", "tipo": "funcional", "titulo": "Ver rating"}],
+        "rnf_vigentes": [{"categoria_rnf": "desempenho"}, {"categoria_rnf": "disponibilidade"}],
+    }
+    saida = gerar_validado(LLMFake(), "sugerir_rnf", "", montar_usuario(contexto), SaidaSugerirRNF)
+    (seguranca,) = [s for s in saida.sugestoes if s.categoria_rnf is CategoriaRNF.SEGURANCA]
+    assert seguranca.titulo == "Atender a segurança em Giro"
+    assert "seguranca" not in seguranca.model_dump_json(exclude={"categoria_rnf"})
+
+
 def test_sugerir_rnf_recebe_os_titulos_das_perguntas_da_analise():
     contextos = {}
 

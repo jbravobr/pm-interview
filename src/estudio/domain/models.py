@@ -181,6 +181,10 @@ class CategoriaRNF(StrEnum):
     OBSERVABILIDADE = "observabilidade"
     MANUTENIBILIDADE = "manutenibilidade"
 
+    @property
+    def nome(self) -> str:
+        return "segurança" if self is CategoriaRNF.SEGURANCA else self.value
+
 
 class Prioridade(StrEnum):
     MUST = "must"

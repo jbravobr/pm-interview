@@ -104,8 +104,7 @@ ROTULOS: dict[object, str] = {
     Segmento.PF: "Pessoa física",
     Segmento.PJ: "Pessoa jurídica",
     Segmento.AMBOS: "PF e PJ",
-    **{c: c.value.capitalize() for c in CategoriaRNF},
-    CategoriaRNF.SEGURANCA: "Segurança",
+    **{c: c.nome.capitalize() for c in CategoriaRNF},
 }
 
 

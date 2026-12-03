@@ -404,15 +404,15 @@ def _sugerir_rnf(ctx: dict, linhas: list[Linha]) -> dict:
     return {
         "sugestoes": [
             {
-                "titulo": f"Atender a {c.value} em {produto}",
-                "descricao": f"O sistema de {produto} atende ao que a lista base pede para {c.value}.",
+                "titulo": f"Atender a {c.nome} em {produto}",
+                "descricao": f"O sistema de {produto} atende ao que a lista base pede para {c.nome}.",
                 "categoria_rnf": c.value,
                 "criterios_aceite": [
-                    f"Dado o uso de {produto} Quando a área verificar {c.value} Então o critério combinado é atendido"
+                    f"Dado o uso de {produto} Quando a área verificar {c.nome} Então o critério combinado é atendido"
                 ],
                 "prioridade": "should",
                 "ator": "Área de negócio",
-                "motivo": f"Nenhum requisito da entrevista trata de {c.value}.",
+                "motivo": f"Nenhum requisito da entrevista trata de {c.nome}.",
                 "motivado_por": rf,
             }
             for c in [c for c in CategoriaRNF if c.value not in cobertas][:2]
