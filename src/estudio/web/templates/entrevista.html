@@ -137,7 +137,7 @@
 {% if pode_ciclo %}
 <details class="cartao form-entrevista" id="novo-ciclo">
   <summary>{{ ic("refresh-cw") }}Abrir novo ciclo</summary>
-  <p class="nota">O novo ciclo é uma entrevista por chat ligada a esta, com o mesmo título, área, produto e segmento. O entrevistador recebe os requisitos aprovados da cadeia e pergunta o que muda.</p>
+  <p class="nota">O novo ciclo é uma entrevista por chat ligada a esta. Ele parte do título, da área, do produto e do segmento desta entrevista, e o enquadramento que você confirma pode mudar esses campos. O entrevistador recebe os requisitos aprovados da cadeia e pergunta o que muda.</p>
   <form method="post" action="{{ base }}/ciclos">
     {{ csrf_input(csrf) }}
     <div class="campo"><label for="ciclo-intencao">O que mudou ou faltou desde o aceite?</label>
