@@ -283,7 +283,7 @@ def montar(gravacao: Path, narr_dir: Path, saida: Path, docs: Path) -> int:
         for frase, t in zip(narracao[c["id"]]["frases"], c["falas"], strict=True):
             trecho = pcm[int(frase["inicio"] * taxa) : int(frase["fim"] * taxa)]
             inicio = int(t * taxa)
-            audio[inicio : inicio + len(trecho)] = trecho[: len(audio) - inicio]
+            audio[inicio : inicio + len(trecho)] = trecho[: max(0, len(audio) - inicio)]
     trilha = saida / "narracao.wav"
     with wave.open(str(trilha), "wb") as w:
         w.setnchannels(1)
