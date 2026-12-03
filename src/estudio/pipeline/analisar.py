@@ -286,6 +286,7 @@ def executar_tarefas(
             {"id": r.id, "titulo": r.titulo, "categoria_rnf": r.categoria_rnf} for r in rnf_vigentes
         ],
         "recusadas": [s.model_dump(mode="json") for s in recusadas],
+        "perguntas": [p.titulo for p in perguntas],
     }
     saida_s = tarefa("sugerir_rnf", SaidaSugerirRNF, ctx_rnf)
     saida_g = tarefa("glossario", SaidaGlossario, ctx)

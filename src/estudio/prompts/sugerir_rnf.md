@@ -1,5 +1,5 @@
 ---
-versao: 1.0.1
+versao: 1.0.2
 ---
 ## Tarefa: sugerir requisitos não funcionais
 
@@ -19,6 +19,7 @@ O `# Contexto` traz, além da entrevista:
   categoria.
 - `rnf_vigentes`: requisitos não funcionais já adotados, aprovados ou em rascunho, que valem para esta entrevista.
 - `recusadas`: propostas que a área já recusou. Não as proponha de novo, nem com outras palavras.
+- `perguntas`: os títulos das perguntas que esta análise já faz à área.
 
 Regras da proposta:
 
@@ -26,6 +27,8 @@ Regras da proposta:
   dinheiro, decisão com alçada, canal do cliente, integração com terceiro. Nenhuma proposta é uma resposta
   válida.
 - Não proponha o que um requisito do contexto ou de `rnf_vigentes` já cobre, nem outra versão dele.
+- Não proponha o que uma pergunta de `perguntas` já cobre, nem um valor que ela pede à área: a resposta
+  da área a essa pergunta decide.
 - `titulo`: de 5 a 140 caracteres, afirmativo e específico, sobre o que a entrevista trata.
 - `descricao`: o que o sistema precisa garantir e por quê, sem solução técnica.
 - `categoria_rnf`: a categoria da linha da lista base que motiva a proposta.

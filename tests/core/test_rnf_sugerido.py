@@ -20,7 +20,7 @@ from estudio.pipeline.analisar import MAX_SUGESTOES, PREFIXO_SUGERIDA, analisar,
 from estudio.pipeline.impacto import Alteracao, avaliar_impacto, descendentes
 from estudio.pipeline.questionamento import ADOTAR, CONTEUDO_RNF, NAO_ADOTAR, PerguntaPendente, fronteira
 from estudio.pipeline.tarefas import SaidaSugerirRNF
-from estudio.prompts import carregar, montar_usuario
+from estudio.prompts import carregar, ler_usuario, montar_usuario
 from estudio.servicos import Arquivo, ConfirmacaoBloqueada, Estudio
 
 from .conftest import rejeitar_conflitos, renderizar_falso
@@ -118,6 +118,29 @@ def test_fake_sugere_ate_duas_categorias_ausentes_motivadas_pelo_primeiro_rf():
         ("privacidade", ["RF-0002"]),
         ("usabilidade", ["RF-0002"]),
     ]
+
+
+def test_sugerir_rnf_recebe_os_titulos_das_perguntas_da_analise():
+    contextos = {}
+
+    class LLMQueGuarda(LLMFake):
+        def gerar_json(self, tarefa, sistema, usuario, schema):
+            contextos[tarefa] = ler_usuario(usuario)[0]
+            return super().gerar_json(tarefa, sistema, usuario, schema)
+
+    e, t = _entrevista_e_transcricao()
+
+    bruto = executar_tarefas(e, [t], LLMQueGuarda(), dominio="bancario")
+
+    ctx = contextos["sugerir_rnf"]
+    assert ctx["perguntas"] == [p.titulo for p in bruto.perguntas] != []
+
+
+def test_prompt_de_sugerir_rnf_nao_propoe_o_que_uma_pergunta_da_analise_ja_cobre():
+    texto = " ".join(carregar("sugerir_rnf", "bancario").texto.split())
+
+    assert "`perguntas`: os títulos das perguntas que esta análise já faz à área." in texto
+    assert "Não proponha o que uma pergunta de `perguntas` já cobre" in texto
 
 
 @pytest.mark.parametrize(
