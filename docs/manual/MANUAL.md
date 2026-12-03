@@ -75,7 +75,7 @@ Para seguir sem custo, suba o Estúdio com `ESTUDIO_LLM_PROVEDOR=fake`. É o mod
 	![Tela Entrar com os quatro usuários de desenvolvimento, cada um com o papel](img/01-entrar.png)
 
 2. Escolha **Ana Souza** e clique em **Entrar**.
-	O **Painel** abre. Ele mostra os indicadores de todos os projetos, as entrevistas por etapa, os requisitos por situação e o custo do modelo no mês.
+	O **Painel** abre. Numa instalação nova, ele mostra só "Nenhum projeto ainda" e o formulário **Novo projeto**. Com projetos, ele mostra os indicadores de todos os projetos, as entrevistas por etapa, os requisitos por situação e o custo do modelo no mês. A imagem vem do cenário de demonstração, que já tem dois projetos.
 
 	![Painel com os indicadores de todos os projetos, as entrevistas por etapa e o custo do mês](img/02-painel.png)
 
@@ -200,7 +200,7 @@ Para seguir sem custo, suba o Estúdio com `ESTUDIO_LLM_PROVEDOR=fake`. É o mod
 	![Tarefa Registrar respostas em andamento, com as etapas](img/25-rodada-andamento.png)
 
 7. Quando a tarefa terminar, clique em **Ver o resultado** e responda à rodada seguinte.
-	A última rodada traz as perguntas "RNF sugerido pelo modelo", com o selo **Sugerido pelo modelo**. O guia [Decidir um requisito não funcional sugerido](#decidir-um-requisito-não-funcional-sugerido) explica as opções. Repita até a aba **Questionamento** mostrar "Fronteira vazia".
+	A última rodada traz as perguntas "RNF sugerido pelo modelo", com o selo **Sugerido pelo modelo**. Nessas perguntas, **Aceitar a recomendação** adota o requisito não funcional sugerido. O guia [Decidir um requisito não funcional sugerido](#decidir-um-requisito-não-funcional-sugerido) explica as opções. Repita até a aba **Questionamento** mostrar "Fronteira vazia".
 
 ### 9. Confirme o entendimento
 
@@ -224,7 +224,7 @@ Para seguir sem custo, suba o Estúdio com `ESTUDIO_LLM_PROVEDOR=fake`. É o mod
 	![Tela de confirmação com o Desfecho: o que a entrevista decidiu e os requisitos que seguem para o aceite](img/30-desfecho.png)
 
 5. Em **Concordar com o desfecho**, clique em **Confirmar entendimento compartilhado**.
-	A entrevista passa a **Entendimento confirmado**, e o Estúdio grava o desfecho em `entrevistas/ENT-0001/desfecho.md`. Até o aceite ou a devolução, os requisitos da entrevista não podem ser rejeitados. Para voltar a perguntar antes do aceite, clique em **Reabrir questionamento** na tela da entrevista.
+	A entrevista passa a **Entendimento confirmado**, e o Estúdio grava o desfecho em `entrevistas/ENT-0001/desfecho.md`. Nessa situação, os requisitos da entrevista não podem ser rejeitados. Para voltar a perguntar antes do aceite, clique em **Reabrir questionamento** na tela da entrevista. A reabertura também libera a rejeição.
 
 	![Entrevista em Entendimento confirmado, à espera do aceite](img/31-entendimento-confirmado.png)
 
@@ -268,7 +268,7 @@ O aceite é o check formal de engenharia ou arquitetura. Quem participou da entr
 
 ### 11. Publique os requisitos, se quiser
 
-Publicar é opcional. O aceite já vale sem publicar. A publicação só copia os requisitos aprovados para o rastreador e para a wiki.
+Publicar é opcional. O aceite já vale sem publicar. A publicação envia os requisitos aprovados ao rastreador e à wiki, grava os links em cada requisito e faz um commit no repositório do projeto. Com o envio automático ligado em **Configurações › Repositório Git**, ela também envia o repositório ao remoto.
 
 1. Como **Carla Aprovadora**, abra a entrevista e clique na aba **Publicação**.
 	A aba mostra o rastreador e a wiki de destino e os requisitos aprovados.
@@ -299,7 +299,7 @@ Cada guia resolve uma tarefa. Os guias presumem que você já conhece o fluxo do
 
 ### Entrevistar por chat
 
-Use este guia para começar uma entrevista só pela intenção, sem transcrição. O entrevistador é o modelo de linguagem. Ele propõe o enquadramento, pergunta um ponto por vez e propõe encerrar quando acha que basta. Só o papel de área de negócio conversa.
+Use este guia para começar uma entrevista só pela intenção, sem transcrição. O entrevistador é o modelo de linguagem. Ele propõe o enquadramento, pergunta um ponto por vez e propõe encerrar quando acha que basta. Só a área de negócio e o admin conversam.
 
 1. Na visão geral do projeto, clique em **Entrevistar por chat**.
 2. Em **O que você quer que mude ou passe a existir?**, escreva a intenção. Clique em **Começar a conversa**.
@@ -331,11 +331,11 @@ Use este guia para começar uma entrevista só pela intenção, sem transcriçã
 	![O entrevistador propõe encerrar, com o botão Concordo: encerrar e analisar](img/49-conversa-encerrar.png)
 
 8. Acompanhe a tarefa de análise e clique em **Ver o resultado**.
-	A conversa virou a transcrição da entrevista, de formato chat, só com as suas falas. As perguntas do entrevistador não valem como fonte. Daqui em diante, o fluxo segue do passo [5 do tutorial](#5-rode-a-análise).
+	A entrevista já está analisada. A conversa virou a transcrição da entrevista, de formato chat, só com as suas falas. As perguntas do entrevistador não valem como fonte. O **Relatório da análise** é o mesmo do item 4 do passo [5 do tutorial](#5-rode-a-análise). Daqui em diante, o fluxo segue do passo [6 do tutorial](#6-confira-um-requisito-e-a-fonte-dele).
 
 	![Entrevista por chat analisada: a transcrição de formato chat, só com as falas da área](img/50-conversa-transcricao.png)
 
-9. Para reler a conversa, abra a conversa pela tela da entrevista.
+9. Para reler a conversa, abra a tela da entrevista. Em **Transcrições redigidas**, abra a transcrição de formato chat e clique em **Ver a conversa**.
 	A conversa fica guardada como foi, com o link para a entrevista.
 
 	![Conversa encerrada, guardada como foi, com o link para a entrevista](img/51-conversa-encerrada.png)
@@ -344,12 +344,13 @@ Estas regras valem para a conversa:
 
 - A conversa fica fora do repositório do projeto até a análise.
 - Sem atividade, a conversa expira depois do prazo da instalação, de 7 dias por padrão. A conversa expirada é apagada, e a entrevista volta a **Criada**.
-- Uma entrevista por chat não aceita transcrição carregada.
+- Na entrevista que voltou a **Criada**, **Próximos passos** oferece **Entrevistar por chat**, para uma conversa nova, e **Carregar transcrições**.
+- Durante a conversa e depois da análise, a entrevista por chat não aceita transcrição carregada.
 - Se a resposta do entrevistador falhar, a tela mostra **Pedir a resposta de novo**.
 
 ### Abrir um novo ciclo
 
-Use este guia para mudar ou completar o que foi aceito. O novo ciclo é uma entrevista por chat ligada à entrevista aceita, com o mesmo título, área, produto e segmento. O entrevistador recebe os requisitos aprovados de toda a cadeia de ciclos e pergunta o que muda. Cada entrevista tem no máximo um ciclo seguinte.
+Use este guia para mudar ou completar o que foi aceito. O novo ciclo é uma entrevista por chat ligada à entrevista aceita. Ele parte do título, da área, do produto e do segmento da aceita, e o enquadramento que você confirma pode mudar esses campos. O entrevistador recebe os requisitos aprovados de toda a cadeia de ciclos e pergunta o que muda. Cada entrevista tem no máximo um ciclo seguinte.
 
 1. Como área de negócio, abra a entrevista aceita. Em **Próximos passos**, clique em **Abrir novo ciclo**.
 2. Em **O que mudou ou faltou desde o aceite?**, escreva a mudança. Clique em **Começar o ciclo**.
@@ -359,7 +360,7 @@ Use este guia para mudar ou completar o que foi aceito. O novo ciclo é uma entr
 3. Confira o enquadramento e converse como no guia [Entrevistar por chat](#entrevistar-por-chat).
 	O entrevistador parte dos requisitos aprovados da cadeia.
 
-	![Conversa do novo ciclo: o entrevistador parte dos requisitos aprovados da cadeia](img/53-ciclo-conversa.png)
+	![Conversa do novo ciclo ENT-0003, com o link Ciclo de ENT-0001, o enquadramento confirmado e a primeira pergunta do entrevistador](img/53-ciclo-conversa.png)
 
 4. Abra a tela da entrevista do ciclo.
 	O cabeçalho mostra o link **Ciclo de ENT-0001**, para a entrevista de que o ciclo partiu.
@@ -368,11 +369,22 @@ Use este guia para mudar ou completar o que foi aceito. O novo ciclo é uma entr
 
 5. Siga o fluxo do tutorial até o aceite do ciclo.
 
-Se uma decisão do ciclo alterar um requisito aprovado de outra entrevista, o requisito volta a **Rascunho**. A outra entrevista volta a **Entendimento confirmado** e espera um aceite novo, com uma tag nova, como `aceite/ENT-0001-2`.
+Se uma decisão do ciclo alterar um requisito aprovado de outra entrevista, o requisito volta a **Rascunho**, e a outra entrevista volta a **Entendimento confirmado**. O aceite dessa entrevista fica bloqueado com "O desfecho mudou depois que a área o confirmou.", porque o requisito mudou depois da confirmação. Para chegar ao aceite novo, siga estes passos:
+
+1. Como aprovador, devolva a entrevista à área, como no guia [Devolver a entrevista à área](#devolver-a-entrevista-à-área).
+2. Como área de negócio, responda à pergunta da devolução e confirme o entendimento de novo.
+3. Como aprovador que não participou, aceite a entrevista.
+	O aceite grava uma tag nova, como `aceite/ENT-0001-2`.
+
+O guia [Quando o aceite bloqueia](#quando-o-aceite-bloqueia) mostra a tela do bloqueio.
+
+Se a conversa do ciclo for descartada ou expirar, o ciclo volta a **Criada**. Na tela do ciclo, a área começa outra conversa ou carrega uma transcrição. O ciclo continua sendo o ciclo seguinte da entrevista aceita, e por isso a aceita não abre outro.
 
 ### Descartar uma conversa
 
 Use este guia para apagar uma conversa por chat e deixar a área começar de novo. Só o admin descarta, e só uma conversa que ainda não foi analisada.
+
+Com uma tarefa do projeto ou uma resposta do entrevistador em andamento, o Estúdio recusa o descarte e não apaga nada. Enquanto o entrevistador escreve, a tela não mostra a seção **Descartar a conversa**. Espere a tarefa ou a resposta terminar antes de descartar.
 
 1. Entre como admin e abra a conversa.
 2. Em **Descartar a conversa**, escreva o **Motivo**.
@@ -380,7 +392,7 @@ Use este guia para apagar uma conversa por chat e deixar a área começar de nov
 	![Seção Descartar a conversa, só para a administração, com o motivo](img/55-descartar-conversa.png)
 
 3. Clique em **Descartar a conversa**. No diálogo, clique em **Descartar**.
-	O Estúdio apaga o arquivo da conversa, registra o motivo na auditoria e devolve a entrevista a **Criada**. Com uma tarefa ou uma resposta do entrevistador em andamento, o descarte espera.
+	O Estúdio apaga o arquivo da conversa, registra o motivo na auditoria e devolve a entrevista a **Criada**. Na tela da entrevista, a área começa outra conversa ou carrega uma transcrição.
 
 ### Decidir um requisito não funcional sugerido
 
@@ -392,14 +404,14 @@ Na análise, o modelo compara os requisitos da entrevista com a lista base de re
 	![Pergunta de RNF sugerido pelo modelo, com o selo Sugerido pelo modelo e as opções Adotar e Não adotar](img/26-rnf-sugerido.png)
 
 2. Escolha uma resposta:
-	- **Adotar o requisito não funcional sugerido como está**: o Estúdio cria o requisito não funcional em **Rascunho**, com os valores sugeridos e sem a marca.
-	- **Não adotar o requisito sugerido**: nada é criado. A análise de um ciclo seguinte não sugere o mesmo de novo.
+	- **Aceitar a recomendação** ou **Opção 1**, "Adotar o requisito não funcional sugerido como está, com os valores sugeridos.": o Estúdio cria o requisito não funcional em **Rascunho**, com os valores sugeridos e sem a marca. A recomendação dessas perguntas é adotar.
+	- **Opção 2**, "Não adotar o requisito sugerido.": nada é criado. A análise de um ciclo seguinte recebe a sugestão recusada, e o prompt pede ao modelo que não a proponha de novo. Nenhum filtro do Estúdio confere isso, e o modelo pode sugerir o mesmo requisito outra vez.
 	- **Outra resposta**: escreva os valores que valem, como "adotar, com 99,5% de disponibilidade no horário comercial". O modelo lê o texto e decide se adota e com que valores.
 3. Clique em **Registrar respostas**.
-4. Depois do aceite, abra **Não funcionais** no menu lateral do projeto.
-	O requisito adotado aparece na categoria dele. A tela marca o requisito sem métrica, isto é, sem número com unidade.
+4. Quando a tarefa terminar, abra **Não funcionais** no menu lateral do projeto.
+	O requisito adotado aparece na categoria dele, com o selo **Sugerido pelo modelo**. Até o aceite da entrevista, ele fica em **Rascunho**. A tela marca o requisito sem métrica, isto é, sem número com unidade.
 
-	![Requisitos não funcionais por categoria, com o RNF adotado da sugestão do modelo](img/43-nao-funcionais.png)
+	![Requisitos não funcionais por categoria, depois do aceite: os indicadores Não funcionais, Com métrica e Sem métrica e os primeiros requisitos aprovados](img/43-nao-funcionais.png)
 
 Para mudar a decisão depois, altere a resposta pela árvore de decisão. Uma alteração pode revisar ou rejeitar o requisito não funcional que a resposta criou.
 
@@ -734,7 +746,7 @@ Para ver o histórico de um artefato, rode `git log --follow -- requisitos/RF-00
 
 ### Papéis
 
-Todo usuário logado vê todas as telas dos projetos. As ações dependem do papel. As máquinas de estado de `src/estudio/domain/states.py` e as constantes `CRIAR` e `RESPONDER` de `src/estudio/servicos.py` definem as permissões. Uma pessoa pode ter mais de um papel. Na tela, o papel `area` aparece como "Área de negócio".
+Todo usuário logado vê todas as telas dos projetos. As ações dependem do papel. As máquinas de estado de `src/estudio/domain/states.py` e as constantes `CRIAR` e `RESPONDER` de `src/estudio/servicos.py` definem as permissões. Uma pessoa pode ter mais de um papel. Nas telas, o papel `area` aparece como "Área de negócio". Na tela **Permissões**, ele aparece como **Área**.
 
 | Ação | Área de negócio (`area`) | Aprovador (`aprovador`) | Admin (`admin`) |
 | --- | --- | --- | --- |
@@ -752,7 +764,7 @@ Todo usuário logado vê todas as telas dos projetos. As ações dependem do pap
 | Ver o resultado de uma tarefa | Só a própria | Só a própria | Qualquer uma |
 | Abrir **Configurações** e a **Auditoria global** | Não | Não | Sim |
 
-Participar de uma entrevista é ter qualquer evento nela, como carregar, conversar, responder, confirmar ou rejeitar um requisito. Aceitar, devolver, publicar e enviar ao remoto não contam. A regra do aceite vale também entre entrevistas: quem participou da entrevista de onde vem uma decisão de um requisito do desfecho também não aceita.
+Participar de uma entrevista é ter qualquer evento nela, como carregar, conversar, responder ou confirmar. Rejeitar um requisito conta como participação na entrevista dona dele. Aceitar, devolver, publicar e enviar ao remoto não contam. A regra do aceite vale também entre entrevistas: quem participou da entrevista de onde vem uma decisão de um requisito do desfecho também não aceita.
 
 No modo de desenvolvimento, os usuários vêm de `ESTUDIO_USUARIOS_DEV`. A lista padrão é `ana` e `bruno` como área de negócio, `carla` como aprovadora e `admin` como admin. Veja [Usuários de desenvolvimento e papéis](../../README.md#usuários-de-desenvolvimento-e-papéis). No login pelo Microsoft Entra ID, os papéis vêm dos app roles, dos grupos ou da pessoa. Veja [Dar os papéis do Estúdio](../entra-id.md#dar-os-papéis-do-estúdio). Nos dois casos, a tela **Permissões** soma papéis. Veja [Dar papéis pela tela de permissões](#dar-papéis-pela-tela-de-permissões).
 
@@ -784,10 +796,10 @@ A máquina `ENTREVISTA`, em `src/estudio/domain/states.py`, define as transiçõ
 Regras que valem junto com a tabela:
 
 - **Confirmar entendimento compartilhado** só libera sem bloqueio no portão: pergunta aberta ou suspensa, conflito entre requisitos ou requisito funcional sem critério de aceite.
-- Com o entendimento confirmado, os requisitos da entrevista não mudam de situação até o aceite ou a devolução.
+- Com o entendimento confirmado, os requisitos da entrevista não podem ser rejeitados. O aceite, a devolução, a reabertura e a alteração de uma resposta tiram a entrevista dessa situação.
 - Uma transcrição carregada depois da análise pede uma nova análise. A nova análise substitui os requisitos em **Rascunho** que vieram só desta entrevista e descarta as perguntas abertas.
 - A entrevista aceita não aceita transcrição nova. Para mudar o que foi aceito, abra um novo ciclo ou altere uma resposta.
-- Uma entrevista por chat não aceita transcrição carregada.
+- Durante a conversa e depois da análise, a entrevista por chat não aceita transcrição carregada. Depois do descarte ou da expiração da conversa, ela volta a **Criada** e aceita.
 - O estado antigo `publicada` é lido como `aceita`.
 
 ### Estados da conversa
@@ -814,7 +826,7 @@ A máquina `REQUISITO`, em `src/estudio/domain/states.py`, define as transiçõe
 Regras que valem junto com a tabela:
 
 - O requisito só chega a **Aprovado** pelo aceite da entrevista dona. A tela do requisito não tem esse botão.
-- Com a entrevista em **Entendimento confirmado**, a rejeição fica travada até o aceite ou a devolução.
+- Com a entrevista em **Entendimento confirmado**, a rejeição fica travada. Ela volta a valer quando a devolução, a reabertura ou a alteração de uma resposta levam a entrevista a **Em questionamento**.
 - Publicar não muda a situação do requisito. Os links ficam em **Publicações**.
 - Os estados antigos `em_revisao` e `validado` são lidos como `rascunho`, e `publicado` como `aprovado`.
 
@@ -849,8 +861,8 @@ Cada etapa aparece como **A fazer**, **Em andamento**, **Feita**, **Falhou** ou 
 
 Regras que valem junto com a tabela:
 
-- Um projeto roda uma tarefa por vez. Enquanto ela roda, o Estúdio recusa outra tarefa e as outras gravações no mesmo projeto. A mensagem diz qual tarefa roda, quem a iniciou e a que horas.
-- **Cancelar** vale na próxima etapa. A publicação não tem **Cancelar**.
+- Um projeto roda uma tarefa por vez. Enquanto ela roda, o Estúdio recusa outra tarefa e as outras gravações no mesmo projeto. A mensagem diz qual tarefa roda, quem a iniciou e a que horas. A conversa por chat é a exceção: as falas, o pedido de diagrama e **Pedir a resposta de novo** seguem durante a tarefa.
+- **Cancelar** vale na próxima etapa. A publicação, o envio ao repositório remoto e o teste de conexão do modelo não têm **Cancelar**.
 - Um reinício do servidor marca como **Falhou** a tarefa que estava rodando, com o título "Tarefa interrompida". Rode a operação de novo.
 
 ### Ids dos artefatos
