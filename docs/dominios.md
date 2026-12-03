@@ -33,7 +33,7 @@ Rode cada comando na raiz do repositório.
 	```
 
 	Os trechos do `bancario` mudam de linha no meio de algumas frases. O perfil novo não precisa copiar essas quebras.
-4. Reescreva a seção `rnf_base`. Ela é a lista base de requisitos não funcionais do domínio. Na última rodada do questionamento, a tarefa `sugerir_rnf` compara os requisitos da entrevista com essa lista e propõe à área os que faltam, cada um como uma pergunta.
+4. Reescreva a seção `rnf_base`. Ela é a lista base de requisitos não funcionais do domínio. Na análise, a tarefa `sugerir_rnf` compara os requisitos da entrevista com essa lista e propõe até 5 que faltam. Cada proposta vira uma pergunta para a área, que cai na última rodada do questionamento.
 
 	Comece cada item com uma das 12 categorias entre crases, como no `bancario`: `desempenho`, `disponibilidade`, `seguranca`, `privacidade`, `usabilidade`, `acessibilidade`, `auditabilidade`, `conformidade`, `escalabilidade`, `interoperabilidade`, `observabilidade` ou `manutenibilidade`. A sugestão do modelo só passa com uma dessas categorias. A conferência do passo 5 não olha as categorias da lista.
 
