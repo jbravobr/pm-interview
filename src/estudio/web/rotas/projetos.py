@@ -119,6 +119,7 @@ def projeto(request: Request, projeto_id: ProjetoId, usuario: UsuarioDep, estudi
                 e.id: painel.pendentes(p for p in perguntas if p.entrevista_id == e.id) for e in entrevistas
             },
             "retomadas": estudio.retomadas(usuario, projeto_id),
+            "conversas": estudio.conversas_em_andamento(projeto_id),
             "diagramas": [
                 (rotulo, prefixo, [d for d in diagramas if d.id.startswith(prefixo)])
                 for prefixo, rotulo in TIPOS.items()

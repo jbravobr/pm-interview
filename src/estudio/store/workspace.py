@@ -7,20 +7,26 @@ O git roda por subprocess com argumentos em lista, sem shell e sem a configuraç
 
 from __future__ import annotations
 
+import base64
+import logging
 import os
 import re
 import subprocess
+import tempfile
 import threading
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
-from typing import Protocol, TypeVar
+from typing import Literal, Protocol, TypeVar
+from urllib.parse import unquote, urlsplit
 
 import yaml
-from pydantic import BaseModel
+from pydantic import BaseModel, SecretStr
 
 from estudio.domain.models import (
+    TAG_ACEITE,
+    Aceite,
     Decisao,
     DiagramaSequencia,
     Entrevista,
@@ -30,13 +36,18 @@ from estudio.domain.models import (
     Projeto,
     Requisito,
     SegmentoTranscricao,
+    StatusEntrevista,
     StatusPergunta,
     TermoGlossario,
     Transcricao,
     Usuario,
     Workflow,
+    numero_da_tag_aceite,
+    tag_aceite,
 )
+from estudio.store.processos import rodar_com_prazo
 
+log = logging.getLogger("estudio.store")
 M = TypeVar("M", bound=BaseModel)
 Diagrama = ProcessoBPMN | DiagramaSequencia | Workflow | Jornada
 
@@ -51,10 +62,16 @@ SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{1,62}$")
 _ID = re.compile(r"^[A-Z]{2,5}-\d{4}$")
 _PREFIXO = re.compile(r"^[A-Z]{2,5}$")
 _REV = re.compile(r"^[0-9A-Za-z_][0-9A-Za-z_./~^@{}-]{0,99}$")
+_TAG = re.compile(TAG_ACEITE)
+_CREDENCIAL = re.compile(r"//\S*@")
+_INICIO_DE_BLOCO = re.compile(r"^([#>*+=|~-])")
+_LISTA_NUMERADA = re.compile(r"^(\d+)([.)])")
 _FRONT = re.compile(r"\A---\n(.*?)\n---\n", re.DOTALL)
 _LINHA_TRN = re.compile(r"^(\d+)\. \[(\d{2}:\d{2}:\d{2}|--:--:--)\] \*\*(.*?):\*\* (.*)$")
 _SEM_FALANTE = "—"
 AUDITORIA = "auditoria/eventos.jsonl"
+PRAZO_PUSH_S = 120
+_MARCA_ORIGIN = "remote.origin.estudio"
 # Sequência grande vem em partes, cada uma aberta por esta linha de comentário (`estudio.diagrams.mermaid`).
 _PARTE_MERMAID = re.compile(r"^(?=%% Parte \d+ de \d+$)", re.MULTILINE)
 
@@ -72,6 +89,47 @@ class CaminhoInvalido(ErroWorkspace):
 
 class NaoEncontrado(ErroWorkspace):
     pass
+
+
+CausaRemota = Literal[
+    "autenticacao", "nao_encontrado", "redirecionado", "recusado", "rede", "indisponivel", "provedor"
+]  # fmt: skip
+_CAUSAS_REMOTAS: tuple[tuple[CausaRemota, tuple[str, ...]], ...] = (
+    ("redirecionado", ("error: 301", "error: 302", "error: 303", "error: 307", "error: 308")),
+    ("autenticacao", ("could not read username", "could not read password", "authentication failed", "error: 401",
+                      "error: 403", "access denied", "permission")),
+    ("nao_encontrado", ("not found", "error: 404", "does not exist", "does not appear to be a git repository")),
+    ("recusado", ("[remote rejected]", "[rejected]", "hook declined")),
+    ("rede", ("could not resolve", "failed to connect", "couldn't connect", "connection refused", "timed out", "ssl",
+              "certificate")),
+)  # fmt: skip
+_FRASES_REMOTAS: dict[CausaRemota, str] = {
+    "autenticacao": "o servidor recusou a credencial",
+    "nao_encontrado": "o servidor não achou o repositório",
+    "redirecionado": "o servidor redirecionou para outro endereço, e o Estúdio não segue redirecionamento",
+    "recusado": "o servidor recusou o envio (ramo protegido, regra do repositório ou histórico diferente)",
+    "rede": "sem conexão com o servidor",
+    "indisponivel": "o servidor não respondeu a tempo",
+    "provedor": "o servidor devolveu um erro; o detalhe ficou no log do Estúdio",
+}
+
+
+class FalhaRemota(ErroWorkspace):
+    """O git falhou ao falar com o remoto. A mensagem diz só a causa: o que o servidor respondeu fica no log."""
+
+    def __init__(self, comando: str, causa: CausaRemota, mensagem: str = ""):
+        super().__init__(mensagem or f"git {comando} falhou: {_FRASES_REMOTAS[causa]}")
+        self.causa: CausaRemota = causa
+
+
+class PrazoEsgotado(FalhaRemota):
+    def __init__(self, comando: str):
+        super().__init__(comando, "indisponivel", f"git {comando} não terminou em {PRAZO_PUSH_S:g} s")
+
+
+def causa_remota(stderr: str) -> CausaRemota:
+    texto = stderr.lower()
+    return next((causa for causa, trechos in _CAUSAS_REMOTAS if any(t in texto for t in trechos)), "provedor")
 
 
 class Artefatos(Protocol):
@@ -100,8 +158,130 @@ def _yaml(dado: object) -> str:
     return yaml.safe_dump(dado, allow_unicode=True, sort_keys=False, width=100_000)
 
 
+class Markdown(str):
+    pass
+
+
+def linha(texto: object) -> str:
+    plano = " ".join(str(texto).split())
+    plano = plano.replace("\\", "\\\\").replace("`", "\\`").replace("[", "\\[").replace("<", "&lt;")
+    return _LISTA_NUMERADA.sub(r"\1\\\2", _INICIO_DE_BLOCO.sub(r"\\\1", plano))
+
+
 def _celula(texto: object) -> str:
-    return " ".join(str(texto).split()).replace("|", "\\|")
+    return (texto if isinstance(texto, Markdown) else linha(texto)).replace("|", "\\|")
+
+
+def sem_credencial(texto: str, segredos: Iterable[str] = ()) -> str:
+    for segredo in sorted(segredos, key=len, reverse=True):
+        texto = texto.replace(segredo, "***")
+    return _CREDENCIAL.sub("//***@", texto)
+
+
+def credenciais(url: str) -> set[str]:
+    _, esquema, resto = url.partition("://")
+    if not esquema or "@" not in resto:
+        return set()
+    usuario_e_senha = resto.rsplit("@", 1)[0]
+    pedacos = [p for p in re.split(r"[:/]", usuario_e_senha) if len(p) >= 3]
+    partes = {usuario_e_senha, *usuario_e_senha.split(":", 1)[1:], *pedacos}
+    return {forma for p in partes for forma in (p, unquote(p)) if forma}
+
+
+@dataclass(frozen=True)
+class Origin:
+    url: str
+    pushurls: tuple[str, ...]
+    gerenciado: bool
+    outras_urls: tuple[str, ...] = ()
+
+    @property
+    def com_credencial(self) -> bool:
+        return any(credenciais(u) for u in (self.url, *self.outras_urls, *self.pushurls))
+
+
+@dataclass(frozen=True)
+class CredencialGit:
+    """Credencial do repositório remoto. Chega ao git só como `http.<origem>.extraHeader` no ambiente do processo
+    (`GIT_CONFIG_COUNT`), nunca na URL, no `.git/config` ou num argumento, que aparece na lista de processos."""
+
+    esquema: Literal["Basic", "Bearer"]
+    token: SecretStr
+    usuario: str = ""
+
+    def cabecalho(self) -> str:
+        token = self.token.get_secret_value()
+        if self.esquema == "Bearer":
+            return f"Authorization: Bearer {token}"
+        return "Authorization: Basic " + base64.b64encode(f"{self.usuario}:{token}".encode()).decode("ascii")
+
+    def segredos(self) -> set[str]:
+        valor = self.cabecalho().partition(": ")[2]
+        return {self.token.get_secret_value(), valor, valor.split(" ", 1)[1]}
+
+
+def _ambiente_git(credencial: CredencialGit | None = None, url: str = "") -> dict[str, str]:
+    env = {
+        **os.environ,
+        "GIT_CONFIG_GLOBAL": os.devnull,
+        "GIT_CONFIG_NOSYSTEM": "1",
+        "GIT_TERMINAL_PROMPT": "0",
+    }
+    if "GIT_SSH" not in os.environ:
+        env["GIT_SSH_COMMAND"] = f"{os.environ.get('GIT_SSH_COMMAND', 'ssh')} -o BatchMode=yes"
+    if credencial is not None:
+        partes = urlsplit(url)
+        origem = f"{partes.scheme}://{partes.netloc.rpartition('@')[2]}/"
+        # O git escolhe o extraHeader pela URL de partida e o mantém depois de um 30x: seguir o redirecionamento
+        # levaria o header ao outro servidor.
+        pares = [(f"http.{origem}.extraHeader", credencial.cabecalho()), ("http.followRedirects", "false")]
+        herdados = int(os.environ.get("GIT_CONFIG_COUNT") or 0)
+        env["GIT_CONFIG_COUNT"] = str(herdados + len(pares))
+        for i, (chave, valor) in enumerate(pares, start=herdados):
+            env[f"GIT_CONFIG_KEY_{i}"], env[f"GIT_CONFIG_VALUE_{i}"] = chave, valor
+    return env
+
+
+def _rodar_remoto(args: Sequence[str], env: dict[str, str], segredos: Iterable[str], cwd: Path) -> str:
+    """Saída em arquivo, não em pipe: um processo neto (`git-remote-https`) que herdasse o pipe prenderia a espera."""
+    with tempfile.TemporaryFile() as saida, tempfile.TemporaryFile() as erro:
+        codigo = rodar_com_prazo(
+            ["git", *args],
+            PRAZO_PUSH_S,
+            stdin=subprocess.DEVNULL,
+            stdout=saida,
+            stderr=erro,
+            env=env,
+            cwd=cwd,
+        )
+        if codigo is None:
+            raise PrazoEsgotado(_comando(args))
+        if codigo != 0:
+            erro.seek(0)
+            texto = erro.read().decode("utf-8", errors="replace")
+            causa = causa_remota(texto)
+            detalhe = " ".join(sem_credencial(texto, segredos).split())[:2000]
+            log.warning("git %s falhou (%s): %s", _comando(args), causa, detalhe)
+            raise FalhaRemota(_comando(args), causa)
+        saida.seek(0)
+        return saida.read().decode("utf-8", errors="replace")
+
+
+def listar_remoto(url: str, credencial: CredencialGit | None) -> list[str]:
+    segredos = credencial.segredos() if credencial is not None else set()
+    with tempfile.TemporaryDirectory() as fora_de_repositorio:
+        saida = _rodar_remoto(
+            ["ls-remote", url], _ambiente_git(credencial, url), segredos, Path(fora_de_repositorio)
+        )
+    return [linha.split("\t", 1)[1] for linha in saida.splitlines() if "\t" in linha]
+
+
+def _comando(args: Sequence[str]) -> str:
+    return next((a for a in args if not a.startswith("-") and "=" not in a), args[0])
+
+
+def _falhou(args: Sequence[str], stderr: str, segredos: Iterable[str] = ()) -> ErroWorkspace:
+    return ErroWorkspace(f"git {_comando(args)} falhou: {sem_credencial(stderr.strip(), segredos)[:300]}")
 
 
 def partes_mermaid(fonte: str) -> list[str]:
@@ -109,7 +289,7 @@ def partes_mermaid(fonte: str) -> list[str]:
     return [p.rstrip() + "\n" for p in _PARTE_MERMAID.split(fonte) if p.strip()]
 
 
-def _tabela(cabecalho: Sequence[str], linhas: Sequence[Sequence[object]]) -> str:
+def tabela(cabecalho: Sequence[str], linhas: Sequence[Sequence[object]]) -> str:
     if not linhas:
         return "_Nenhum._"
     partes = ["| " + " | ".join(cabecalho) + " |", "|" + "---|" * len(cabecalho)]
@@ -137,22 +317,17 @@ class Workspace:
         return self.dir / AUDITORIA
 
     def _git(self, *args: str) -> str:
-        env = {
-            **os.environ,
-            "GIT_CONFIG_GLOBAL": os.devnull,
-            "GIT_CONFIG_NOSYSTEM": "1",
-            "GIT_TERMINAL_PROMPT": "0",
-        }
         r = subprocess.run(
             ["git", "-C", str(self.dir), *args],
             capture_output=True,
             text=True,
             encoding="utf-8",
-            env=env,
+            errors="replace",
+            env=_ambiente_git(),
             check=False,
         )
         if r.returncode != 0:
-            raise ErroWorkspace(f"git {args[0]} falhou: {r.stderr.strip()[:300]}")
+            raise _falhou(args, r.stderr)
         return r.stdout
 
     def _relativo(self, caminho: str) -> str:
@@ -191,14 +366,15 @@ class Workspace:
                 raise NaoEncontrado(caminho)
             return alvo.read_text(encoding="utf-8")
 
+    @staticmethod
+    def _autor(usuario: Usuario) -> tuple[str, ...]:
+        return "-c", f"user.name={usuario.nome}", "-c", f"user.email={usuario.login}@estudio.local"
+
     def _commit(self, usuario: Usuario, mensagem: str) -> str | None:
         self._git("add", "-A")
         if not self._git("status", "--porcelain").strip():
             return None
-        self._git(
-            "-c", f"user.name={usuario.nome}", "-c", f"user.email={usuario.login}@estudio.local",
-            "commit", "-q", "-m", mensagem,
-        )  # fmt: skip
+        self._git(*self._autor(usuario), "commit", "-q", "-m", mensagem)
         return self.head()
 
     def head(self) -> str:
@@ -208,13 +384,82 @@ class Workspace:
         """Trava do workspace, para alocar ids e gravar sem corrida: `with ws.exclusivo(): ...`."""
         return self._trava
 
-    def push(self) -> bool:
-        """Envia ao remote `origin`, se houver. Sem remote (sandbox), não faz nada e devolve False."""
+    def tem_remote(self) -> bool:
+        return "origin" in self._git("remote").split()
+
+    def origin(self) -> Origin | None:
         with self._trava:
-            if "origin" not in self._git("remote").split():
+            linhas = self._git("config", "--local", "--list").splitlines()
+        pares = [linha.partition("=")[::2] for linha in linhas if linha.startswith("remote.origin.")]
+        if not pares:
+            return None
+        valores = lambda chave: [v for k, v in pares if k == chave]
+        urls = valores("remote.origin.url") or [""]
+        return Origin(
+            urls[0],
+            tuple(valores("remote.origin.pushurl")),
+            valores(_MARCA_ORIGIN) == ["gerenciado"],
+            tuple(urls[1:]),
+        )
+
+    def alinhar_origin(self, url: str) -> Origin | None:
+        """O origin passa a ser só `url`, com a marca de gerenciado. Várias URLs ou pushurls viram essa uma.
+
+        Devolve o origin posto à mão que saiu, para a auditoria."""
+        with self._trava:
+            atual = self.origin()
+            if atual == Origin(url, (), gerenciado=True):
+                return None
+            if atual is None:
+                self._git("remote", "add", "origin", url)
+            else:
+                self._git("config", "--replace-all", "remote.origin.url", url)
+                if atual.pushurls:
+                    self._git("config", "--unset-all", "remote.origin.pushurl")
+            self._git("config", "--replace-all", _MARCA_ORIGIN, "gerenciado")
+        return atual if atual is not None and not atual.gerenciado else None
+
+    def tirar_origin_gerenciado(self) -> None:
+        """Sem provedor configurado: o origin que o Estúdio pôs sai; um posto à mão fica."""
+        with self._trava:
+            atual = self.origin()
+            if atual is not None and atual.gerenciado:
+                self._git("remote", "remove", "origin")
+
+    def push(self, url: str | None = None, credencial: CredencialGit | None = None) -> bool:
+        """Envia o HEAD e as tags a `url`, e o header da credencial vale só para ela. Sem `url`, vai ao origin
+        posto à mão, que não leva credencial do Estúdio. `False` quando não há para onde enviar."""
+        with self._trava:
+            if url is None and not self.tem_remote():
                 return False
-            self._git("push", "-q", "origin", "HEAD")
-            return True
+            ramo = self._git("symbolic-ref", "-q", "HEAD").strip()
+            commit = self.head()
+            do_origin = (
+                []
+                if url is not None
+                else self._git("config", "--get-regexp", r"^remote\.origin\.(push)?url$").splitlines()
+            )
+        segredos = {
+            s for u in [url or "", *(linha.partition(" ")[2] for linha in do_origin)] for s in credenciais(u)
+        }
+        _rodar_remoto(
+            ["push", "-q", "--follow-tags", url or "origin", f"{commit}:{ramo}"],
+            _ambiente_git(credencial, url or ""),
+            segredos | (credencial.segredos() if credencial else set()),
+            self.dir,
+        )
+        return True
+
+    def _numeros_de_aceite(self, entrevista_id: str) -> dict[str, int]:
+        listadas = self._git("tag", "--list", f"aceite/{self._id(entrevista_id)}*").split()
+        numeros = {t: numero_da_tag_aceite(t, entrevista_id) for t in listadas}
+        return {t: n for t, n in numeros.items() if n is not None}
+
+    def tags_de_aceite(self, entrevista_id: str) -> list[str]:
+        return list(self._numeros_de_aceite(entrevista_id))
+
+    def proxima_tag_aceite(self, entrevista_id: str) -> str:
+        return tag_aceite(entrevista_id, max(self._numeros_de_aceite(entrevista_id).values(), default=0) + 1)
 
     def criar(self, projeto: Projeto, usuario: Usuario) -> str:
         if projeto.id != self.slug:
@@ -236,12 +481,14 @@ class Workspace:
                 self._dono = None
 
     @contextmanager
-    def transacao(self, usuario: Usuario, mensagem: str) -> Iterator[Workspace]:
+    def transacao(self, usuario: Usuario, mensagem: str, *, tag: str | None = None) -> Iterator[Workspace]:
         """Uma operação de alto nível = um commit. Exceção dentro do bloco desfaz tudo até o HEAD.
 
         O desfazer preserva o log de auditoria como estava no início da transação: as linhas gravadas
         fora de transação, como as chamadas ao LLM, ficam; as da operação que falhou saem.
         """
+        if tag is not None and not _TAG.match(tag):
+            raise CaminhoInvalido(f"tag inválida: {tag!r}")
         with self._trava:
             if self._dono is not None:
                 raise ErroWorkspace("transação aninhada")
@@ -250,13 +497,16 @@ class Workspace:
             self._dono = threading.get_ident()
             log = self.arquivo_auditoria
             tamanho = log.stat().st_size if log.is_file() else 0
+            antes = self.head()
             try:
                 yield self
                 self._escrever("AGENTS.md", self._agents_md())
                 self._commit(usuario, mensagem)
+                if tag is not None:
+                    self._git(*self._autor(usuario), "tag", "-a", tag, "-m", mensagem)
             except BaseException:
                 preservado = log.read_bytes()[:tamanho] if tamanho else b""
-                self._git("reset", "-q", "--hard", "HEAD")
+                self._git("reset", "-q", "--hard", antes)
                 self._git("clean", "-q", "-fd")
                 if preservado:
                     log.parent.mkdir(parents=True, exist_ok=True)
@@ -345,6 +595,21 @@ class Workspace:
     def salvar_analise(self, entrevista_id: str, markdown: str) -> None:
         self._escrever(f"entrevistas/{self._id(entrevista_id)}/analise.md", markdown)
 
+    def salvar_desfecho(self, entrevista_id: str, markdown: str) -> None:
+        self._escrever(f"entrevistas/{self._id(entrevista_id)}/desfecho.md", markdown)
+
+    def ler_desfecho(self, entrevista_id: str) -> str:
+        return self.ler_texto(f"entrevistas/{self._id(entrevista_id)}/desfecho.md")
+
+    def salvar_aceite(self, aceite: Aceite) -> None:
+        self._salvar_yaml(f"entrevistas/{aceite.entrevista_id}/aceite.yaml", aceite)
+
+    def ler_aceite(self, entrevista_id: str) -> Aceite:
+        return self._ler_yaml(f"entrevistas/{self._id(entrevista_id)}/aceite.yaml", Aceite)
+
+    def listar_aceites(self) -> list[Aceite]:
+        return [self.ler_aceite(p.parent.name) for p in self._listar("entrevistas/*/aceite.yaml")]
+
     @staticmethod
     def _id(id_: str) -> str:
         if not _ID.match(id_):
@@ -391,14 +656,14 @@ class Workspace:
     # ---------- requisitos ----------
 
     def salvar_requisito(self, r: Requisito) -> None:
-        self._salvar_md(f"requisitos/{r.id}.md", r.model_dump(mode="json"), self._corpo_requisito(r))
+        self._salvar_md(f"requisitos/{r.id}.md", r.model_dump(mode="json"), self.corpo_requisito(r))
 
-    def _corpo_requisito(self, r: Requisito) -> str:
+    def corpo_requisito(self, r: Requisito) -> str:
         linhas = [
             f"# {r.id} — {r.titulo}",
             "",
             f"**Tipo:** {r.tipo.value}"
-            + (f" ({r.categoria_rnf.value})" if r.categoria_rnf else "")
+            + (f" ({r.categoria_rnf.nome})" if r.categoria_rnf else "")
             + f" · **Status:** {r.status.value} · **Prioridade:** {r.prioridade.value}",
             f"**Segmento:** {r.segmento.value} · **Produto:** {r.produto} · **Ator:** {r.ator}"
             + (f" · **Jornada:** {r.jornada}" if r.jornada else ""),
@@ -545,7 +810,7 @@ class Workspace:
         ordenados = sorted(termos, key=lambda t: t.termo.casefold())
         corpo = (
             "# Glossário\n\nTermos preferidos da área. Evite os sinônimos da coluna “Evitar”.\n\n"
-            + _tabela(
+            + tabela(
                 ["Termo", "Definição", "Evitar", "Fonte"],
                 [[t.termo, t.definicao, ", ".join(t.evitar), t.fonte or ""] for t in ordenados],
             )
@@ -569,22 +834,65 @@ class Workspace:
 
     # ---------- AGENTS.md ----------
 
+    def _pronto_para_desenvolvimento(self, entrevistas: Sequence[Entrevista]) -> list[str]:
+        aceites = {a.entrevista_id: a for a in self.listar_aceites()}
+        prontas = [
+            (e, aceites[e.id]) for e in entrevistas if e.status is StatusEntrevista.ACEITA and e.id in aceites
+        ]
+        linhas = [
+            "## Pronto para desenvolvimento",
+            "",
+            (
+                "Insumo de desenvolvimento são só as entrevistas desta seção, cada uma lida na tag do aceite dela "
+                "(`git show <tag>:<caminho>`, ou `git worktree add <pasta> <tag>`): os requisitos com status "
+                "`aprovado` listados, o desfecho e os diagramas definitivos. Requisito em `rascunho` ou `rejeitado`, "
+                "diagrama da análise e entrevista fora desta seção não são insumo."
+            ),
+            "",
+        ]
+        if not prontas:
+            return [*linhas, "_Nenhuma entrevista aceita ainda._", ""]
+        for e, a in prontas:
+            desfecho = f"entrevistas/{e.id}/desfecho.md"
+            requisitos = ", ".join(f"[{r}](requisitos/{r}.md)" for r in a.requisitos)
+            diagramas = ", ".join(f"[{d}]({DIAGRAMAS[d[:3]][0]}/{d}.md)" for d in a.diagramas)
+            linhas += [
+                f"### {e.id} — {linha(e.titulo)}",
+                "",
+                (
+                    f"- **Tag:** `{a.tag}`, aceite de {linha(a.aceito_por)} em {a.aceito_em.date().isoformat()}. "
+                    f"Exemplo: `git show {a.tag}:{desfecho}`."
+                ),
+                f"- **Desfecho:** [{desfecho}]({desfecho}), sha256 `{a.desfecho_sha256}`.",
+                f"- **Requisitos aprovados:** {requisitos or 'nenhum'}.",
+                f"- **Diagramas definitivos:** {diagramas or 'nenhum'}.",
+                *(
+                    [f"- **Ciclo de:** {e.ciclo_de}, a entrevista anterior desta cadeia."]
+                    if e.ciclo_de
+                    else []
+                ),
+                "",
+            ]
+        return linhas
+
     def _agents_md(self) -> str:
         projeto = self.ler_projeto()
+        entrevistas = self.listar_entrevistas()
         requisitos = self.listar_requisitos()
         perguntas = self.listar_perguntas()
         abertas = [p for p in perguntas if p.status is StatusPergunta.ABERTA]
         suspensas = [p for p in perguntas if p.status is StatusPergunta.SUSPENSA]
         return "\n".join(
             [
-                f"# AGENTS.md — {projeto.nome}",
+                f"# AGENTS.md — {linha(projeto.nome)}",
                 "",
                 "> Gerado pelo Estúdio de Requisitos a cada commit. Não edite à mão: a próxima operação sobrescreve.",
                 "",
-                projeto.descricao,
+                linha(projeto.descricao),
                 "",
-                f"Segmento: {projeto.segmento.value}. Produtos: {', '.join(projeto.produtos) or '—'}.",
+                f"Segmento: {projeto.segmento.value}. Produtos: {linha(', '.join(projeto.produtos)) or '—'}.",
                 "",
+                *self._pronto_para_desenvolvimento(entrevistas),
                 "## Como ler este repositório",
                 "",
                 (
@@ -606,6 +914,16 @@ class Workspace:
                 (
                     "- `entrevistas/<ENT>/analise.md`: itens gerados, descartados e motivo, provedor, modelo e versões "
                     "de prompt."
+                ),
+                (
+                    "- `entrevistas/<ENT>/desfecho.md`: o desfecho com que a área concordou ao confirmar o entendimento "
+                    "(requisitos por tipo, decisões vigentes, fatos das fontes e glossário), e que o aceite aprova. "
+                    "Regravado a cada confirmação; o sha256 dele fica nos eventos `entrevista.confirmar` e "
+                    "`entrevista.aceitar`."
+                ),
+                (
+                    "- `entrevistas/<ENT>/aceite.yaml`: o último aceite da entrevista, com a tag, os requisitos "
+                    "aprovados e os diagramas definitivos (contrato `estudio.domain.models.Aceite`)."
                 ),
                 (
                     "- `perguntas/<id>.yaml` e `decisoes/<id>.md` (ADR): o questionamento com a área. Toda decisão aponta "
@@ -631,27 +949,30 @@ class Workspace:
                 "",
                 "### Entrevistas",
                 "",
-                _tabela(
-                    ["Id", "Título", "Área", "Produto", "Status"],
+                tabela(
+                    ["Id", "Título", "Área", "Produto", "Status", "Desfecho"],
                     [
                         [
-                            f"[{e.id}](entrevistas/{e.id}/entrevista.yaml)",
+                            Markdown(f"[{e.id}](entrevistas/{e.id}/entrevista.yaml)"),
                             e.titulo,
                             e.area,
                             e.produto,
                             e.status.value,
+                            Markdown(f"[desfecho.md](entrevistas/{e.id}/desfecho.md)")
+                            if (self.dir / "entrevistas" / e.id / "desfecho.md").is_file()
+                            else "—",
                         ]
-                        for e in self.listar_entrevistas()
+                        for e in entrevistas
                     ],
                 ),
                 "",
                 "### Requisitos",
                 "",
-                _tabela(
+                tabela(
                     ["Id", "Tipo", "Status", "Prioridade", "Título"],
                     [
                         [
-                            f"[{r.id}](requisitos/{r.id}.md)",
+                            Markdown(f"[{r.id}](requisitos/{r.id}.md)"),
                             r.tipo.value,
                             r.status.value,
                             r.prioridade.value,
@@ -663,20 +984,29 @@ class Workspace:
                 "",
                 "### Diagramas",
                 "",
-                _tabela(
+                tabela(
                     ["Id", "Tipo", "Título"],
                     [
-                        [f"[{d.id}]({DIAGRAMAS[d.id[:3]][0]}/{d.id}.md)", DIAGRAMAS[d.id[:3]][0], d.titulo]
+                        [
+                            Markdown(f"[{d.id}]({DIAGRAMAS[d.id[:3]][0]}/{d.id}.md)"),
+                            DIAGRAMAS[d.id[:3]][0],
+                            d.titulo,
+                        ]
                         for d in self.listar_diagramas()
                     ],
                 ),
                 "",
                 "### Perguntas abertas",
                 "",
-                _tabela(
+                tabela(
                     ["Id", "Natureza", "Rodada", "Título"],
                     [
-                        [f"[{p.id}](perguntas/{p.id}.yaml)", p.natureza.value, p.rodada or "—", p.titulo]
+                        [
+                            Markdown(f"[{p.id}](perguntas/{p.id}.yaml)"),
+                            p.natureza.value,
+                            p.rodada or "—",
+                            p.titulo,
+                        ]
                         for p in abertas
                     ],
                 ),
@@ -688,11 +1018,11 @@ class Workspace:
                     "quando o pré-requisito for respondido de novo."
                 ),
                 "",
-                _tabela(
+                tabela(
                     ["Id", "Natureza", "Rodada", "Suspensa por", "Título"],
                     [
                         [
-                            f"[{p.id}](perguntas/{p.id}.yaml)",
+                            Markdown(f"[{p.id}](perguntas/{p.id}.yaml)"),
                             p.natureza.value,
                             p.rodada or "—",
                             p.reaberta_por or "—",
@@ -704,10 +1034,10 @@ class Workspace:
                 "",
                 "### Decisões",
                 "",
-                _tabela(
+                tabela(
                     ["Id", "Título", "Pergunta"],
                     [
-                        [f"[{d.id}](decisoes/{d.id}.md)", d.titulo, d.pergunta_id]
+                        [Markdown(f"[{d.id}](decisoes/{d.id}.md)"), d.titulo, d.pergunta_id]
                         for d in self.listar_decisoes()
                     ],
                 ),

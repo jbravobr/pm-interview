@@ -5,13 +5,15 @@ from __future__ import annotations
 import re
 from datetime import UTC, datetime
 
-from estudio.domain.models import Papel, Pergunta, StatusEntrevista, StatusPergunta, Usuario
+from core.conftest import rejeitar_conflitos
+
+from estudio.domain.models import Papel, Pergunta, StatusEntrevista, StatusPergunta, StatusRequisito, Usuario
 from estudio.web.apresentacao import arvore
 
 from .conftest import Navegador
 from .test_fluxo import _criar_ate_analisada, concluir
 
-ANA = Usuario(login="ana", nome="Ana", papeis=frozenset({Papel.ANALISTA}))
+ANA = Usuario(login="ana", nome="Ana", papeis=frozenset({Papel.AREA}))
 
 
 def _questionamento(nav: Navegador, app) -> tuple[str, str, object]:
@@ -70,6 +72,7 @@ def test_arvore_com_dag_alteracao_previa_e_confirmacao(nav: Navegador, app):
     assert "serão reabertas" in previa and "Ficam suspensas" in previa
     reabertas = previa.split('id="t-reabertas"')[1].split("</ul>")[0]
     assert "PRG-0004" in reabertas and "PRG-0005" in reabertas and "PRG-0006" not in reabertas
+    assert "0 requisito(s) voltam a rascunho. Fica tudo" in previa, "sem requisitos, sem as outras cláusulas"
     assert ws.ler_pergunta("PRG-0004").status is StatusPergunta.RESPONDIDA, "a prévia não grava"
 
     nav.entrar("ana")
@@ -96,17 +99,77 @@ def test_arvore_com_dag_alteracao_previa_e_confirmacao(nav: Navegador, app):
     assert f'href="{base}/perguntas/PRG-0001/alterar">alterar' in anteriores
 
 
-def test_alterar_depois_de_publicada_pela_web(nav: Navegador, app):
+def test_previa_separa_os_requisitos_pelo_momento_em_que_voltam_a_rascunho(nav: Navegador, app):
     _projeto, base, ws = _questionamento(nav, app)
     nav.entrar("bruno")
     _responder_tudo(nav, app, base)
+    with ws.transacao(ANA, "teste: requisitos aprovados") as w:
+        p2, p4 = w.ler_pergunta("PRG-0002"), w.ler_pergunta("PRG-0004")
+        livres = [r for r in w.listar_requisitos() if r.id not in p2.afeta]
+        certo, possivel_e_depois, *outros = livres[:7]
+        so_possiveis, so_depois = outros[:2], outros[2:]
+        decisoes = {
+            certo.id: [p2.decisao_id, p4.decisao_id],
+            possivel_e_depois.id: [p4.decisao_id],
+            **{r.id: [] for r in so_possiveis},
+            **{r.id: [p4.decisao_id] for r in so_depois},
+        }
+        afeta = [certo.id, possivel_e_depois.id, *(r.id for r in so_possiveis)]
+        w.salvar_pergunta(p2.model_copy(update={"afeta": [*p2.afeta, *afeta]}))
+        for r in livres[:7]:
+            w.salvar_requisito(
+                r.model_copy(update={"status": StatusRequisito.APROVADO, "decisoes": decisoes[r.id]})
+            )
+
+    r = nav.post(
+        f"{base}/perguntas/PRG-0002/alterar/avaliar",
+        {"escolha-PRG-0002": "outra", "texto-PRG-0002": "Só os regulatórios.", "motivo": "Mudou o escopo."},
+        follow_redirects=False,
+    )
+    _, previa = concluir(nav, app, r)
+
+    def secao(rotulo: str) -> str:
+        return previa.split(f'id="t-{rotulo}"')[1].split("</div>")[0]
+
+    def requisitos(rotulo: str) -> list[str]:
+        return sorted(re.findall(r'/requisitos/([A-Z]+-\d{4})"', secao(f"revisar-{rotulo}")))
+
+    assert requisitos("certos") == [certo.id]
+    assert requisitos("possiveis") == sorted([possivel_e_depois.id, *(r.id for r in so_possiveis)])
+    assert requisitos("reabertas") == sorted([possivel_e_depois.id, *(r.id for r in so_depois)])
+    assert re.search(r"Perdem a aprovação</span>.*?kpi-valor\">(\d+)<", previa, re.DOTALL).group(1) == "1"
+    assert "PRG-0004" in secao("reabertas")
+    sugeridas = [p.id for p in ws.listar_perguntas() if p.rnf_sugerido]
+    assert len(sugeridas) == 2 and all(s in secao("reabertas") for s in sugeridas), "dependem de todas"
+    dialogo = re.search(r'data-confirmar="([^"]*)"', previa).group(1)
+    assert (
+        "4 pergunta(s) voltam para a área e 1 requisito(s) voltam a rascunho;"
+        " outros 3 voltam se a incorporação os mudar;"
+        " 4 voltam se a pergunta reaberta que cada um cita for respondida de novo."
+    ) in dialogo
+    assert "validação" not in previa
+    assert "na confirmação" in secao("revisar-certos")
+    assert "Na confirmação, perdem a aprovação se a incorporação" in secao("revisar-possiveis")
+    assert "voltam a rascunho se ela for respondida de novo" in secao("revisar-reabertas")
+    assert "PRG-0006" in secao("suspensas")
+    assert (
+        "Requisitos aprovados que citam a decisão de uma suspensa voltam a rascunho se ela for reaberta"
+        " e respondida de novo." in secao("suspensas")
+    )
+
+
+def test_alterar_depois_de_aceita_pela_web(nav: Navegador, app):
+    projeto, base, ws = _questionamento(nav, app)
+    nav.entrar("bruno")
+    _responder_tudo(nav, app, base)
+    rejeitar_conflitos(app.state.estudio, ANA, projeto, base.rsplit("/", 1)[1])
     assert nav.post(f"{base}/confirmar").status_code == 200
-    with ws.transacao(ANA, "teste: publicada") as w:
+    with ws.transacao(ANA, "teste: aceita") as w:
         e = w.ler_entrevista(base.rsplit("/", 1)[1])
-        w.salvar_entrevista(e.model_copy(update={"status": StatusEntrevista.PUBLICADA}))
+        w.salvar_entrevista(e.model_copy(update={"status": StatusEntrevista.ACEITA}))
 
     anteriores = nav.get(f"{base}/questionamento?aba=anteriores").text
-    assert "alterar</a>" in anteriores, "rodadas anteriores continuam alteráveis depois de publicada"
+    assert "alterar</a>" in anteriores, "rodadas anteriores continuam alteráveis depois do aceite"
     r = nav.post(
         f"{base}/perguntas/PRG-0005/alterar/avaliar",
         {"escolha-PRG-0005": "outra", "texto-PRG-0005": "Fica para a segunda entrega.", "motivo": "Prazo."},
@@ -114,7 +177,11 @@ def test_alterar_depois_de_publicada_pela_web(nav: Navegador, app):
     )
     _, previa = concluir(nav, app, r)
     token = re.search(r'name="avaliacao" value="([^"]+)"', previa).group(1)
-    assert "Nenhuma outra pergunta muda" in previa
+    reabertas = previa.split('id="t-reabertas"')[1].split("</div>")[0]
+    sugeridas = {p.id for p in ws.listar_perguntas() if p.rnf_sugerido}
+    assert set(re.findall(r"PRG-\d{4}", reabertas)) - {"PRG-0005"} == sugeridas, (
+        "só as de RNF sugerido dependem da PRG-0005"
+    )
     r = nav.post(f"{base}/perguntas/PRG-0005/alterar/confirmar", {"avaliacao": token}, follow_redirects=False)
     concluir(nav, app, r)
     assert ws.ler_entrevista(base.rsplit("/", 1)[1]).status is StatusEntrevista.EM_QUESTIONAMENTO

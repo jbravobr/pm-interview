@@ -6,13 +6,26 @@ A saída do LLM é validada contra eles na fronteira; dentro do sistema, confie 
 
 from __future__ import annotations
 
+import re
 from datetime import datetime
 from enum import StrEnum
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic.json_schema import SkipJsonSchema
 
 Id = Annotated[str, Field(pattern=r"^[A-Z]{2,5}-\d{4}$")]
+TAG_ACEITE = r"^aceite/(ENT-\d{4})(?:-([2-9]|[1-9]\d{1,3}))?$"
+_TAG_ACEITE = re.compile(TAG_ACEITE)
+
+
+def tag_aceite(entrevista_id: str, numero: int) -> str:
+    return f"aceite/{entrevista_id}" if numero == 1 else f"aceite/{entrevista_id}-{numero}"
+
+
+def numero_da_tag_aceite(tag: str, entrevista_id: str) -> int | None:
+    m = _TAG_ACEITE.match(tag)
+    return int(m[2] or 1) if m and m[1] == entrevista_id else None
 Slug = Annotated[str, Field(pattern=r"^[a-z0-9][a-z0-9-]{1,62}$")]
 Timestamp = Annotated[str, Field(pattern=r"^\d{2}:\d{2}:\d{2}$")]
 
@@ -28,10 +41,14 @@ class Segmento(StrEnum):
 
 
 class Papel(StrEnum):
-    ANALISTA = "analista"
-    AREA_NEGOCIO = "area_negocio"
+    AREA = "area"
     APROVADOR = "aprovador"
     ADMIN = "admin"
+
+    @classmethod
+    def _missing_(cls, valor: object) -> Papel | None:
+        """Os papéis antigos `analista` e `area_negocio` viram `area` em toda leitura de texto externo."""
+        return cls.AREA if valor in ("analista", "area_negocio") else None
 
 
 class Usuario(Modelo):
@@ -52,11 +69,12 @@ class Projeto(Modelo):
 
 class StatusEntrevista(StrEnum):
     CRIADA = "criada"
+    EM_ENTREVISTA = "em_entrevista"
     TRANSCRICOES_CARREGADAS = "transcricoes_carregadas"
     ANALISADA = "analisada"
     EM_QUESTIONAMENTO = "em_questionamento"
     ENTENDIMENTO_CONFIRMADO = "entendimento_confirmado"
-    PUBLICADA = "publicada"
+    ACEITA = "aceita"
 
 
 class Entrevistado(Modelo):
@@ -73,7 +91,7 @@ class Entrevista(Modelo):
     titulo: str
     area: str
     entrevistados: list[Entrevistado]
-    conduzida_por: str = ""  # login do analista que conduziu
+    conduzida_por: str = ""  # login de quem conduziu
     criada_por: str = ""
     criada_em: datetime | None = None
     produto: str
@@ -81,6 +99,7 @@ class Entrevista(Modelo):
     data: str  # AAAA-MM-DD da entrevista real
     status: StatusEntrevista
     transcricoes: list[Id]  # TRN-0001
+    ciclo_de: Id | None = None
 
     @field_validator("entrevistados", mode="before")
     @classmethod
@@ -88,6 +107,31 @@ class Entrevista(Modelo):
         if isinstance(v, list):
             return [{"nome": x} if isinstance(x, str) else x for x in v]
         return v
+
+    @field_validator("status", mode="before")
+    @classmethod
+    def _aceita_status_legado(cls, v: object) -> object:
+        """A entrevista publicada antes do aceite por entrevista vale como aceita."""
+        return "aceita" if v == "publicada" else v
+
+    @model_validator(mode="after")
+    def _ciclo_de_anterior(self) -> Entrevista:
+        if self.ciclo_de is not None and self.ciclo_de >= self.id:
+            raise ValueError(f"ciclo_de {self.ciclo_de} não é anterior a {self.id}")
+        return self
+
+
+class Aceite(Modelo):
+    """O aceite de uma entrevista, em `entrevistas/<ENT>/aceite.yaml`, no commit que a tag marca. O próximo aceite
+    da mesma entrevista grava outro, com outra tag."""
+
+    entrevista_id: Id
+    tag: str = Field(pattern=TAG_ACEITE)
+    aceito_por: str
+    aceito_em: datetime
+    desfecho_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    requisitos: list[Id]  # os aprovados da entrevista: o insumo de desenvolvimento
+    diagramas: list[Id]  # os definitivos, gerados do desfecho no aceite
 
 
 class SegmentoTranscricao(Modelo):
@@ -101,7 +145,7 @@ class Transcricao(Modelo):
     id: Id  # TRN-0001
     entrevista_id: Id
     nome_arquivo: str
-    formato: Literal["txt", "md", "vtt", "docx"]
+    formato: Literal["txt", "md", "vtt", "docx", "chat"]
     segmentos: list[SegmentoTranscricao]
     pii_removidas: int = Field(ge=0)
     carregada_por: str
@@ -137,6 +181,10 @@ class CategoriaRNF(StrEnum):
     OBSERVABILIDADE = "observabilidade"
     MANUTENIBILIDADE = "manutenibilidade"
 
+    @property
+    def nome(self) -> str:
+        return "segurança" if self is CategoriaRNF.SEGURANCA else self.value
+
 
 class Prioridade(StrEnum):
     MUST = "must"
@@ -147,11 +195,12 @@ class Prioridade(StrEnum):
 
 class StatusRequisito(StrEnum):
     RASCUNHO = "rascunho"
-    EM_REVISAO = "em_revisao"
-    VALIDADO = "validado"
     APROVADO = "aprovado"
-    PUBLICADO = "publicado"
     REJEITADO = "rejeitado"
+
+
+# Status gravados antes do aceite por entrevista. O link de um requisito publicado continua em `publicacoes`.
+_STATUS_REQUISITO_ANTIGO = {"em_revisao": "rascunho", "validado": "rascunho", "publicado": "aprovado"}
 
 
 class Requisito(Modelo):
@@ -173,6 +222,11 @@ class Requisito(Modelo):
     decisoes: list[Id] = []  # DEC-0001
     conflitos: list[Id] = []
     publicacoes: dict[str, str] = {}  # destino (rastreador, wiki) -> URL externa
+
+    @field_validator("status", mode="before")
+    @classmethod
+    def _aceita_status_legado(cls, v: object) -> object:
+        return _STATUS_REQUISITO_ANTIGO.get(v, v) if isinstance(v, str) else v
 
     @model_validator(mode="after")
     def _coerente(self) -> Requisito:
@@ -319,6 +373,87 @@ class Jornada(Modelo):
     requisitos: list[Id] = []
 
 
+Diagrama = ProcessoBPMN | DiagramaSequencia | Workflow | Jornada
+
+
+class StatusConversa(StrEnum):
+    ENQUADRANDO = "enquadrando"
+    ELICITANDO = "elicitando"
+    SUFICIENTE = "suficiente"
+
+
+class Enquadramento(Modelo):
+    titulo: str = Field(min_length=5, max_length=140)
+    area: str = Field(min_length=2, max_length=140)
+    produto: str = Field(min_length=2, max_length=140)
+    segmento: Segmento
+
+
+class TurnoAbertura(Modelo):
+    tipo: Literal["abertura"] = "abertura"
+    ts: datetime
+    por: str
+    nome: str
+    texto: str = Field(min_length=1)
+    pii_removidas: int = Field(default=0, ge=0)
+
+
+class TurnoProposta(Modelo):
+    tipo: Literal["proposta"] = "proposta"
+    ts: datetime
+    enquadramento: Enquadramento
+
+
+class TurnoEnquadramento(Modelo):
+    tipo: Literal["enquadramento"] = "enquadramento"
+    ts: datetime
+    por: str
+    enquadramento: Enquadramento
+
+
+class TurnoPergunta(Modelo):
+    tipo: Literal["pergunta"] = "pergunta"
+    ts: datetime
+    texto: str = Field(min_length=1)
+    levantado: list[str] = []
+    propoe_encerrar: bool = False
+    ilustrar: bool = False
+
+
+class TurnoFala(Modelo):
+    tipo: Literal["fala"] = "fala"
+    ts: datetime
+    por: str
+    nome: str
+    texto: str = Field(min_length=1)
+    pii_removidas: int = Field(default=0, ge=0)
+
+
+class TurnoIlustracao(Modelo):
+    tipo: Literal["ilustracao"] = "ilustracao"
+    ts: datetime
+    legenda: str
+    diagrama: Diagrama
+
+
+class TurnoEncerramento(Modelo):
+    tipo: Literal["encerramento"] = "encerramento"
+    ts: datetime
+    por: str
+
+
+Turno = Annotated[
+    TurnoAbertura
+    | TurnoProposta
+    | TurnoEnquadramento
+    | TurnoPergunta
+    | TurnoFala
+    | TurnoIlustracao
+    | TurnoEncerramento,
+    Field(discriminator="tipo"),
+]
+
+
 # ---------- Questionamento (adaptado de mattpocock/skills: grilling + to-questionnaire + domain-modeling) ----------
 
 
@@ -347,6 +482,17 @@ class RespostaRegistrada(Modelo):
     motivo: str  # "alterada pelo usuário" | "reaberta por PRG-0003: <justificativa do LLM>"
 
 
+class RNFSugerido(Modelo):
+    titulo: str = Field(min_length=5, max_length=140)
+    descricao: str
+    categoria_rnf: CategoriaRNF
+    criterios_aceite: list[Annotated[str, Field(pattern=r"\S")]] = Field(min_length=1)
+    prioridade: Prioridade
+    ator: str = Field(pattern=r"\S")
+    motivo: str
+    motivado_por: list[Id] = []
+
+
 class Pergunta(Modelo):
     id: Id  # PRG-0001
     entrevista_id: Id
@@ -369,6 +515,13 @@ class Pergunta(Modelo):
     rascunho: str | None = None  # resposta em edição, salva sem enviar (pausa e retomada)
     rascunho_por: str | None = None
     rascunho_em: datetime | None = None
+    rnf_sugerido: SkipJsonSchema[RNFSugerido | None] = None
+
+    @model_validator(mode="after")
+    def _sugestao_e_decisao(self) -> Pergunta:
+        if self.rnf_sugerido is not None and self.natureza is not NaturezaPergunta.DECISAO:
+            raise ValueError("pergunta de RNF sugerido é sempre de decisão: só a área adota")
+        return self
 
 
 class Decisao(Modelo):

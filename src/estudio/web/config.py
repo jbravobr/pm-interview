@@ -5,15 +5,16 @@ from __future__ import annotations
 from enum import StrEnum
 from pathlib import Path
 
-from pydantic import SecretStr, model_validator
+from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from estudio.domain.models import Papel, Usuario
+from estudio.servicos import PRAZO_CONVERSA
 
-USUARIOS_DEV_PADRAO = "ana=analista,bruno=area_negocio,carla=aprovador,admin=admin"
+USUARIOS_DEV_PADRAO = "ana=area,bruno=area,carla=aprovador,admin=admin"
 _NOMES = {
-    "ana": "Ana Analista",
-    "bruno": "Bruno Negócio",
+    "ana": "Ana Souza",
+    "bruno": "Bruno Lima",
     "carla": "Carla Aprovadora",
     "admin": "Administração",
 }
@@ -38,11 +39,13 @@ class ConfiguracaoWeb(BaseSettings):
     secret_key: SecretStr | None = None
     usuarios_dev: str = USUARIOS_DEV_PADRAO
     dados: Path = Path("data")
+    dominio: str = "bancario"
     host: str = "127.0.0.1"
     porta: int = 8000
     chave_rastreador: str = "REQ"
     max_arquivos: int = 10
     sessao_horas: int = 8
+    conversa_prazo_dias: int = Field(default=PRAZO_CONVERSA.days, ge=1, le=365)
     # Só por variável de ambiente, nunca pela UI: trocar o modo de autenticação pela UI seria uma escalada.
     auth: ModoAuth | None = None
     entra_tenant_id: str | None = None
@@ -68,6 +71,10 @@ class ConfiguracaoWeb(BaseSettings):
         return self
 
 
+def nome_dev(login: str) -> str:
+    return _NOMES.get(login, login.capitalize())
+
+
 def usuarios_dev(texto: str) -> dict[str, Usuario]:
     """`login=papel[+papel],...` vira os usuários do login de desenvolvimento."""
     usuarios: dict[str, Usuario] = {}
@@ -76,7 +83,7 @@ def usuarios_dev(texto: str) -> dict[str, Usuario]:
         try:
             usuario = Usuario(
                 login=login.strip(),
-                nome=_NOMES.get(login.strip(), login.strip().capitalize()),
+                nome=nome_dev(login.strip()),
                 papeis=frozenset(Papel(p.strip()) for p in papeis.split("+") if p.strip()),
             )
         except ValueError as e:

@@ -15,7 +15,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
-from estudio.domain.models import Pergunta, Requisito, StatusPergunta, VeredictoImpacto
+from estudio.domain.models import Pergunta, Requisito, StatusEntrevista, StatusPergunta, VeredictoImpacto
 from estudio.llm import LLM, gerar_validado
 from estudio.pipeline.questionamento import COM_RESPOSTA, PENDENTES, reabrir
 from estudio.pipeline.tarefas import SaidaAvaliacaoImpacto
@@ -69,11 +69,19 @@ def descendentes(perguntas: Sequence[Pergunta], pergunta_id: str) -> list[Pergun
     return saida
 
 
-def assinatura(perguntas: Sequence[Pergunta]) -> str:
-    """Muda quando muda status, resposta ou dependência de alguma pergunta. Rascunho não conta."""
-    estado = sorted(
-        (p.id, p.status.value, p.resposta or "", p.decisao_id or "", list(p.depende_de)) for p in perguntas
-    )
+def assinatura(
+    perguntas: Sequence[Pergunta], requisitos: Sequence[Requisito], entrevista: StatusEntrevista
+) -> str:
+    """Muda quando muda o status da entrevista, o status de algum requisito, ou status, resposta ou dependência
+    de alguma pergunta. O rascunho de resposta não conta."""
+    estado = [
+        entrevista.value,
+        sorted(
+            (p.id, p.status.value, p.resposta or "", p.decisao_id or "", list(p.depende_de))
+            for p in perguntas
+        ),
+        sorted((r.id, r.status.value) for r in requisitos),
+    ]
     return hashlib.sha256(json.dumps(estado, ensure_ascii=False).encode()).hexdigest()
 
 
@@ -96,6 +104,8 @@ def avaliar_impacto(
     pendentes: Sequence[Pergunta],
     requisitos: Sequence[Requisito],
     llm: LLM,
+    *,
+    dominio: str,
 ) -> Impacto:
     p = alteracao.pergunta
     contexto = {
@@ -114,7 +124,7 @@ def avaliar_impacto(
             for r in requisitos
         ],
     }
-    prompt = carregar("avaliar_impacto")
+    prompt = carregar("avaliar_impacto", dominio)
     saida = gerar_validado(
         llm, "avaliar_impacto", prompt.texto, montar_usuario(contexto), SaidaAvaliacaoImpacto
     )

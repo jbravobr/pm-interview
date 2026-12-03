@@ -20,8 +20,8 @@
   <h2 id="t-indicadores" class="sr">Indicadores</h2>
   <div class="kpis kpis-5">
     {{ kpi("Projetos", painel.projetos|length, "folder-kanban", "#projetos", rodape="Cada um com repositório Git próprio") }}
-    {{ kpi("Entrevistas", painel.entrevistas.total, "messages-square", classe="acento", rodape=(painel.entrevistas["em_questionamento"] ~ " em questionamento · " ~ painel.entrevistas["publicada"] ~ " publicada(s)")) }}
-    {{ kpi("Requisitos", painel.requisitos.total, "list-checks", classe="sucesso", rodape=(painel.requisitos["aprovado"] ~ " aprovado(s) · " ~ painel.requisitos["publicado"] ~ " publicado(s)")) }}
+    {{ kpi("Entrevistas", painel.entrevistas.total, "messages-square", classe="acento", rodape=(painel.entrevistas["em_questionamento"] ~ " em questionamento · " ~ painel.entrevistas["aceita"] ~ " aceita(s)")) }}
+    {{ kpi("Requisitos", painel.requisitos.total, "list-checks", classe="sucesso", rodape=(painel.requisitos["aprovado"] ~ " aprovado(s) · " ~ painel.requisitos["rascunho"] ~ " em rascunho")) }}
     {{ kpi("Perguntas abertas", painel.pendentes.abertas, "message-circle-question", classe=("alerta" if painel.pendentes.abertas else ""), rodape=(painel.pendentes.suspensas ~ " suspensa(s) aguardando outra resposta")) }}
     <a class="kpi roxo kpi-custo" href="#custo-mes">
       <span class="kpi-topo"><span class="kpi-rotulo">Custo de LLM no mês</span><span class="kpi-icone">{{ ic("coins") }}</span></span>
@@ -139,7 +139,7 @@
   <a class="botao" href="#novo-projeto">{{ ic("folder-plus") }}Criar o primeiro projeto</a>
   {% endcall %}
   {% else %}
-  {% call estado_vazio("folder-plus", "Nenhum projeto ainda", "Um projeto reúne as entrevistas de uma iniciativa. Peça a um analista para criar o primeiro; ele aparece aqui assim que existir.") %}{% endcall %}
+  {% call estado_vazio("folder-plus", "Nenhum projeto ainda", "Um projeto reúne as entrevistas de uma iniciativa. Peça à área de negócio para criar o primeiro; ele aparece aqui assim que existir.") %}{% endcall %}
   {% endif %}
   {% endif %}
 </section>

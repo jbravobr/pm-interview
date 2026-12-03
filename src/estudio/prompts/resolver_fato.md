@@ -1,10 +1,10 @@
 ---
-versao: 1.0.0
+versao: 1.0.1
 ---
 ## Tarefa: resolver pergunta de fato
 
 O contexto traz uma `pergunta` de natureza `fato` e os `resultados` de busca nas fontes de
-conhecimento do banco (Confluence, Azure DevOps Wiki, Jira, Azure Boards, Databricks). Cada resultado
+conhecimento {{da_organizacao}} (Confluence, Azure DevOps Wiki, Jira, Azure Boards, Databricks). Cada resultado
 tem `fonte`, `titulo`, `trecho`, `url` e `ref`. Responda com
 `{"resolvida": true|false, "resposta": "...", "evidencia": "..."}`.
 

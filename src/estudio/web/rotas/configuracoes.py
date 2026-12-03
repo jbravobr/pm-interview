@@ -1,11 +1,3 @@
-"""Configurações do Estúdio, só para admin: modelo de linguagem, fontes e publicação, preços e câmbio.
-
-As telas saem dos metadados declarativos (`store.metadados()`) cruzados com a visão sem segredo
-(`store.visao()`). Um descritor novo nos metadados aparece aqui sem template novo. Toda mudança remonta o
-LLM e os conectores com `Estudio.recarregar_configuracao`. Um `ErroConfiguracao` volta à mesma tela com
-status 400, o campo destacado e o que a pessoa digitou, menos os segredos.
-"""
-
 from __future__ import annotations
 
 import logging
@@ -18,6 +10,7 @@ from fastapi import APIRouter, Depends, Request
 from fastapi import Path as PathParam
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 from markupsafe import Markup
+from pydantic import SecretStr
 
 from estudio import progresso
 from estudio.config import (
@@ -31,10 +24,19 @@ from estudio.config import (
     PerfilVisao,
     ResultadoTeste,
 )
+from estudio.config.permissoes import (
+    QUEM_POR_MODO,
+    ROTULOS_PAPEL,
+    ROTULOS_QUEM,
+    Concessao,
+    TipoQuem,
+    VersaoAntiga,
+)
+from estudio.config.repositorio import MARCADOR, PROVEDORES_GIT, AcaoCredencial, TrocarCredencial
 from estudio.domain.models import Papel, Usuario
 from estudio.llm import PRECOS_PADRAO, TAREFA_TESTE, Preco
 from estudio.servicos import Estudio
-from estudio.store.workspace import NaoEncontrado
+from estudio.store.workspace import SLUG, NaoEncontrado
 from estudio.tarefas import Executor, Resultado, Tarefa
 from estudio.web.apresentacao import ROTULOS_ETAPAS
 from estudio.web.base import EstudioDep, TarefasDep, avisar, ir, pagina, templates, url_tarefa, usuario_atual
@@ -45,6 +47,11 @@ router = APIRouter(prefix="/configuracoes")
 
 TIPO_TESTE_LLM = "testar_llm"
 SESSAO_TESTE_CONEXAO = "teste_conexao"
+SESSAO_TESTE_REPOSITORIO = "teste_repositorio"
+LINHAS_EM_BRANCO = 3
+MAX_LINHAS = 500
+# Cada linha de permissão manda tipo, valor, remover e uma caixa por papel; o formulário, csrf, linhas e versao.
+CAMPOS_POR_ROTA = {"/configuracoes/permissoes": MAX_LINHAS * (3 + len(ROTULOS_PAPEL)) + 3}
 TipoDescritor = Annotated[str, PathParam(pattern=r"^[a-z][a-z0-9_]{1,40}$")]
 TarefaId = Annotated[str, PathParam(pattern=r"^[0-9a-f]{32}$")]
 
@@ -76,6 +83,8 @@ CAUSAS: dict[str, tuple[str, str]] = {
     "rede": ("Sem conexão com o endereço", "plug"),
     "resposta_invalida": ("Resposta fora do formato esperado", "circle-help"),
     "provedor": ("O provedor não completou a chamada", "circle-x"),
+    "redirecionado": ("O endereço redireciona para outro", "route"),
+    "recusado": ("O servidor recusou a operação", "ban"),
 }
 CAMPOS_PRECO: list[tuple[str, str]] = [
     ("entrada", "Entrada"),
@@ -598,3 +607,216 @@ def preco_padrao(request: Request, admin: AdminDep, estudio: EstudioDep) -> Resp
         tela=lambda e: _tela_custos(request, estudio, e, 400),
         alvo=f"preco:{modelo}",
     )
+
+
+def _tela_repositorio(
+    request: Request, estudio: Estudio, erro: ErroTela | None = None, status: int = 200
+) -> Response:
+    store = _store(estudio)
+    projetos = estudio.listar_projetos()
+    repositorio = estudio.repositorio()
+    return pagina(
+        request,
+        "configuracoes_repositorio.html",
+        _contexto(
+            "repositorio",
+            visao=store.visao_repositorio(),
+            provedores=PROVEDORES_GIT,
+            marcador=MARCADOR,
+            projetos=projetos,
+            exemplo=repositorio.url(projetos[0].id) if projetos else None,
+            com_senha=estudio.origens_com_senha(),
+            manuais=list(estudio.origens_manuais()),
+            teste=request.session.pop(SESSAO_TESTE_REPOSITORIO, None),
+            erro=erro,
+        ),
+        status,
+    )
+
+
+@router.get("/repositorio")
+def repositorio(request: Request, admin: AdminDep, estudio: EstudioDep) -> Response:
+    return _tela_repositorio(request, estudio)
+
+
+@router.post("/repositorio")
+def salvar_repositorio(request: Request, admin: AdminDep, estudio: EstudioDep) -> Response:
+    store = _store(estudio)
+    form = _form(request)
+    provedor = form.get("provedor", "nenhum")
+    token = form.get("credencial", "").strip()
+    credencial: AcaoCredencial = "remover" if form.get("remover_credencial") else "manter"
+    if token:
+        credencial = TrocarCredencial(SecretStr(token))
+    try:
+        mudanca = store.salvar_repositorio(
+            admin,
+            provedor=provedor,
+            modelo_url=form.get("modelo_url", ""),
+            usuario_git=form.get("usuario_git", ""),
+            credencial=credencial,
+            push_no_aceite=form.get("push_no_aceite") == "sim",
+        )
+    except ErroConfiguracao as e:
+        digitado = {k: form.get(k, "") for k in ("provedor", "modelo_url", "usuario_git", "push_no_aceite")}
+        return _tela_repositorio(request, estudio, ErroTela.de(e, "repositorio", digitado), 400)
+    alinhamento = estudio.alinhar_remotos(admin)
+    if provedor == "nenhum":
+        avisar(request, "Repositório salvo: os aceites ficam só neste servidor.")
+    else:
+        avisar(
+            request,
+            f"Repositório salvo. O endereço de {len(alinhamento.alinhados)} projeto(s) já segue o modelo.",
+        )
+    if alinhamento.falhas:
+        motivos = "; ".join(f"{p} ({motivo})" for p, motivo in alinhamento.falhas.items())
+        avisar(
+            request,
+            f"Não deu para ajustar o endereço remoto de {len(alinhamento.falhas)} projeto(s): {motivos}. "
+            "O Estúdio tenta de novo antes do próximo envio de cada um.",
+            "alerta",
+        )
+    if mudanca == "descartada":
+        avisar(
+            request,
+            "A credencial salva foi descartada porque o provedor ou o servidor mudou: ela não vai a outro "
+            "servidor. Cole a credencial deste servidor e salve de novo.",
+            "alerta",
+        )
+    return ir("/configuracoes/repositorio")
+
+
+@router.post("/repositorio/testar")
+def testar_repositorio(request: Request, admin: AdminDep, estudio: EstudioDep) -> Response:
+    store = _store(estudio)
+    projeto = _form(request).get("projeto", "")
+    if not SLUG.match(projeto):
+        raise NaoEncontrado(f"projeto inválido: {projeto!r}")
+    estudio.workspace(projeto)
+    resultado = store.testar_repositorio(admin, projeto).model_dump(mode="json")
+    request.session[SESSAO_TESTE_REPOSITORIO] = {"projeto": projeto, "resultado": resultado}
+    return ir("/configuracoes/repositorio#testar")
+
+
+@dataclass(frozen=True)
+class LinhaPermissao:
+    n: int
+    tipo: str
+    valor: str = ""
+    papeis: frozenset[str] = frozenset()
+    remover: bool = False
+
+
+def _modo(request: Request) -> str:
+    return request.app.state.cfg_web.modo_auth.value
+
+
+def _linhas_do_form(form: Mapping[str, str], modo: str) -> list[LinhaPermissao]:
+    """Sem `linhas` ou `versao` o formulário chegou cortado: salvar apagaria as permissões que não vieram."""
+    if "versao" not in form or not form.get("linhas", "").isdigit():
+        raise ErroConfiguracao(
+            "o formulário chegou incompleto. Recarregue a página e salve de novo", campo="linhas"
+        )
+    total = int(form["linhas"])
+    if total > MAX_LINHAS:
+        raise ErroConfiguracao(
+            f"a tela aceita até {MAX_LINHAS} linhas, e chegaram {total}; remova as que sobram", campo="linhas"
+        )
+    linhas = []
+    for n in range(1, total + 1):
+        prefixo = f"linha-{n}-"
+        linhas.append(
+            LinhaPermissao(
+                n,
+                form.get(prefixo + "tipo") or QUEM_POR_MODO[modo][0],
+                form.get(prefixo + "valor", "").strip(),
+                frozenset(p.value for p in ROTULOS_PAPEL if form.get(prefixo + p.value)),
+                bool(form.get(prefixo + "remover")),
+            )
+        )
+    return linhas
+
+
+def _concessoes(linhas: Sequence[LinhaPermissao]) -> tuple[list[Concessao], list[int]]:
+    concessoes, numeros = [], []
+    for linha in linhas:
+        if linha.remover or not (linha.valor or linha.papeis):
+            continue
+        if linha.tipo not in ROTULOS_QUEM:
+            raise ErroConfiguracao(f"linha {linha.n}: tipo desconhecido", campo=f"linha-{linha.n}")
+        tipo: TipoQuem = linha.tipo
+        concessoes.append(
+            Concessao(tipo=tipo, valor=linha.valor, papeis=frozenset(Papel(p) for p in linha.papeis))
+        )
+        numeros.append(linha.n)
+    return concessoes, numeros
+
+
+def _tela_permissoes(
+    request: Request,
+    estudio: Estudio,
+    linhas: Sequence[LinhaPermissao] | None = None,
+    erro: ErroTela | None = None,
+    status: int = 200,
+    versao: str | None = None,
+) -> Response:
+    """Com `linhas` (o que a pessoa digitou), a tela volta com a `versao` em que ela se baseou."""
+    modo = _modo(request)
+    if linhas is None:
+        linhas = [
+            LinhaPermissao(n, c.tipo, c.valor, frozenset(p.value for p in c.papeis))
+            for n, c in enumerate(_store(estudio).permissoes(modo=modo), start=1)
+        ]
+    em_branco = [
+        LinhaPermissao(len(linhas) + k, QUEM_POR_MODO[modo][0])
+        for k in range(1, min(LINHAS_EM_BRANCO, MAX_LINHAS - len(linhas)) + 1)
+    ]
+    return pagina(
+        request,
+        "configuracoes_permissoes.html",
+        _contexto(
+            "permissoes",
+            modo=modo,
+            variavel="ESTUDIO_ENTRA_PAPEIS" if modo == "entra" else "ESTUDIO_USUARIOS_DEV",
+            base=request.app.state.permissoes_base,
+            linhas=[*linhas, *em_branco],
+            tipos=[(t, ROTULOS_QUEM[t]) for t in QUEM_POR_MODO[modo]],
+            rotulos_quem=ROTULOS_QUEM,
+            rotulos_papel={p.value: r for p, r in ROTULOS_PAPEL.items()},
+            max_linhas=MAX_LINHAS,
+            no_limite=not em_branco,
+            versao=versao if versao is not None else _store(estudio).versao_permissoes(modo),
+            erro=erro,
+        ),
+        status,
+    )
+
+
+@router.get("/permissoes")
+def permissoes(request: Request, admin: AdminDep, estudio: EstudioDep) -> Response:
+    return _tela_permissoes(request, estudio)
+
+
+@router.post("/permissoes")
+def salvar_permissoes(request: Request, admin: AdminDep, estudio: EstudioDep) -> Response:
+    modo = _modo(request)
+    form = _form(request)
+    linhas: list[LinhaPermissao] | None = None
+    try:
+        linhas = _linhas_do_form(form, modo)
+        concessoes, numeros = _concessoes(linhas)
+        _store(estudio).salvar_permissoes(
+            admin,
+            concessoes,
+            modo=modo,
+            base=request.app.state.permissoes_base,
+            linhas=numeros,
+            versao=form["versao"],
+        )
+    except VersaoAntiga as e:
+        return _tela_permissoes(request, estudio, None, ErroTela.de(e, "permissoes"), 409)
+    except ErroConfiguracao as e:
+        versao = form.get("versao") if linhas is not None else None
+        return _tela_permissoes(request, estudio, linhas, ErroTela.de(e, "permissoes"), 400, versao)
+    avisar(request, "Permissões salvas. Já valem, também para quem está dentro.")
+    return ir("/configuracoes/permissoes")

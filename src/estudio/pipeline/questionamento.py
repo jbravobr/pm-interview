@@ -8,9 +8,10 @@ marcada. Cada resposta humana gera uma `Decisao` e novas versões dos itens afet
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from typing import Literal, NamedTuple
 
 from estudio.connectors import FalhaFonte, FonteConhecimento, buscar_em_todas
 from estudio.domain.models import (
@@ -19,18 +20,23 @@ from estudio.domain.models import (
     Entrevista,
     Jornada,
     NaturezaPergunta,
+    Papel,
     Pergunta,
     ProcessoBPMN,
     Requisito,
     RespostaRegistrada,
+    RNFSugerido,
     StatusPergunta,
+    StatusRequisito,
     TermoGlossario,
+    TipoRequisito,
     Usuario,
     Workflow,
 )
+from estudio.domain.states import REQUISITO
 from estudio.llm import LLM, gerar_validado
 from estudio.pipeline.fontes import normalizar
-from estudio.pipeline.tarefas import SaidaIncorporacao, SaidaResolverFato
+from estudio.pipeline.tarefas import SaidaIncorporacao, SaidaMaterializarRNF, SaidaResolverFato
 from estudio.prompts import carregar, montar_usuario
 
 Diagrama = ProcessoBPMN | DiagramaSequencia | Workflow | Jornada
@@ -50,6 +56,7 @@ _TEMAS = {
     "WFL": "Ciclos de vida",
     "JOR": "Jornadas",
 }
+TEMA_RNF_SUGERIDO = "RNF sugeridos pelo modelo"
 _DIAGRAMAS = {
     "processos": ProcessoBPMN,
     "sequencias": DiagramaSequencia,
@@ -116,9 +123,108 @@ def nova_rodada(perguntas: Sequence[Pergunta]) -> tuple[Rodada, list[Pergunta]]:
     return Rodada(numero, [p for p in atualizadas if p.id in na_rodada]), atualizadas
 
 
-def pode_confirmar(perguntas: Sequence[Pergunta]) -> bool:
-    """Portão de confirmação: nenhuma pergunta aberta nem suspensa."""
-    return all(p.status not in PENDENTES for p in perguntas)
+@dataclass(frozen=True)
+class PerguntaPendente:
+    pergunta: str
+    status: StatusPergunta
+
+    def __str__(self) -> str:
+        return f"{self.pergunta} {self.status.value}"
+
+
+@dataclass(frozen=True)
+class ConflitoAberto:
+    requisito: str
+    com: str
+
+    def __str__(self) -> str:
+        return f"{self.requisito} em conflito com {self.com}"
+
+
+@dataclass(frozen=True)
+class SemCriterio:
+    requisito: str
+
+    def __str__(self) -> str:
+        return f"{self.requisito} funcional sem critério de aceite"
+
+
+Bloqueio = PerguntaPendente | ConflitoAberto | SemCriterio
+
+
+def bloqueios(
+    perguntas: Sequence[Pergunta], requisitos: Sequence[Requisito], projeto: Sequence[Requisito] = ()
+) -> list[Bloqueio]:
+    situacao = {r.id: r.status for r in [*projeto, *requisitos]}
+    vivos = {i for i, s in situacao.items() if s is not StatusRequisito.REJEITADO}
+    da_entrevista = sorted((r for r in requisitos if r.id in vivos), key=lambda r: r.id)
+    conflitos: dict[frozenset[str], Bloqueio] = {}
+    for r in da_entrevista:
+        for outro in r.conflitos:
+            if outro in vivos and outro != r.id:
+                conflitos.setdefault(frozenset((r.id, outro)), ConflitoAberto(r.id, outro))
+    return [
+        *(PerguntaPendente(p.id, p.status) for p in perguntas if p.status in PENDENTES),
+        *conflitos.values(),
+        *(
+            SemCriterio(r.id)
+            for r in da_entrevista
+            if r.tipo is TipoRequisito.FUNCIONAL and not any(c.strip() for c in r.criterios_aceite)
+        ),
+    ]
+
+
+ADOTAR = "Adotar o requisito não funcional sugerido como está, com os valores sugeridos."
+NAO_ADOTAR = "Não adotar o requisito sugerido."
+MARCA_VALOR_SUGERIDO = " (valor sugerido, a confirmar com a área)"
+
+
+def pergunta_de_rnf(
+    pergunta_id: str, entrevista_id: str, sugestao: RNFSugerido, depende_de: Sequence[str]
+) -> Pergunta:
+    criterios = "\n".join(f"- {c}" for c in sugestao.criterios_aceite)
+    return Pergunta(
+        id=pergunta_id,
+        entrevista_id=entrevista_id,
+        titulo=f"RNF sugerido pelo modelo: {sugestao.titulo.strip().rstrip(' .:;!?')}?",
+        corpo=(
+            "**Sugestão do modelo: não foi dito na entrevista.** O modelo propõe este requisito não funcional a "
+            "partir da lista base do domínio. Ele só entra nos requisitos se a área o adotar.\n\n"
+            f"- **Categoria:** {sugestao.categoria_rnf.nome}\n"
+            f"- **Prioridade sugerida:** {sugestao.prioridade.value}\n"
+            f"- **Ator:** {sugestao.ator}\n\n"
+            f"{sugestao.descricao}\n\n"
+            f"Critérios de aceite sugeridos:\n\n{criterios}\n\n"
+            f"**Por que sugerir:** {sugestao.motivo}"
+        ),
+        opcoes=[ADOTAR, NAO_ADOTAR],
+        recomendacao=ADOTAR,
+        natureza=NaturezaPergunta.DECISAO,
+        depende_de=list(depende_de),
+        rnf_sugerido=sugestao,
+    )
+
+
+LIMITE_TITULO_DEVOLUCAO = 100
+RECOMENDACAO_DEVOLUCAO = "Ajustar os itens conforme o motivo da devolução."
+
+
+def pergunta_de_devolucao(
+    pergunta_id: str, entrevista_id: str, motivo: str, por: Usuario, afeta: Sequence[str]
+) -> Pergunta:
+    linha = motivo.strip().splitlines()[0].strip().rstrip(" .:;!?")
+    if len(linha) > LIMITE_TITULO_DEVOLUCAO:
+        linha = linha[: LIMITE_TITULO_DEVOLUCAO - 1].rstrip() + "…"
+    citado = "\n".join(f"> {t}".rstrip() for t in motivo.strip().splitlines())
+    return Pergunta(
+        id=pergunta_id,
+        entrevista_id=entrevista_id,
+        titulo=f"Devolução da engenharia: {linha}?",
+        corpo=f"{por.nome} (`{por.login}`) devolveu o entendimento confirmado em vez de aceitá-lo. Motivo:\n\n{citado}",
+        recomendacao=RECOMENDACAO_DEVOLUCAO,
+        natureza=NaturezaPergunta.DECISAO,
+        afeta=list(dict.fromkeys(afeta)),
+    )
 
 
 def resolver_fatos(
@@ -126,6 +232,7 @@ def resolver_fatos(
     fontes: Sequence[FonteConhecimento],
     llm: LLM,
     *,
+    dominio: str,
     agora: datetime | None = None,
     limite: int = 5,
 ) -> list[Pergunta]:
@@ -133,18 +240,23 @@ def resolver_fatos(
     agora = agora or datetime.now(UTC)
     atuais = list(perguntas)
     while alvos := [p for p in fronteira(atuais) if p.natureza is NaturezaPergunta.FATO]:
-        resolvidas = {p.id: _resolver_fato(p, fontes, llm, agora, limite) for p in alvos}
+        resolvidas = {p.id: _resolver_fato(p, fontes, llm, dominio, agora, limite) for p in alvos}
         atuais = [resolvidas.get(p.id, p) for p in atuais]
     return atuais
 
 
 def _resolver_fato(
-    p: Pergunta, fontes: Sequence[FonteConhecimento], llm: LLM, agora: datetime, limite: int
+    p: Pergunta,
+    fontes: Sequence[FonteConhecimento],
+    llm: LLM,
+    dominio: str,
+    agora: datetime,
+    limite: int,
 ) -> Pergunta:
     busca = buscar_em_todas(fontes, p.titulo, limite)
     resultados = busca.resultados
     if resultados:
-        prompt = carregar("resolver_fato")
+        prompt = carregar("resolver_fato", dominio)
         contexto = {
             "pergunta": {"id": p.id, "titulo": p.titulo, "corpo": p.corpo},
             "resultados": [
@@ -320,6 +432,7 @@ def incorporar(
     itens_afetados: Sequence[Requisito | Diagrama],
     llm: LLM,
     *,
+    dominio: str,
     substituida: Decisao | None = None,
 ) -> Incorporacao:
     """Gera as novas versões dos itens afetados e os termos de glossário que a decisão fixa.
@@ -339,7 +452,7 @@ def incorporar(
             for nome, tipo in _DIAGRAMAS.items()
         },
     }
-    prompt = carregar("incorporar_resposta")
+    prompt = carregar("incorporar_resposta", dominio)
     saida = gerar_validado(
         llm, "incorporar_resposta", prompt.texto, montar_usuario(contexto), SaidaIncorporacao
     )
@@ -351,20 +464,22 @@ def incorporar(
         if not isinstance(orig, Requisito):
             ignorados.append(f"{r.id}: não estava entre os itens afetados")
             continue
-        novos_requisitos.append(
-            Requisito.model_validate(
-                {
-                    **r.model_dump(),
-                    "tipo": orig.tipo,
-                    "categoria_rnf": orig.categoria_rnf,
-                    "status": orig.status,
-                    "fontes": orig.fontes,
-                    "publicacoes": orig.publicacoes,
-                    "decisoes": list(dict.fromkeys([*orig.decisoes, decisao.id])),
-                    "conflitos": [c for c in r.conflitos if c in orig.conflitos],
-                }
-            )
+        novo = Requisito.model_validate(
+            {
+                **r.model_dump(),
+                "tipo": orig.tipo,
+                "categoria_rnf": orig.categoria_rnf,
+                "status": orig.status,
+                "fontes": orig.fontes,
+                "publicacoes": orig.publicacoes,
+                "decisoes": orig.decisoes,
+                "conflitos": [c for c in r.conflitos if c in orig.conflitos],
+            }
         )
+        if novo != orig:
+            novos_requisitos.append(
+                novo.model_copy(update={"decisoes": list(dict.fromkeys([*orig.decisoes, decisao.id]))})
+            )
     novos_diagramas: list[Diagrama] = []
     for nome in _DIAGRAMAS:
         for d in getattr(saida, nome):
@@ -372,11 +487,100 @@ def incorporar(
             if type(orig) is not type(d):
                 ignorados.append(f"{d.id}: não estava entre os itens afetados")
                 continue
-            novos_diagramas.append(
-                d.model_copy(update={"requisitos": [x for x in d.requisitos if x in orig.requisitos]})
+            novo_diagrama = d.model_copy(
+                update={"requisitos": [x for x in d.requisitos if x in orig.requisitos]}
             )
+            if novo_diagrama != orig:
+                novos_diagramas.append(novo_diagrama)
     glossario = [t.model_copy(update={"fonte": decisao.id}) for t in saida.glossario]
     return Incorporacao(novos_requisitos, novos_diagramas, glossario, ignorados)
+
+
+class Transicao(NamedTuple):
+    requisito: str
+    evento: Literal["revisar", "rejeitar"]
+    de: StatusRequisito
+    para: StatusRequisito
+    decisao: str
+
+
+CONTEUDO_RNF = frozenset({"titulo", "descricao", "criterios_aceite", "prioridade", "ator"})
+
+
+def base_da_adocao(sugestao: RNFSugerido, vivo: Requisito | None, da_pergunta: frozenset[str]) -> RNFSugerido:
+    if vivo is None or set(vivo.decisoes) <= da_pergunta:
+        return sugestao
+    return sugestao.model_copy(update={c: getattr(vivo, c) for c in CONTEUDO_RNF})
+
+
+def rnf_adotado(sugestao: RNFSugerido, decisao: Decisao, llm: LLM, *, dominio: str) -> RNFSugerido | None:
+    if decisao.decisao in (ADOTAR, NAO_ADOTAR):
+        return _valores_confirmados(sugestao) if decisao.decisao == ADOTAR else None
+    contexto = {
+        "pergunta": {"id": decisao.pergunta_id, "titulo": decisao.titulo},
+        "sugestao": sugestao.model_dump(mode="json"),
+        "resposta": decisao.decisao,
+    }
+    prompt = carregar("materializar_rnf", dominio)
+    saida = gerar_validado(
+        llm, "materializar_rnf", prompt.texto, montar_usuario(contexto), SaidaMaterializarRNF
+    )
+    if not saida.adotar or saida.rnf is None:
+        return None
+    return saida.rnf.model_copy(update={"categoria_rnf": sugestao.categoria_rnf})
+
+
+def _valores_confirmados(sugestao: RNFSugerido) -> RNFSugerido:
+    def tirar(texto: str) -> str:
+        return texto.replace(MARCA_VALOR_SUGERIDO, "")
+
+    return sugestao.model_copy(
+        update={
+            "titulo": tirar(sugestao.titulo),
+            "descricao": tirar(sugestao.descricao),
+            "criterios_aceite": [tirar(c) for c in sugestao.criterios_aceite],
+        }
+    )
+
+
+def materializar_rnf(
+    adotado: RNFSugerido | None,
+    decisao: Decisao,
+    vivo: Requisito | None,
+    *,
+    entrevista: Entrevista,
+    novo_id: Callable[[], str],
+    papeis: frozenset[Papel],
+) -> tuple[Requisito | None, Transicao | None]:
+    if vivo is None and adotado is None:
+        return None, None
+    if vivo is None:
+        return Requisito(
+            **adotado.model_dump(exclude={"motivo", "motivado_por"}),
+            id=novo_id(),
+            tipo=TipoRequisito.NAO_FUNCIONAL,
+            segmento=entrevista.segmento,
+            produto=entrevista.produto,
+            decisoes=[decisao.id],
+        ), None
+    conteudo = {} if adotado is None else adotado.model_dump(include=CONTEUDO_RNF)
+    eventos: list[Literal["revisar", "rejeitar"]] = (
+        ["revisar"] if vivo.status is StatusRequisito.APROVADO else []
+    )
+    if adotado is None:
+        eventos.append("rejeitar")
+    status = vivo.status
+    for evento in eventos:
+        status = REQUISITO.disparar(status, evento, papeis)
+    novo = Requisito.model_validate(
+        {
+            **vivo.model_dump(),
+            **conteudo,
+            "status": status,
+            "decisoes": list(dict.fromkeys([*vivo.decisoes, decisao.id])),
+        }
+    )
+    return novo, Transicao(vivo.id, eventos[-1], vivo.status, status, decisao.id) if eventos else None
 
 
 def questionario_md(rodada: Rodada, entrevista: Entrevista, *, de: str, para: str) -> str:
@@ -384,7 +588,8 @@ def questionario_md(rodada: Rodada, entrevista: Entrevista, *, de: str, para: st
     temas: dict[str, list[tuple[int, Pergunta]]] = {}
     for i, p in enumerate(rodada.perguntas, start=1):
         prefixo = p.afeta[0].split("-")[0] if p.afeta else ""
-        temas.setdefault(_TEMAS.get(prefixo, "Geral"), []).append((i, p))
+        tema = TEMA_RNF_SUGERIDO if p.rnf_sugerido else _TEMAS.get(prefixo, "Geral")
+        temas.setdefault(tema, []).append((i, p))
     linhas = [
         f"# Questionário — {entrevista.titulo} — rodada {rodada.numero:02d}",
         "",
@@ -392,7 +597,7 @@ def questionario_md(rodada: Rodada, entrevista: Entrevista, *, de: str, para: st
         "",
         (
             f"Fechar as dúvidas que restaram da entrevista {entrevista.id} ({entrevista.area}, {entrevista.produto}) "
-            "antes de confirmar o entendimento e publicar os requisitos."
+            "antes de confirmar o entendimento."
         ),
         "",
         "## De / Para",

@@ -53,11 +53,16 @@ OUTROS = Familia("outros", "Outros", "circle-dot", "neutro")
 
 ACOES: dict[str, str] = {
     "projeto.criar": "Projeto criado",
+    "projeto.trocar_origin": "Endereço remoto posto à mão substituído",
     "entrevista.criar": "Entrevista criada",
     "entrevista.analisar": "Transcrições analisadas",
     "entrevista.confirmar": "Entendimento confirmado",
     "entrevista.reabrir": "Questionamento reaberto",
-    "entrevista.publicar": "Entrevista publicada",
+    "entrevista.aceitar": "Entrevista aceita",
+    "entrevista.devolver": "Entrevista devolvida à área",
+    "entrevista.requisito_revisado": "Aceite desfeito por requisito revisado",
+    "entrevista.publicar": "Publicação no rastreador e na wiki",
+    "entrevista.enviar": "Envio ao repositório remoto",
     "transcricao.carregar": "Transcrição carregada",
     "questionamento.iniciar": "Questionamento iniciado",
     "questionamento.rodada": "Rodada de perguntas aberta",
@@ -73,10 +78,12 @@ ACOES: dict[str, str] = {
     "decisao.substituida": "Decisão substituída",
     "requisito.transicionar": "Requisito mudou de situação",
     "requisito.revisado": "Requisito voltou para revisão",
+    "requisito.rejeitado_ignorado": "Requisito rejeitado mantido",
     ACAO_LLM: "Chamada ao modelo",
     "config.alterar": "Configuração alterada",
     "config.testar_llm": "Teste do modelo de linguagem",
     "config.testar_conexao": "Teste de conexão",
+    "config.testar_repositorio": "Teste do repositório Git",
     "auth.login": "Entrada no Estúdio",
     "auth.login_falhou": "Entrada recusada",
     "auth.logout": "Saída do Estúdio",
@@ -214,9 +221,11 @@ def _impacto(d: Mapping[str, object], e: EventoAuditoria) -> str:
 
 
 def _rascunho(d: Mapping[str, object], e: EventoAuditoria) -> str:
-    fase = {"primeiro": "Primeiro rascunho salvo", "enviado": "Rascunho enviado como resposta"}.get(
-        str(d.get("fase")), "Rascunho"
-    )
+    fase = {
+        "primeiro": "Primeiro rascunho salvo",
+        "editado": "Rascunho de outra pessoa editado",
+        "enviado": "Rascunho enviado como resposta",
+    }.get(str(d.get("fase")), "Rascunho")
     return f"{fase} · {_plural(int(d.get('caracteres') or 0), 'caractere', 'caracteres')}"  # type: ignore[call-overload]
 
 
@@ -225,15 +234,51 @@ def _substituida(d: Mapping[str, object], e: EventoAuditoria) -> str:
 
 
 def _transicionar(d: Mapping[str, object], e: EventoAuditoria) -> str:
-    return f"De {_enum(StatusRequisito, d.get('de'))} para {_enum(StatusRequisito, d.get('para'))}"
+    pela = f" pela decisão {decisao}" if (decisao := d.get("decisao_id")) else ""
+    return f"De {_enum(StatusRequisito, d.get('de'))} para {_enum(StatusRequisito, d.get('para'))}{pela}"
 
 
-def _revisado(d: Mapping[str, object], e: EventoAuditoria) -> str:
-    return f"{_transicionar(d, e)} pela decisão {d.get('decisao_id', '—')}"
+def _rejeitado_ignorado(d: Mapping[str, object], e: EventoAuditoria) -> str:
+    return (
+        f"{e.alvo or '—'} está rejeitado; a decisão {d.get('decisao_id', '—')} "
+        f"da {d.get('pergunta_id', '—')} não o muda"
+    )
 
 
 def _confirmar(d: Mapping[str, object], e: EventoAuditoria) -> str:
     return f"{_plural(int(d.get('perguntas') or 0), 'pergunta conferida', 'perguntas conferidas')}"  # type: ignore[call-overload]
+
+
+def _ids(d: Mapping[str, object], chave: str) -> list[str]:
+    valor = d.get(chave)
+    return [str(v) for v in valor] if isinstance(valor, list) else []
+
+
+def _aceitar(d: Mapping[str, object], e: EventoAuditoria) -> str:
+    partes = [_plural(len(_ids(d, "aprovados")), "requisito aprovado", "requisitos aprovados")]
+    if sem_dona := len(_ids(d, "sem_dona")):
+        partes.append(f"{milhar(sem_dona)} sem entrevista dona, fora do aceite")
+    if "diagramas" in d:
+        partes.append(_plural(len(_ids(d, "diagramas")), "diagrama definitivo", "diagramas definitivos"))
+    if d.get("tag"):
+        partes.append(f"tag {d['tag']}")
+    return " · ".join(partes)
+
+
+def _enviar(d: Mapping[str, object], e: EventoAuditoria) -> str:
+    if d.get("ok"):
+        return f"HEAD e tag {d.get('tag', '—')} enviados ao remoto"
+    return f"Falhou: {_curto(d.get('erro', '—'), 120)}"
+
+
+def _devolver(d: Mapping[str, object], e: EventoAuditoria) -> str:
+    return f"{d.get('pergunta', '—')} aberta na rodada {d.get('rodada', '—')}: {_curto(d.get('motivo', '—'), 100)}"
+
+
+def _requisito_revisado(d: Mapping[str, object], e: EventoAuditoria) -> str:
+    requisitos: list[str] = list(d.get("requisitos") or [])  # type: ignore[call-overload]
+    voltou = "voltou" if len(requisitos) == 1 else "voltaram"
+    return f"{', '.join(requisitos)} {voltou} a rascunho por decisão da {d.get('origem', '—')}; falta um novo aceite"
 
 
 def _publicar(d: Mapping[str, object], e: EventoAuditoria) -> str:
@@ -264,6 +309,11 @@ def _config_alterar(d: Mapping[str, object], e: EventoAuditoria) -> str:
         )
     if "de" in d and "para" in d:
         return f"De {d['de'] or '—'} para {d['para']}"
+    if e.alvo == "permissoes" and isinstance(d.get("depois"), list):
+        return f"Permissões: {len(d.get('antes') or [])} linha(s) antes, {len(d['depois'])} depois"
+    if e.alvo == "repositorio" and isinstance(d.get("depois"), dict):
+        antes, depois = d.get("antes") or {}, d["depois"]
+        return f"Repositório: {antes.get('provedor', '—')} para {depois.get('provedor')}; credencial {d.get('credencial')}"
     campos = ", ".join(sorted(d)) or "sem campos"
     return f"{e.alvo or 'Configuração'}: {campos}"
 
@@ -295,11 +345,18 @@ def _generico(d: Mapping[str, object], e: EventoAuditoria) -> str:
 
 RESUMOS: dict[str, Callable[[Mapping[str, object], EventoAuditoria], str]] = {
     "projeto.criar": _projeto_criar,
+    "projeto.trocar_origin": lambda d, e: (
+        f"{', '.join(d.get('anterior') or ['—'])} deu lugar a {d.get('novo')}"
+    ),
     "entrevista.criar": _entrevista_criar,
     "entrevista.analisar": _entrevista_analisar,
     "entrevista.confirmar": _confirmar,
     "entrevista.reabrir": lambda d, e: "A entrevista volta a receber respostas",
+    "entrevista.aceitar": _aceitar,
+    "entrevista.devolver": _devolver,
+    "entrevista.requisito_revisado": _requisito_revisado,
     "entrevista.publicar": _publicar,
+    "entrevista.enviar": _enviar,
     "transcricao.carregar": _transcricao,
     "questionamento.iniciar": _questionamento_iniciar,
     "questionamento.rodada": _rodada,
@@ -314,11 +371,13 @@ RESUMOS: dict[str, Callable[[Mapping[str, object], EventoAuditoria], str]] = {
     "pergunta.rascunho": _rascunho,
     "decisao.substituida": _substituida,
     "requisito.transicionar": _transicionar,
-    "requisito.revisado": _revisado,
+    "requisito.revisado": _transicionar,
+    "requisito.rejeitado_ignorado": _rejeitado_ignorado,
     ACAO_LLM: _llm,
     "config.alterar": _config_alterar,
     "config.testar_llm": _config_teste,
     "config.testar_conexao": _config_teste,
+    "config.testar_repositorio": _config_teste,
     "auth.login": _login,
     "auth.login_falhou": _login_falhou,
     "auth.logout": _logout,
@@ -350,7 +409,14 @@ _ROTAS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"^PRG-\d{4}$"), "perguntas"),
 )
 _TRANSCRICAO = re.compile(r"^TRN-\d{4}$")
-_ABA_CONFIG = {"llm": "llm", "conexao": "conexoes", "publicacao": "conexoes", "custos": "custos"}
+_ABA_CONFIG = {
+    "llm": "llm",
+    "conexao": "conexoes",
+    "publicacao": "conexoes",
+    "custos": "custos",
+    "repositorio": "repositorio",
+    "permissoes": "permissoes",
+}
 _RELACIONADOS = (
     "decisao_id",
     "decisao_anterior",

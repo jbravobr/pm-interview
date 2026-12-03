@@ -48,7 +48,7 @@
   <ul class="grade cartoes-rnf">
     {% for r, metrica in itens %}
     <li class="cartao cartao-rnf{% if not metrica %} sem-metrica{% endif %}" id="{{ r.id }}">
-      <div class="cartao-rnf-topo"><a class="id" href="{{ raiz }}/requisitos/{{ r.id }}">{{ r.id }}</a>{{ selo_status(r.status) }}</div>
+      <div class="cartao-rnf-topo"><a class="id" href="{{ raiz }}/requisitos/{{ r.id }}">{{ r.id }}</a>{% if r.id in sugeridos %}{{ selo("Sugerido pelo modelo", "roxo", "sparkles") }}{% endif %}{{ selo_status(r.status) }}</div>
       <h3><a href="{{ raiz }}/requisitos/{{ r.id }}">{{ r.titulo }}</a></h3>
       <div class="metrica-bloco">
         <span class="metrica-rotulo">Métrica</span>
@@ -66,7 +66,7 @@
       {{ fonte_trecho(projeto, r.fontes[0], entrevista_de) }}
       {% if r.fontes|length > 1 %}<p class="nota">e mais {{ r.fontes|length - 1 }} trecho(s) no <a href="{{ raiz }}/requisitos/{{ r.id }}#fontes">requisito</a>.</p>{% endif %}
       {% elif r.decisoes %}
-      <p class="nota">{{ ic("scale", "icone-sm") }}Sustentado pela decisão {% for d in r.decisoes %}<a class="id" href="{{ raiz }}/decisoes/{{ d }}">{{ d }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</p>
+      <p class="nota">{{ ic("scale", "icone-sm") }}{% if r.id in sugeridos %}Não foi dito na entrevista: o modelo sugeriu {% if r.status.value == "rejeitado" %}e o requisito foi rejeitado{% else %}e a área adotou{% endif %}. Decisões: {% else %}Sustentado pela decisão {% endif %}{% for d in r.decisoes %}<a class="id" href="{{ raiz }}/decisoes/{{ d }}">{{ d }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</p>
       {% endif %}
     </li>
     {% endfor %}

@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import NamedTuple
 
 from markdown_it import MarkdownIt
 from markdown_it.renderer import RendererHTML
@@ -20,6 +21,7 @@ from estudio.domain.models import (
     Pergunta,
     Requisito,
     Segmento,
+    StatusConversa,
     StatusEntrevista,
     StatusPergunta,
     StatusRequisito,
@@ -27,7 +29,15 @@ from estudio.domain.models import (
 )
 from estudio.llm import TAREFA_TESTE
 from estudio.llm.porta import LLMInfo
-from estudio.pipeline.questionamento import PENDENTES, aceita_recomendacao
+from estudio.pipeline.questionamento import (
+    PENDENTES,
+    Bloqueio,
+    ConflitoAberto,
+    PerguntaPendente,
+    SemCriterio,
+    aceita_recomendacao,
+)
+from estudio.servicos import Envio, EstadoEnvio
 from estudio.tarefas import EstadoEtapa, EstadoTarefa
 
 # html=False: tag HTML vinda do LLM ou da transcrição sai como texto. O validador de links do markdown-it
@@ -55,25 +65,25 @@ def markdown(texto: str) -> Markup:
 
 
 ROTULOS: dict[object, str] = {
-    Papel.ANALISTA: "Analista",
-    Papel.AREA_NEGOCIO: "Área de negócio",
+    Papel.AREA: "Área de negócio",
     Papel.APROVADOR: "Aprovador",
     Papel.ADMIN: "Admin",
     TipoRequisito.FUNCIONAL: "Funcional",
     TipoRequisito.NAO_FUNCIONAL: "Não funcional",
     TipoRequisito.REGRA_NEGOCIO: "Regra de negócio",
     StatusRequisito.RASCUNHO: "Rascunho",
-    StatusRequisito.EM_REVISAO: "Em revisão",
-    StatusRequisito.VALIDADO: "Validado",
     StatusRequisito.APROVADO: "Aprovado",
-    StatusRequisito.PUBLICADO: "Publicado",
     StatusRequisito.REJEITADO: "Rejeitado",
     StatusEntrevista.CRIADA: "Criada",
+    StatusEntrevista.EM_ENTREVISTA: "Em conversa",
     StatusEntrevista.TRANSCRICOES_CARREGADAS: "Transcrições carregadas",
     StatusEntrevista.ANALISADA: "Analisada",
     StatusEntrevista.EM_QUESTIONAMENTO: "Em questionamento",
     StatusEntrevista.ENTENDIMENTO_CONFIRMADO: "Entendimento confirmado",
-    StatusEntrevista.PUBLICADA: "Publicada",
+    StatusEntrevista.ACEITA: "Aceita",
+    StatusConversa.ENQUADRANDO: "Enquadrando",
+    StatusConversa.ELICITANDO: "Em entrevista",
+    StatusConversa.SUFICIENTE: "Encerrada",
     StatusPergunta.ABERTA: "Aberta",
     StatusPergunta.RESPONDIDA: "Respondida",
     StatusPergunta.RESOLVIDA_POR_FONTE: "Resolvida por fonte",
@@ -94,8 +104,7 @@ ROTULOS: dict[object, str] = {
     Segmento.PF: "Pessoa física",
     Segmento.PJ: "Pessoa jurídica",
     Segmento.AMBOS: "PF e PJ",
-    **{c: c.value.capitalize() for c in CategoriaRNF},
-    CategoriaRNF.SEGURANCA: "Segurança",
+    **{c: c.nome.capitalize() for c in CategoriaRNF},
 }
 
 
@@ -106,16 +115,17 @@ def rotulo(valor: object) -> str:
 # O status nunca depende só da cor: cada selo leva um ícone do sprite (lucide) e o texto.
 ICONES: dict[object, str] = {
     StatusEntrevista.CRIADA: "circle-dashed",
+    StatusEntrevista.EM_ENTREVISTA: "messages-square",
     StatusEntrevista.TRANSCRICOES_CARREGADAS: "file-up",
     StatusEntrevista.ANALISADA: "sparkles",
     StatusEntrevista.EM_QUESTIONAMENTO: "message-circle-question",
     StatusEntrevista.ENTENDIMENTO_CONFIRMADO: "badge-check",
-    StatusEntrevista.PUBLICADA: "rocket",
+    StatusEntrevista.ACEITA: "file-check",
+    StatusConversa.ENQUADRANDO: "route",
+    StatusConversa.ELICITANDO: "messages-square",
+    StatusConversa.SUFICIENTE: "circle-check",
     StatusRequisito.RASCUNHO: "pencil",
-    StatusRequisito.EM_REVISAO: "eye",
-    StatusRequisito.VALIDADO: "circle-check",
     StatusRequisito.APROVADO: "badge-check",
-    StatusRequisito.PUBLICADO: "rocket",
     StatusRequisito.REJEITADO: "ban",
     StatusPergunta.ABERTA: "circle-dashed",
     StatusPergunta.RESPONDIDA: "circle-check",
@@ -144,16 +154,45 @@ ROTULOS_ETAPAS: dict[str, str] = {
     **TAREFAS_LLM,
     "gravar": "Gravar no repositório do projeto",
     "publicar": "Enviar ao rastreador e à wiki",
+    "enviar": "Enviar ao repositório remoto",
     TAREFA_TESTE: "Chamada de teste ao modelo",
 }
+
+
+def texto_envio(envio: Envio, automatico: bool = True) -> str:
+    if envio.estado is EstadoEnvio.PENDENTE and not automatico:
+        return (
+            "O envio automático está desligado nas Configurações: o aceite ficou só neste servidor até alguém da "
+            "aprovação clicar em Enviar ao repositório remoto."
+        )
+    match envio.estado:
+        case EstadoEnvio.ENVIADO:
+            return "Repositório e tag enviados ao repositório remoto."
+        case EstadoEnvio.FALHOU:
+            return f"Aceite gravado; envio ao repositório remoto falhou: {envio.erro}. Tente de novo."
+        case EstadoEnvio.SEM_REMOTE:
+            return "O aceite ficou só no repositório local: o projeto não tem repositório remoto configurado."
+        case EstadoEnvio.PENDENTE:
+            return "O aceite ainda não foi enviado ao repositório remoto."
 
 
 def icone_de(valor: object) -> str:
     return ICONES.get(valor, "circle-dot")
 
 
+MESMA_ETAPA = {StatusEntrevista.EM_ENTREVISTA: StatusEntrevista.TRANSCRICOES_CARREGADAS}
 # Ciclo de vida da entrevista, na ordem do stepper.
-CICLO_ENTREVISTA = list(StatusEntrevista)
+CICLO_ENTREVISTA = [s for s in StatusEntrevista if s not in MESMA_ETAPA]
+
+
+def ciclo_entrevista(atual: StatusEntrevista) -> list[StatusEntrevista]:
+    porta = MESMA_ETAPA.get(atual)
+    return [atual if s is porta else s for s in CICLO_ENTREVISTA]
+
+
+def etapa(status: StatusEntrevista) -> int:
+    return CICLO_ENTREVISTA.index(MESMA_ETAPA.get(status, status)) + 1
+
 
 ICONES_PERGUNTA = {
     StatusPergunta.ABERTA: "○",
@@ -216,14 +255,7 @@ def escolha_do_rascunho(p: Pergunta) -> tuple[str, str]:
 
 
 # Botões das máquinas de estado: o evento é o que `states` oferece; aqui só o texto e a confirmação.
-EVENTOS_REQUISITO = {
-    "enviar_revisao": "Enviar para revisão",
-    "validar": "Validar",
-    "aprovar": "Aprovar",
-    "devolver": "Devolver para rascunho",
-    "rejeitar": "Rejeitar",
-    "revisar": "Reabrir para revisão",
-}
+EVENTOS_REQUISITO = {"rejeitar": "Rejeitar"}
 EVENTOS_ENTREVISTA = {
     "analisar": ("Analisar transcrições", "analisar"),
     "iniciar_questionamento": ("Iniciar questionamento", "questionamento/iniciar"),
@@ -396,11 +428,12 @@ _PASSOS_POR_PRIORIDADE: dict[str, Passo] = {
     ),
     "confirmar_entendimento": Passo(
         "Confirmar entendimento compartilhado",
-        "Fecha o questionamento e libera os requisitos para revisão e aprovação.",
+        "Revise o desfecho e confirme: confirmar é concordar com ele. Fecha o questionamento e libera a entrevista "
+        "para o aceite de engenharia ou arquitetura.",
         "Na hora.",
         "badge-check",
         "/confirmar",
-        post=True,
+        post=False,
     ),
     "responder": Passo(
         "Abrir o questionamento",
@@ -410,17 +443,45 @@ _PASSOS_POR_PRIORIDADE: dict[str, Passo] = {
         "/questionamento",
         post=False,
     ),
+    "aceitar": Passo(
+        "Aceitar entrevista",
+        "Aceite formal de engenharia ou arquitetura, sobre o desfecho que a área confirmou. Aprova de uma vez os "
+        "requisitos em rascunho desta entrevista, gera os diagramas definitivos e marca a tag do aceite no "
+        "repositório; os rejeitados ficam como estão. Ou devolva à área com um motivo.",
+        "Cerca de 2 minutos com o modelo real, em segundo plano.",
+        "file-check",
+        "/aceitar",
+        post=False,
+    ),
     "publicar": Passo(
         "Publicar",
-        "Envia os requisitos aprovados ao rastreador e à wiki e grava os links em cada requisito.",
+        "Opcional: o aceite já vale sem publicar. Envia os requisitos aprovados ao rastreador e à wiki e grava os "
+        "links em cada requisito.",
         "Em geral menos de 1 minuto, em segundo plano.",
         "rocket",
         "/publicar",
         post=False,
     ),
+    "enviar": Passo(
+        "Ver o aceite",
+        "A tag, os diagramas definitivos e o envio ao repositório remoto. Reenvie, se o envio falhou.",
+        "Na hora.",
+        "git-branch",
+        "/aceitar",
+        post=False,
+    ),
+    "novo_ciclo": Passo(
+        "Abrir novo ciclo",
+        "Uma entrevista nova por chat, ligada a esta, para o que mudou ou faltou. O entrevistador já conhece os "
+        "requisitos aprovados; se um deles mudar, ele volta a rascunho e esta entrevista passa por novo aceite.",
+        "Cada resposta do entrevistador leva alguns segundos.",
+        "refresh-cw",
+        "#novo-ciclo",
+        post=False,
+    ),
     "reabrir": Passo(
         "Reabrir questionamento",
-        "Volta ao questionamento para rever respostas antes da publicação.",
+        "Volta ao questionamento para rever respostas antes do aceite.",
         "Na hora.",
         "rotate-ccw",
         "/reabrir",
@@ -442,8 +503,33 @@ _PASSOS_POR_PRIORIDADE: dict[str, Passo] = {
         "#carregar",
         post=False,
     ),
+    "conversar": Passo(
+        "Entrevistar por chat",
+        "Em vez de carregar transcrições, conte ao entrevistador o que você quer. Ele pergunta, um ponto por vez, "
+        "até vocês concordarem que basta; então a conversa vira a transcrição desta entrevista.",
+        "Cada resposta do entrevistador leva alguns segundos.",
+        "messages-square",
+        "/conversa",
+        post=False,
+    ),
+    "analisar_conversa": Passo(
+        "Continuar a conversa",
+        "Responda ao entrevistador. Quando ele propuser encerrar e você concordar, a análise roda sobre as suas "
+        "falas.",
+        "Cada resposta do entrevistador leva alguns segundos.",
+        "messages-square",
+        "/conversa",
+        post=False,
+    ),
 }
-_SEM_CONFIRMAR = "Libera quando nenhuma pergunta estiver aberta ou suspensa."
+_SEM_CONFIRMAR = (
+    "Libera quando não houver pergunta aberta ou suspensa, conflito em aberto nem requisito funcional sem "
+    "critério de aceite."
+)
+PARTICIPOU = (
+    "Você participou desta entrevista, ou de outra de onde vem decisão do desfecho dela, e quem participou não pode "
+    "aceitá-la. O aceite fica com outra pessoa de engenharia ou arquitetura."
+)
 
 
 def passos_entrevista(eventos: Sequence[str], questionando: bool, pode_confirmar: bool) -> list[Passo]:
@@ -456,3 +542,56 @@ def passos_entrevista(eventos: Sequence[str], questionando: bool, pode_confirmar
         for chave, p in _PASSOS_POR_PRIORIDADE.items()
         if chave in disponiveis
     ]
+
+
+class Link(NamedTuple):
+    id: str
+    href: str
+
+
+@dataclass(frozen=True)
+class ItemBloqueio:
+    icone: str
+    ids: list[Link]
+    texto: str
+
+
+def itens_bloqueio(bloqueios: Sequence[Bloqueio], projeto_id: str) -> list[ItemBloqueio]:
+    def requisito(i: str) -> Link:
+        return Link(i, f"/projetos/{projeto_id}/requisitos/{i}")
+
+    def pergunta(i: str) -> Link:
+        return Link(i, f"/projetos/{projeto_id}/perguntas/{i}")
+
+    itens = []
+    for b in bloqueios:
+        match b:
+            case PerguntaPendente(pergunta=p, status=StatusPergunta.SUSPENSA):
+                itens.append(
+                    ItemBloqueio(
+                        "circle-pause",
+                        [pergunta(p)],
+                        "Pergunta suspensa: espera a nova resposta de um pré-requisito.",
+                    )
+                )
+            case PerguntaPendente(pergunta=p):
+                itens.append(
+                    ItemBloqueio(
+                        "circle-dashed",
+                        [pergunta(p)],
+                        "Pergunta aberta: falta a resposta.",
+                    )
+                )
+            case ConflitoAberto(requisito=a, com=c):
+                itens.append(
+                    ItemBloqueio(
+                        "arrow-right-left",
+                        [requisito(a), requisito(c)],
+                        "Requisitos em conflito: rejeite um deles.",
+                    )
+                )
+            case SemCriterio(requisito=r):
+                itens.append(
+                    ItemBloqueio("list-checks", [requisito(r)], "Requisito funcional sem critério de aceite.")
+                )
+    return itens

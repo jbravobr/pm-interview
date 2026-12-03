@@ -20,7 +20,7 @@ from estudio.store.auditoria import (
 )
 
 T0 = datetime(2026, 11, 29, 12, 0, tzinfo=UTC)
-ANA = Usuario(login="ana", nome="Ana Analista", papeis=frozenset({Papel.ANALISTA}))
+ANA = Usuario(login="ana", nome="Ana Souza", papeis=frozenset({Papel.AREA}))
 
 
 def relogio():

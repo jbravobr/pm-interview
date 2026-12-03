@@ -1,0 +1,135 @@
+{% extends "base.html" %}
+{% from "_macros.html" import ic, selo, csrf_input %}
+{% from "_abas.html" import abas_configuracoes %}
+{% from "_configuracoes.html" import resultado_teste with context %}
+{% block titulo %}Repositório Git · Configurações{% endblock %}
+{% block migalhas %}<li><a href="/configuracoes">Configurações</a></li><li aria-current="page">Repositório Git</li>{% endblock %}
+
+{% block conteudo %}
+{% set digitado = erro.digitado if erro else {} %}
+{% set provedor = digitado.get("provedor", visao.provedor) %}
+{% set push = (digitado.get("push_no_aceite") == "sim") if erro else visao.push_no_aceite %}
+{% set erro_em = erro.campo if erro else none %}
+<div class="cabecalho">
+  <div class="cabecalho-texto">
+    <p class="sobretitulo">{{ ic("shield-check") }}Configurações · só administração</p>
+    <h1>Repositório Git</h1>
+    <p class="lead">Cada projeto do Estúdio é um repositório Git neste servidor. Aqui você diz para onde o Estúdio envia esse repositório depois do aceite, para que outra pessoa ou um agente de desenvolvimento continue o trabalho a partir dele.</p>
+  </div>
+</div>
+{{ abas_configuracoes("repositorio") }}
+
+<section class="cartao config-cartao repo-situacao estado-{{ 'desligada' if visao.provedor == 'nenhum' else ('falta' if visao.faltando else 'ativo') }}" aria-labelledby="t-situacao">
+  <div class="cartao-cabeca"><h2 id="t-situacao">{{ ic("git-branch") }}Como está agora</h2></div>
+  {% if visao.provedor == "nenhum" %}
+  <p>{{ selo("Sem repositório remoto", "", "circle-pause") }}</p>
+  <p>Os aceites ficam só neste servidor. Para entregar o projeto a quem desenvolve, escolha abaixo onde ficam os repositórios.</p>
+  {% else %}
+  <p class="config-selos">
+    {{ selo(provedores[visao.provedor].rotulo, "info", "git-branch") }}
+    {% if visao.credencial_definida %}{{ selo("Credencial configurada", "sucesso", "key-round") }}{% else %}{{ selo("Falta a credencial", "alerta", "triangle-alert") }}{% endif %}
+    {% if visao.push_no_aceite %}{{ selo("Envio automático no aceite", "sucesso", "upload") }}{% else %}{{ selo("Envio pelo botão", "", "circle-pause") }}{% endif %}
+  </p>
+  {% if exemplo %}<p>O projeto <strong>{{ projetos[0].nome }}</strong> vai para <code class="repo-url">{{ exemplo }}</code>.</p>{% endif %}
+  <p>{% if visao.push_no_aceite %}Depois de cada aceite, o Estúdio envia o projeto para lá sozinho.{% else %}O envio automático está desligado: depois do aceite, quem aprova envia pelo botão <strong>Enviar ao repositório remoto</strong>, na tela do aceite.{% endif %}</p>
+  {% if not visao.credencial_definida %}<p class="config-falta">{{ ic("triangle-alert") }}<span>Sem credencial, o servidor recusa o envio. Cole a credencial abaixo e salve.</span></p>{% endif %}
+  {% endif %}
+</section>
+
+{% if manuais %}
+<div class="aviso aviso-info" role="status" id="origens-manuais">{{ ic("info") }}<div>
+  <p><strong>{{ manuais|length }} {{ "projeto tem um endereço remoto posto à mão" if manuais|length == 1 else "projetos têm um endereço remoto posto à mão" }}</strong>, fora do Estúdio: {% for p in manuais %}<code>{{ p }}</code>{% if not loop.last %}, {% endif %}{% endfor %}.</p>
+  <p>Ao salvar com um provedor, o Estúdio troca esse endereço pelo do modelo e registra o anterior na auditoria de cada projeto, sem usuário nem senha.</p>
+</div></div>
+{% endif %}
+
+{% if com_senha %}
+<div class="aviso aviso-alerta" role="status">{{ ic("shield-alert") }}<div>
+  <p><strong>Senha gravada no endereço do repositório remoto.</strong> {% if com_senha|length == 1 %}O projeto{% else %}Os projetos{% endif %} {% for p in com_senha %}<code>{{ p }}</code>{% if not loop.last %}, {% endif %}{% endfor %} {% if com_senha|length == 1 %}tem{% else %}têm{% endif %} usuário e senha escritos no endereço, em texto aberto no disco deste servidor. O envio continua funcionando, mas é inseguro.</p>
+  <p>Para corrigir, escolha um provedor abaixo e salve: o Estúdio troca o endereço pelo do modelo e guarda a credencial cifrada.</p>
+</div></div>
+{% endif %}
+
+<section class="cartao" id="configurar" aria-labelledby="t-configurar">
+  <div class="cartao-cabeca"><h2 id="t-configurar">{{ ic("settings") }}Onde ficam os repositórios</h2></div>
+  {% if erro %}
+  <div class="aviso aviso-erro" role="alert" id="repositorio-erro">{{ ic("circle-x") }}<div><p><strong>Nada foi salvo.</strong> {{ erro.mensagem }}</p></div></div>
+  {% endif %}
+  <form method="post" action="/configuracoes/repositorio" novalidate>
+    {{ csrf_input(csrf) }}
+    <fieldset class="repo-provedores">
+      <legend>Provedor</legend>
+      <div class="opcao"><input type="radio" id="provedor-nenhum" name="provedor" value="nenhum"{% if provedor == "nenhum" %} checked{% endif %}><label for="provedor-nenhum"><strong>Nenhum</strong>: os aceites ficam só neste servidor.</label></div>
+      {% for chave, d in provedores.items() %}
+      <div class="opcao"><input type="radio" id="provedor-{{ chave }}" name="provedor" value="{{ chave }}"{% if provedor == chave %} checked{% endif %}><label for="provedor-{{ chave }}"><strong>{{ d.rotulo }}</strong></label></div>
+      {% endfor %}
+    </fieldset>
+
+    <div class="grade-form repo-grade">
+      <div class="campo repo-modelo">
+        <label for="repositorio-modelo_url">Endereço dos repositórios</label>
+        <input id="repositorio-modelo_url" type="text" name="modelo_url" value="{{ digitado.get('modelo_url', visao.modelo_url) }}" autocomplete="off" spellcheck="false" autocapitalize="off"
+          inputmode="url" placeholder="{{ provedores['azure_repos'].exemplo }}" aria-describedby="repositorio-modelo_url-ajuda{% if erro_em == 'modelo_url' %} repositorio-modelo_url-erro{% endif %}"{% if erro_em == "modelo_url" %} aria-invalid="true" autofocus{% endif %}>
+        <div class="ajuda" id="repositorio-modelo_url-ajuda">
+          <p>Escreva <code>{{ marcador }}</code> onde entra o nome de cada projeto. Comece com <code>https://</code> e não ponha usuário nem senha no endereço. Exemplos:</p>
+          <ul class="repo-exemplos">{% for d in provedores.values() %}<li><span>{{ d.rotulo }}:</span> <code>{{ d.exemplo }}</code></li>{% endfor %}</ul>
+        </div>
+        {% if erro_em == "modelo_url" %}<p class="erro-campo" id="repositorio-modelo_url-erro">{{ ic("circle-x", "icone-sm") }}{{ erro.no_campo }}</p>{% endif %}
+      </div>
+
+      <div class="campo">
+        <span class="rotulo" id="repositorio-credencial-rotulo">Credencial</span>
+        <p class="segredo-estado" id="repositorio-credencial-estado">{% if visao.credencial_definida %}{{ selo("Credencial configurada", "sucesso", "key-round") }}<span class="sr">. Deixe em branco para manter.</span>{% else %}{{ selo("Não configurada", "alerta" if visao.provedor != "nenhum" else "", "circle-dashed") }}{% endif %}</p>
+        <label for="repositorio-credencial">{% if visao.credencial_definida %}Trocar a credencial{% else %}Cole o token{% endif %} <span class="opcional">(guardada cifrada; nunca aparece de novo)</span></label>
+        <input id="repositorio-credencial" type="password" name="credencial" autocomplete="new-password" spellcheck="false" autocapitalize="off"
+          placeholder="{% if visao.credencial_definida %}Deixe em branco para manter{% else %}Cole aqui o token{% endif %}" aria-describedby="repositorio-credencial-estado repositorio-credencial-ajuda">
+        {% if visao.credencial_definida %}
+        <div class="opcao segredo-remover"><input type="checkbox" id="repositorio-credencial-remover" name="remover_credencial" value="sim" data-remover-segredo="repositorio-credencial"><label for="repositorio-credencial-remover">Remover a credencial salva</label></div>
+        {% endif %}
+        <div class="ajuda" id="repositorio-credencial-ajuda">
+          {% if visao.credencial_definida %}<p>Ao trocar o provedor ou o servidor do endereço, a credencial salva é descartada, para não ir a outro servidor: cole a credencial de novo.</p>{% endif %}
+          <p>O que gerar em cada provedor:</p>
+          <ul class="repo-exemplos">{% for d in provedores.values() %}<li><span>{{ d.rotulo }}:</span> {{ d.credencial }}{% if d.documentacao %} <a href="{{ d.documentacao }}" target="_blank" rel="noopener noreferrer">Como gerar{{ ic("external-link", "icone-sm") }}<span class="sr"> no {{ d.rotulo }} (abre em nova aba)</span></a>{% endif %}</li>{% endfor %}</ul>
+        </div>
+      </div>
+
+      <div class="campo">
+        <label for="repositorio-usuario_git">Usuário <span class="opcional">(GitHub e outro servidor)</span></label>
+        <input id="repositorio-usuario_git" type="text" name="usuario_git" value="{{ digitado.get('usuario_git', visao.usuario) }}" autocomplete="off" spellcheck="false" autocapitalize="off"
+          aria-describedby="repositorio-usuario_git-ajuda{% if erro_em == 'usuario_git' %} repositorio-usuario_git-erro{% endif %}"{% if erro_em == "usuario_git" %} aria-invalid="true" autofocus{% endif %}>
+        <p class="ajuda" id="repositorio-usuario_git-ajuda">GitHub: o usuário do GitHub dono do token; sem ele, o GitHub recusa o token. Outro servidor: com usuário, o Estúdio envia usuário e token; sem usuário, só o token. Azure Repos e GitLab não precisam deste campo.</p>
+        {% if erro_em == "usuario_git" %}<p class="erro-campo" id="repositorio-usuario_git-erro">{{ ic("circle-x", "icone-sm") }}{{ erro.no_campo }}</p>{% endif %}
+      </div>
+    </div>
+
+    <div class="interruptor repo-push">
+      <input type="checkbox" role="switch" id="repositorio-push" name="push_no_aceite" value="sim"{% if push %} checked{% endif %} aria-describedby="repositorio-push-ajuda">
+      <label for="repositorio-push">Enviar automaticamente depois do aceite</label>
+    </div>
+    <p class="ajuda" id="repositorio-push-ajuda">Desligado, o aceite fica só neste servidor até quem aprova clicar em <strong>Enviar ao repositório remoto</strong>, na tela do aceite.</p>
+
+    <div class="botoes"><button class="botao" type="submit">{{ ic("check") }}Salvar o repositório</button></div>
+  </form>
+</section>
+
+<section class="cartao config-cartao" id="testar" aria-labelledby="t-testar">
+  <div class="cartao-cabeca"><h2 id="t-testar">{{ ic("plug") }}Testar o acesso</h2></div>
+  <p class="nota">O teste lê o repositório do projeto escolhido com a credencial salva. Não grava nada. Salve antes de testar.</p>
+  <div class="config-resultado" aria-live="polite">{% if teste %}{{ resultado_teste(teste.resultado, causas) }}{% endif %}</div>
+  {% if projetos %}
+  <form method="post" action="/configuracoes/repositorio/testar" class="repo-testar" data-sem-ocupado>
+    {{ csrf_input(csrf) }}
+    <div class="campo">
+      <label for="repositorio-projeto">Projeto</label>
+      <select id="repositorio-projeto" name="projeto">
+        {% for p in projetos %}<option value="{{ p.id }}"{% if teste and teste.projeto == p.id %} selected{% endif %}>{{ p.nome }}</option>{% endfor %}
+      </select>
+    </div>
+    <button class="botao secundario" type="submit">{{ ic("plug") }}Testar</button>
+  </form>
+  {% else %}
+  <p class="nota">{{ ic("info", "icone-sm") }} Crie um projeto para testar o acesso ao repositório dele.</p>
+  {% endif %}
+</section>
+{% endblock %}
+{% block scripts %}<script src="/static/js/configuracoes.js"></script>{% endblock %}

@@ -21,11 +21,15 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import uvicorn
+from core.conftest import rejeitar_conflitos
 from fastapi import FastAPI
 from playwright.sync_api import Browser, Error, Page, sync_playwright
+from pydantic import SecretStr
 
+from estudio.config.permissoes import Concessao
+from estudio.config.repositorio import TrocarCredencial
 from estudio.connectors import ConfiguracaoConectores
-from estudio.domain.models import Entrevistado, Segmento, StatusPergunta
+from estudio.domain.models import Entrevistado, Papel, Segmento, StatusPergunta, StatusRequisito
 from estudio.llm import PRECOS_PADRAO, ConfiguracaoLLM, precificar
 from estudio.pipeline.questionamento import fronteira
 from estudio.servicos import Arquivo, Estudio
@@ -37,6 +41,8 @@ SAMPLES = RAIZ / "samples" / "transcricoes"
 AXE = Path(__file__).with_name("vendor") / "axe-core" / "axe.min.js"
 U = usuarios_dev(USUARIOS_DEV_PADRAO)
 GRAVES = ("serious", "critical")
+# Repositório configurado com o envio automático desligado: nenhuma tela nem fluxo fala com a rede.
+MODELO_REPOSITORIO = "https://dev.azure.com/banco-demo/requisitos/_git/{projeto}"
 
 
 class LLMDemo:
@@ -75,8 +81,43 @@ def _abertas(est: Estudio, projeto: str, ent: str):
     ]
 
 
+def _responder_tudo(est: Estudio, usuario, projeto: str, ent: str) -> None:
+    for _ in range(12):
+        if not (abertas := _abertas(est, projeto, ent)):
+            return
+        est.responder_perguntas(usuario, projeto, ent, {p.id: "sim" for p in abertas})
+
+
+def _configurar_instalacao(est: Estudio) -> None:
+    """Repositório Git do Azure Repos sem envio automático e duas permissões salvas na tela, além das de
+    `ESTUDIO_USUARIOS_DEV`."""
+    if est.configuracao is None:
+        return
+    admin = U["admin"]
+    est.configuracao.salvar_repositorio(
+        admin,
+        provedor="azure_repos",
+        modelo_url=MODELO_REPOSITORIO,
+        credencial=TrocarCredencial(SecretStr("pat-de-demonstracao")),
+        push_no_aceite=False,
+    )
+    base = [Concessao(tipo="login", valor=u.login, papeis=u.papeis) for u in U.values()]
+    est.configuracao.salvar_permissoes(
+        admin,
+        [
+            Concessao(tipo="login", valor="diego", papeis=frozenset({Papel.AREA, Papel.APROVADOR})),
+            Concessao(tipo="login", valor="erica", papeis=frozenset({Papel.ADMIN})),
+        ],
+        modo="dev",
+        base=base,
+    )
+
+
 def montar_cenario(est: Estudio) -> dict[str, str]:
-    """Crédito PJ com ENT-0001 em questionamento (rascunho pendente) e ENT-0002 analisada; Cartões PF publicada."""
+    """Crédito PJ com ENT-0001 em questionamento (rascunho pendente) e ENT-0002 analisada; Cartões PF com ENT-0001
+    devolvida uma vez, aceita e publicada, com o envio ao remoto pendente; ENT-0002 confirmada à espera do aceite;
+    e ENT-0003 confirmada, com um requisito que mudou depois da confirmação: o desfecho diverge. No fim, o
+    repositório Git e as permissões das Configurações (`_configurar_instalacao`)."""
     ana, bruno, carla = U["ana"], U["bruno"], U["carla"]
     a = est.criar_projeto(
         ana,
@@ -151,17 +192,69 @@ def montar_cenario(est: Estudio) -> dict[str, str]:
     est.carregar_transcricoes(ana, b.id, eb.id, _arquivos("b-contestacao-cartao-pf.vtt"))
     est.analisar_entrevista(ana, b.id, eb.id)
     est.iniciar_questionamento(ana, b.id, eb.id)
-    for _ in range(12):
-        if not (abertas := _abertas(est, b.id, eb.id)):
-            break
-        est.responder_perguntas(bruno, b.id, eb.id, {p.id: "sim" for p in abertas})
-    est.confirmar_entendimento(bruno, b.id, eb.id)
+    _responder_tudo(est, bruno, b.id, eb.id)
     wb = est.workspace(b.id)
-    for r in est.requisitos_da_entrevista(wb, wb.ler_entrevista(eb.id))[:4]:
-        est.transicionar_requisito(ana, b.id, r.id, "enviar_revisao")
-        est.transicionar_requisito(bruno, b.id, r.id, "validar")
-        est.transicionar_requisito(carla, b.id, r.id, "aprovar")
+    primeiro = est.requisitos_da_entrevista(wb, wb.ler_entrevista(eb.id))[0]
+    est.transicionar_requisito(bruno, b.id, primeiro.id, "rejeitar")
+    rejeitar_conflitos(est, bruno, b.id, eb.id)
+    est.confirmar_entendimento(bruno, b.id, eb.id)
+    est.devolver(
+        carla, b.id, eb.id, "Detalhar o prazo da contestação.\nSem ele não há como testar o estorno."
+    )
+    _responder_tudo(est, bruno, b.id, eb.id)
+    est.confirmar_entendimento(bruno, b.id, eb.id)
+    est.aceitar(carla, b.id, eb.id)
     est.publicar(carla, b.id, eb.id, chave_rastreador="CART")
+
+    ec = est.criar_entrevista(
+        ana,
+        b.id,
+        titulo="Estorno provisório",
+        area="Cartões PF",
+        entrevistados=[Entrevistado(nome="Lúcia Prado", cargo="Analista de disputas", area="Cartões")],
+        produto="cartão de crédito",
+        segmento=Segmento.PF,
+        data="2026-11-25",
+    )
+    est.carregar_transcricoes(ana, b.id, ec.id, _arquivos("c-suitability-crm-pf.txt"))
+    est.analisar_entrevista(ana, b.id, ec.id)
+    est.iniciar_questionamento(ana, b.id, ec.id)
+    _responder_tudo(est, bruno, b.id, ec.id)
+    rejeitar_conflitos(est, bruno, b.id, ec.id)
+    est.confirmar_entendimento(bruno, b.id, ec.id)
+    requisito_c = next(
+        r.id
+        for r in est.requisitos_da_entrevista(wb, wb.ler_entrevista(ec.id))
+        if r.status is StatusRequisito.RASCUNHO
+    )
+
+    ed = est.criar_entrevista(
+        ana,
+        b.id,
+        titulo="Limite emergencial",
+        area="Cartões PF",
+        entrevistados=[Entrevistado(nome="Sérgio Melo", cargo="Gerente de produto", area="Cartões")],
+        produto="cartão de crédito",
+        segmento=Segmento.PF,
+        data="2026-11-26",
+    )
+    est.carregar_transcricoes(ana, b.id, ed.id, _arquivos("a-capital-giro-pj.txt"))
+    est.analisar_entrevista(ana, b.id, ed.id)
+    est.iniciar_questionamento(ana, b.id, ed.id)
+    _responder_tudo(est, bruno, b.id, ed.id)
+    rejeitar_conflitos(est, bruno, b.id, ed.id)
+    est.confirmar_entendimento(bruno, b.id, ed.id)
+    mudou = next(
+        r
+        for r in est.requisitos_da_entrevista(wb, wb.ler_entrevista(ed.id))
+        if r.status is StatusRequisito.RASCUNHO
+    )
+    with wb.transacao(ana, f"cenário: decisão de outra entrevista muda o título de {mudou.id}") as w:
+        w.salvar_requisito(
+            mudou.model_copy(update={"titulo": "Limite emergencial só com rating B ou melhor"})
+        )
+
+    _configurar_instalacao(est)
     requisito = est.workspace(a.id).listar_requisitos()[0].id
     diagrama = est.workspace(a.id).listar_diagramas()[0].id
     return {
@@ -173,6 +266,9 @@ def montar_cenario(est: Estudio) -> dict[str, str]:
         "diagrama": diagrama,
         "projeto_b": b.id,
         "entrevista_b": eb.id,
+        "entrevista_c": ec.id,
+        "requisito_c": requisito_c,
+        "entrevista_d": ed.id,
     }
 
 
@@ -192,32 +288,35 @@ class Servidor:
 def servidor(
     porta: int = 0, *, atraso_s: float = 0.0, cenario: bool = True, taxa: float | None = 5.4
 ) -> Iterator[Servidor]:
-    dados = Path(tempfile.mkdtemp(prefix="estudio-telas-"))
-    app = criar_app(
-        ConfiguracaoWeb(_env_file=None, dados=dados, modo_dev=True),
-        llm=ConfiguracaoLLM(provedor="fake"),
-        conectores=ConfiguracaoConectores(_env_file=None, fontes=["fake"], rastreador="fake", wiki="fake"),
-    )
-    est: Estudio = app.state.estudio
-    demo = LLMDemo(est.llm)
-    est.llm = demo
-    if taxa and est.configuracao is not None:
-        est.configuracao.definir_taxa_usd_brl(U["admin"], taxa)
-    ids = montar_cenario(est) if cenario else {}
-    demo.atraso_s = atraso_s
-    config = uvicorn.Config(app, host="127.0.0.1", port=porta, log_level="warning")
-    srv = uvicorn.Server(config)
-    fio = threading.Thread(target=srv.run, daemon=True)
-    fio.start()
-    while not srv.started:
-        time.sleep(0.05)
-    porta_real = srv.servers[0].sockets[0].getsockname()[1]
-    try:
-        yield Servidor(app, f"http://127.0.0.1:{porta_real}", dados, ids)
-    finally:
-        srv.should_exit = True
-        fio.join(5)
-        app.state.tarefas.encerrar(1)
+    with tempfile.TemporaryDirectory(prefix="estudio-telas-") as pasta:
+        dados = Path(pasta)
+        app = criar_app(
+            ConfiguracaoWeb(_env_file=None, dados=dados, modo_dev=True),
+            llm=ConfiguracaoLLM(provedor="fake"),
+            conectores=ConfiguracaoConectores(
+                _env_file=None, fontes=["fake"], rastreador="fake", wiki="fake"
+            ),
+        )
+        est: Estudio = app.state.estudio
+        demo = LLMDemo(est.llm)
+        est.llm = demo
+        if taxa and est.configuracao is not None:
+            est.configuracao.definir_taxa_usd_brl(U["admin"], taxa)
+        ids = montar_cenario(est) if cenario else {}
+        demo.atraso_s = atraso_s
+        config = uvicorn.Config(app, host="127.0.0.1", port=porta, log_level="warning")
+        srv = uvicorn.Server(config)
+        fio = threading.Thread(target=srv.run, daemon=True)
+        fio.start()
+        while not srv.started:
+            time.sleep(0.05)
+        porta_real = srv.servers[0].sockets[0].getsockname()[1]
+        try:
+            yield Servidor(app, f"http://127.0.0.1:{porta_real}", dados, ids)
+        finally:
+            srv.should_exit = True
+            fio.join(5)
+            app.state.tarefas.encerrar(1)
 
 
 class EdgeAusente(RuntimeError):

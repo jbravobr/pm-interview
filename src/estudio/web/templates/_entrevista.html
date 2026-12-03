@@ -14,7 +14,7 @@
 {% endif %}
 {%- endmacro %}
 
-{% macro cabecalho(e, titulo, sobre) -%}
+{% macro cabecalho(e, titulo, sobre, projeto=None, seguinte=None) -%}
 <header class="cabecalho cabecalho-entrevista">
   <div class="cabecalho-texto">
     <p class="sobretitulo">{{ ic("messages-square") }}{{ sobre }} · {{ id_artefato(e.id) }}</p>
@@ -25,6 +25,8 @@
       <li>{{ ic("users") }}<span class="sr">Segmento: </span>{{ rotulo(e.segmento) }}</li>
       <li>{{ ic("calendar") }}<span class="sr">Data da entrevista: </span><time datetime="{{ e.data }}">{{ e.data[8:10] }}/{{ e.data[5:7] }}/{{ e.data[:4] }}</time></li>
       {% if e.conduzida_por %}<li>{{ ic("user") }}<span class="sr">Conduzida por: </span>{{ e.conduzida_por }}</li>{% endif %}
+      {% if projeto and e.ciclo_de %}<li>{{ ic("history") }}<a href="/projetos/{{ projeto.id }}/entrevistas/{{ e.ciclo_de }}">Ciclo de {{ e.ciclo_de }}</a></li>{% endif %}
+      {% if projeto and seguinte %}<li>{{ ic("arrow-right") }}<a href="/projetos/{{ projeto.id }}/entrevistas/{{ seguinte }}">Ciclo seguinte: {{ seguinte }}</a></li>{% endif %}
     </ul>
   </div>
   {% if caller is defined %}<div class="cabecalho-acoes">{{ caller() }}</div>{% endif %}

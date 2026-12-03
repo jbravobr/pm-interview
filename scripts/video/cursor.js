@@ -21,9 +21,6 @@
       margin: -9px 0 0 -9px; border-radius: 50%; border: 3px solid rgba(255, 196, 0, .95);
       background: rgba(255, 196, 0, .35); animation: __demo-onda 650ms ease-out forwards; }
     @keyframes __demo-onda { from { transform: scale(.6); opacity: 1; } to { transform: scale(3.6); opacity: 0; } }
-    html.__demo-oculto #__demo-cursor, html.__demo-oculto .__demo-clique, html.__demo-oculto #__demo-arrasto
-      { display: none !important; }
-    html.__demo-sem-avisos #toasts { visibility: hidden !important; }
   `;
   const seta = `<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M4 2.5 L4 19.5 L8.6 15.3 L11.6 22 L14.6 20.7 L11.7 14.1 L18 14.1 Z"
     fill="#ffffff" stroke="#111111" stroke-width="1.5" stroke-linejoin="round"/></svg>`;
@@ -84,13 +81,5 @@
   window.addEventListener("pointerup", () => cursor && cursor.classList.remove("pressionado"), true);
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", montar);
   else montar();
-  window.__demo = {
-    posicionar,
-    onda,
-    arrastando,
-    ocultar: (sim, avisos) => {
-      document.documentElement.classList.toggle("__demo-oculto", sim);
-      document.documentElement.classList.toggle("__demo-sem-avisos", sim && !avisos);
-    },
-  };
+  window.__demo = { posicionar, onda, arrastando };
 })();

@@ -49,6 +49,11 @@ class Publicar(Formulario):
     chave_rastreador: Annotated[str, Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9 _.-]{0,63}$")]
 
 
+class Devolver(Formulario):
+    motivo: Annotated[str, Field(min_length=1, max_length=2000)]
+    afeta: Annotated[list[Annotated[str, Field(pattern=r"^(RF|RNF|RN)-\d{4}$")]], Field(max_length=500)] = []
+
+
 # ---------- frente projeto: entrevistados estruturados (entrevistados-{n}-nome|cargo|area|contato) ----------
 
 _CAMPO_ENTREVISTADO = re.compile(r"^entrevistados-(\d{1,2})-(nome|cargo|area|contato)$")
@@ -77,7 +82,9 @@ def entrevistados(form: Mapping[str, Any]) -> list[Entrevistado]:
                 f"Entrevistado {n}: informe o nome. Cargo, área e contato sozinhos não dizem quem foi ouvido."
             )
         if any(len(v) > _LIMITE_ENTREVISTADO for v in campos.values()):
-            raise EntrevistadoInvalido(f"Entrevistado {n}: cada campo aceita até {_LIMITE_ENTREVISTADO} caracteres.")
+            raise EntrevistadoInvalido(
+                f"Entrevistado {n}: cada campo aceita até {_LIMITE_ENTREVISTADO} caracteres."
+            )
         contato = campos.get("contato", "")
         if contato and not _CONTATO.match(contato):
             raise EntrevistadoInvalido(
@@ -85,3 +92,26 @@ def entrevistados(form: Mapping[str, Any]) -> list[Entrevistado]:
             )
         saida.append(Entrevistado(**campos))
     return saida
+
+
+class NovaConversa(Formulario):
+    intencao: Annotated[str, Field(min_length=10, max_length=2000)]
+
+
+class Versao(Formulario):
+    versao: Annotated[str, Field(max_length=80)]
+
+
+class Descarte(Versao):
+    motivo: Annotated[str, Field(min_length=5, max_length=500)]
+
+
+class Fala(Versao):
+    texto: Annotated[str, Field(min_length=1, max_length=4000)]
+
+
+class Enquadrar(Versao):
+    titulo: Annotated[str, Field(min_length=5, max_length=140)]
+    area: Texto
+    produto: Texto
+    segmento: Segmento

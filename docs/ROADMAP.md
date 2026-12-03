@@ -2,7 +2,7 @@
 
 Esta lista reúne o que falta no Estúdio de Requisitos e os riscos que o código aceita hoje. Cada item traz o contexto e a origem. A origem é o arquivo de código onde a lacuna está e, quando existe, a linha do registro de decisões que a anotou. As linhas do registro aparecem pelo carimbo da coluna `ts`. O desenho do sistema está em [Arquitetura do Estúdio de Requisitos](ARCHITECTURE.md).
 
-A revisão da arquitetura acrescentou dois itens achados no código. O texto de cada um diz isso.
+A revisão da arquitetura acrescentou dois itens achados no código. O texto de cada um diz isso. A revisão de 2026-12-03 trouxe para cá as pendências abertas das fases F4 a F7 da branch `feat/entrevista-por-chat`.
 
 ## Custo do LLM
 
@@ -10,7 +10,7 @@ A revisão da arquitetura acrescentou dois itens achados no código. O texto de 
 
 Com o executável `claude` no `PATH` e sem configuração salva, `provedor_padrao` escolhe o `claude_code`. Cada chamada roda `claude -p` com a conta logada no Claude Code e tem custo. O Estúdio não limita o gasto por chamada, por entrevista nem por mês. A falta de teto é decisão do usuário. As telas **Custo** mostram o gasto depois de cada chamada. O [README](../README.md#custo-com-o-llm-real) traz o custo medido numa entrevista de exemplo.
 
-A interface avisa, mas não bloqueia. Um selo no menu lateral mostra o LLM em execução e marca "pago". Dois avisos mostram o custo antes da análise e antes do envio das respostas. Iniciar o questionamento, avaliar o impacto de uma alteração e confirmar a alteração também chamam o LLM e não mostram aviso. O `openai_compat` conta sempre como pago, porque a tela não sabe se ele aponta para um Ollama local.
+A interface avisa, mas não bloqueia. Um selo no menu lateral mostra o LLM em execução e marca "pago". Os avisos aparecem antes da análise, no encerramento da conversa por chat, no envio das respostas e no aceite. Iniciar o questionamento, o início da conversa por chat, cada fala do chat, o pedido de diagrama da conversa, avaliar o impacto de uma alteração e confirmar a alteração também chamam o LLM e não mostram aviso. Na rodada A9, cada diagrama da conversa custou cerca de US$ 0,13. O `openai_compat` conta sempre como pago, porque a tela não sabe se ele aponta para um Ollama local.
 
 - **Origem:** `src/estudio/llm/fabrica.py` (`provedor_padrao`), `src/estudio/web/apresentacao.py` (`PROVEDORES_LLM`) e `decisions.tsv`, linha `auditoria` de `2026-11-30T02:41:51Z`.
 
@@ -67,21 +67,39 @@ A revisão da arquitetura achou este item. `renderizar` devolve `fonte` vazia e 
 
 - **Origem:** `src/estudio/diagrams/__init__.py` (`renderizar`), `src/estudio/pipeline/analisar.py` (`consolidar`) e `src/estudio/servicos.py`. A escolha de devolver a fonte vazia está em `.audit/diagramas.tsv`, linha `contrato` de `2026-11-29T20:20:29Z`.
 
-## Publicação e workspace
+### Uma pergunta de fato reaberta e resolvida pela fonte deixa rastro velho
 
-### A entrevista publicada não aceita transcrição nova
+Quando uma alteração reabre uma pergunta de fato e a fonte a resolve na confirmação, um requisito aprovado continua citando a decisão que deixou de valer. Uma pergunta que depende dela fica suspensa, sem caminho para voltar a valer.
 
-A máquina `ENTREVISTA` tem um só evento a partir de `publicada`: `alterar_resposta`, que volta a entrevista a `em_questionamento`. O evento `carregar_transcricao` não parte de `publicada`.
+- **Origem:** `src/estudio/servicos.py` (`confirmar_alteracao` e a resolução de fatos) e `decisions.tsv`, linha `F5-revisao` de `2026-12-01T14:16:01Z`.
 
-- **Origem:** `src/estudio/domain/states.py` (`ENTREVISTA`).
+### O serviço aceita resposta a pergunta fora da rodada atual
 
-### O push do workspace para o Azure Repos não está montado
+`responder_perguntas` confere se cada pergunta está na fronteira, não na rodada atual. Pela tela isso não acontece, porque a rodada só lista as perguntas dela. Uma chamada direta ao `POST` em `.../questionamento/responder` responde a uma pergunta que entrou na fronteira depois que a rodada abriu.
 
-`Workspace.push` só envia quando o workspace tem um remote `origin`. Nada no Estúdio cria o remote nem a credencial. O `git` roda sem a configuração global, sem a do sistema e sem prompt de credencial. Por isso, um helper de credencial configurado só no `~/.gitconfig` não vale.
+- **Origem:** `src/estudio/servicos.py` (`responder_perguntas`) e `decisions.tsv`, linha `F5-revisao` de `2026-12-01T14:16:01Z`.
 
-O push só acontece no fim de `Estudio.publicar`, depois do commit. Se ele falha, a tela mostra 409 "Conflito no repositório do projeto", embora o rastreador, a wiki e o commit já estejam feitos. A entrevista já está em `publicada`, então a tela não oferece nova tentativa.
+## Aceite, publicação e workspace
 
-- **Origem:** `src/estudio/store/workspace.py` (`push` e `_git`) e `src/estudio/servicos.py` (`publicar`).
+### A entrevista aceita só muda por um ciclo, e a tela só abre ciclo por chat
+
+A máquina `ENTREVISTA` não tem `carregar_transcricao` a partir de `aceita`. Para mudar o que foi aceito, a área abre um novo ciclo, ou altera uma resposta, que volta a entrevista a `em_questionamento`. Na tela, o novo ciclo começa sempre como entrevista por chat. `Estudio.criar_entrevista` aceita `ciclo_de`, mas nenhuma rota passa esse campo.
+
+Uma transcrição só chega a um ciclo por um caminho indireto. Quando o admin descarta a conversa do ciclo, ou quando ela expira, o ciclo volta a `criada` e aceita transcrição carregada. Esse ciclo continua sendo o ciclo seguinte da aceita. Como cada entrevista tem um ciclo seguinte só, a aceita não abre outro ciclo, e nenhuma tela desfaz a ligação.
+
+- **Origem:** `src/estudio/domain/states.py` (`ENTREVISTA`), `src/estudio/servicos.py` (`criar_entrevista`, `_anterior_do_ciclo` e `ciclo_seguinte`) e `src/estudio/web/rotas/conversas.py` (`ciclo`).
+
+### O envio ao remoto nunca falou com um provedor real
+
+A tela **Repositório Git** configura Azure Repos, GitHub, GitLab ou um servidor genérico, e o aceite e a publicação enviam o repositório ao remoto. Os testes do envio usam repositórios locais. O registro de decisões não tem envio a um provedor real. O Estúdio não cria o repositório no provedor: ele precisa existir antes do primeiro envio. No primeiro uso, confira a credencial, o cabeçalho de autenticação de cada provedor e o envio da tag.
+
+- **Origem:** `src/estudio/store/workspace.py` (`push`), `src/estudio/config/repositorio.py` e `tests/core/test_aceite.py`.
+
+### A impressão digital do desfecho inclui os requisitos rejeitados
+
+`impressao` calcula o hash de cada requisito do desfecho e também de cada rejeitado. O aceite compara essa impressão com a gravada na confirmação. Uma mudança num requisito rejeitado conta, então, como divergência do desfecho.
+
+- **Origem:** `src/estudio/pipeline/desfecho.py` (`impressao`) e `decisions.tsv`, linha `fechamento` de `2026-12-01T03:37:41Z`.
 
 ### A trava do workspace vale só dentro de um processo
 
@@ -89,15 +107,55 @@ A revisão da arquitetura achou este item. `Workspace.exclusivo` devolve um `thr
 
 - **Origem:** `src/estudio/store/workspace.py` (`_trava` e `exclusivo`).
 
+## Entrevista por chat
+
+### A análise da conversa não recebe as perguntas do entrevistador
+
+Na análise, a conversa vira uma transcrição de formato `chat` só com as falas da área. As perguntas do entrevistador não entram, nem como contexto. Uma resposta curta, como "sim, nos dois casos", chega ao modelo sem a pergunta que ela responde.
+
+- **Origem:** `src/estudio/pipeline/conversa.py` e `decisions.tsv`, linha `F6` de `2026-12-02T02:48:41Z`.
+
+### A tela da conversa relê a auditoria a cada 2 segundos
+
+Enquanto espera a resposta do entrevistador, `conversa.js` consulta o estado a cada 2 segundos. Cada leitura da conversa confere o sha256 dos turnos contra o log de auditoria do projeto, e por isso lê o log. O custo dessa leitura num log grande não foi medido.
+
+- **Origem:** `src/estudio/web/static/js/conversa.js`, `src/estudio/store/conversas.py` e `decisions.tsv`, linha `F6` de `2026-12-02T02:48:41Z`.
+
+### O serviço aceita mudar a conversa sem a versão
+
+A tela manda a versão da conversa em cada fala, encerramento e descarte, para que uma aba velha não grave numa conversa nova. Os métodos de `Estudio` aceitam `versao=None` e, nesse caso, não conferem a versão.
+
+- **Origem:** `src/estudio/servicos.py` (`falar`, `encerrar_conversa` e `descartar_conversa`) e `decisions.tsv`, linha `F6-revisao` de `2026-12-02T04:25:47Z`.
+
+## Separação de funções
+
+### O login sistema não é reservado
+
+`participantes` ignora os eventos do usuário `sistema`, o usuário interno que resolve fatos e expira conversas. No login de desenvolvimento, nada impede uma pessoa com o login `sistema`, em `ESTUDIO_USUARIOS_DEV` ou na tela de Permissões. Os eventos dela não contariam como participação. No Entra ID, o login sempre leva o sufixo do `oid`, e o caso não ocorre.
+
+- **Origem:** `src/estudio/servicos.py` (`participantes` e `SISTEMA`) e `decisions.tsv`, linha `F6-revisao` de `2026-12-02T01:12:08Z`.
+
 ## LLM, login e conectores
 
 ### Só o provedor claude_code rodou contra um modelo real
 
-O `claude_code`, com o `claude-opus-5-5`, rodou a análise, o início do questionamento, duas rodadas de resposta e uma avaliação de impacto sobre a amostra `a-capital-giro-pj.txt`. Os prompts de `src/estudio/prompts/` passaram por esse modelo.
+O `claude_code`, com o `claude-opus-5-5`, rodou a análise, o início do questionamento, duas rodadas de resposta e uma avaliação de impacto sobre a amostra `a-capital-giro-pj.txt`. Em 2026-12-03, a rodada A9 da F7 rodou os prompts novos: `enquadrar`, `entrevistar`, `ilustrar`, `sugerir_rnf`, `materializar_rnf` e as quatro tarefas do aceite, em 60 chamadas e US$ 7,47. Cada prompt rodou poucas vezes, numa amostra só.
 
 Os adaptadores `anthropic` e `openai_compat` só rodaram nos testes, contra `httpx.MockTransport`. Nenhuma chamada real passou pela API da Anthropic, pelo Claude no Microsoft Foundry, pelo Azure OpenAI, pela OpenAI nem pelo Ollama. No primeiro uso de cada serviço, confira a URL base, o cabeçalho de autenticação e a saída estruturada.
 
-- **Origem:** `src/estudio/llm/anthropic.py`, `src/estudio/llm/openai_compat.py` e `tests/core/test_llm.py`. As rodadas reais estão em `.audit/rodada2-backend.tsv`, linha `fluxo-real` de `2026-11-29T23:31:43Z`, e em `.audit/arvore-decisao.tsv`, linha `rodada-real` de `2026-11-30T00:15:09Z`.
+- **Origem:** `src/estudio/llm/anthropic.py`, `src/estudio/llm/openai_compat.py` e `tests/core/test_llm.py`. As rodadas reais estão em `.audit/rodada2-backend.tsv`, linha `fluxo-real` de `2026-11-29T23:31:43Z`, em `.audit/arvore-decisao.tsv`, linha `rodada-real` de `2026-11-30T00:15:09Z`, e em `decisions.tsv`, linha `F7-A9` de `2026-12-03T01:05:15Z`.
+
+### O prazo do claude_code pode deixar um processo filho vivo
+
+O `git` roda com um prazo que, no fim, mata a árvore inteira de processos. O adaptador `claude_code` usa o `timeout` de `subprocess.run`, que mata só o processo direto. No prazo, um processo filho do `claude` pode ficar vivo.
+
+- **Origem:** `src/estudio/llm/claude_code.py`, `src/estudio/store/processos.py` e `decisions.tsv`, linha `F4` de `2026-12-01T07:12:06Z`.
+
+### O prazo do git no Linux não rodou
+
+`rodar_com_prazo` mata a árvore de processos por um Job Object no Windows e por um grupo de processos no POSIX. Os testes rodaram só no Windows, e o ramo POSIX nunca rodou. O App Service e o Container Apps rodam Linux.
+
+- **Origem:** `src/estudio/store/processos.py` e `decisions.tsv`, linha `F4` de `2026-12-01T07:12:06Z`.
 
 ### O adaptador Anthropic não usa streaming
 
@@ -133,11 +191,23 @@ A bateria de diagramas e os testes de tela abrem o Edge da máquina pelo Playwri
 
 - **Origem:** `tests/visual/bateria.py` e `tests/web/telas.py` (`EdgeAusente`) e `pyproject.toml` (`addopts`).
 
+### As telas de confirmar e aceitar são longas
+
+As telas **Confirmar** e **Aceitar** mostram o desfecho inteiro antes do botão. Numa entrevista com muitos requisitos, a pessoa rola muito até a ação.
+
+- **Origem:** `src/estudio/web/templates/confirmar.html`, `src/estudio/web/templates/aceitar.html` e `decisions.tsv`, linha `fechamento` de `2026-12-01T03:37:41Z`.
+
+### A tela Publicação rola na horizontal a 1024 px
+
+`scripts/verificar_telas.py` mede 10 px de rolagem horizontal na aba **Publicação** a 1024 px. A falha já existia antes da F7.
+
+- **Origem:** `src/estudio/web/templates/publicar.html` e `decisions.tsv`, linha `F7` de `2026-12-02T13:38:24Z`.
+
 ## Visão colaborativa
 
 ### Comentários e dúvidas existem só como proposta
 
-O [ADR 0001](adr/0001-visao-colaborativa.md) propõe que desenvolvedores, PO, PM e entrevistados comentem os artefatos e marquem dúvidas, com os comentários guardados no workspace Git. Nada disso está no código. O código entrega só as URLs estáveis e as âncoras que o ADR pede às telas. Os papéis `colaborador` e `entrevistado`, o modelo `Comentario`, a máquina `DUVIDA` e o evento `incluir_pergunta` não existem.
+O [ADR 0001](adr/0001-visao-colaborativa.md) propõe que desenvolvedores, PO, PM e entrevistados comentem os artefatos e marquem dúvidas, com os comentários guardados no workspace Git. Nada disso está no código. A revisão de 2026-12-03 do ADR acrescenta uma decisão em aberto: quais eventos de comentário contam como participação na entrevista. O código entrega só as URLs estáveis e as âncoras que o ADR pede às telas. Os papéis `colaborador` e `entrevistado`, o modelo `Comentario`, a máquina `DUVIDA` e o evento `incluir_pergunta` não existem.
 
 - **Origem:** `docs/adr/0001-visao-colaborativa.md`, `src/estudio/domain/models.py` (`Papel`) e `src/estudio/domain/states.py`.
 
@@ -149,8 +219,8 @@ O registro mostra a revisão `no-comments` em dois lugares: nos conectores e na 
 
 - **Origem:** `.audit/conectores.tsv`, linha `revisao` de `2026-11-29T19:58:47Z`, `.audit/redesenho.tsv`, linha `no-comments` de `2026-11-30T01:41:12Z`, `.audit/web.tsv`, linha `revisao` de `2026-11-29T21:08:51Z`, e `decisions.tsv`, linhas `auditoria` de `2026-11-30T02:41:51Z`.
 
-### 16 arquivos não seguem o ruff format
+### 17 arquivos não seguem o ruff format
 
-`uv run ruff format --check .` acusa 16 arquivos. O registro anotou 13, anteriores à camada web. `uv run ruff check .` passa.
+Em 2026-12-03, `uv run ruff format --check .` acusa 17 arquivos. O registro anotou 13, anteriores à camada web. `uv run ruff check .` passa.
 
 - **Origem:** `.audit/web.tsv`, linha `entrega` de `2026-11-29T21:21:01Z`.

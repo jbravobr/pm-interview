@@ -5,7 +5,7 @@ from __future__ import annotations
 from enum import StrEnum
 from typing import Generic, TypeVar
 
-from estudio.domain.models import Papel, StatusEntrevista, StatusRequisito
+from estudio.domain.models import Papel, StatusConversa, StatusEntrevista, StatusRequisito
 
 S = TypeVar("S", bound=StrEnum)
 
@@ -18,11 +18,17 @@ class Maquina(Generic[S]):
     def __init__(self, tabela: dict[tuple[S, str], tuple[S, frozenset[Papel]]]):
         self._tabela = tabela
 
-    def disparar(self, atual: S, evento: str, papeis: frozenset[Papel]) -> S:
+    def _regra(self, atual: S, evento: str) -> tuple[S, frozenset[Papel]]:
         regra = self._tabela.get((atual, evento))
         if regra is None:
             raise TransicaoInvalida(f"evento '{evento}' inválido no estado '{atual}'")
-        destino, permitidos = regra
+        return regra
+
+    def destino(self, atual: S, evento: str) -> S:
+        return self._regra(atual, evento)[0]
+
+    def disparar(self, atual: S, evento: str, papeis: frozenset[Papel]) -> S:
+        destino, permitidos = self._regra(atual, evento)
         if not (papeis & (permitidos | {Papel.ADMIN})):
             raise TransicaoInvalida(f"papéis {sorted(papeis)} não podem disparar '{evento}'")
         return destino
@@ -35,41 +41,57 @@ class Maquina(Generic[S]):
         ]
 
 
-A, N, P = Papel.ANALISTA, Papel.AREA_NEGOCIO, Papel.APROVADOR
+A, P = Papel.AREA, Papel.APROVADOR
+SO_ADMIN: frozenset[Papel] = frozenset()
 E = StatusEntrevista
 R = StatusRequisito
+C = StatusConversa
 
 ENTREVISTA = Maquina[StatusEntrevista](
     {
         (E.CRIADA, "carregar_transcricao"): (E.TRANSCRICOES_CARREGADAS, frozenset({A})),
+        (E.CRIADA, "conversar"): (E.EM_ENTREVISTA, frozenset({A})),
+        (E.EM_ENTREVISTA, "analisar_conversa"): (E.ANALISADA, frozenset({A})),
+        (E.EM_ENTREVISTA, "expirar_conversa"): (E.CRIADA, SO_ADMIN),
+        (E.EM_ENTREVISTA, "descartar_conversa"): (E.CRIADA, SO_ADMIN),
         (E.TRANSCRICOES_CARREGADAS, "carregar_transcricao"): (E.TRANSCRICOES_CARREGADAS, frozenset({A})),
         (E.TRANSCRICOES_CARREGADAS, "analisar"): (E.ANALISADA, frozenset({A})),
         (E.ANALISADA, "carregar_transcricao"): (E.TRANSCRICOES_CARREGADAS, frozenset({A})),
         (E.ANALISADA, "iniciar_questionamento"): (E.EM_QUESTIONAMENTO, frozenset({A})),
-        (E.EM_QUESTIONAMENTO, "confirmar_entendimento"): (E.ENTENDIMENTO_CONFIRMADO, frozenset({A, N})),
-        (E.ENTENDIMENTO_CONFIRMADO, "reabrir"): (E.EM_QUESTIONAMENTO, frozenset({A, N})),
-        (E.ENTENDIMENTO_CONFIRMADO, "publicar"): (E.PUBLICADA, frozenset({P})),
+        (E.EM_QUESTIONAMENTO, "confirmar_entendimento"): (E.ENTENDIMENTO_CONFIRMADO, frozenset({A})),
+        (E.ENTENDIMENTO_CONFIRMADO, "reabrir"): (E.EM_QUESTIONAMENTO, frozenset({A})),
+        # o aceite também exige que o login não tenha participado da entrevista (`servicos.onde_participou`)
+        (E.ENTENDIMENTO_CONFIRMADO, "aceitar"): (E.ACEITA, frozenset({P})),
+        (E.ENTENDIMENTO_CONFIRMADO, "devolver"): (E.EM_QUESTIONAMENTO, frozenset({P})),
+        # publicar é opcional e repetível: não muda o estado
+        (E.ACEITA, "publicar"): (E.ACEITA, frozenset({P})),
+        (E.ACEITA, "enviar"): (E.ACEITA, frozenset({P})),
+        (E.ACEITA, "novo_ciclo"): (E.ACEITA, frozenset({A})),
+        # outra entrevista levou um requisito desta de volta a rascunho: a aceita espera um novo aceite
+        (E.ACEITA, "requisito_revisado"): (E.ENTENDIMENTO_CONFIRMADO, frozenset({A})),
         # alterar uma resposta já dada reabre o questionamento a partir do galho alterado
-        (E.ENTENDIMENTO_CONFIRMADO, "alterar_resposta"): (E.EM_QUESTIONAMENTO, frozenset({A, N})),
-        (E.PUBLICADA, "alterar_resposta"): (E.EM_QUESTIONAMENTO, frozenset({A, N})),
-        (E.EM_QUESTIONAMENTO, "alterar_resposta"): (E.EM_QUESTIONAMENTO, frozenset({A, N})),
+        (E.EM_QUESTIONAMENTO, "alterar_resposta"): (E.EM_QUESTIONAMENTO, frozenset({A})),
+        (E.ENTENDIMENTO_CONFIRMADO, "alterar_resposta"): (E.EM_QUESTIONAMENTO, frozenset({A})),
+        (E.ACEITA, "alterar_resposta"): (E.EM_QUESTIONAMENTO, frozenset({A})),
     }
 )
 
+# Com o desfecho confirmado à espera do aceite, os requisitos da entrevista não mudam de situação.
+ESPERA_O_ACEITE = frozenset({E.ENTENDIMENTO_CONFIRMADO})
+
 REQUISITO = Maquina[StatusRequisito](
     {
-        (R.RASCUNHO, "enviar_revisao"): (R.EM_REVISAO, frozenset({A})),
-        (R.EM_REVISAO, "validar"): (R.VALIDADO, frozenset({N})),
-        (R.EM_REVISAO, "devolver"): (R.RASCUNHO, frozenset({N, A})),
-        (R.VALIDADO, "aprovar"): (R.APROVADO, frozenset({P})),
-        (R.VALIDADO, "devolver"): (R.RASCUNHO, frozenset({P})),
-        (R.APROVADO, "publicar"): (R.PUBLICADO, frozenset({P})),
-        (R.RASCUNHO, "rejeitar"): (R.REJEITADO, frozenset({A, N, P})),
-        (R.EM_REVISAO, "rejeitar"): (R.REJEITADO, frozenset({N, P})),
-        # decisão alterada que muda o requisito o devolve a rascunho; a área também altera resposta
-        (R.PUBLICADO, "revisar"): (R.RASCUNHO, frozenset({A, N})),
-        (R.EM_REVISAO, "revisar"): (R.RASCUNHO, frozenset({A, N})),
-        (R.VALIDADO, "revisar"): (R.RASCUNHO, frozenset({A, N})),
-        (R.APROVADO, "revisar"): (R.RASCUNHO, frozenset({A, N})),
+        (R.RASCUNHO, "rejeitar"): (R.REJEITADO, frozenset({A})),
+        (R.RASCUNHO, "aprovar"): (R.APROVADO, frozenset({P})),
+        # decisão alterada que muda o requisito o devolve a rascunho
+        (R.APROVADO, "revisar"): (R.RASCUNHO, frozenset({A})),
+    }
+)
+
+CONVERSA = Maquina[StatusConversa](
+    {
+        (C.ENQUADRANDO, "confirmar_enquadramento"): (C.ELICITANDO, frozenset({A})),
+        (C.ELICITANDO, "falar"): (C.ELICITANDO, frozenset({A})),
+        (C.ELICITANDO, "encerrar"): (C.SUFICIENTE, frozenset({A})),
     }
 )

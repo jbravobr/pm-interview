@@ -11,8 +11,9 @@ import re
 import time
 import unicodedata
 from collections.abc import Callable
+from difflib import SequenceMatcher
 
-from estudio.domain.models import UsoLLM
+from estudio.domain.models import CategoriaRNF, UsoLLM
 from estudio.llm.porta import LLMInfo, RespostaLLM
 from estudio.prompts import Linha, ler_usuario
 
@@ -20,6 +21,7 @@ _FRASE = re.compile(r"(?<=[.!?])\s+")
 _PAPEL = re.compile(r"\(([^)]+)\)\s*$")
 _GATILHOS = ("precisa", "deve", "tem que", "nao pode", "obrigatorio", "prazo", "segundos", "disponivel")
 _FORTES = ("tem que", "nao pode", "obrigatorio", "deve")
+_PARECIDO = 0.8
 _TERMOS = {
     "alçada": "Limite de valor ou de risco até o qual um papel pode aprovar sem escalar.",
     "capital de giro": "Crédito de curto prazo que financia o caixa operacional da empresa.",
@@ -82,13 +84,25 @@ class LLMFake:
         return RespostaLLM(dados, uso)
 
 
+def _vigente_citado(ctx: dict, frase: str) -> dict | None:
+    n = _norm(frase)
+    return next(
+        (
+            v
+            for v in ctx.get("requisitos_vigentes", [])
+            if SequenceMatcher(None, _norm(v["titulo"]), n).ratio() >= _PARECIDO
+        ),
+        None,
+    )
+
+
 def _requisitos(ctx: dict, linhas: list[Linha]) -> dict:
     contadores = {"RF": 0, "RNF": 0, "RN": 0}
     vistos: set[str] = set()
     saida = []
     for linha, frase in _frases(linhas):
         n = _norm(frase)
-        if not any(g in n for g in _GATILHOS) or n in vistos:
+        if not any(g in n for g in _GATILHOS) or n in vistos or _vigente_citado(ctx, frase):
             continue
         vistos.add(n)
         if "segundos" in n or "disponivel" in n:
@@ -357,7 +371,61 @@ def _perguntas(ctx: dict, linhas: list[Linha]) -> dict:
                 afeta=(r["id"],),
             )
         )
-    return {"perguntas": perguntas}
+    ligacoes = []
+    for linha, frase in _frases(linhas):
+        v = _vigente_citado(ctx, frase)
+        if (
+            v is None
+            or _norm(frase) == _norm(v["titulo"])
+            or any(v["id"] in lig["vigentes"] for lig in ligacoes)
+        ):
+            continue
+        n = len(perguntas) + 1
+        perguntas.append(
+            p(
+                n,
+                f"O requisito vigente {v['id']} muda com o que foi dito neste ciclo?",
+                f'Vigente: "{v["titulo"]}". Neste ciclo ({linha.transcricao_id} #{linha.segmento.n}): "{frase}".',
+                f'Atualizar o requisito vigente {v["id"]} para: "{frase}"',
+                "decisao",
+            )
+        )
+        ligacoes.append({"pergunta": f"PRG-{n:04d}", "vigentes": [v["id"]]})
+    return {"perguntas": perguntas, "ligacoes": ligacoes}
+
+
+def _sugerir_rnf(ctx: dict, linhas: list[Linha]) -> dict:
+    requisitos = ctx.get("requisitos", [])
+    cobertas = {
+        r.get("categoria_rnf") for r in [*requisitos, *ctx.get("rnf_vigentes", []), *ctx.get("recusadas", [])]
+    }
+    rf = [r["id"] for r in requisitos if r["tipo"] == "funcional"][:1]
+    produto = ctx.get("produto", "produto")
+    return {
+        "sugestoes": [
+            {
+                "titulo": f"Atender a {c.nome} em {produto}",
+                "descricao": f"O sistema de {produto} atende ao que a lista base pede para {c.nome}.",
+                "categoria_rnf": c.value,
+                "criterios_aceite": [
+                    f"Dado o uso de {produto} Quando a área verificar {c.nome} Então o critério combinado é atendido"
+                ],
+                "prioridade": "should",
+                "ator": "Área de negócio",
+                "motivo": f"Nenhum requisito da entrevista trata de {c.nome}.",
+                "motivado_por": rf,
+            }
+            for c in [c for c in CategoriaRNF if c.value not in cobertas][:2]
+        ]
+    }
+
+
+def _materializar_rnf(ctx: dict, linhas: list[Linha]) -> dict:
+    resposta = ctx["resposta"]
+    if _norm(resposta).startswith("nao"):
+        return {"adotar": False}
+    sugestao = ctx["sugestao"]
+    return {"adotar": True, "rnf": {**sugestao, "descricao": f"{sugestao['descricao']} {resposta}"}}
 
 
 def _glossario(ctx: dict, linhas: list[Linha]) -> dict:
@@ -429,16 +497,84 @@ def _resolver_fato(ctx: dict, linhas: list[Linha]) -> dict:
     return {"resolvida": True, "resposta": r["trecho"], "evidencia": r.get("url") or r.get("ref", "")}
 
 
+_ROTEIRO = (
+    "Quem participa desse processo hoje, e em que ordem cada um age?",
+    "Que regras, limites ou prazos a solução precisa respeitar?",
+    "O que acontece quando algo foge da regra, e quem decide a exceção?",
+)
+_PROPOR_ENCERRAR = (
+    "Acho que já tenho o suficiente para a análise: quem participa, as regras e as exceções que você citou. "
+    "Posso encerrar a entrevista?"
+)
+_CHEGA = re.compile(r"\b(basta|chega|so isso|encerr\w*)\b")
+
+
+def _enquadrar(ctx: dict, linhas: list[Linha]) -> dict:
+    intencao, projeto = ctx["intencao"], ctx.get("projeto", {})
+    texto = _norm(intencao)
+    produtos = projeto.get("produtos") or ["não informado"]
+    primeira = _FRASE.split(intencao.strip())[0].rstrip(".!?")
+    titulo = primeira[:1].upper() + primeira[1:]
+    segmento = (
+        "PJ"
+        if re.search(r"\b(pj|empresas?|cnpj)\b", texto)
+        else "PF"
+        if re.search(r"\b(pf|pessoa fisica)\b", texto)
+        else projeto.get("segmento", "AMBOS")
+    )
+    return {
+        "titulo": titulo if len(titulo) >= 5 else f"Entrevista sobre {produtos[0]}",
+        "area": ctx.get("entrevista", {}).get("area") or projeto.get("nome", "Área de negócio"),
+        "produto": next((p for p in produtos if _norm(p) in texto), produtos[0]),
+        "segmento": segmento,
+    }
+
+
+def _ilustrar(ctx: dict, linhas: list[Linha]) -> dict:
+    produto = ctx.get("enquadramento", {}).get("produto") or "produto"
+    (processo,) = _processos({**ctx, "produto": produto, "requisitos": []}, linhas)["processos"]
+    processo["titulo"] = f"Como entendi o fluxo de {produto}"
+    return {
+        "legenda": f"Fluxo de {produto} como entendi até aqui. Corrija o que estiver errado.",
+        "processo": processo,
+    }
+
+
+def _entrevistar(ctx: dict, linhas: list[Linha]) -> dict:
+    da_pessoa = [h["texto"] for h in ctx.get("historico", []) if h["de"] == "pessoa"]
+    respostas = da_pessoa[1:]
+    ultima = respostas[-1] if respostas else None
+    basta = len(respostas) >= len(_ROTEIRO) or bool(ultima and _CHEGA.search(_norm(ultima)))
+    levantado = list(ctx.get("levantado", []))
+    if ultima:
+        levantado.append(_FRASE.split(ultima.strip())[0][:160])
+    return {
+        "pergunta": _PROPOR_ENCERRAR if basta else _ROTEIRO[len(respostas)],
+        "levantado": levantado,
+        "basta": basta,
+        "ilustrar": len(respostas) == 1,
+    }
+
+
 _TAREFAS: dict[str, Callable[[dict, list[Linha]], dict]] = {
     "requisitos": _requisitos,
     "processos": _processos,
     "sequencias": _sequencias,
     "workflows": _workflows,
     "jornadas": _jornadas,
+    "aceite_processos": _processos,
+    "aceite_sequencias": _sequencias,
+    "aceite_workflows": _workflows,
+    "aceite_jornadas": _jornadas,
     "perguntas": _perguntas,
+    "sugerir_rnf": _sugerir_rnf,
+    "materializar_rnf": _materializar_rnf,
     "glossario": _glossario,
     "incorporar_resposta": _incorporar,
     "resolver_fato": _resolver_fato,
     "avaliar_impacto": _avaliar_impacto,
+    "enquadrar": _enquadrar,
+    "entrevistar": _entrevistar,
+    "ilustrar": _ilustrar,
     "teste_conexao": lambda ctx, linhas: {"ok": True},
 }

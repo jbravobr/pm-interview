@@ -67,10 +67,19 @@ TAREFAS_LLM: dict[str, str] = {
     "workflows": "Workflows de estados",
     "jornadas": "Jornadas do cliente",
     "perguntas": "Perguntas para a área",
+    "sugerir_rnf": "Sugerir RNF para a área decidir",
+    "materializar_rnf": "Ler a resposta livre sobre um RNF sugerido",
     "glossario": "Glossário",
     "incorporar_resposta": "Incorporar resposta da área",
     "resolver_fato": "Resolver fato nas fontes",
     "avaliar_impacto": "Avaliar impacto de resposta alterada",
+    "enquadrar": "Enquadrar a entrevista por chat",
+    "entrevistar": "Conduzir a entrevista por chat",
+    "ilustrar": "Ilustrar a conversa com um diagrama",
+    "aceite_processos": "Processos BPMN definitivos do aceite",
+    "aceite_sequencias": "Sequências definitivas do aceite",
+    "aceite_workflows": "Workflows definitivos do aceite",
+    "aceite_jornadas": "Jornadas definitivas do aceite",
 }
 
 _MODELO_CLAUDE = Campo(

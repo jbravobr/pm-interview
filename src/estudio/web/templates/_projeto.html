@@ -23,10 +23,11 @@
 
 {# Ciclo de vida da entrevista em miniatura: seis traços, os anteriores cheios e o atual em destaque. #}
 {% macro ciclo_mini(atual) -%}
-{% set indice = ciclo_entrevista.index(atual) %}
+{% set ciclo = ciclo_entrevista(atual) %}
+{% set indice = ciclo.index(atual) %}
 <div class="ciclo-mini">
-  <span class="ciclo-mini-tracos" aria-hidden="true">{% for s in ciclo_entrevista %}<span class="{{ 'feita' if loop.index0 < indice else ('atual' if loop.index0 == indice else '') }}"></span>{% endfor %}</span>
-  <span class="ciclo-mini-texto">Etapa {{ indice + 1 }} de {{ ciclo_entrevista|length }}</span>
+  <span class="ciclo-mini-tracos" aria-hidden="true">{% for s in ciclo %}<span class="{{ 'feita' if loop.index0 < indice else ('atual' if loop.index0 == indice else '') }}"></span>{% endfor %}</span>
+  <span class="ciclo-mini-texto">Etapa {{ indice + 1 }} de {{ ciclo|length }}</span>
 </div>
 {%- endmacro %}
 

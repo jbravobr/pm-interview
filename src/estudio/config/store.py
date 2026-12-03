@@ -19,7 +19,7 @@ import os
 import threading
 import time
 from collections import deque
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal, get_args
@@ -27,6 +27,8 @@ from typing import Any, Literal, get_args
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl, SecretStr, TypeAdapter, ValidationError
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from estudio.config import permissoes as perm
+from estudio.config import repositorio as repo
 from estudio.config.cofre import Cofre, ErroConfiguracao
 from estudio.config.metadados import (
     DESCRITORES_CONEXAO,
@@ -57,7 +59,7 @@ from estudio.llm import (
 )
 from estudio.llm._http import sem_token
 from estudio.store.auditoria import LogAuditoria, log_global
-from estudio.store.workspace import trava_de
+from estudio.store.workspace import CausaRemota, FalhaRemota, listar_remoto, trava_de
 
 ARQUIVO = Path("config") / "conexoes.json"
 MASCARA = "••••••••"
@@ -116,6 +118,17 @@ class ConfigCustos(_Base):
     precos: dict[str, Preco] = {}
 
 
+class ConfigRepositorio(_Base):
+    provedor: repo.ProvedorGit = "nenhum"
+    modelo_url: str = ""
+    usuario: str = ""
+    credencial: str | None = None
+    push_no_aceite: bool = True
+
+    def resumo(self) -> dict[str, object]:
+        return {**self.model_dump(exclude={"credencial"}), "credencial": self.credencial is not None}
+
+
 class Documento(_Base):
     versao: Literal[1] = 1
     llm_ativo: TipoLLM
@@ -124,6 +137,8 @@ class Documento(_Base):
     rastreador: str = "fake"
     wiki: str = "fake"
     custos: ConfigCustos = ConfigCustos()
+    repositorio: ConfigRepositorio = ConfigRepositorio()
+    permissoes: list[perm.Concessao] = []
 
     def perfil(self, tipo: str) -> PerfilLLM:
         return self.perfis.get(tipo) or PerfilLLM()  # type: ignore[call-overload]
@@ -167,6 +182,15 @@ class ConexaoVisao(_Visao):
     faltando: list[str]
 
 
+class RepositorioVisao(_Visao):
+    provedor: str
+    modelo_url: str
+    usuario: str
+    credencial_definida: bool
+    push_no_aceite: bool
+    faltando: list[str]
+
+
 class PrecoVisao(_Visao):
     modelo: str
     preco: Preco
@@ -191,7 +215,7 @@ class VisaoConfiguracao(_Visao):
 
 Causa = Literal[
     "configuracao", "autenticacao", "nao_encontrado", "limite_taxa", "indisponivel", "rede", "resposta_invalida",
-    "provedor",
+    "provedor", "redirecionado", "recusado",
 ]  # fmt: skip
 
 
@@ -213,6 +237,20 @@ _MENSAGENS: dict[str, str] = {
     "resposta_invalida": "O serviço respondeu, mas fora do formato esperado.",
     "provedor": "O provedor não completou a chamada.",
 }
+
+_MENSAGENS_GIT: dict[CausaRemota, str] = {
+    "autenticacao": "O servidor recusou a credencial. Confira se o token está certo, se não venceu e se pode ler e "
+    "gravar no repositório.",
+    "nao_encontrado": "O servidor não achou o repositório {url}. Crie um repositório com o nome do projeto ou "
+    "confira o endereço.",
+    "rede": "Sem conexão com o servidor. Confira o endereço, o proxy e a rede.",
+    "indisponivel": "O servidor não respondeu a tempo. Tente de novo em instantes.",
+    "redirecionado": "O servidor respondeu com um redirecionamento para outro endereço. O Estúdio não segue "
+    "redirecionamento, para não levar a credencial a outro servidor: use no modelo o endereço final do repositório.",
+    "recusado": "O servidor recusou a operação no repositório {url}.",
+    "provedor": "O git não conseguiu ler o repositório {url}. O detalhe técnico ficou no log do Estúdio.",
+}
+
 
 # ---------- ambiente ----------
 
@@ -556,6 +594,41 @@ class ConfiguracaoStore:
         linhas |= {m: PrecoVisao(modelo=m, preco=p, origem="arquivo") for m, p in doc.custos.precos.items()}
         return sorted(linhas.values(), key=lambda linha: linha.modelo)
 
+    def visao_repositorio(self) -> RepositorioVisao:
+        r = self._ler().repositorio
+        faltando = ["a credencial"] if r.provedor != "nenhum" and r.credencial is None else []
+        return RepositorioVisao(
+            provedor=r.provedor,
+            modelo_url=r.modelo_url,
+            usuario=r.usuario,
+            credencial_definida=r.credencial is not None,
+            push_no_aceite=r.push_no_aceite,
+            faltando=faltando,
+        )
+
+    def permissoes(self, *, modo: str | None = None) -> list[perm.Concessao]:
+        salvas = self._ler().permissoes
+        return salvas if modo is None else perm.do_modo(salvas, modo)
+
+    def versao_permissoes(self, modo: str) -> str:
+        return perm.versao(self.permissoes(modo=modo))
+
+    def repositorio(self, *, com_credencial: bool = True) -> repo.Repositorio:
+        r = self._ler().repositorio
+        if r.provedor == "nenhum":
+            return repo.Repositorio(push_no_aceite=r.push_no_aceite)
+        token = (
+            self._cofre_aberto().decifrar(r.credencial).get_secret_value()
+            if r.credencial and com_credencial
+            else None
+        )
+        return repo.Repositorio(
+            r.provedor,
+            r.modelo_url,
+            repo.credencial(r.provedor, token, r.usuario) if token else None,
+            r.push_no_aceite,
+        )
+
     def tabela_precos(self) -> dict[str, Preco]:
         return {**PRECOS_PADRAO, **self._ler().custos.precos}
 
@@ -738,6 +811,43 @@ class ConfiguracaoStore:
             )
         return resultado
 
+    def testar_repositorio(self, usuario: Usuario, projeto: str) -> ResultadoTeste:
+        _exigir_admin(usuario)
+        resultado = self._sem_cota(usuario) or self._testar_repositorio(projeto)
+        self._registrar_teste(usuario, "config.testar_repositorio", f"repositorio:{projeto}", resultado)
+        return resultado
+
+    def _testar_repositorio(self, projeto: str) -> ResultadoTeste:
+        inicio = time.monotonic()
+        try:
+            r = self.repositorio()
+            url = r.url(projeto)
+            if url is None:
+                raise ErroConfiguracao("escolha o provedor e salve o endereço do repositório antes de testar")
+            refs = listar_remoto(url, r.credencial)
+        except ErroConfiguracao as e:
+            return ResultadoTeste(
+                ok=False, latencia_ms=_ms(inicio), mensagem=_frase(str(e)), causa="configuracao"
+            )
+        except FalhaRemota as e:
+            return ResultadoTeste(
+                ok=False,
+                latencia_ms=_ms(inicio),
+                mensagem=_MENSAGENS_GIT[e.causa].format(url=url),
+                causa=e.causa,
+            )
+        n = len([ref for ref in refs if ref != "HEAD"])
+        conteudo = (
+            (f"{n} ramo ou tag." if n == 1 else f"{n} ramos e tags.")
+            if n
+            else "o repositório está vazio e recebe o primeiro envio no próximo aceite."
+        )
+        return ResultadoTeste(
+            ok=True,
+            latencia_ms=_ms(inicio),
+            mensagem=f"O Estúdio acessou {url} em {_ms(inicio)} ms: {conteudo}",
+        )
+
     def _registrar_teste(self, usuario: Usuario, acao: str, alvo: str, r: ResultadoTeste) -> None:
         self.auditoria.registrar(
             usuario.login,
@@ -859,6 +969,95 @@ class ConfiguracaoStore:
 
         self._alterar(usuario, f"custos:preco:{modelo}", mudar)
 
+    def salvar_permissoes(
+        self,
+        usuario: Usuario,
+        concessoes: Sequence[perm.Concessao],
+        *,
+        modo: str,
+        base: Sequence[perm.Concessao],
+        linhas: Sequence[int] | None = None,
+        versao: str | None = None,
+    ) -> None:
+        """Com `versao`, a lida pela tela, recusa salvar por cima de quem salvou depois dela."""
+        _exigir_admin(usuario)
+        novas = perm.validar(concessoes, modo=modo, base=base, linhas=linhas)
+
+        def mudar(doc: Documento) -> dict[str, object]:
+            antes = perm.do_modo(doc.permissoes, modo)
+            if versao is not None and versao != perm.versao(antes):
+                raise perm.VersaoAntiga(
+                    "Outra pessoa salvou as permissões depois que você abriu esta tela. A lista abaixo é a de "
+                    "agora: refaça a sua mudança sobre ela e salve de novo",
+                    campo="versao",
+                )
+            doc.permissoes = [c for c in doc.permissoes if c not in antes] + novas
+            return {"antes": [c.resumo() for c in antes], "depois": [c.resumo() for c in novas]}
+
+        self._alterar(usuario, "permissoes", mudar)
+
+    def salvar_repositorio(
+        self,
+        usuario: Usuario,
+        *,
+        provedor: str,
+        modelo_url: str,
+        push_no_aceite: bool,
+        usuario_git: str = "",
+        credencial: repo.AcaoCredencial = "manter",
+    ) -> repo.MudancaCredencial:
+        """Trocar o provedor ou o servidor do modelo descarta a credencial salva: ela não vai a outro servidor."""
+        if provedor != "nenhum" and provedor not in repo.PROVEDORES_GIT:
+            raise ErroConfiguracao(f"provedor de repositório desconhecido: {provedor!r}", campo="provedor")
+        modelo = repo.validar_modelo(modelo_url) if provedor != "nenhum" or modelo_url.strip() else ""
+        pedido = repo.PROVEDORES_GIT[provedor].usuario if provedor != "nenhum" else ""
+        usuario_git = repo.sem_controle(
+            usuario_git.strip() if isinstance(pedido, repo.UsuarioPedido) else "", "usuario_git", "o usuário"
+        )
+        if ":" in usuario_git or any(c.isspace() for c in usuario_git):
+            raise ErroConfiguracao("o usuário não pode ter dois-pontos nem espaços", campo="usuario_git")
+        if isinstance(pedido, repo.UsuarioPedido) and pedido.obrigatorio and not usuario_git:
+            raise ErroConfiguracao(
+                f"informe o usuário do {repo.PROVEDORES_GIT[provedor].rotulo} dono do token",
+                campo="usuario_git",
+            )
+        token = ""
+        if isinstance(credencial, repo.TrocarCredencial):
+            token = repo.sem_controle(
+                credencial.token.get_secret_value().strip(), "credencial", "a credencial"
+            )
+            if not token:
+                raise ErroConfiguracao("cole o token da credencial", campo="credencial")
+        mudanca: list[repo.MudancaCredencial] = []
+
+        def mudar(doc: Documento) -> dict[str, object]:
+            antes = doc.repositorio
+            depois = antes.model_copy(
+                update={
+                    "provedor": provedor,
+                    "modelo_url": modelo,
+                    "usuario": usuario_git,
+                    "push_no_aceite": push_no_aceite,
+                }
+            )
+            outro_servidor = (antes.provedor, repo.servidor(antes.modelo_url)) != (
+                provedor,
+                repo.servidor(modelo),
+            )
+            mudou: repo.MudancaCredencial = "mantida"
+            if token:
+                depois.credencial, mudou = self._cofre_aberto().cifrar(token), "trocada"
+            elif antes.credencial is not None and credencial == "remover":
+                depois.credencial, mudou = None, "removida"
+            elif antes.credencial is not None and outro_servidor:
+                depois.credencial, mudou = None, "descartada"
+            doc.repositorio = depois
+            mudanca.append(mudou)
+            return {"antes": antes.resumo(), "depois": depois.resumo(), "credencial": mudou}
+
+        self._alterar(usuario, "repositorio", mudar)
+        return mudanca[0]
+
     def _aplicar(
         self,
         desc: Descritor,
@@ -917,6 +1116,11 @@ def _validar_campo(desc: Descritor, nome: str, tipo: str, opcoes: list[str], val
             ) from None
     elif tipo == "selecao" and valor not in opcoes:
         raise ErroConfiguracao(f"{desc.rotulo}: {rotulo} aceita {', '.join(opcoes)}", campo=nome)
+
+
+def _frase(texto: str) -> str:
+    texto = texto.strip().rstrip(".")
+    return f"{texto[:1].upper()}{texto[1:]}."
 
 
 def _ms(inicio: float) -> int:

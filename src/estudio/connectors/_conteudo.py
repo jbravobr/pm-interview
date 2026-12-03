@@ -118,7 +118,7 @@ def requisito_para_blocos(req: Requisito, *, com_criterios: bool = True) -> list
         ("Prioridade", req.prioridade.value),
     ]
     if req.categoria_rnf is not None:
-        ficha.append(("Categoria RNF", req.categoria_rnf.value))
+        ficha.append(("Categoria RNF", req.categoria_rnf.nome))
     if req.jornada:
         ficha.append(("Jornada", req.jornada))
     rastros = [f'{f.transcricao_id} §{f.segmento}: "{f.trecho}"' for f in req.fontes]

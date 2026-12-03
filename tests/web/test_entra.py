@@ -21,11 +21,12 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.x509.oid import NameOID
 from fastapi.testclient import TestClient
 
+from estudio.config.permissoes import Concessao
 from estudio.connectors import ConfiguracaoConectores
 from estudio.domain.models import Papel, Usuario
 from estudio.llm import ConfiguracaoLLM
 from estudio.web.app import criar_app
-from estudio.web.auth import LoginInvalido, abrir_sessao, usuario_da_sessao
+from estudio.web.auth import AutenticacaoDev, LoginInvalido, abrir_sessao, usuario_da_sessao
 from estudio.web.config import ConfiguracaoInvalida, ConfiguracaoWeb, ModoAuth
 from estudio.web.oidc import (
     Identidade,
@@ -33,6 +34,7 @@ from estudio.web.oidc import (
     config_entra,
     guardar_transacao,
     login_de,
+    regras_papel,
     retirar_transacao,
 )
 
@@ -42,13 +44,13 @@ TENANT = "72f988bf-86f1-41af-91ab-2d7cd011db47"
 CLIENTE = "0b1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c4d"
 SEGREDO = "segredo-do-cliente-xyz"
 OID = "a1b2c3d4-e5f6-4789-8abc-def012345678"
-GRUPO_ANALISTA = "5a5a5a5a-1111-4222-8333-444444444444"
+GRUPO_AREA = "5a5a5a5a-1111-4222-8333-444444444444"
 EMISSOR = f"https://login.microsoftonline.com/{TENANT}/v2.0"
 BASE = f"https://login.microsoftonline.com/{TENANT}"
 TOKEN_URL = f"{BASE}/oauth2/v2.0/token"
 SAIDA_URL = f"{BASE}/oauth2/v2.0/logout"
 RETORNO = "https://estudio.exemplo/auth/callback"
-PAPEIS = f"analista={GRUPO_ANALISTA},aprovador=Estudio.Aprovador,admin=Estudio.Admin"
+PAPEIS = f"area={GRUPO_AREA},aprovador=Estudio.Aprovador,admin=Estudio.Admin"
 SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{1,62}$")
 
 
@@ -67,7 +69,7 @@ class IdpFalso:
         self.chaves = {"k1": _rsa()}
         self.publicadas = {"k1"}
         self.kid = "k1"
-        self.claims: dict = {"groups": [GRUPO_ANALISTA], "roles": ["Estudio.Aprovador"]}
+        self.claims: dict = {"groups": [GRUPO_AREA], "roles": ["Estudio.Aprovador"]}
         self.forjar: Callable[[dict], str] | None = None
         self.certificado: x509.Certificate | None = None
         self.codigos: dict[str, dict[str, str]] = {}
@@ -212,6 +214,12 @@ def _sessao(cliente: TestClient) -> dict:
     return json.loads(base64.b64decode(cliente.cookies["estudio_sessao"].split(".")[0]))
 
 
+def _papeis(cliente: TestClient) -> list[str]:
+    """A sessão guarda a identidade; os papéis saem das regras de agora."""
+    identidade = _sessao(cliente)["identidade"]
+    return sorted(p.value for p in cliente.app.state.autenticacao.usuario(identidade).papeis)
+
+
 def _logado(cliente: TestClient) -> bool:
     return cliente.get("/projetos", follow_redirects=False).status_code == 200
 
@@ -233,11 +241,11 @@ def test_fluxo_feliz_pkce_sessao_e_evento(cliente: TestClient, idp: IdpFalso, ev
 
     assert (r.status_code, r.headers["location"]) == (303, "/projetos")
     sessao = _sessao(cliente)
-    assert "oidc" not in sessao and sessao["usuario"]["login"] == "maria-silva-a1b2c3d4"
-    assert sorted(sessao["usuario"]["papeis"]) == ["analista", "aprovador"]
+    assert "oidc" not in sessao and "usuario" not in sessao, "a sessão não guarda papéis"
+    assert sessao["identidade"]["oid"] == OID and _papeis(cliente) == ["aprovador", "area"]
     assert abs(sessao["expira"] - (time.time() + 8 * 3600)) < 60
     assert eventos == [
-        ("auth.login", "maria-silva-a1b2c3d4", {"papeis": ["analista", "aprovador"], "sessao": sessao["sid"]})
+        ("auth.login", "maria-silva-a1b2c3d4", {"papeis": ["aprovador", "area"], "sessao": sessao["sid"]})
     ]
     pagina = cliente.get("/projetos")
     assert pagina.status_code == 200 and "Maria Silva" in pagina.text
@@ -344,16 +352,16 @@ def test_kid_desconhecido_recarrega_o_jwks_uma_vez(cliente: TestClient, idp: Idp
 @pytest.mark.parametrize(
     ("claims", "papeis"),
     [
-        ({"groups": [GRUPO_ANALISTA.upper()], "roles": []}, ["analista"]),
+        ({"groups": [GRUPO_AREA.upper()], "roles": []}, ["area"]),
         ({"groups": [], "roles": ["Estudio.Aprovador", "Estudio.Admin"]}, ["admin", "aprovador"]),
-        ({"groups": [GRUPO_ANALISTA], "roles": ["Outro.Role"]}, ["analista"]),
+        ({"groups": [GRUPO_AREA], "roles": ["Outro.Role"]}, ["area"]),
     ],
     ids=["grupo", "app-roles", "role-sem-mapa-ignorado"],
 )
 def test_grupos_e_app_roles_viram_papeis(cliente, idp, claims, papeis):
     idp.claims = claims
     assert _entrar(cliente, idp).status_code == 303
-    assert sorted(_sessao(cliente)["usuario"]["papeis"]) == papeis
+    assert _papeis(cliente) == papeis
 
 
 @pytest.mark.parametrize(
@@ -361,7 +369,7 @@ def test_grupos_e_app_roles_viram_papeis(cliente, idp, claims, papeis):
     [
         {},
         {"groups": ["Estudio.Admin"]},
-        {"roles": [GRUPO_ANALISTA]},
+        {"roles": [GRUPO_AREA]},
     ],
     ids=["sem-claims", "grupo-com-nome-de-role", "role-com-guid-de-grupo"],
 )
@@ -384,10 +392,30 @@ def test_usuario_sem_papel_recebe_403_amigavel(cliente, idp, eventos, claims):
     ],
     ids=["claim-names", "hasgroups"],
 )
-def test_overage_de_grupos_recusa_e_recomenda_app_roles(cliente, idp, overage):
-    idp.claims = {"roles": ["Estudio.Aprovador"], **overage}
+def test_overage_de_grupos_sem_papel_por_outra_regra_recusa_e_recomenda_app_roles(cliente, idp, overage):
+    idp.claims = {"roles": ["Outro.Role"], **overage}
     r = _entrar(cliente, idp)
     assert r.status_code == 403 and "overage de grupos" in r.text and "app role" in r.text
+
+
+def test_overage_de_grupos_nao_tranca_quem_tem_papel_por_app_role_ou_pessoa(tmp_path, idp, eventos):
+    app = _app(_cfg(tmp_path, entra_papeis="aprovador=Estudio.Aprovador,admin=Estudio.Admin"), idp, eventos)
+    cliente = TestClient(app, base_url="https://testserver")
+    admin = Usuario(login="admin", nome="Administração", papeis=frozenset({Papel.ADMIN}))
+    app.state.estudio.configuracao.salvar_permissoes(
+        admin,
+        [
+            Concessao(tipo="grupo", valor=GRUPO_AREA, papeis=frozenset({Papel.AREA})),
+            Concessao(tipo="usuario", valor=OID, papeis=frozenset({Papel.APROVADOR})),
+        ],
+        modo="entra",
+        base=app.state.permissoes_base,
+    )
+    idp.claims = {"roles": ["Estudio.Admin"], "hasgroups": True}
+
+    assert _entrar(cliente, idp).status_code == 303
+    assert _papeis(cliente) == ["admin", "aprovador"]
+    assert cliente.get("/configuracoes/llm").status_code == 200
 
 
 def test_overage_nao_importa_quando_os_papeis_vem_so_de_app_roles(tmp_path, idp, eventos):
@@ -397,7 +425,7 @@ def test_overage_nao_importa_quando_os_papeis_vem_so_de_app_roles(tmp_path, idp,
     )
     idp.claims = {"roles": ["Estudio.Aprovador"], "_claim_names": {"groups": "src1"}}
     assert _entrar(cliente, idp).status_code == 303
-    assert _sessao(cliente)["usuario"]["papeis"] == ["aprovador"]
+    assert _papeis(cliente) == ["aprovador"]
 
 
 def test_logout_limpa_sessao_e_vai_ao_end_session_endpoint(cliente: TestClient, idp: IdpFalso, eventos: list):
@@ -456,6 +484,15 @@ def test_retorno_do_provedor_nao_existe_no_login_dev(nav):
     assert nav.get("/projetos", follow_redirects=False).status_code == 303
 
 
+def test_papeis_antigos_no_mapa_do_entra_viram_area():
+    regras = regras_papel(f"analista={GRUPO_AREA},area_negocio=Estudio.Negocio,aprovador=Estudio.Aprovador")
+    assert [(r.claim, r.papel) for r in regras] == [
+        ("groups", Papel.AREA),
+        ("roles", Papel.AREA),
+        ("roles", Papel.APROVADOR),
+    ]
+
+
 @pytest.mark.parametrize(
     ("extra", "trecho"),
     [
@@ -466,7 +503,7 @@ def test_retorno_do_provedor_nao_existe_no_login_dev(nav):
         ({"entra_redirect_uri": "http://estudio.exemplo/auth/callback"}, "http só em localhost"),
         ({"entra_redirect_uri": "https://estudio.exemplo/entrar"}, "/auth/callback"),
         ({"entra_papeis": "chefe=Estudio.Chefe"}, "papel 'chefe' não existe"),
-        ({"entra_papeis": "analista="}, "sem grupo nem app role"),
+        ({"entra_papeis": "area="}, "sem grupo nem app role"),
     ],
 )
 def test_configuracao_entra_invalida_nao_sobe_e_nao_ecoa_segredo(tmp_path, extra, trecho):
@@ -493,11 +530,12 @@ def test_login_e_slug_deterministico_sem_colisao_entre_homonimos():
 
 def test_sessao_expira_no_tempo_maximo_mesmo_com_cookie_renovado():
     sessao: dict = {}
-    usuario = Usuario(login="ana", nome="Ana", papeis=frozenset({Papel.ANALISTA}))
-    abrir_sessao(sessao, usuario, dt.timedelta(hours=1))
-    assert usuario_da_sessao(sessao) == usuario
+    usuario = Usuario(login="ana", nome="Ana", papeis=frozenset({Papel.AREA}))
+    autenticacao = AutenticacaoDev({"ana": usuario})
+    abrir_sessao(sessao, {"login": "ana"}, dt.timedelta(hours=1))
+    assert usuario_da_sessao(sessao, autenticacao) == usuario
     sessao["expira"] = int(time.time()) - 1
-    assert usuario_da_sessao(sessao) is None and sessao == {}
+    assert usuario_da_sessao(sessao, autenticacao) is None and sessao == {}
 
 
 def test_login_aberto_ha_mais_de_dez_minutos_e_recusado():
@@ -524,3 +562,52 @@ def test_tenant_desconhecido_e_rede_fora_viram_502_com_causa_distinta(tmp_path, 
     idp.fora_do_ar = True
     r = TestClient(_app(_cfg(tmp_path), idp, eventos), base_url="https://testserver").get("/entrar")
     assert r.status_code == 502 and "não respondeu" in r.text
+
+
+def test_permissoes_salvas_dao_e_tiram_papel_na_sessao_aberta(tmp_path, idp, eventos):
+    app = _app(_cfg(tmp_path), idp, eventos)
+    cliente = TestClient(app, base_url="https://testserver")
+    idp.claims = {"groups": [GRUPO_AREA], "roles": ["Estudio.Analista"]}
+    assert _entrar(cliente, idp).status_code == 303
+    assert _papeis(cliente) == ["area"]
+
+    admin = Usuario(login="admin", nome="Administração", papeis=frozenset({Papel.ADMIN}))
+    app.state.estudio.configuracao.salvar_permissoes(
+        admin,
+        [
+            Concessao(tipo="usuario", valor=OID.upper(), papeis=frozenset({Papel.APROVADOR})),
+            Concessao(tipo="grupo", valor=GRUPO_AREA, papeis=frozenset({Papel.ADMIN})),
+            Concessao(tipo="app_role", valor="Estudio.Analista", papeis=frozenset({Papel.AREA})),
+        ],
+        modo="entra",
+        base=app.state.permissoes_base,
+    )
+    assert cliente.get("/configuracoes/llm").status_code == 200, "a sessão aberta já tem o papel novo"
+    assert _papeis(cliente) == ["admin", "aprovador", "area"]
+
+    app.state.estudio.configuracao.salvar_permissoes(admin, [], modo="entra", base=app.state.permissoes_base)
+
+    assert cliente.get("/configuracoes/llm").status_code == 403, "revogar vale na próxima requisição"
+    assert _papeis(cliente) == ["area"]
+
+
+def test_sessao_guarda_so_os_grupos_com_regra_para_o_cookie_nao_estourar(cliente, idp):
+    outros = [f"{n:08x}-0000-4000-8000-000000000000" for n in range(200)]
+    idp.claims = {"groups": [*outros, GRUPO_AREA.upper()], "roles": ["Estudio.Aprovador", "Outro.Role"]}
+
+    assert _entrar(cliente, idp).status_code == 303
+
+    identidade = _sessao(cliente)["identidade"]
+    assert identidade["groups"] == [GRUPO_AREA.upper()]
+    assert sorted(identidade["roles"]) == ["Estudio.Aprovador", "Outro.Role"]
+    assert len(cliente.cookies["estudio_sessao"]) < 2000
+
+
+def test_papeis_da_instalacao_viram_a_base_das_permissoes(tmp_path, idp, eventos):
+    app = _app(_cfg(tmp_path), idp, eventos)
+
+    assert {(c.tipo, c.valor) for c in app.state.permissoes_base} == {
+        ("grupo", GRUPO_AREA),
+        ("app_role", "Estudio.Aprovador"),
+        ("app_role", "Estudio.Admin"),
+    }

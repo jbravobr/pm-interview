@@ -27,7 +27,7 @@ from estudio.tarefas import Resultado
 from .conftest import Navegador
 from .test_fluxo import _criar_ate_analisada
 
-ANA = Usuario(login="ana", nome="Ana Analista", papeis=frozenset({Papel.ANALISTA}))
+ANA = Usuario(login="ana", nome="Ana Souza", papeis=frozenset({Papel.AREA}))
 ENTREVISTA = {
     "titulo": "Renovação de limite",
     "area": "Crédito PJ",
@@ -141,7 +141,7 @@ def test_escrita_no_projeto_com_tarefa_ativa_e_recusada(nav: Navegador, app):
     try:
         r = nav.post(f"/projetos/{pid}/entrevistas", {**ENTREVISTA, "entrevistados-1-nome": "Fábio"})
         assert r.status_code == 409 and "Já há uma tarefa em andamento" in r.text
-        r = nav.post(f"/projetos/{pid}/requisitos/RF-0001/transicoes", {"evento": "enviar_revisao"})
+        r = nav.post(f"/projetos/{pid}/requisitos/RF-0001/transicoes", {"evento": "rejeitar"})
         assert r.status_code == 409 and "Já há uma tarefa em andamento" in r.text
     finally:
         liberar.set()
@@ -274,9 +274,9 @@ def test_painel_sem_projetos_explica_e_convida_a_criar(nav: Navegador):
     nav.entrar("ana")
     html = nav.get("/projetos").text
     assert "<h1>Painel</h1>" in html and "Nenhum projeto ainda" in html and 'href="#novo-projeto"' in html
-    nav.entrar("bruno")
+    nav.entrar("carla")
     html = nav.get("/projetos").text
-    assert "Peça a um analista" in html and 'id="novo-projeto"' not in html
+    assert "Peça à área de negócio" in html and 'id="novo-projeto"' not in html
 
 
 def test_painel_mostra_graficos_custo_do_mes_e_cartoes_de_projeto(nav: Navegador, app):

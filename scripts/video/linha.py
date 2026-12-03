@@ -11,10 +11,16 @@ import json
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
-# Um trecho acelerado vira de 6 a 14 s de vídeo, com fator inteiro. Menos de 4 s reais fica em tempo real.
+# Um trecho acelerado mira 1/12 da espera, de cerca de 5 a 15 s de vídeo, com fator inteiro de no mínimo 2: uma espera de
+# menos de 12 s reais vira menos de 6 s. Menos de 4 s reais fica em tempo real.
 MINIMO_S = 4.0
 # A fala de cada cena começa este tanto depois do início da cena.
 ATRASO_FALA = 0.4
+
+
+def inicio_natural(frases: list[dict]) -> list[float]:
+    """Onde cada frase começa, em segundos desde o início da cena, quando nenhuma ação a atrasa."""
+    return [ATRASO_FALA + f["inicio"] for f in frases]
 
 
 @dataclass
@@ -42,11 +48,16 @@ class Nota:
 
 @dataclass
 class Marca:
-    """Uma cena: o id do roteiro e os instantes reais de início e fim."""
-
     id: str
     inicio: float
     fim: float = 0.0
+    inicio_das_frases: list[float] | None = None  # None: a cena foi interrompida antes do fim
+
+    @classmethod
+    def ler(cls, d: dict) -> Marca:
+        # A gravação 3 (2026-12-03) chama o campo de "falas" e grava [] na cena interrompida.
+        inicios = d["inicio_das_frases"] if "inicio_das_frases" in d else d.get("falas") or None
+        return cls(d["id"], d["inicio"], d["fim"], inicios)
 
 
 @dataclass
@@ -71,7 +82,7 @@ class Linha:
         d = json.loads(caminho.read_text(encoding="utf-8"))
         return cls(
             [Quadro(**q) for q in d["quadros"]],
-            [Marca(**c) for c in d["cenas"]],
+            [Marca.ler(c) for c in d["cenas"]],
             [Acelerado(**a) for a in d["acelerados"]],
             [Nota(**n) for n in d["notas"]],
         )

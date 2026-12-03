@@ -2,15 +2,20 @@
 
 from __future__ import annotations
 
-from pydantic import Field
+from typing import Annotated
+
+from pydantic import Field, field_validator, model_validator
 
 from estudio.domain.models import (
     DiagramaSequencia,
+    Id,
     Jornada,
     Modelo,
     Pergunta,
+    Prioridade,
     ProcessoBPMN,
     Requisito,
+    RNFSugerido,
     TermoGlossario,
     VeredictoImpacto,
     Workflow,
@@ -37,8 +42,51 @@ class SaidaJornadas(Modelo):
     jornadas: list[Jornada]
 
 
+def _sem_rnf_sugerido(perguntas: object) -> object:
+    if not isinstance(perguntas, list):
+        return perguntas
+    return [
+        {k: v for k, v in p.items() if k != "rnf_sugerido"} if isinstance(p, dict) else p for p in perguntas
+    ]
+
+
+class Ligacao(Modelo):
+    pergunta: Id
+    vigentes: list[Id] = Field(min_length=1)
+
+
 class SaidaPerguntas(Modelo):
     perguntas: list[Pergunta]
+    ligacoes: list[Ligacao] = Field(default_factory=list)
+
+    _tira_rnf_sugerido = field_validator("perguntas", mode="before")(_sem_rnf_sugerido)
+
+
+PRIORIDADES_SUGERIDAS = frozenset({Prioridade.SHOULD, Prioridade.COULD})
+
+
+class SaidaSugerirRNF(Modelo):
+    sugestoes: list[RNFSugerido] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _a_area_decide_o_obrigatorio(self) -> SaidaSugerirRNF:
+        for i, s in enumerate(self.sugestoes):
+            if s.prioridade not in PRIORIDADES_SUGERIDAS:
+                raise ValueError(
+                    f"sugestoes.{i}.prioridade: só should ou could, a área decide o que é obrigatório"
+                )
+        return self
+
+
+class SaidaMaterializarRNF(Modelo):
+    adotar: bool
+    rnf: RNFSugerido | None = None
+
+    @model_validator(mode="after")
+    def _rnf_quando_adota(self) -> SaidaMaterializarRNF:
+        if self.adotar and self.rnf is None:
+            raise ValueError("rnf é obrigatório quando adotar é true")
+        return self
 
 
 class SaidaGlossario(Modelo):
@@ -57,6 +105,35 @@ class SaidaIncorporacao(Modelo):
 class SaidaAvaliacaoImpacto(Modelo):
     veredictos: list[VeredictoImpacto] = Field(default_factory=list)
     novas_perguntas: list[Pergunta] = Field(default_factory=list)
+
+    _tira_rnf_sugerido = field_validator("novas_perguntas", mode="before")(_sem_rnf_sugerido)
+
+
+class SaidaEntrevistar(Modelo):
+    pergunta: str = Field(min_length=3, max_length=2000)
+    levantado: list[Annotated[str, Field(min_length=1, max_length=500)]] = Field(
+        default_factory=list, max_length=60
+    )
+    basta: bool = False
+    ilustrar: bool = False
+
+
+class SaidaIlustrar(Modelo):
+    legenda: str = Field(min_length=3, max_length=300)
+    processo: ProcessoBPMN | None = None
+    sequencia: DiagramaSequencia | None = None
+    workflow: Workflow | None = None
+    jornada: Jornada | None = None
+
+    @model_validator(mode="after")
+    def _um_so(self) -> SaidaIlustrar:
+        if sum(d is not None for d in (self.processo, self.sequencia, self.workflow, self.jornada)) != 1:
+            raise ValueError("preencha exatamente um entre processo, sequencia, workflow e jornada")
+        return self
+
+    @property
+    def diagrama(self) -> ProcessoBPMN | DiagramaSequencia | Workflow | Jornada:
+        return next(d for d in (self.processo, self.sequencia, self.workflow, self.jornada) if d is not None)
 
 
 class SaidaResolverFato(Modelo):

@@ -48,10 +48,11 @@ templates.env.globals.update(
     externo=apresentacao.externo,
     icone=lambda status: apresentacao.ICONES_PERGUNTA.get(status, ""),
     icone_de=apresentacao.icone_de,
-    ciclo_entrevista=apresentacao.CICLO_ENTREVISTA,
+    ciclo_entrevista=apresentacao.ciclo_entrevista,
     sprite=SPRITE,
     campo_csrf=CAMPO_CSRF,
     origem_custo=apresentacao.ORIGEM_CUSTO,
+    texto_envio=apresentacao.texto_envio,
 )
 templates.env.filters.update(
     milhar=apresentacao.milhar,
@@ -69,8 +70,20 @@ def estudio(request: Request) -> Estudio:
     return request.app.state.estudio
 
 
+_NAO_LIDO = object()
+
+
+def usuario_da_requisicao(request: Request) -> Usuario | None:
+    """Lido uma vez por requisição, com os papéis das regras de agora: a rota e a página veem os mesmos."""
+    usuario = getattr(request.state, "usuario", _NAO_LIDO)
+    if usuario is _NAO_LIDO:
+        usuario = usuario_da_sessao(request.session, request.app.state.autenticacao)
+        request.state.usuario = usuario
+    return usuario  # type: ignore[return-value]
+
+
 def usuario_atual(request: Request) -> Usuario:
-    usuario = usuario_da_sessao(request.session)
+    usuario = usuario_da_requisicao(request)
     if usuario is None:
         raise NaoAutenticado
     return usuario
@@ -115,7 +128,7 @@ def ir(url: str) -> RedirectResponse:
 def pagina(
     request: Request, nome: str, contexto: dict[str, Any] | None = None, status: int = 200
 ) -> HTMLResponse:
-    usuario = usuario_da_sessao(request.session)
+    usuario = usuario_da_requisicao(request)
     base = {
         "usuario": usuario,
         "llm": apresentacao.selo_llm(request.app.state.estudio.llm.info) if usuario else None,

@@ -1,6 +1,7 @@
 """Tarefas em segundo plano: reducer puro, armazém em JSON e executor sobre o LLM fake com latência."""
 
 import logging
+import queue
 import threading
 import time
 from datetime import UTC, datetime, timedelta
@@ -15,7 +16,10 @@ from estudio.domain.models import StatusEntrevista, StatusPergunta
 from estudio.llm.fake import LLMFake
 from estudio.servicos import Arquivo, Estudio
 from estudio.tarefas import (
+    FALHA_SEM_DESCRICAO,
     INTERROMPIDA,
+    NAO_ENFILEIRADA,
+    NAO_INICIADA,
     ArmazemTarefas,
     Cancelou,
     Concluiu,
@@ -26,11 +30,15 @@ from estudio.tarefas import (
     Executor,
     FalhaTarefa,
     Falhou,
+    FilaTurnos,
     Iniciou,
+    PedidoTurno,
     PediuCancelamento,
     Resultado,
+    SituacaoTurno,
     Tarefa,
     TarefaEmAndamento,
+    _Trabalhadores,
     aplicar,
 )
 
@@ -45,6 +53,7 @@ ETAPAS_ANALISE = [
     ("workflows", "Workflows"),
     ("jornadas", "Jornadas"),
     ("perguntas", "Perguntas"),
+    ("sugerir_rnf", "Sugestões de RNF"),
     ("glossario", "Glossário"),
     ("gravar", "Gravação"),
 ]
@@ -220,16 +229,21 @@ class LLMLento:
         return self.llm.gerar_json(tarefa, sistema, usuario, schema)
 
 
-def _montar(raiz: Path, llm, analista):
+def _montar(raiz: Path, llm, ana):
     """Estúdio com a amostra A carregada: entrevista em `transcricoes_carregadas`."""
     estudio = Estudio(
-        raiz, llm, renderizar_falso, Conectores([], RastreadorFake(), WikiFake()), relogio=lambda: T0
+        raiz,
+        llm,
+        renderizar_falso,
+        Conectores([], RastreadorFake(), WikiFake()),
+        dominio="bancario",
+        relogio=lambda: T0,
     )
     projeto = estudio.criar_projeto(
-        analista, nome="Crédito PJ", descricao="Capital de giro.", segmento="PJ", produtos=["capital de giro"]
+        ana, nome="Crédito PJ", descricao="Capital de giro.", segmento="PJ", produtos=["capital de giro"]
     )
     ent = estudio.criar_entrevista(
-        analista,
+        ana,
         projeto.id,
         titulo="Renovação de capital de giro",
         area="Crédito PJ",
@@ -239,9 +253,7 @@ def _montar(raiz: Path, llm, analista):
         data="2026-11-20",
     )
     nome = "a-capital-giro-pj.txt"
-    estudio.carregar_transcricoes(
-        analista, projeto.id, ent.id, [Arquivo(nome, (SAMPLES / nome).read_bytes())]
-    )
+    estudio.carregar_transcricoes(ana, projeto.id, ent.id, [Arquivo(nome, (SAMPLES / nome).read_bytes())])
     return estudio, projeto, ent
 
 
@@ -261,15 +273,15 @@ def executor(tmp_path):
 
 
 @pytest.fixture
-def lento(tmp_path, analista):
+def lento(tmp_path, ana):
     llm = LLMLento(LLMFake(), 0.02, pausar_em="sequencias")
-    yield llm, *_montar(tmp_path / "estudio", llm, analista)
+    yield llm, *_montar(tmp_path / "estudio", llm, ana)
     llm.liberar.set()
 
 
-def _submeter_analise(executor, estudio, analista, projeto, ent) -> Tarefa:
+def _submeter_analise(executor, estudio, ana, projeto, ent) -> Tarefa:
     def trabalho() -> Resultado:
-        analise = estudio.analisar_entrevista(analista, projeto.id, ent.id)
+        analise = estudio.analisar_entrevista(ana, projeto.id, ent.id)
         return Resultado(
             f"{ent.id} analisada",
             link=f"/projetos/{projeto.id}/entrevistas/{ent.id}",
@@ -279,7 +291,7 @@ def _submeter_analise(executor, estudio, analista, projeto, ent) -> Tarefa:
     return executor.submeter(
         tipo="analise",
         titulo=f"Análise de {ent.id}",
-        usuario=analista.login,
+        usuario=ana.login,
         projeto_id=projeto.id,
         entrevista_id=ent.id,
         etapas=ETAPAS_ANALISE,
@@ -287,23 +299,23 @@ def _submeter_analise(executor, estudio, analista, projeto, ent) -> Tarefa:
     )
 
 
-def test_analise_em_segundo_plano_mostra_progresso_e_persiste(executor, lento, analista, tmp_path):
+def test_analise_em_segundo_plano_mostra_progresso_e_persiste(executor, lento, ana, tmp_path):
     llm, estudio, projeto, ent = lento
-    tarefa = _submeter_analise(executor, estudio, analista, projeto, ent)
+    tarefa = _submeter_analise(executor, estudio, ana, projeto, ent)
     assert tarefa.estado is EstadoTarefa.NA_FILA and executor.ativa(projeto.id).id == tarefa.id
 
     assert llm.chegou.wait(2)
     meio = executor.obter(tarefa.id)
     assert meio.estado is EstadoTarefa.RODANDO and meio.etapa_atual.chave == "sequencias"
-    assert 0 < meio.fracao < 1 and meio.fracao == 2 / 8
-    assert _estados(meio) == [F, F, R, P, P, P, P, P]
+    assert 0 < meio.fracao < 1 and meio.fracao == 2 / 9
+    assert _estados(meio) == [F, F, R, P, P, P, P, P, P]
     assert [t.id for t in executor.ativas_de("ana")] == [tarefa.id]
     llm.liberar.set()
 
     fim = executor.aguardar(tarefa.id, timeout=5)
     assert fim.estado is EstadoTarefa.CONCLUIDA, fim.falha
     assert set(_estados(fim)) <= {F, S} and fim.fracao == 1
-    assert [e.chamadas for e in fim.etapas] == [1] * 8
+    assert [e.chamadas for e in fim.etapas] == [1] * 9
     assert fim.resultado["requisitos"] >= 10 and fim.link == f"/projetos/{projeto.id}/entrevistas/{ent.id}"
     assert estudio.workspace(projeto.id).ler_entrevista(ent.id).status is StatusEntrevista.ANALISADA
     assert executor.ativa(projeto.id) is None and executor.ativas_de("ana") == []
@@ -359,11 +371,11 @@ def test_uma_tarefa_ativa_por_projeto(executor):
     )
 
 
-def test_cancelar_no_meio_da_analise_nao_muda_o_workspace(executor, lento, analista):
+def test_cancelar_no_meio_da_analise_nao_muda_o_workspace(executor, lento, ana):
     llm, estudio, projeto, ent = lento
     ws = estudio.workspace(projeto.id)
     head = ws.head()
-    tarefa = _submeter_analise(executor, estudio, analista, projeto, ent)
+    tarefa = _submeter_analise(executor, estudio, ana, projeto, ent)
     assert llm.chegou.wait(2)
 
     with pytest.raises(PermissionError, match="Só quem iniciou a tarefa"):
@@ -373,7 +385,7 @@ def test_cancelar_no_meio_da_analise_nao_muda_o_workspace(executor, lento, anali
     llm.liberar.set()
 
     fim = executor.aguardar(tarefa.id, timeout=5)
-    assert fim.estado is EstadoTarefa.CANCELADA and _estados(fim) == [F, F, F, P, P, P, P, P]
+    assert fim.estado is EstadoTarefa.CANCELADA and _estados(fim) == [F, F, F, P, P, P, P, P, P]
     assert llm.llm.chamadas == ["requisitos", "processos", "sequencias"]
     assert ws.head() == head
     assert ws.ler_entrevista(ent.id).status is StatusEntrevista.TRANSCRICOES_CARREGADAS
@@ -406,6 +418,86 @@ def test_cancelar_na_fila_por_admin_e_recusar_nao_cancelavel(tmp_path):
         ex.obter("f" * 32)
 
 
+def test_desligar_nao_comeca_a_tarefa_que_esperava_na_fila(tmp_path):
+    ex = Executor(ArmazemTarefas(tmp_path), trabalhadores=1, relogio=lambda: T0, descrever=_descrever)
+    liberar, rodou = threading.Event(), []
+    ocupada = _submeter(ex, projeto_id=None, trabalho=_esperando(liberar))
+    na_fila = _submeter(ex, projeto_id=None, trabalho=lambda: rodou.append(1) or Resultado("rodou"))
+    desligar = threading.Thread(target=ex.encerrar, kwargs={"timeout": 5})
+    desligar.start()
+    try:
+        parada = ex.aguardar(na_fila.id, 2)
+    finally:
+        liberar.set()
+        desligar.join(5)
+    assert parada.estado is EstadoTarefa.FALHOU and parada.falha == NAO_INICIADA
+    assert ex.obter(ocupada.id).estado is EstadoTarefa.CONCLUIDA
+    assert rodou == [] and not desligar.is_alive()
+
+
+def test_tarefa_submetida_depois_de_encerrar_falha_sem_rodar_ate_iniciar(tmp_path):
+    ex = Executor(ArmazemTarefas(tmp_path), trabalhadores=1, relogio=lambda: T0, descrever=_descrever)
+    ex.iniciar()
+    ex.encerrar(timeout=2)
+    rodou = []
+    recusada = _submeter(ex, projeto_id="credito-pj", trabalho=lambda: rodou.append(1) or Resultado("rodou"))
+    assert recusada.estado is EstadoTarefa.FALHOU and recusada.falha == NAO_INICIADA
+    assert ex.obter(recusada.id) == recusada and ex.ativa("credito-pj") is None
+    assert not any(t.is_alive() for t in ex._trabalhadores.threads)
+    ex.iniciar()
+    assert ex.aguardar(_submeter(ex, projeto_id="credito-pj").id, 2).estado is EstadoTarefa.CONCLUIDA
+    assert rodou == []
+    ex.encerrar(timeout=2)
+
+
+def test_tarefa_submetida_enquanto_o_executor_encerra_nao_roda(tmp_path):
+    ex = Executor(ArmazemTarefas(tmp_path), trabalhadores=1, relogio=lambda: T0, descrever=_descrever)
+    ex.iniciar()
+    rodou, submetida = [], {}
+    parar = ex._trabalhadores.parar
+
+    def submeter() -> None:
+        submetida["t"] = _submeter(ex, projeto_id=None, trabalho=lambda: rodou.append(1) or Resultado("rodou"))
+
+    def parar_com_submissao_no_meio(*a):
+        submetida["fio"] = threading.Thread(target=submeter)
+        submetida["fio"].start()
+        submetida["fio"].join(0.5)
+        return parar(*a)
+
+    ex._trabalhadores.parar = parar_com_submissao_no_meio
+    ex.encerrar(timeout=2)
+    submetida["fio"].join(5)
+    assert ex.aguardar(submetida["t"].id, 2).falha == NAO_INICIADA and rodou == []
+
+
+def test_item_posto_enquanto_a_leva_para_entra_antes_do_fim(monkeypatch):
+    feitos = []
+
+    def trabalhar(fila: queue.Queue) -> None:
+        while (item := fila.get()) is not None:
+            feitos.append(item)
+
+    leva = _Trabalhadores("estudio-teste", 1, trabalhar)
+    leva.iniciar()
+    put, parada = queue.Queue.put, {}
+
+    def put_com_parada_no_meio(self, item, *a, **kw):
+        if item == "alvo" and "fio" not in parada:
+            parada["fio"] = threading.Thread(target=lambda: parada.setdefault("threads", leva.parar()))
+            parada["fio"].start()
+            parada["fio"].join(0.5)
+        return put(self, item, *a, **kw)
+
+    monkeypatch.setattr(queue.Queue, "put", put_com_parada_no_meio)
+    assert leva.por("alvo")
+    parada["fio"].join(5)
+    monkeypatch.undo()
+    for thread in parada["threads"]:
+        thread.join(5)
+    assert feitos == ["alvo"]
+
+
 def test_trabalho_que_falha_termina_falhou_e_o_worker_segue(tmp_path, caplog):
     ex = Executor(ArmazemTarefas(tmp_path), trabalhadores=1, relogio=lambda: T0, descrever=_descrever)
 
@@ -419,10 +511,36 @@ def test_trabalho_que_falha_termina_falhou_e_o_worker_segue(tmp_path, caplog):
         )
     assert falhou.estado is EstadoTarefa.FALHOU
     assert falhou.falha == FalhaTarefa(status=422, titulo="Não deu certo", detalhe="a transcrição está vazia")
-    assert _estados(falhou) == [X, P, P, P, P, P, P, P]
+    assert _estados(falhou) == [X, P, P, P, P, P, P, P, P]
     assert any(r.exc_info and r.exc_info[0] is ValueError for r in caplog.records)
 
     assert ex.aguardar(_submeter(ex, projeto_id="credito-pj").id, 2).estado is EstadoTarefa.CONCLUIDA
+    ex.encerrar(timeout=2)
+
+
+def test_trabalho_interrompido_fora_de_exception_falha_e_o_worker_segue(tmp_path, monkeypatch, caplog):
+    mortes: list[threading.ExceptHookArgs] = []
+    monkeypatch.setattr(threading, "excepthook", mortes.append)
+    ex = Executor(ArmazemTarefas(tmp_path), trabalhadores=1, relogio=lambda: T0, descrever=_descrever)
+    liberar = threading.Event()
+
+    def sai() -> Resultado:
+        liberar.wait(5)
+        raise SystemExit("processo saindo")
+
+    with caplog.at_level(logging.ERROR, logger="estudio.tarefas"):
+        interrompida = _submeter(ex, projeto_id="credito-pj", trabalho=sai)
+        seguinte = _submeter(ex, projeto_id="debito-pf")
+        (trabalhador,) = ex._trabalhadores.threads
+        liberar.set()
+        falhou = ex.aguardar(interrompida.id, 2)
+        assert ex.aguardar(seguinte.id, 2).estado is EstadoTarefa.CONCLUIDA
+    assert falhou.estado is EstadoTarefa.FALHOU
+    assert falhou.falha == FalhaTarefa(status=500, titulo="Não deu certo", detalhe="processo saindo")
+    assert ex.ativa("credito-pj") is None
+    assert ex._trabalhadores.threads == [trabalhador] and trabalhador.is_alive()
+    assert mortes == []
+    assert any(r.exc_info and r.exc_info[0] is SystemExit for r in caplog.records)
     ex.encerrar(timeout=2)
 
 
@@ -456,17 +574,17 @@ def test_reinicio_marca_tarefa_ativa_como_interrompida(tmp_path):
 # ---------- ganchos nos casos de uso ----------
 
 
-def test_casos_de_uso_avisam_as_etapas_e_cancelar_antes_de_gravar_nao_grava(tmp_path, analista):
+def test_casos_de_uso_avisam_as_etapas_e_cancelar_antes_de_gravar_nao_grava(tmp_path, ana):
     llm = LLMFake()
-    estudio, projeto, ent = _montar(tmp_path, llm, analista)
+    estudio, projeto, ent = _montar(tmp_path, llm, ana)
     ws = estudio.workspace(projeto.id)
 
     vistas: list[str] = []
     with progresso.ouvindo(vistas.append):
-        estudio.analisar_entrevista(analista, projeto.id, ent.id)
+        estudio.analisar_entrevista(ana, projeto.id, ent.id)
     assert vistas == [chave for chave, _ in ETAPAS_ANALISE]
 
-    rodada = estudio.iniciar_questionamento(analista, projeto.id, ent.id)
+    rodada = estudio.iniciar_questionamento(ana, projeto.id, ent.id)
     head = ws.head()
 
     def cancelar_ao_gravar(etapa: str) -> None:
@@ -476,7 +594,167 @@ def test_casos_de_uso_avisam_as_etapas_e_cancelar_antes_de_gravar_nao_grava(tmp_
 
     vistas.clear()
     with progresso.ouvindo(cancelar_ao_gravar), pytest.raises(progresso.Cancelada):
-        estudio.responder_perguntas(analista, projeto.id, ent.id, {p.id: "sim" for p in rodada.perguntas})
+        estudio.responder_perguntas(ana, projeto.id, ent.id, {p.id: "sim" for p in rodada.perguntas})
     assert "incorporar_resposta" in vistas and vistas[-1] == "gravar"
     assert ws.head() == head
     assert all(ws.ler_pergunta(p.id).status is StatusPergunta.ABERTA for p in rodada.perguntas)
+
+
+def _descrever_que_quebra(e: BaseException) -> FalhaTarefa:
+    raise RuntimeError("descrição quebrada")
+
+
+def _descrever_que_sai(e: BaseException) -> FalhaTarefa:
+    raise SystemExit("descrição saindo")
+
+
+def _cancela_sem_pedido() -> Resultado:
+    raise progresso.Cancelada("gravar")
+
+
+@pytest.mark.parametrize(
+    ("trabalho", "descrever"),
+    [
+        (lambda: None, _descrever),
+        (lambda: Resultado("pronto", dados=None), _descrever),
+        (_cancela_sem_pedido, _descrever),
+        (lambda: (_ for _ in ()).throw(ValueError("x")), _descrever_que_quebra),
+        (lambda: (_ for _ in ()).throw(ValueError("x")), _descrever_que_sai),
+    ],
+    ids=[
+        "resultado_invalido",
+        "dados_invalidos",
+        "cancelada_sem_pedido",
+        "descricao_que_quebra",
+        "descricao_que_sai",
+    ],
+)
+def test_executor_nao_perde_o_trabalhador_por_falha_fora_do_trabalho(
+    tmp_path, monkeypatch, trabalho, descrever
+):
+    mortes: list[threading.ExceptHookArgs] = []
+    monkeypatch.setattr(threading, "excepthook", mortes.append)
+    ex = Executor(ArmazemTarefas(tmp_path), trabalhadores=1, relogio=lambda: T0, descrever=descrever)
+    ruim = _submeter(ex, projeto_id="credito-pj", trabalho=trabalho)
+    seguinte = _submeter(ex, projeto_id="debito-pf")
+    assert ex.aguardar(seguinte.id, 2).estado is EstadoTarefa.CONCLUIDA
+    assert ex.aguardar(ruim.id, 2).estado is EstadoTarefa.FALHOU
+    assert ex.ativa("credito-pj") is None
+    assert mortes == []
+    ex.encerrar(timeout=2)
+
+
+@pytest.mark.parametrize("descrever", [_descrever_que_quebra, _descrever_que_sai], ids=["quebra", "sai"])
+def test_fila_de_turnos_nao_perde_o_trabalhador_quando_a_descricao_da_falha_quebra(monkeypatch, descrever):
+    mortes: list[threading.ExceptHookArgs] = []
+    monkeypatch.setattr(threading, "excepthook", mortes.append)
+    fila = FilaTurnos(trabalhadores=1, descrever=descrever)
+
+    def falha() -> None:
+        raise ValueError("x")
+
+    assert fila.submeter("p/ENT-0001", falha, pedido=PedidoTurno.RESPOSTA, versao="1")
+    assert fila.aguardar("p/ENT-0001", 2).situacao is SituacaoTurno.FALHOU
+    assert fila.submeter("p/ENT-0002", lambda: None, pedido=PedidoTurno.RESPOSTA, versao="1")
+    assert fila.aguardar("p/ENT-0002", 2).situacao is SituacaoTurno.CONCLUIDO
+    assert mortes == []
+    fila.encerrar(timeout=2)
+
+
+def test_leva_que_nao_sobe_inteira_nao_fica_pela_metade_e_sobe_no_proximo_pedido(monkeypatch):
+    feitos: list[object] = []
+
+    def trabalhar(fila: queue.Queue) -> None:
+        while (item := fila.get()) is not None:
+            feitos.append(item)
+
+    leva = _Trabalhadores("estudio-teste", 2, trabalhar)
+    comecar, chamadas = leva._comecar, []
+
+    def comecar_que_falha_na_segunda(nome, fila):
+        chamadas.append(nome)
+        if len(chamadas) == 2:
+            raise RuntimeError("can't start new thread")
+        return comecar(nome, fila)
+
+    monkeypatch.setattr(leva, "_comecar", comecar_que_falha_na_segunda)
+    with pytest.raises(RuntimeError):
+        leva.iniciar()
+    primeira = [t for t in threading.enumerate() if t.name == "estudio-teste-0"]
+    for thread in primeira:
+        thread.join(2)
+    assert not any(t.is_alive() for t in primeira)
+    assert leva.por("item")
+    for _ in range(200):
+        if feitos:
+            break
+        time.sleep(0.01)
+    assert feitos == ["item"]
+    assert len(leva.threads) == 2 and all(t.is_alive() for t in leva.threads)
+    for thread in leva.parar():
+        thread.join(2)
+
+
+def test_tarefa_que_nao_entra_na_fila_falha_e_libera_o_projeto(tmp_path, monkeypatch):
+    ex = Executor(ArmazemTarefas(tmp_path), trabalhadores=1, relogio=lambda: T0, descrever=_descrever)
+
+    def por_que_levanta(item):
+        raise RuntimeError("can't start new thread")
+
+    monkeypatch.setattr(ex._trabalhadores, "por", por_que_levanta)
+    with pytest.raises(RuntimeError):
+        _submeter(ex, projeto_id="credito-pj")
+    monkeypatch.undo()
+    assert ex.ativa("credito-pj") is None
+    (recusada,) = ex._tarefas.values()
+    assert recusada.estado is EstadoTarefa.FALHOU and recusada.falha == NAO_ENFILEIRADA
+    assert ex.aguardar(_submeter(ex, projeto_id="credito-pj").id, 2).estado is EstadoTarefa.CONCLUIDA
+    ex.encerrar(timeout=2)
+
+
+def test_cancelada_sem_pedido_falha_com_a_descricao_do_erro(tmp_path):
+    ex = Executor(ArmazemTarefas(tmp_path), trabalhadores=1, relogio=lambda: T0, descrever=_descrever)
+    falhou = ex.aguardar(_submeter(ex, projeto_id="credito-pj", trabalho=_cancela_sem_pedido).id, 2)
+    assert falhou.estado is EstadoTarefa.FALHOU
+    assert falhou.falha == FalhaTarefa(status=500, titulo="Não deu certo", detalhe="gravar")
+    ex.encerrar(timeout=2)
+
+
+def test_fila_de_turnos_segue_quando_gravar_o_fim_do_turno_falha(monkeypatch):
+    mortes: list[threading.ExceptHookArgs] = []
+    monkeypatch.setattr(threading, "excepthook", mortes.append)
+    fila = FilaTurnos(trabalhadores=1, descrever=_descrever)
+    mudar, falhas = fila._mudar, []
+
+    def mudar_que_falha_uma_vez(chave, estado):
+        if estado.situacao is SituacaoTurno.CONCLUIDO and not falhas:
+            falhas.append(chave)
+            raise RuntimeError("estado não gravado")
+        mudar(chave, estado)
+
+    monkeypatch.setattr(fila, "_mudar", mudar_que_falha_uma_vez)
+    assert fila.submeter("p/ENT-0001", lambda: None, pedido=PedidoTurno.RESPOSTA, versao="1")
+    primeiro = fila.aguardar("p/ENT-0001", 2)
+    assert primeiro.situacao is SituacaoTurno.FALHOU and primeiro.falha == FALHA_SEM_DESCRICAO
+    assert fila.submeter("p/ENT-0002", lambda: None, pedido=PedidoTurno.RESPOSTA, versao="1")
+    assert fila.aguardar("p/ENT-0002", 2).situacao is SituacaoTurno.CONCLUIDO
+    assert mortes == []
+    fila.encerrar(timeout=2)
+
+
+def test_leva_cuja_thread_sobe_e_depois_falha_nao_deixa_thread_presa(monkeypatch):
+    leva = _Trabalhadores("estudio-orfa", 2, lambda fila: [None for _ in iter(fila.get, None)])
+    comecar, subiu = leva._comecar, []
+
+    def segunda_sobe_e_falha(nome, fila):
+        subiu.append(comecar(nome, fila))
+        if len(subiu) == 2:
+            raise RuntimeError("falhou depois de subir")
+        return subiu[-1]
+
+    monkeypatch.setattr(leva, "_comecar", segunda_sobe_e_falha)
+    with pytest.raises(RuntimeError):
+        leva.iniciar()
+    for thread in subiu:
+        thread.join(2)
+    assert len(subiu) == 2 and not any(t.is_alive() for t in subiu)

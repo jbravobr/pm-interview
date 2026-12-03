@@ -1,9 +1,10 @@
 """Monta o vídeo do tour: quadros da gravação, narração por cena, legenda pt-BR e capítulos.
 
 Lê a linha do tempo do gravar.py e a narração do narrar.py. Os trechos acelerados encolhem pelo `Relogio` da
-linha.py e ganham o rótulo "acelerado Nx". Cada cena ganha o título no começo, e a fala de cada cena entra no
-instante real em que a cena começou na gravação, sem invadir a cena seguinte. As cenas do celular entram numa
-moldura de aparelho, no centro do quadro.
+linha.py e ganham o rótulo "acelerado Nx". Cada cena ganha o título no começo. Cada frase da narração entra no
+instante da ação que ela descreve, que o linha.json guarda; numa cena interrompida, as frases seguem o tempo da
+própria narração. Se a fala passa do fim da cena, o montar avisa. As cenas do celular entram numa moldura de
+aparelho, no centro do quadro.
 
 Uso:
     uv run --no-project --with numpy --with pillow --with pyyaml python scripts/video/montar.py
@@ -17,10 +18,12 @@ from __future__ import annotations
 
 import argparse
 import json
+import struct
 import subprocess
 import sys
 import textwrap
 import wave
+from collections.abc import Iterator
 from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
@@ -30,7 +33,7 @@ import yaml
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 sys.path.insert(0, str(Path(__file__).parent))
-from linha import ATRASO_FALA, Linha, Relogio
+from linha import Linha, Relogio, inicio_natural
 
 RAIZ = Path(__file__).resolve().parents[2]
 ROTEIRO = Path(__file__).with_name("roteiro.yaml")
@@ -39,6 +42,8 @@ NOME = "estudio-de-requisitos-tour"
 FONTES = Path("C:/Windows/Fonts")
 ANTES_S, DEPOIS_S = 0.6, 1.2  # respiro antes da primeira cena e depois da última
 TITULO_S = 3.4
+LINHA = 42  # caracteres por linha de legenda, até duas linhas
+CURTA = 16  # legenda com menos caracteres que isto some antes de dar tempo de ler
 
 
 @dataclass(frozen=True)
@@ -162,27 +167,37 @@ def tempo_curto(s: float) -> str:
     return f"{s // 60:02d}:{s % 60:02d}"
 
 
-def pedacos(frase: str, limite: int = 84) -> list[str]:
-    """Legenda de no máximo duas linhas de 42 caracteres; frase maior vira mais de uma legenda, cortada em vírgula
-    ou dois-pontos quando dá."""
-    if len(frase) <= limite:
-        return [frase]
-    partes, atual = [], ""
-    for trecho in frase.replace(": ", ":| ").replace(", ", ",| ").replace("; ", ";| ").split("| "):
-        if atual and len(atual) + 1 + len(trecho) > limite:
-            partes.append(atual)
-            atual = trecho
-        else:
-            atual = f"{atual} {trecho}".strip()
-    partes.append(atual)
-    saida = []
-    for p in partes:
-        saida += textwrap.wrap(p, limite) if len(p) > limite else [p]
-    return saida
+def cabe(texto: str) -> bool:
+    return len(textwrap.wrap(texto, LINHA)) <= 2
+
+
+def pedacos(frase: str) -> list[str]:
+    """Corta a frase em legendas de no máximo duas linhas. Na ordem, o corte evita legenda curta, prefere cortar
+    depois de vírgula, ponto e vírgula ou dois-pontos, usa menos legendas e deixa as legendas de tamanho parecido."""
+    palavras = frase.split()
+    n = len(palavras)
+    melhor: dict[int, tuple[tuple[int, int, int, int], list[str]]] = {n: ((0, 0, 0, 0), [])}
+    for i in range(n - 1, -1, -1):
+        opcoes = []
+        for j in range(i + 1, n + 1):
+            texto = " ".join(palavras[i:j])
+            if j > i + 1 and not cabe(texto):
+                break
+            (curtas, fora, total, quadrados), resto = melhor[j]
+            sem_pontuacao = j < n and texto[-1] not in ",;:"
+            custo = (
+                curtas + (len(texto) < CURTA),
+                fora + sem_pontuacao,
+                total + 1,
+                quadrados + len(texto) ** 2,
+            )
+            opcoes.append((custo, [texto, *resto]))
+        melhor[i] = min(opcoes, key=lambda o: o[0])
+    return melhor[0][1]
 
 
 def legenda(texto: str) -> str:
-    return "\n".join(textwrap.wrap(texto, 42)) if len(texto) > 42 else texto
+    return "\n".join(textwrap.wrap(texto, LINHA))
 
 
 def montar(gravacao: Path, narr_dir: Path, saida: Path, docs: Path) -> int:
@@ -191,6 +206,7 @@ def montar(gravacao: Path, narr_dir: Path, saida: Path, docs: Path) -> int:
         c["id"]: c for c in json.loads((narr_dir / "narracao.json").read_text(encoding="utf-8"))["cenas"]
     }
     linha = Linha.ler(gravacao / "linha.json")
+    custo = json.loads((gravacao / "custo.json").read_text(encoding="utf-8"))["custo_usd"]
     if not linha.cenas or not linha.quadros:
         raise SystemExit("linha.json sem cenas ou sem quadros")
     origem = linha.cenas[0].inicio - ANTES_S
@@ -205,9 +221,12 @@ def montar(gravacao: Path, narr_dir: Path, saida: Path, docs: Path) -> int:
         inicio = rel.saida(c.inicio)
         fim = rel.saida(linha.cenas[k + 1].inicio) if k + 1 < len(linha.cenas) else fim_video
         n = narracao[c.id]
+        relativos = inicio_natural(n["frases"]) if c.inicio_das_frases is None else c.inicio_das_frases
+        frases = [round(inicio + t, 3) for t in relativos]
+        ultima = n["frases"][-1]
         cenas.append({"id": c.id, "titulo": n["titulo"], "inicio": round(inicio, 3), "fim": round(fim, 3),
-                      "fala_inicio": round(inicio + ATRASO_FALA, 3),
-                      "fala_fim": round(inicio + ATRASO_FALA + n["duracao"], 3),
+                      "inicio_das_frases": frases, "fala_inicio": frases[0],
+                      "fala_fim": round(frases[-1] + ultima["fim"] - ultima["inicio"], 3),
                       "texto": " ".join(f["texto"] for f in n["frases"])})  # fmt: skip
     sobreposicoes = [
         Sobreposicao(c["inicio"], c["inicio"] + TITULO_S, "titulo", f"{k + 1} · {c['titulo']}")
@@ -270,17 +289,18 @@ def montar(gravacao: Path, narr_dir: Path, saida: Path, docs: Path) -> int:
         f.write(f"file '{trechos[-1][0].resolve().as_posix()}'\n")
     print(f"Quadros: {len(trechos)} trechos, {len(feitos)} compostos, vídeo de {fim_video / 60:.1f} min")
 
-    # narração: cada cena no seu início, sem invadir a seguinte
     taxa = 22050
     audio = np.zeros(int((fim_video + 1) * taxa), dtype=np.int16)
-    for k, c in enumerate(cenas):
+    for c in cenas:
         with wave.open(str(narr_dir / narracao[c["id"]]["arquivo"]), "rb") as w:
             taxa = w.getframerate()
             pcm = np.frombuffer(w.readframes(w.getnframes()), np.int16)
-        inicio = int(c["fala_inicio"] * taxa)
         if c["fala_fim"] > c["fim"] + 0.05:
             print(f"AVISO: a fala de {c['id']} passa {c['fala_fim'] - c['fim']:.1f} s do fim da cena")
-        audio[inicio : inicio + len(pcm)] = pcm[: len(audio) - inicio]
+        for frase, t in zip(narracao[c["id"]]["frases"], c["inicio_das_frases"], strict=True):
+            trecho = pcm[int(frase["inicio"] * taxa) : int(frase["fim"] * taxa)]
+            inicio = int(t * taxa)
+            audio[inicio : inicio + len(trecho)] = trecho[: max(0, len(audio) - inicio)]
     trilha = saida / "narracao.wav"
     with wave.open(str(trilha), "wb") as w:
         w.setnchannels(1)
@@ -291,10 +311,9 @@ def montar(gravacao: Path, narr_dir: Path, saida: Path, docs: Path) -> int:
     # legenda
     srt, n = [], 0
     for c in cenas:
-        for frase in narracao[c["id"]]["frases"]:
+        for frase, t0 in zip(narracao[c["id"]]["frases"], c["inicio_das_frases"], strict=True):
             partes = pedacos(frase["texto"])
             total = sum(len(p) for p in partes)
-            t0 = c["fala_inicio"] + frase["inicio"]
             duracao = frase["fim"] - frase["inicio"]
             for p in partes:
                 t1 = t0 + duracao * len(p) / total
@@ -329,9 +348,11 @@ def montar(gravacao: Path, narr_dir: Path, saida: Path, docs: Path) -> int:
            "-i", str(capitulos), "-map", "0:v", "-map", "1:a", "-map", "2:s", "-map_metadata", "3",
            "-map_chapters", "3", "-c:v", "copy", "-c:a", "aac", "-b:a", "160k", "-ar", "48000",
            "-c:s", "mov_text", "-metadata:s:a:0", "language=por", "-metadata:s:s:0", "language=por",
-           "-metadata:s:s:0", "title=Português (Brasil)", "-t", f"{fim_video:.3f}", "-movflags", "+faststart", str(final)])  # fmt: skip
+           "-metadata:s:s:0", "title=Português (Brasil)", "-metadata:s:s:0", "handler_name=Português (Brasil)",
+           "-t", f"{fim_video:.3f}", "-movflags", "+faststart", str(final)])  # fmt: skip
+    desligar_legenda(final)
     (docs / f"{NOME}.srt").write_text(arquivo_srt.read_text(encoding="utf-8"), encoding="utf-8")
-    readme(docs, cenas, fim_video, roteiro["voz"])
+    readme(docs, cenas, fim_video, roteiro["voz"], custo)
     print(f"Vídeo: {final} ({fim_video / 60:.1f} min, {len(cenas)} capítulos)")
     return 0
 
@@ -340,14 +361,47 @@ def rodar(cmd: list[str]) -> None:
     subprocess.run(cmd, check=True)
 
 
-def readme(docs: Path, cenas: list[dict], duracao: float, voz: str) -> None:
+def caixas(dados: bytes, inicio: int, fim: int) -> Iterator[tuple[bytes, int, int]]:
+    while inicio < fim:
+        tamanho, tipo = struct.unpack(">I4s", dados[inicio : inicio + 8])
+        yield tipo, inicio, inicio + tamanho
+        inicio += tamanho
+
+
+def desligar_legenda(mp4: Path) -> None:
+    """Limpa o bit "habilitada" do tkhd da faixa de legenda. O muxer MP4 do ffmpeg liga a primeira faixa de cada
+    tipo quando nenhuma é padrão, e `-disposition:s:0 0` não desliga a legenda."""
+    with mp4.open("r+b") as f:
+        inicio = 0
+        while True:
+            f.seek(inicio)
+            tamanho, tipo = struct.unpack(">I4s", f.read(8))
+            if tipo == b"moov":
+                break
+            inicio += tamanho
+        f.seek(inicio)
+        moov = f.read(tamanho)
+        for tipo, a, b in caixas(moov, 8, len(moov)):
+            if tipo != b"trak":
+                continue
+            trak = {t: (x, y) for t, x, y in caixas(moov, a + 8, b)}
+            mdia = {t: x for t, x, _ in caixas(moov, trak[b"mdia"][0] + 8, trak[b"mdia"][1])}
+            if moov[mdia[b"hdlr"] + 16 : mdia[b"hdlr"] + 20] == b"sbtl":
+                bandeiras = trak[b"tkhd"][0] + 11
+                f.seek(inicio + bandeiras)
+                f.write(bytes([moov[bandeiras] & 0xFE]))
+
+
+def readme(docs: Path, cenas: list[dict], duracao: float, voz: str, custo: float) -> None:
+    usd = f"{custo:.2f}".replace(".", ",")
     linhas = [
         "# Vídeo do tour do Estúdio de Requisitos",
         "",
         (
-            f"O arquivo [`{NOME}.mp4`]({NOME}.mp4) mostra um percurso pela aplicação real, do login à "
-            "publicação, com narração em português do Brasil. A análise, as rodadas de respostas e a "
-            "alteração de uma resposta chamam o Claude Opus durante a gravação. As esperas longas aparecem "
+            f"O arquivo [`{NOME}.mp4`]({NOME}.mp4) mostra um percurso pela aplicação real, com narração em "
+            "português do Brasil. O percurso vai do login ao aceite da entrevista e segue para um novo ciclo "
+            "por chat, que revisa um requisito aceito. A análise, as rodadas de respostas, a alteração de uma "
+            "resposta, o aceite e o chat chamam o Claude Opus durante a gravação. As esperas longas aparecem "
             'aceleradas. O rótulo "acelerado Nx" na tela indica o fator N.'
         ),
         "",
@@ -382,9 +436,9 @@ def readme(docs: Path, cenas: list[dict], duracao: float, voz: str) -> None:
         "O roteiro, com o texto de cada cena, está em `scripts/video/roteiro.yaml`.",
         "",
         (
-            "A gravação usa o LLM padrão da máquina, o Claude Code, e custa de US$ 3 a 6. Ela também "
-            "substitui as imagens e o `INDICE.md` de `docs/manual/img/`. Para gravar, rode na raiz do "
-            "repositório:"
+            "A gravação usa o LLM padrão da máquina, o Claude Code. A desta versão custou "
+            f"US$ {usd}, somado das auditorias da gravação. Para gravar, rode na "
+            "raiz do repositório:"
         ),
         "",
         "```",
@@ -400,11 +454,14 @@ def readme(docs: Path, cenas: list[dict], duracao: float, voz: str) -> None:
         "",
         "1. `narrar.py` gera a narração de cada cena com o Piper.",
         "2. `asr.py` confere a narração de cada cena por reconhecimento de fala, com o faster-whisper.",
-        "3. `gravar.py` grava o percurso no Edge e as imagens do manual.",
+        "3. `gravar.py` grava o percurso no Edge.",
         "4. `montar.py` monta o vídeo, a legenda e os capítulos.",
         "5. `asr.py` confere a fala do vídeo final, cena a cena.",
         "",
-        "Cada passo também roda sozinho. O cabeçalho de cada script explica a entrada e a saída.",
+        (
+            "Cada passo também roda sozinho. O cabeçalho de cada script explica a entrada e a saída. As "
+            "imagens do manual saem de outro script, o `scripts/capturar_manual.py`."
+        ),
         "",
     ]
     (docs / "README.md").write_text("\n".join(linhas), encoding="utf-8")

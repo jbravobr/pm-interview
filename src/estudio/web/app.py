@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import logging
 import secrets
-from collections.abc import Mapping
+import threading
+from collections.abc import AsyncIterator, Mapping, Sequence
+from contextlib import asynccontextmanager
 from datetime import timedelta
 from pathlib import Path
 
@@ -14,19 +16,29 @@ from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
+from estudio.config import ErroConfiguracao
+from estudio.config.permissoes import Concessao
 from estudio.connectors import ConfiguracaoConectores
 from estudio.diagrams import renderizar
 from estudio.llm import ConfiguracaoLLM
 from estudio.servicos import Estudio
-from estudio.tarefas import ArmazemTarefas, Executor, FalhaTarefa
+from estudio.tarefas import ArmazemTarefas, Executor, FalhaTarefa, FilaTurnos
 from estudio.web import erros
 from estudio.web.apresentacao import ROTULOS_ETAPAS
-from estudio.web.auth import Autenticacao, AutenticacaoDev, LoginInvalido, RegistrarEvento
-from estudio.web.config import ConfiguracaoInvalida, ConfiguracaoWeb, ModoAuth, usuarios_dev
-from estudio.web.oidc import AutenticacaoEntra, config_entra
+from estudio.web.auth import (
+    Autenticacao,
+    AutenticacaoDev,
+    LoginInvalido,
+    Permissoes,
+    RegistrarEvento,
+    sem_permissoes,
+)
+from estudio.web.config import ConfiguracaoInvalida, ConfiguracaoWeb, ModoAuth, nome_dev, usuarios_dev
+from estudio.web.oidc import AutenticacaoEntra, concessoes_das_regras, config_entra, regras_papel
 from estudio.web.rotas import (
     auditoria,
     configuracoes,
+    conversas,
     diagramas,
     entrevistas,
     historico,
@@ -38,23 +50,79 @@ from estudio.web.rotas import (
 from estudio.web.seguranca import CabecalhosSeguranca, LimiteCorpo, politica_csp, protegida
 
 log = logging.getLogger("estudio.web")
+INTERVALO_EXPIRACAO = timedelta(hours=1)
 _ESTATICOS = Path(__file__).parent / "static"
 
 
-def _autenticacao(cfg: ConfiguracaoWeb, cliente_idp: httpx.Client | None) -> Autenticacao:
+def _autenticacao(
+    cfg: ConfiguracaoWeb, cliente_idp: httpx.Client | None, permissoes: Permissoes
+) -> Autenticacao:
     if cfg.modo_auth is ModoAuth.ENTRA:
-        return AutenticacaoEntra(config_entra(cfg), cliente_idp or httpx.Client(timeout=10.0))
+        return AutenticacaoEntra(config_entra(cfg), cliente_idp or httpx.Client(timeout=10.0), permissoes)
     if not cfg.modo_dev:
         raise ConfiguracaoInvalida(
             "ESTUDIO_AUTH=dev só roda com ESTUDIO_MODO_DEV=true; fora do modo dev o login é pelo Entra ID "
             "(ESTUDIO_AUTH=entra)"
         )
-    return AutenticacaoDev(usuarios_dev(cfg.usuarios_dev))
+    return AutenticacaoDev(usuarios_dev(cfg.usuarios_dev), permissoes, nome_dev)
+
+
+def _permissoes_da_instalacao(cfg: ConfiguracaoWeb) -> list[Concessao]:
+    if cfg.modo_auth is ModoAuth.ENTRA:
+        return concessoes_das_regras(regras_papel(cfg.entra_papeis))
+    return [
+        Concessao(tipo="login", valor=u.login, papeis=u.papeis)
+        for u in usuarios_dev(cfg.usuarios_dev).values()
+    ]
+
+
+def _permissoes_salvas(estudio: Estudio, modo: ModoAuth) -> Permissoes:
+    store = estudio.configuracao
+    if store is None:
+        return sem_permissoes
+
+    def ler() -> Sequence[Concessao]:
+        try:
+            return store.permissoes(modo=modo.value)
+        except ErroConfiguracao as e:
+            log.error("permissões salvas ilegíveis; o login segue só com as da instalação: %s", e)
+            return ()
+
+    return ler
 
 
 def _falha(e: BaseException) -> FalhaTarefa:
     status, titulo, detalhe = erros.descrever(e)
     return FalhaTarefa(status=status, titulo=titulo, detalhe=detalhe)
+
+
+def _expirar_conversas(app: FastAPI, parar: threading.Event) -> None:
+    while True:
+        try:
+            conversas.expirar(app)
+        except Exception:
+            log.exception("a expiração das conversas falhou; tenta de novo na próxima volta")
+        if parar.wait(INTERVALO_EXPIRACAO.total_seconds()):
+            return
+
+
+@asynccontextmanager
+async def _ciclo(app: FastAPI) -> AsyncIterator[None]:
+    app.state.tarefas.iniciar()
+    app.state.conversas.iniciar()
+    app.state.parar_expiracao = threading.Event()
+    app.state.expiracao = threading.Thread(
+        target=_expirar_conversas,
+        args=(app, app.state.parar_expiracao),
+        name="estudio-expira-conversas",
+        daemon=True,
+    )
+    app.state.expiracao.start()
+    yield
+    app.state.parar_expiracao.set()
+    app.state.conversas.encerrar()
+    app.state.tarefas.encerrar()
+    app.state.expiracao.join(5.0)
 
 
 def _na_auditoria_global(estudio: Estudio) -> RegistrarEvento:
@@ -79,8 +147,15 @@ def criar_app(
     Sem `llm` e `conectores`, o LLM, as fontes, o rastreador e a wiki vêm da configuração salva pela tela de
     Configurações (`estudio.config.ConfiguracaoStore`), com as variáveis `ESTUDIO_*` por cima."""
     cfg = cfg or ConfiguracaoWeb()
-    estudio = estudio or Estudio.configurado(cfg.dados, renderizar, llm=llm, conectores=conectores)
-    autenticacao = _autenticacao(cfg, cliente_idp)
+    estudio = estudio or Estudio.configurado(
+        cfg.dados,
+        renderizar,
+        dominio=cfg.dominio,
+        llm=llm,
+        conectores=conectores,
+        prazo_conversa=timedelta(days=cfg.conversa_prazo_dias),
+    )
+    autenticacao = _autenticacao(cfg, cliente_idp, _permissoes_salvas(estudio, cfg.modo_auth))
     externo = autenticacao.origem_externa
     if cfg.secret_key is None:
         log.warning("ESTUDIO_SECRET_KEY ausente: chave de sessão aleatória; as sessões caem ao reiniciar")
@@ -91,21 +166,25 @@ def criar_app(
         docs_url=None,
         redoc_url=None,
         openapi_url=None,
-        dependencies=[Depends(protegida(cfg.max_arquivos))],
+        dependencies=[Depends(protegida(cfg.max_arquivos, configuracoes.CAMPOS_POR_ROTA))],
+        lifespan=_ciclo,
     )
     app.state.estudio = estudio
     app.state.autenticacao = autenticacao
     app.state.registrar_evento = registrar_evento or _na_auditoria_global(estudio)
     app.state.cfg_web = cfg
+    app.state.permissoes_base = _permissoes_da_instalacao(cfg)
     # Análise, rodada de respostas, alteração, publicação e teste de LLM rodam aqui, fora da requisição.
     app.state.tarefas = Executor(
         ArmazemTarefas(cfg.dados / "tarefas"), trabalhadores=2, rotulos=ROTULOS_ETAPAS, descrever=_falha
     )
+    app.state.conversas = FilaTurnos(trabalhadores=2, descrever=_falha)
 
     for modulo in (
         sessao,
         projetos,
         entrevistas,
+        conversas,
         requisitos,
         diagramas,
         historico,

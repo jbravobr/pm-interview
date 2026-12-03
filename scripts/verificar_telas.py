@@ -1,11 +1,5 @@
 """Fluxo completo da interface no Edge headless, com o LLM fake e latência injetada, e a medição de cada tela.
 
-O script sobe o Estúdio numa pasta temporária, monta o cenário de demonstração (`tests/web/telas.py`) e percorre
-a interface como as pessoas percorrem: login, painel, projeto novo, entrevista com entrevistados, upload de três
-transcrições, análise com progresso, questionamento com rascunho e retomada, árvore de decisão, alteração de
-resposta com prévia, confirmação, requisitos e não funcionais, diagramas, aprovação, publicação, auditoria, custo
-e configurações com teste de conexão.
-
 Depois fotografa cada tela visitada em 1440, 1024, 768 e 390 px (e no tema escuro a 1440) e mede, por tela e
 largura: rolagem horizontal da página, erros de console e de CSP, `pageerror` e as violações graves ou críticas do
 axe-core (a 1440 e a 390).
@@ -28,9 +22,10 @@ from urllib.parse import quote
 RAIZ = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(RAIZ / "tests"))
 
+from core.conftest import rejeitar_conflitos
 from playwright.sync_api import Page
 from playwright.sync_api import TimeoutError as Esgotado
-from web.telas import SAMPLES, axe, edge, entrar, graves, rolagem_horizontal, servidor
+from web.telas import SAMPLES, U, axe, edge, entrar, graves, rolagem_horizontal, servidor
 
 TEMPO_TAREFA_MS = 120_000
 
@@ -247,12 +242,14 @@ def fluxo(s, nav, p: Percurso) -> dict[str, str]:
     p.marcar(bruno, "arvore-depois-da-alteracao", "bruno")
     responder_tudo(bruno, ent)
 
-    bruno.goto(ent)
+    rejeitar_conflitos(s.estudio, U["bruno"], projeto, "ENT-0001")
+    bruno.goto(f"{ent}/confirmar")
+    p.marcar(bruno, "confirmacao", "bruno", agora=True)
     enviar(bruno, "form[action$='/confirmar'] button[type=submit]")
     bruno.wait_for_load_state()
     p.marcar(bruno, "entrevista-confirmada", "bruno")
 
-    # --- Requisitos, não funcionais, aprovação ---
+    # --- Requisitos, não funcionais, aceite ---
     ana.goto(f"{base}/projetos/{projeto}/requisitos")
     p.marcar(ana, "requisitos", "ana")
     ana.goto(f"{base}/projetos/{projeto}/requisitos/nao-funcionais")
@@ -260,17 +257,21 @@ def fluxo(s, nav, p: Percurso) -> dict[str, str]:
     ids = s.estudio.requisitos_da_entrevista(
         s.estudio.workspace(projeto), s.estudio.workspace(projeto).ler_entrevista("ENT-0001")
     )
-    alvos = [r.id for r in ids[:2]]
     carla = entrar(nav, base, "carla")
-    for rid in alvos:
-        for pessoa, evento in ((ana, "enviar_revisao"), (bruno, "validar"), (carla, "aprovar")):
-            pessoa.goto(f"{base}/projetos/{projeto}/requisitos/{rid}")
-            enviar(
-                pessoa,
-                f"form[action$='/transicoes']:has(input[name=evento][value={evento}]) button[type=submit]",
-            )
-            pessoa.wait_for_load_state()
-    carla.goto(f"{base}/projetos/{projeto}/requisitos/{alvos[0]}")
+    carla.goto(ent)
+    p.marcar(carla, "entrevista-para-aceite", "carla")
+    carla.goto(f"{ent}/aceitar")
+    p.marcar(carla, "aceite", "carla", agora=True)
+    s.estudio.llm.atraso_s = 2.5
+    enviar(carla, "form[action$='/aceitar'] button[type=submit]")
+    carla.wait_for_selector("[data-tarefa-etapas] .etapa-rodando", timeout=TEMPO_TAREFA_MS)
+    p.marcar(carla, "aceite-em-andamento", "carla", agora=True)
+    s.estudio.llm.atraso_s = atraso
+    esperar_tarefa(carla)
+    p.marcar(carla, "aceite-concluido", "carla")
+    carla.goto(ent)
+    p.marcar(carla, "entrevista-aceita", "carla")
+    carla.goto(f"{base}/projetos/{projeto}/requisitos/{ids[0].id}")
     p.marcar(carla, "requisito-aprovado", "carla")
 
     # --- Diagramas ---
@@ -291,6 +292,58 @@ def fluxo(s, nav, p: Percurso) -> dict[str, str]:
     enviar(carla, "form[action$='/publicar'] button[type=submit]")
     esperar_tarefa(carla)
     p.marcar(carla, "publicados", "carla")
+
+    ana.goto(f"{base}/projetos/{projeto}#nova-conversa")
+    ana.locator("#nova-conversa").evaluate("d => { d.open = true; }")
+    ana.fill(
+        "#nc-intencao",
+        "Quero que a empresa abra a conta PJ pelo app e já saia com o limite do cartão PJ aprovado.",
+    )
+    enviar(ana, "form[action$='/conversas'] button[type=submit]")
+    ana.wait_for_selector("form[action$='/conversa/enquadramento']", timeout=TEMPO_TAREFA_MS)
+    p.marcar(ana, "conversa-enquadramento", "ana", agora=True)
+    s.estudio.llm.atraso_s = 2.5
+    enviar(ana, "form[action$='/conversa/enquadramento'] button[type=submit]")
+    ana.wait_for_selector(".fala-esperando", timeout=TEMPO_TAREFA_MS)
+    p.marcar(ana, "conversa-escrevendo", "ana", agora=True)
+    s.estudio.llm.atraso_s = atraso
+    falas = (
+        "O cliente envia o contrato social pelo app e o compliance precisa validar em até um dia útil.",
+        "O limite inicial do cartão PJ não pode passar de 10 mil reais sem análise de crédito.",
+        "Se o KYC falhar, o gerente PJ tem que ligar para o cliente e registrar o motivo.",
+    )
+    for k, fala in enumerate(falas):
+        ana.wait_for_selector("form[action$='/conversa/falas']", timeout=TEMPO_TAREFA_MS)
+        if k == 1:
+            p.marcar(ana, "conversa-elicitando", "ana", agora=True)
+            enviar(ana, "form[action$='/conversa/ilustrar'] button[type=submit]")
+            ana.wait_for_selector("#visor svg", timeout=TEMPO_TAREFA_MS)
+            p.marcar(ana, "conversa-ilustracao", "ana", agora=True)
+        ana.fill("#texto", fala)
+        enviar(ana, "form[action$='/conversa/falas'] button[type=submit]")
+    ana.wait_for_selector("form[action$='/conversa/encerrar']", timeout=TEMPO_TAREFA_MS)
+    p.marcar(ana, "conversa-propoe-encerrar", "ana", agora=True)
+    enviar(ana, "form[action$='/conversa/encerrar'] button[type=submit]")
+    esperar_tarefa(ana)
+    p.marcar(ana, "conversa-analisada", "ana")
+    ana.goto(f"{base}/projetos/{projeto}/entrevistas/ENT-0002/conversa")
+    p.marcar(ana, "conversa-encerrada", "ana", escuro=True)
+    ana.goto(f"{base}/projetos/{projeto}#nova-conversa")
+    ana.locator("#nova-conversa").evaluate("d => { d.open = true; }")
+    ana.fill("#nc-intencao", "Quero avisar o cliente PJ quando o limite do cartão estiver perto do fim.")
+    enviar(ana, "form[action$='/conversas'] button[type=submit]")
+    ana.wait_for_selector("form[action$='/conversa/enquadramento']", timeout=TEMPO_TAREFA_MS)
+    ana.goto(f"{ent}#novo-ciclo")
+    ana.locator("#novo-ciclo").evaluate("d => { d.open = true; }")
+    p.marcar(ana, "novo-ciclo", "ana", agora=True)
+    ana.fill("#ciclo-intencao", "Quero que o compliance valide o contrato social em até quatro horas.")
+    enviar(ana, "form[action$='/ciclos'] button[type=submit]")
+    ana.wait_for_selector("form[action$='/conversa/enquadramento']", timeout=TEMPO_TAREFA_MS)
+    p.marcar(ana, "ciclo-enquadramento", "ana", agora=True)
+    ana.goto(ana.url.split("/conversa")[0])
+    p.marcar(ana, "ciclo", "ana")
+    ana.goto(ent)
+    p.marcar(ana, "entrevista-com-ciclo", "ana", agora=True)
 
     # --- Auditoria e custo ---
     ana.goto(f"{base}/projetos/{projeto}/auditoria")
@@ -339,6 +392,10 @@ def fluxo(s, nav, p: Percurso) -> dict[str, str]:
         teste.click()
         admin.wait_for_timeout(1500)
     p.marcar(admin, "config-conexoes", "admin", escuro=True)
+    admin.goto(f"{base}/configuracoes/repositorio")
+    p.marcar(admin, "config-repositorio", "admin", escuro=True)
+    admin.goto(f"{base}/configuracoes/permissoes")
+    p.marcar(admin, "config-permissoes", "admin", escuro=True)
     admin.goto(f"{base}/configuracoes/custos")
     p.marcar(admin, "config-precos", "admin")
     admin.goto(f"{base}/configuracoes/auditoria")
@@ -381,7 +438,7 @@ def medir(s, nav, p: Percurso, larguras: list[int]) -> list[Medida]:
             pg.set_viewport_size({"width": largura, "height": 900})
             pg.goto(s.base + tela.url)
             pg.wait_for_load_state("networkidle")
-            if "/diagramas/" in tela.url:
+            if "/diagramas/" in tela.url or pg.locator("#visor").count():
                 pg.wait_for_selector("#visor svg", timeout=30_000)
             nome = f"{tela.nome}-{largura}{'-escuro' if tema == 'dark' else ''}.png"
             pg.screenshot(path=str(p.saida / nome), full_page=True)

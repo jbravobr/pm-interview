@@ -53,24 +53,29 @@ pronuncia:
   e-mail: imeiu
   sandbox: sândbox
   Word: Uôrd
+  chat: tchét
+  tag: tégui
+  aceite: açêite
 
 cenas:
   - id: abertura
     titulo: Abertura
     texto: >-
-      Este é o Estúdio de Requisitos. Ele transforma transcrições de entrevistas com as áreas de negócio em
-      requisitos com critérios de aceite, diagramas de processo e decisões registradas. Cada requisito cita o
-      trecho da conversa que o sustenta, e cada projeto vira um repositório Git que pessoas e agentes conseguem
-      ler. Neste vídeo, a aplicação roda de verdade, com o modelo Claude Opus, e percorre o ciclo completo, da
-      transcrição à publicação.
+      Este é o Estúdio de Requisitos. Ele transforma entrevistas com as áreas de negócio em requisitos com
+      critérios de aceite, diagramas de processo e decisões registradas. A entrevista chega como transcrição ou
+      acontece por chat, com um entrevistador conduzido pelo modelo. Cada requisito cita o trecho da conversa que
+      o sustenta, e cada projeto vira um repositório Git que pessoas e agentes conseguem ler. Neste vídeo, a
+      aplicação roda de verdade, com o modelo Claude Opus, e percorre o ciclo completo: da transcrição ao aceite,
+      e depois um novo ciclo por chat.
 
   - id: login
     titulo: Login e papéis
     texto: >-
-      No ambiente de desenvolvimento, a tela de entrada lista quatro pessoas e não pede senha. Ana é analista: cria
-      projetos, carrega transcrições e roda a análise. Bruno representa a área de negócio: responde às perguntas e
-      valida os requisitos. Carla é a aprovadora: aprova e publica. E a Administração cuida das configurações. No
-      banco, a entrada é pelo Microsoft Entra ID, e os papéis vêm do diretório. Vamos entrar como Administração.
+      No ambiente de desenvolvimento, a tela de entrada lista quatro pessoas e não pede senha. Ana e Bruno são da
+      área de negócio: criam projetos, carregam transcrições, conversam com o entrevistador e respondem às
+      perguntas. Carla é aprovadora, de engenharia ou arquitetura: dá o aceite formal de cada entrevista. Quem
+      participou de uma entrevista não pode aceitá-la. E a Administração cuida das configurações. No banco, a
+      entrada é pelo Microsoft Entra ID, e os papéis vêm do diretório. Vamos entrar como Administração.
 
   - id: painel
     titulo: Painel
@@ -91,47 +96,49 @@ cenas:
       uma chamada mínima ao modelo e mostra a latência, os tokens e o custo.
 
   - id: config-fontes
-    titulo: 'Configurações: fontes e publicação'
+    titulo: 'Configurações: fontes, repositório e permissões'
     texto: >-
       A aba Fontes e publicação liga o Estúdio aos sistemas do banco. Confluence, Jira, Azure Boards, a wiki do
       Azure DevOps e o Databricks servem como fontes de fatos: antes de perguntar algo à área, o Estúdio procura a
-      resposta nelas. Os itens publicados entram no Jira ou no Azure Boards, e as páginas entram no
-      Confluence ou na wiki do Azure DevOps. Os
-      segredos ficam cifrados. Nesta gravação, fontes e destinos usam os dados de demonstração, que simulam esses
-      serviços. O teste de conexão confirma que a fonte responde.
+      resposta nelas. Os itens publicados entram no Jira ou no Azure Boards, e as páginas entram no Confluence ou
+      na wiki do Azure DevOps. Os segredos ficam cifrados. Nesta gravação, fontes e destinos usam os dados de
+      demonstração, que simulam esses serviços. O teste de conexão confirma que a fonte responde. A aba Repositório
+      Git diz para onde vai o repositório de cada projeto. E a aba Permissões dá papéis a mais pessoas, somados aos
+      da instalação.
 
   - id: config-precos
     titulo: 'Configurações: preços e câmbio'
     texto: >-
       Em Preços e câmbio fica o preço por milhão de tokens de cada modelo, usado quando o provedor não informa o
       custo. Aqui também entra a taxa de câmbio do dólar para o real. Vamos definir cinco reais e trinta e cinco
-      centavos. A partir de agora, os custos aparecem também em reais. A aba Auditoria global registra
-      as entradas, as mudanças de configuração e os testes de conexão. Uma última nota: o login de
-      desenvolvimento é só do sandbox. Com a variável ESTUDIO_AUTH igual a entra, o Estúdio passa a usar o Microsoft
-      Entra ID para autenticar as pessoas.
+      centavos. A partir de agora, os custos aparecem também em reais. A aba Auditoria global registra as entradas,
+      as mudanças de configuração e os testes de conexão. Uma última nota: o login de desenvolvimento é só do
+      sandbox. Com a variável ESTUDIO_AUTH igual a entra, o Estúdio passa a usar o Microsoft Entra ID para
+      autenticar as pessoas.
 
   - id: projeto
     titulo: Criar projeto
     texto: >-
-      Agora entramos como Ana, a analista. Um projeto reúne as entrevistas de uma iniciativa. Ana cria o projeto
-      Capital de Giro PJ, no segmento pessoa jurídica, com a descrição e os produtos. Ao criar, o Estúdio abre um
-      repositório Git só para esse projeto. Daqui em diante, cada operação vira um commit, com a pessoa logada
-      como autora.
+      Agora entramos como Ana, da área de negócio. Um projeto reúne as entrevistas de uma iniciativa. Ana cria o
+      projeto Capital de Giro PJ, no segmento pessoa jurídica, com a descrição e os produtos. Ao criar, o Estúdio
+      abre um repositório Git só para esse projeto. Daqui em diante, cada operação vira um commit, com a pessoa
+      logada como autora.
 
   - id: entrevista
     titulo: Criar entrevista
     texto: >-
-      Na visão geral do projeto, Ana preenche os dados da entrevista: título, área de negócio, produto, segmento e data. Os
-      entrevistados entram estruturados, com nome, cargo, área e contato. O nome precisa ser igual ao do falante
-      na transcrição, porque é assim que o modelo reconhece quem disse cada trecho. O botão Adicionar entrevistado
-      abre mais uma linha.
+      Na visão geral do projeto, há dois caminhos. Entrevistar por chat começa só pela intenção; o vídeo mostra
+      esse caminho mais adiante. Nova entrevista registra uma reunião que já aconteceu. Ana preenche título, área
+      de negócio, produto, segmento e data. Os entrevistados entram estruturados, com nome, cargo, área e contato.
+      O nome precisa ser igual ao do falante na transcrição, porque é assim que o modelo reconhece quem disse cada
+      trecho. O botão Adicionar entrevistado abre mais uma linha.
 
   - id: upload
     titulo: Carregar transcrições
     texto: >-
       A reunião foi gravada em duas partes. Ana arrasta os dois arquivos para a área de envio; também daria para
       escolher pelo computador. O Estúdio aceita texto, Markdown, legendas VTT e documentos do Word, e confere
-      formato e tamanho antes de enviar. Ao carregar, ele remove CPF, CNPJ, e-mail, telefone, agência e conta, e
+      formato e tamanho antes de enviar. Ao carregar, ele remove CPF, CNPJ, e-mail, telefone, cartão e conta, e
       troca cada dado por um marcador. Só o texto redigido vai para o repositório e para o modelo. Cada trecho
       ganha um endereço próprio, que as fontes dos requisitos vão citar.
 
@@ -148,25 +155,26 @@ cenas:
     titulo: Relatório da análise
     texto: >-
       A análise terminou. O relatório resume o que o modelo gerou: requisitos funcionais, não funcionais e regras
-      de negócio, diagramas, perguntas para a área de negócio e termos de glossário. O Estúdio confere cada citação contra a
-      transcrição. O que fica sem fonte verificável é descartado, e o relatório completo diz por quê. Em seguida,
-      Ana inicia o questionamento. Essa tarefa também roda em segundo plano, enquanto ela examina os resultados.
+      de negócio, diagramas, perguntas para a área de negócio e termos de glossário. O Estúdio confere cada citação
+      contra a transcrição. O que fica sem fonte verificável é descartado, e o relatório completo diz por quê. Em
+      seguida, Ana inicia o questionamento. Essa tarefa também roda em segundo plano, enquanto ela examina os
+      resultados.
 
   - id: requisitos
     titulo: Requisitos
     texto: >-
-      A tela de requisitos mostra a situação de todos e filtra por tipo, situação, segmento e produto. No
-      detalhe, cada requisito tem a descrição e os critérios de aceite em Gherkin, com dado, quando e então. Em
-      Fontes, cada citação aponta para o trecho exato da transcrição: um clique leva até ele, destacado. Mais
-      abaixo ficam as decisões que mudarem o requisito e os possíveis conflitos com outros requisitos, para ler
-      antes de aprovar.
+      A tela de requisitos mostra a situação de todos e filtra por tipo, situação, segmento e produto. Todo
+      requisito nasce em rascunho. No detalhe, cada requisito tem a descrição e os critérios de aceite em Gherkin,
+      com dado, quando e então. Em Fontes, cada citação aponta para o trecho exato da transcrição: um clique leva
+      até ele, destacado. Mais abaixo ficam as decisões que mudarem o requisito e os possíveis conflitos com outros
+      requisitos.
 
   - id: nao-funcionais
     titulo: Requisitos não funcionais
     texto: >-
       Os requisitos não funcionais ficam agrupados por categoria, como desempenho, disponibilidade e segurança.
       Cada um traz a métrica que o torna verificável. Os que chegaram sem número explícito ficam marcados, para a
-      analista confirmar com a área antes da aprovação.
+      área confirmar antes do aceite.
 
   - id: diagramas
     titulo: Diagramas
@@ -180,7 +188,7 @@ cenas:
   - id: questionamento
     titulo: Questionamento por rodadas
     texto: >-
-      Agora entra Bruno, da área de negócio. Na aba Questionamento, cada rodada traz as perguntas cujas
+      Agora entra Bruno, também da área de negócio. Na aba Questionamento, cada rodada traz as perguntas cujas
       dependências já têm resposta. Cada pergunta mostra o contexto, os requisitos que ela afeta e uma
       recomendação. Bruno pode aceitar a recomendação, escolher uma das opções ou escrever outra resposta com as
       próprias palavras.
@@ -196,8 +204,8 @@ cenas:
     titulo: Fatos das fontes e exportação
     texto: >-
       O Estúdio procura nas fontes as perguntas de fato antes da rodada. Quando uma fonte responde, a pergunta
-      vai para Fatos resolvidos pelas fontes. Aqui, nenhuma respondeu. Para quem responde fora
-      do Estúdio, o botão Exportar questionário baixa a rodada em Markdown.
+      vai para Fatos resolvidos pelas fontes, com o link da evidência. Para quem responde fora do Estúdio, o botão
+      Exportar questionário baixa a rodada em Markdown.
 
   - id: registrar
     titulo: Registrar respostas
@@ -205,8 +213,7 @@ cenas:
       Com as escolhas feitas, Bruno registra as respostas. O aviso mostra quanto a entrevista já custou, porque o
       registro chama o modelo. Cada resposta vira uma decisão, e o Opus gera uma nova versão dos requisitos e
       diagramas afetados. Bruno não precisa esperar na página: o selo no topo acompanha a tarefa, e a notificação
-      avisa quando ela termina. As rodadas seguintes trazem as perguntas que dependiam destas, até não sobrar
-      nenhuma aberta.
+      avisa quando ela termina. As rodadas seguintes trazem as perguntas que dependiam destas.
 
   - id: arvore
     titulo: Árvore de decisão
@@ -230,6 +237,16 @@ cenas:
       responde de novo. A aba Rodadas anteriores guarda cada rodada fechada, com a resposta vigente, quem
       respondeu e quando. Dali também se altera qualquer resposta.
 
+  - id: rnf-sugerido
+    titulo: Requisitos não funcionais sugeridos
+    texto: >-
+      A última rodada chega quando todas as outras perguntas têm resposta. Ela traz os não funcionais que o modelo
+      sugeriu na análise para o que a entrevista não citou, da lista base do domínio bancário. Cada sugestão é uma
+      pergunta de decisão, com a categoria, a descrição, os critérios de aceite e o motivo. Nenhuma sugestão vira
+      requisito sem decisão da área. Bruno adota as que valem para a renovação e recusa a que não vale. O
+      requisito adotado aparece entre os não funcionais, marcado como sugerido pelo modelo, com a decisão que o
+      criou.
+
   - id: glossario-decisoes
     titulo: Glossário e decisões
     texto: >-
@@ -241,24 +258,56 @@ cenas:
   - id: confirmar
     titulo: Confirmar entendimento
     texto: >-
-      Quando não sobra pergunta aberta nem suspensa, a fronteira fica vazia e o portão de confirmação libera.
-      Bruno confirma o entendimento compartilhado. A entrevista muda de etapa, e os requisitos seguem para revisão
-      e aprovação.
+      Quando não sobra pergunta aberta nem suspensa, a fronteira fica vazia. O portão de confirmação também pede
+      que nenhum conflito entre requisitos fique em aberto. Se dois requisitos dizem a mesma coisa, a área rejeita
+      um deles antes de confirmar. Bruno então lê o desfecho: os requisitos, as decisões vigentes, os fatos e o
+      glossário. Confirmar é concordar com o desfecho. A entrevista segue para o aceite, e os requisitos dela não
+      podem mais ser rejeitados.
 
-  - id: aprovacao
-    titulo: Aprovação por papéis
+  - id: aceite
+    titulo: Aceite da entrevista
     texto: >-
-      A aprovação passa por três papéis. Ana, a analista, envia o requisito para revisão. Bruno, da área de negócio, valida.
-      Carla, a aprovadora, aprova. Cada botão só aparece para quem tem o papel certo, e cada transição vira um
-      commit com a pessoa como autora.
+      Agora entra Carla, a aprovadora. Ela não participou da entrevista, por isso pode aceitá-la. A tela de aceite
+      mostra o desfecho como a área o confirmou. Se algo não estiver certo, Carla devolve à área com um motivo, que
+      vira uma pergunta nova. Aceitar aprova de uma vez os requisitos em rascunho e pede ao modelo os diagramas
+      definitivos de cada tipo. Tudo vai num só commit, marcado por uma tag de aceite. A entrevista fica pronta para
+      desenvolvimento.
 
   - id: publicar
     titulo: Publicação
     texto: >-
-      Com os requisitos aprovados, Carla abre a aba Publicação. Ela vê os destinos, os requisitos que vão e os que
-      ainda estão em aprovação. A publicação cria um item no rastreador e uma página na wiki para cada requisito.
-      Ela não pode ser cancelada depois de começar. Aqui os destinos são de demonstração, por isso os links começam com memória. Cada
-      requisito publicado guarda os seus links.
+      Publicar é opcional: o aceite já vale sem publicar. Na aba Publicação, Carla vê os destinos e os requisitos
+      aprovados. A publicação cria um item no rastreador e uma página na wiki para cada requisito. Ela não pode
+      ser cancelada depois de começar. Aqui os destinos são de demonstração, por isso os links começam com
+      memória. Cada requisito publicado guarda os seus links.
+
+  - id: chat
+    titulo: Novo ciclo por chat
+    texto: >-
+      Semanas depois, a diretoria de crédito muda o prazo do parecer. Bruno abre um novo ciclo na entrevista
+      aceita, só com a intenção: o que mudou desde o aceite. O ciclo é uma entrevista por chat, ligada à anterior.
+      O entrevistador, conduzido pelo modelo, propõe o enquadramento, e Bruno confirma. Depois, ele pergunta um
+      ponto por vez, já sabendo quais requisitos estão aprovados. Ao lado, o quadro O que já foi levantado resume o
+      que Bruno afirmou. Bruno pede um diagrama do que foi dito, para conferir o entendimento. Quando o
+      entrevistador propõe encerrar e Bruno concorda, a conversa vira a transcrição da entrevista, só com as falas
+      dele, e a análise roda. O mesmo chat também começa uma entrevista do zero, pelo botão Entrevistar por chat
+      do projeto.
+
+  - id: ciclo
+    titulo: Ciclo revisa um requisito aceito
+    texto: >-
+      A análise do ciclo recebe os requisitos aprovados da cadeia de entrevistas. Em vez de criar uma regra
+      repetida para o prazo, ela pergunta se o requisito aceito muda. A pergunta aponta para o requisito vigente e
+      recomenda a mudança. Bruno aceita a recomendação. O requisito aceito volta a rascunho, com a decisão nova, e
+      a entrevista de origem volta a esperar um aceite.
+
+  - id: novo-aceite
+    titulo: Novo aceite
+    texto: >-
+      Bruno responde as rodadas do novo ciclo e confirma. Carla aceita o novo ciclo. Na entrevista de origem, a
+      tela de aceite avisa que o desfecho mudou depois da confirmação e mostra a diferença. O aceite fica
+      bloqueado. Carla devolve à área, com o motivo. A devolução vira uma pergunta para Bruno, que responde e
+      confirma de novo. Então Carla aceita outra vez, com uma tag nova, e o requisito revisado volta a aprovado.
 
   - id: auditoria
     titulo: Auditoria
@@ -285,10 +334,11 @@ cenas:
   - id: agentes
     titulo: AGENTS.md e agentes
     texto: >-
-      O repositório do projeto também é feito para agentes. O arquivo AGENTS.md é regenerado a cada commit: ele
-      explica a estrutura, lista as convenções e indexa entrevistas, requisitos, diagramas e decisões. O CLAUDE.md
-      tem uma linha só, que importa o AGENTS.md. Assim, basta abrir o Claude Code na pasta do projeto para ele
-      entender os artefatos e seguir as mesmas regras.
+      O repositório do projeto também é feito para agentes. O arquivo AGENTS.md é regenerado a cada commit. Ele
+      abre com o que está pronto para desenvolvimento: cada entrevista aceita, com a tag, o desfecho, os
+      requisitos aprovados e os diagramas definitivos. Depois explica a estrutura, lista as convenções e indexa
+      entrevistas, requisitos e decisões. O CLAUDE.md tem uma linha só, que importa o AGENTS.md. Assim, basta
+      abrir o Claude Code na pasta do projeto para ele entender os artefatos e seguir as mesmas regras.
 
   - id: tema-escuro
     titulo: Tema escuro
@@ -306,5 +356,6 @@ cenas:
     titulo: Encerramento
     texto: >-
       Recapitulando: a transcrição virou requisitos com fonte verificável, diagramas, perguntas e decisões,
-      revisados pela área e aprovados antes da publicação, com auditoria e custo à vista. Tudo fica versionado num
-      repositório que pessoas e agentes conseguem ler. Esse é o Estúdio de Requisitos.
+      confirmados pela área e aceitos pela engenharia, com auditoria e custo à vista. Um novo ciclo por chat
+      revisou o que mudou, e o requisito passou por novo aceite. Tudo fica versionado num repositório que pessoas
+      e agentes conseguem ler. Esse é o Estúdio de Requisitos.

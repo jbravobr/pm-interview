@@ -48,7 +48,14 @@ def _fabrica(cfg, precos):
 def app(tmp_path):
     store = ConfiguracaoStore(tmp_path, env_file=None, fabrica_llm=_fabrica)
     store.ativar_llm(ADMIN, "fake")  # o padrão depende de o Claude Code estar instalado na máquina
-    estudio = Estudio(tmp_path, store.montar_llm(), renderizar, store.montar_conectores(), configuracao=store)
+    estudio = Estudio(
+        tmp_path,
+        store.montar_llm(),
+        renderizar,
+        store.montar_conectores(),
+        dominio="bancario",
+        configuracao=store,
+    )
     return criar_app(ConfiguracaoWeb(_env_file=None, dados=tmp_path, modo_dev=True), estudio=estudio)
 
 

@@ -38,7 +38,7 @@
 {% if aba == 'anteriores' %}
 <section aria-labelledby="t-anteriores">
   <h2 id="t-anteriores" class="sr">Rodadas anteriores</h2>
-  <p class="nota">Todas as rodadas já respondidas, com a resposta vigente. Alterar uma resposta reavalia as perguntas que dependem dela, mesmo com o entendimento confirmado ou a entrevista publicada. Uma pergunta reaberta sai da rodada original e entra na rodada atual; as respostas anteriores ficam no histórico, na árvore de decisão.</p>
+  <p class="nota">Todas as rodadas já respondidas, com a resposta vigente. Alterar uma resposta reavalia as perguntas que dependem dela, mesmo com o entendimento confirmado ou a entrevista aceita. Uma pergunta reaberta sai da rodada original e entra na rodada atual; as respostas anteriores ficam no histórico, na árvore de decisão.</p>
   {% for numero, lista in anteriores %}
   <h3 id="rodada-{{ numero }}" class="rodada-titulo">{% if numero %}{{ ic("history") }}Rodada {{ numero }}{% else %}{{ ic("database") }}Antes da rodada 1: fatos resolvidos pelas fontes{% endif %} <span class="selo selo-plano">{{ lista|length }} pergunta(s)</span></h3>
   <table class="tabela tabela-cartoes">
@@ -64,7 +64,7 @@
 {% else %}
 
 {% if not atual %}
-{% call estado_vazio("message-circle-question", "O questionamento ainda não começou", "Depois da análise, a analista inicia o questionamento: os fatos que as fontes de conhecimento respondem saem da lista, e o resto vira a rodada 1 para a área.") %}
+{% call estado_vazio("message-circle-question", "O questionamento ainda não começou", "Depois da análise, a área inicia o questionamento: os fatos que as fontes de conhecimento respondem saem da lista, e o resto vira a rodada 1 para a área.") %}
 <a class="botao secundario" href="{{ base }}">{{ ic("arrow-left") }}Voltar à entrevista</a>
 {% endcall %}
 {% else %}
@@ -88,6 +88,7 @@
           <div class="pergunta-meta">
             {{ id_artefato(p.id, base ~ "/arvore?no=" ~ p.id ~ "#painel") }}
             {{ selo(rotulo(p.natureza), "plano", icone_de(p.natureza)) }}
+            {% if p.rnf_sugerido %}{{ selo("Sugerido pelo modelo", "roxo", "sparkles") }}{% endif %}
             {% if p.reaberta_por %}{{ selo("Reaberta", "alerta", "rotate-ccw") }}{% endif %}
           </div>
           {% if p.reaberta_por %}<div class="aviso aviso-alerta">{{ ic("rotate-ccw") }}<p>Reaberta pela alteração de <a href="{{ base }}/arvore?no={{ p.reaberta_por }}#painel">{{ p.reaberta_por }}</a>. {% if p.historico %}Resposta anterior: “{{ p.historico[-1].resposta }}”. Por quê: {{ p.historico[-1].motivo.split(": ", 1)[-1] }}{% endif %}</p></div>{% endif %}
@@ -101,7 +102,7 @@
       {% else %}
       <li class="pergunta-cartao respondida" id="{{ p.id }}">
         <div class="pergunta-legenda"><span class="pergunta-numero feita" aria-hidden="true">{{ ic("check") }}</span><span class="pergunta-titulo"><span class="sr">Pergunta {{ loop.index }}: </span>{{ p.titulo }}</span></div>
-        <div class="pergunta-meta">{{ id_artefato(p.id, base ~ "/arvore?no=" ~ p.id ~ "#painel") }} {{ selo_status(p.status) }}{% if p.decisao_id %} {{ id_artefato(p.decisao_id, "/projetos/" ~ projeto.id ~ "/decisoes/" ~ p.decisao_id) }}{% endif %}</div>
+        <div class="pergunta-meta">{{ id_artefato(p.id, base ~ "/arvore?no=" ~ p.id ~ "#painel") }} {{ selo_status(p.status) }}{% if p.rnf_sugerido %} {{ selo("Sugerido pelo modelo", "roxo", "sparkles") }}{% endif %}{% if p.decisao_id %} {{ id_artefato(p.decisao_id, "/projetos/" ~ projeto.id ~ "/decisoes/" ~ p.decisao_id) }}{% endif %}</div>
         <p class="pergunta-resposta">{{ p.resposta }}</p>
         {% if pode_alterar %}<a class="botao pequeno secundario" aria-label="Alterar a resposta de {{ p.id }}" href="{{ base }}/perguntas/{{ p.id }}/alterar">alterar</a>{% endif %}
       </li>
@@ -122,14 +123,14 @@
     {% for p in da_rodada %}
     <li class="pergunta-cartao{% if p.status.value != 'aberta' %} respondida{% endif %}" id="{{ p.id }}">
       <div class="pergunta-legenda"><span class="pergunta-numero" aria-hidden="true">{{ loop.index }}</span><span class="pergunta-titulo">{{ p.titulo }}</span></div>
-      <div class="pergunta-meta">{{ id_artefato(p.id, base ~ "/arvore?no=" ~ p.id ~ "#painel") }} {{ selo_status(p.status) }}</div>
+      <div class="pergunta-meta">{{ id_artefato(p.id, base ~ "/arvore?no=" ~ p.id ~ "#painel") }} {{ selo_status(p.status) }}{% if p.rnf_sugerido %} {{ selo("Sugerido pelo modelo", "roxo", "sparkles") }}{% endif %}</div>
       {{ ent.recomendacao(p.recomendacao) }}
     </li>
     {% endfor %}
   </ol>
-  <p class="nota">{{ ic("lock", "icone-sm") }} Só analista e área de negócio respondem às perguntas.</p>
+  <p class="nota">{{ ic("lock", "icone-sm") }} Só a área de negócio responde às perguntas.</p>
   {% elif fronteira_vazia %}
-  <div class="aviso aviso-sucesso">{{ ic("circle-check") }}<p>Fronteira vazia: não há pergunta aberta nem suspensa. A área pode confirmar o entendimento compartilhado.</p></div>
+  <div class="aviso aviso-sucesso">{{ ic("circle-check") }}<p>Fronteira vazia: não há pergunta aberta nem suspensa. {% if bloqueios %}Antes de confirmar, resolva os bloqueios do <a href="#t-confirmar">portão de confirmação</a>.{% else %}A área pode confirmar o entendimento compartilhado.{% endif %}</p></div>
   {% else %}
   {{ ent.vazio("circle-check", "Nenhuma pergunta aberta", "Esta rodada já foi respondida. Alterações de resposta aparecem aqui como perguntas reabertas.") }}
   {% endif %}
@@ -156,15 +157,24 @@
   <div class="portao-texto">
     <h2 id="t-confirmar">Portão de confirmação</h2>
     <p class="nota" id="confirmar-ajuda">
-      {% if pode_confirmar %}Todas as perguntas foram respondidas ou resolvidas pelas fontes. Confirmar fecha o questionamento e libera os requisitos para aprovação.
+      {% if pode_confirmar %}Todas as perguntas foram respondidas ou resolvidas pelas fontes, sem conflito em aberto e com critério de aceite em cada requisito funcional. Confirmar é concordar com o desfecho: fecha o questionamento e libera os requisitos para aprovação.
       {% elif not em_questionamento %}Disponível só durante o questionamento.
-      {% else %}Libera quando nenhuma pergunta estiver aberta ou suspensa, para analista ou área de negócio.{% endif %}
+      {% elif bloqueios %}Libera para a área de negócio quando {{ bloqueios|length }} bloqueio(s) abaixo forem resolvidos.
+      {% else %}Libera quando não houver pergunta aberta ou suspensa, conflito em aberto nem requisito funcional sem critério de aceite, para a área de negócio.{% endif %}
     </p>
+    {% if bloqueios %}
+    <ul class="lista-itens bloqueios" aria-label="Bloqueios do portão">
+      {% for b in bloqueios %}
+      <li>{{ ic(b.icone) }}{% for link in b.ids %}{{ id_artefato(link.id, link.href) }} {% endfor %}<span>{{ b.texto }}</span></li>
+      {% endfor %}
+    </ul>
+    {% endif %}
   </div>
-  <form method="post" action="{{ base }}/confirmar">
-    {{ csrf_input(csrf) }}
-    <button class="botao" type="submit"{% if not pode_confirmar %} disabled aria-describedby="confirmar-ajuda"{% elif tarefa_ativa %} disabled aria-describedby="aviso-tarefa"{% endif %}>{{ ic("badge-check") }}Confirmar entendimento compartilhado</button>
-  </form>
+  {% if pode_confirmar %}
+  <a class="botao" href="{{ base }}/confirmar">{{ ic("badge-check") }}Revisar o desfecho e confirmar</a>
+  {% elif em_questionamento %}
+  <a class="botao secundario" href="{{ base }}/confirmar">{{ ic("file-check") }}Ver o desfecho</a>
+  {% endif %}
 </section>
 
 <section class="cartao" aria-labelledby="t-fatos">

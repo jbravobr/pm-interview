@@ -89,14 +89,22 @@ O Estúdio lê o segredo só na inicialização. Para trocar o segredo antes do 
 
 ## Dar os papéis do Estúdio
 
-O Estúdio tem quatro papéis: `analista`, `area_negocio`, `aprovador` e `admin`. O [README](../README.md#usuários-de-desenvolvimento-e-papéis) mostra o que cada papel pode fazer. O Estúdio tira os papéis de dois claims do `id_token`:
+O Estúdio tem três papéis: `area`, `aprovador` e `admin`. O [README](../README.md#usuários-de-desenvolvimento-e-papéis) mostra o que cada papel pode fazer. Os valores antigos `analista` e `area_negocio` ainda valem e viram `area`. Uma instalação com `analista=Estudio.Analista` continua funcionando sem mudança.
+
+O Estúdio tira os papéis de três claims do `id_token`:
 
 - `roles` traz os app roles do aplicativo atribuídos à pessoa.
 - `groups` traz os object IDs dos grupos da pessoa.
+- `oid` traz o object ID da própria pessoa. Só a [tela de Permissões](#pela-tela-de-permissões) dá papel por `oid`.
+
+As regras vêm de dois lugares, e a pessoa recebe a soma dos dois:
+
+- `ESTUDIO_ENTRA_PAPEIS`, na instalação. A variável é obrigatória no modo `entra`.
+- A tela **Configurações › Permissões**, que o admin edita sem reiniciar o Estúdio.
 
 Use app roles, por dois motivos:
 
-- **Overage de grupos.** Acima de 200 grupos, o Entra ID tira o claim `groups` do JWT e põe `_claim_names` ou `hasgroups` no lugar. O Estúdio não consulta o Microsoft Graph para buscar a lista. Se `ESTUDIO_ENTRA_PAPEIS` tem alguma regra de grupo, a pessoa em overage recebe 403, mesmo com um app role válido. Com regras só de app roles, o Estúdio ignora o overage.
+- **Overage de grupos.** Acima de 200 grupos, o Entra ID tira o claim `groups` do JWT e põe `_claim_names` ou `hasgroups` no lugar. O Estúdio não consulta o Microsoft Graph para buscar a lista. A pessoa em overage não recebe os papéis que vêm de grupo. Se nenhuma regra de app role ou de pessoa dá papel a ela, e há pelo menos uma regra de grupo, ela recebe 403. Com regras só de app roles, o Estúdio ignora o overage.
 - **Quem dá o acesso.** Só quem administra o aplicativo empresarial no Entra ID atribui um app role. Com grupos, o acesso ao Estúdio fica com quem controla os membros do grupo, inclusive o dono do grupo.
 
 ### Com app roles (recomendado)
@@ -105,8 +113,7 @@ Crie um app role por papel. Esta tabela sugere os valores:
 
 | Papel | **Value** do app role |
 | --- | --- |
-| `analista` | `Estudio.Analista` |
-| `area_negocio` | `Estudio.AreaNegocio` |
+| `area` | `Estudio.Area` |
 | `aprovador` | `Estudio.Aprovador` |
 | `admin` | `Estudio.Admin` |
 
@@ -126,7 +133,7 @@ Não use um GUID como **Value**. O Estúdio trata todo valor em formato de GUID 
 12. Defina `ESTUDIO_ENTRA_PAPEIS` com os valores dos app roles:
 
 	```
-	ESTUDIO_ENTRA_PAPEIS=analista=Estudio.Analista,area_negocio=Estudio.AreaNegocio,aprovador=Estudio.Aprovador,admin=Estudio.Admin
+	ESTUDIO_ENTRA_PAPEIS=area=Estudio.Area,aprovador=Estudio.Aprovador,admin=Estudio.Admin
 	```
 
 O claim `roles` não pede nada em **Token configuration**. O Entra ID põe no `id_token` os app roles atribuídos à pessoa.
@@ -135,7 +142,7 @@ Para barrar no Entra ID quem não tem app role, ligue **Assignment required?** e
 
 ### Com grupos
 
-Se alguma pessoa que usa o Estúdio pode estar em mais de 200 grupos, use app roles. Com regras de grupo, essa pessoa recebe 403 por overage.
+Se alguma pessoa que usa o Estúdio pode estar em mais de 200 grupos, use app roles. Essa pessoa não recebe os papéis dos grupos. Sem app role nem regra de pessoa, ela recebe 403 por overage.
 
 1. No registro do aplicativo, em **Token configuration**, clique em **Add groups claim**.
 2. Marque **Security groups**.
@@ -147,7 +154,7 @@ Se alguma pessoa que usa o Estúdio pode estar em mais de 200 grupos, use app ro
 7. Defina `ESTUDIO_ENTRA_PAPEIS` com os object IDs:
 
 	```
-	ESTUDIO_ENTRA_PAPEIS=analista=5a5a5a5a-1111-4222-8333-444444444444,aprovador=6b6b6b6b-2222-4333-8444-555555555555
+	ESTUDIO_ENTRA_PAPEIS=area=5a5a5a5a-1111-4222-8333-444444444444,aprovador=6b6b6b6b-2222-4333-8444-555555555555
 	```
 
 ### Como o Estúdio lê `ESTUDIO_ENTRA_PAPEIS`
@@ -155,7 +162,7 @@ Se alguma pessoa que usa o Estúdio pode estar em mais de 200 grupos, use app ro
 A função `regras_papel`, em `src/estudio/web/oidc.py`, lê a variável na inicialização:
 
 - O formato é `papel=valor`, com os itens separados por vírgula. O Estúdio ignora os espaços em volta de cada parte.
-- O papel é `analista`, `area_negocio`, `aprovador` ou `admin`.
+- O papel é `area`, `aprovador` ou `admin`. `analista` e `area_negocio` viram `area`.
 - Um valor em formato de GUID casa só com o claim `groups`. A comparação ignora maiúsculas e minúsculas.
 - Qualquer outro valor casa só com o claim `roles`. A comparação diferencia maiúsculas e minúsculas: `Estudio.Admin` não casa com `estudio.admin`.
 - Um papel pode aparecer mais de uma vez. Com `admin=Estudio.Admin,admin=<object-id>`, quem tem o app role ou está no grupo recebe `admin`.
@@ -163,6 +170,21 @@ A função `regras_papel`, em `src/estudio/web/oidc.py`, lê a variável na inic
 - A pessoa recebe todo papel que tem pelo menos uma regra que casa. Um grupo ou app role sem regra não dá papel.
 
 A separação entre os dois claims fecha uma brecha. Um tenant pode emitir nomes de grupo em vez de object IDs. Se qualquer claim casasse com qualquer valor, um grupo criado com o nome `Estudio.Admin` daria o papel `admin`. Com a separação, um nome casa só com `roles`, e só quem administra o aplicativo atribui app roles. O teste `test_usuario_sem_papel_recebe_403_amigavel` cobre os dois cruzamentos: grupo com nome de app role e app role com GUID de grupo.
+
+### Pela tela de Permissões
+
+O admin dá papéis sem reiniciar o Estúdio, em **Configurações › Permissões**, na rota `/configuracoes/permissoes`. A tela lista as regras de `ESTUDIO_ENTRA_PAPEIS` em **Definidas na instalação**, só para leitura. As linhas de **Definidas nesta tela** se somam a elas.
+
+1. Entre com uma conta que tenha o papel `admin`.
+2. Abra **Configurações** e clique na aba **Permissões**.
+3. Em **Definidas nesta tela**, escolha o tipo da linha:
+	- **Grupo do Entra ID**: o object ID do grupo, copiado do portal do Entra ID, em **Groups**.
+	- **Pessoa do Entra ID**: o object ID da pessoa, copiado do portal do Entra ID, em **Users**. O Estúdio compara com o claim `oid`.
+	- **App role**: o **Value** do app role, como `Estudio.Aprovador`.
+4. Marque os papéis da linha.
+5. Clique em **Salvar as permissões**.
+
+A tela grava em `<dados>/config/conexoes.json`, o mesmo arquivo das outras configurações, e aceita até 500 linhas. Ela recusa salvar se ninguém ficar com `admin` ou com `aprovador`, contando também as regras da instalação. Cada gravação vira um evento `config.alterar` na auditoria global, com as linhas de antes e as de depois.
 
 ## Configurar as variáveis de ambiente
 
@@ -193,7 +215,7 @@ ESTUDIO_ENTRA_TENANT_ID=<directory-tenant-id>
 ESTUDIO_ENTRA_CLIENT_ID=<application-client-id>
 ESTUDIO_ENTRA_CERTIFICADO=/etc/estudio/estudio.pem
 ESTUDIO_ENTRA_REDIRECT_URI=https://estudio.banco.exemplo/auth/callback
-ESTUDIO_ENTRA_PAPEIS=analista=Estudio.Analista,area_negocio=Estudio.AreaNegocio,aprovador=Estudio.Aprovador,admin=Estudio.Admin
+ESTUDIO_ENTRA_PAPEIS=area=Estudio.Area,aprovador=Estudio.Aprovador,admin=Estudio.Admin
 ```
 
 Para gerar uma `ESTUDIO_SECRET_KEY` de 64 caracteres, rode:
@@ -237,8 +259,10 @@ ESTUDIO_ENTRA_TENANT_ID=<directory-tenant-id>
 ESTUDIO_ENTRA_CLIENT_ID=<application-client-id>
 ESTUDIO_ENTRA_CLIENT_SECRET=<value-do-client-secret>
 ESTUDIO_ENTRA_REDIRECT_URI=http://localhost:8000/auth/callback
-ESTUDIO_ENTRA_PAPEIS=admin=Estudio.Admin
+ESTUDIO_ENTRA_PAPEIS=area=Estudio.Area,aprovador=Estudio.Aprovador,admin=Estudio.Admin
 ```
+
+Mantenha uma regra de `aprovador` e uma de `admin` em `ESTUDIO_ENTRA_PAPEIS`. Sem elas, a tela **Permissões** só salva quando uma linha da tela dá o papel que falta.
 
 1. Registre `http://localhost:8000/auth/callback` no aplicativo, como em [Registrar o aplicativo no Entra ID](#registrar-o-aplicativo-no-entra-id).
 2. Na raiz do repositório, rode `uv run estudio`.
@@ -273,7 +297,14 @@ O sufixo do `oid` separa homônimos, como `maria.silva@a.exemplo` e `maria.silva
 
 O nome na tela vem do claim `name`. Sem `name`, o Estúdio usa o `preferred_username`. Sem os dois, usa o login.
 
-Os papéis valem do login até o fim da sessão. Uma mudança de app role ou de grupo no Entra ID só vale no próximo login. A sessão dura `ESTUDIO_SESSAO_HORAS` horas, contadas do login. O cookie se renova a cada resposta, mas esse limite não se move.
+O Estúdio refaz os papéis a cada página, com os claims guardados na sessão e as regras de agora. Uma regra nova ou removida na tela de Permissões vale na página seguinte, também para quem já está dentro. Se as regras de agora não dão nenhum papel, a sessão acaba, e a pessoa volta ao login.
+
+Duas mudanças só valem no próximo login, porque dependem do token:
+
+- Uma atribuição de app role ou uma mudança de grupo no Entra ID.
+- Uma regra nova para um grupo. Por causa do limite de 4 KB do cookie, a sessão guarda só os grupos que já davam papel no login.
+
+A sessão dura `ESTUDIO_SESSAO_HORAS` horas, contadas do login. O cookie se renova a cada resposta, mas esse limite não se move.
 
 ### Sem papel: página 403
 
@@ -285,7 +316,7 @@ No overage de grupos, a página é a mesma, com outra mensagem:
 
 > Sua conta está em grupos demais para caber no token do Entra ID (overage de grupos), e o Estúdio não consulta o Microsoft Graph. Peça ao administrador para dar o papel por app role (claim roles) em vez de grupo.
 
-O Estúdio só recusa por overage quando `ESTUDIO_ENTRA_PAPEIS` tem pelo menos uma regra de grupo. Nesse caso, ele recusa mesmo quando um app role da pessoa casa com outra regra.
+O Estúdio só recusa por overage quando há pelo menos uma regra de grupo e nenhuma regra de app role ou de pessoa dá papel. O teste `test_overage_de_grupos_nao_tranca_quem_tem_papel_por_app_role_ou_pessoa` cobre esse caso.
 
 ### Na saída
 
@@ -376,7 +407,7 @@ A app para na inicialização com `ConfiguracaoInvalida` ou com um erro de valid
 | `defina ESTUDIO_ENTRA_CLIENT_SECRET ou ESTUDIO_ENTRA_CERTIFICADO, não os dois` | As duas credenciais estão definidas. |
 | `ESTUDIO_ENTRA_TENANT_ID precisa ser o GUID mostrado no registro do app` | O valor é um nome de domínio ou tem erro de digitação. A mesma mensagem existe para `ESTUDIO_ENTRA_CLIENT_ID`. |
 | `ESTUDIO_ENTRA_REDIRECT_URI precisa ser https://<host>/auth/callback (http só em localhost)` | `http` fora de `localhost`, caminho diferente de `/auth/callback`, barra final, query ou fragmento. |
-| `ESTUDIO_ENTRA_PAPEIS: papel '<nome>' não existe; use analista, area_negocio, aprovador, admin` | Papel com erro de digitação. |
+| `ESTUDIO_ENTRA_PAPEIS: papel '<nome>' não existe; use area, aprovador, admin` | Papel com erro de digitação. |
 | `ESTUDIO_ENTRA_PAPEIS: '<nome>' sem grupo nem app role` | Item sem valor depois do `=`. |
 | `ESTUDIO_ENTRA_PAPEIS não mapeia nenhum papel` | A variável tem só vírgulas e espaços. |
 | `ESTUDIO_ENTRA_CERTIFICADO: não li chave privada e certificado PEM em <caminho> (<erro>)` | `FileNotFoundError`: o arquivo não existe. `PermissionError`: a conta do processo não lê o arquivo. `TypeError`: a chave tem senha. `ValueError`: falta a chave ou o certificado. |
@@ -424,12 +455,12 @@ A mensagem de `state` tem estas causas comuns:
 
 Quando a mensagem diz que a conta não tem papel, confira nesta ordem:
 
-1. A pessoa tem o app role, ou está no grupo, no Entra ID.
+1. A pessoa tem o app role, ou está no grupo, no Entra ID. Ou ela tem uma linha de pessoa na tela de Permissões.
 2. O **Value** do app role é igual ao valor da regra, com as mesmas maiúsculas.
 3. A regra de grupo usa o **Object ID** do grupo.
 4. Com regras de grupo, **Token configuration** tem o claim `groups` com **Group ID**, e **Emit groups as role claims** está desmarcado.
 
-Quando a mensagem fala em overage de grupos, a pessoa está em mais de 200 grupos e `ESTUDIO_ENTRA_PAPEIS` tem uma regra de grupo. Troque as regras de grupo por app roles.
+Quando a mensagem fala em overage de grupos, a pessoa está em mais de 200 grupos, há regra de grupo, e nenhum app role nem regra de pessoa dá papel a ela. Dê o papel por app role ou por uma linha de pessoa na tela de Permissões.
 
 ### Página 502: Entra ID indisponível
 
@@ -460,5 +491,5 @@ Confira estes pontos no primeiro uso:
 
 Estes limites vêm do desenho:
 
-- **Revogação.** A sessão vive no cookie. O servidor não revoga uma sessão antes de `expira`. Tirar o app role de alguém só vale no próximo login, até `ESTUDIO_SESSAO_HORAS` horas depois. Para derrubar todas as sessões de uma vez, troque `ESTUDIO_SECRET_KEY`. Depois, reinicie o Estúdio. O cookie assinado com a chave antiga deixa de valer.
+- **Revogação.** A sessão vive no cookie. O servidor não revoga uma sessão antes de `expira`. Tirar o app role de alguém no Entra ID só vale no próximo login, até `ESTUDIO_SESSAO_HORAS` horas depois. Para tirar o papel na hora, remova a regra que o dá: na tela de Permissões, vale na página seguinte; em `ESTUDIO_ENTRA_PAPEIS`, vale depois de reiniciar o Estúdio. Para derrubar todas as sessões de uma vez, troque `ESTUDIO_SECRET_KEY`. Depois, reinicie o Estúdio. O cookie assinado com a chave antiga deixa de valer.
 - **Saída em outro aplicativo.** Sair de outro aplicativo da Microsoft não encerra a sessão do Estúdio. O Estúdio não tem URL de front-channel logout.

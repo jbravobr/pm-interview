@@ -26,7 +26,7 @@
 {%- endmacro %}
 
 {% block conteudo %}
-{{ ent.cabecalho(e, e.titulo, "Entrevista") }}
+{{ ent.cabecalho(e, e.titulo, "Entrevista", projeto, ciclo_seguinte) }}
 {{ etapas_entrevista(e.status) }}
 {{ abas_entrevista(projeto, e, "visao") }}
 {{ ent.aviso_tarefa(tarefa_ativa) }}
@@ -34,6 +34,8 @@
 <div class="grade-lateral entrevista-topo">
   <section class="cartao passos" aria-labelledby="t-passos">
     <div class="cartao-cabeca"><h2 id="t-passos">{{ ic("route") }}Próximos passos</h2></div>
+    {% if motivo_aceite %}<div class="aviso aviso-alerta" role="status">{{ ic("lock") }}<p>{{ motivo_aceite }}</p></div>{% endif %}
+    {% if sem_dona %}<div class="aviso aviso-alerta" role="status">{{ ic("triangle-alert") }}<p>{{ sem_dona|length }} requisito(s) em rascunho sem entrevista dona: as fontes, ou as decisões, vêm desta e de outra entrevista. Nenhum aceite os aprova: {% for r in sem_dona %}<a href="/projetos/{{ projeto.id }}/requisitos/{{ r.id }}">{{ r.id }}</a>{% if not loop.last %}, {% endif %}{% endfor %}.</p></div>{% endif %}
     {% set habilitados = passos|selectattr("habilitado")|list %}
     {% set principal = habilitados[0] if habilitados else None %}
     {% if principal %}
@@ -67,11 +69,12 @@
     {% endif %}
     {% if not passos %}
     {% set quem = {
-      "criada": "A analista carrega as transcrições e roda a análise. As perguntas para a área chegam depois, no questionamento.",
-      "transcricoes_carregadas": "A analista roda a análise das transcrições. As perguntas para a área chegam depois, no questionamento.",
-      "analisada": "A analista inicia o questionamento. Então as perguntas da rodada 1 aparecem na aba Questionamento.",
-      "entendimento_confirmado": "Os requisitos seguem para revisão e aprovação. O aprovador publica a entrevista quando eles estiverem aprovados.",
-      "publicada": "A entrevista foi publicada. Os links do rastreador e da wiki estão na aba Publicação.",
+      "criada": "A área carrega as transcrições ou entrevista por chat, e a análise roda. As perguntas para a área chegam depois, no questionamento.",
+      "em_entrevista": "A área conversa com o entrevistador. A análise roda quando ela concordar que a conversa basta.",
+      "transcricoes_carregadas": "A área roda a análise das transcrições. As perguntas para a área chegam depois, no questionamento.",
+      "analisada": "A área inicia o questionamento. Então as perguntas da rodada 1 aparecem na aba Questionamento.",
+      "entendimento_confirmado": "Falta o aceite formal de engenharia ou arquitetura, que aprova de uma vez os requisitos desta entrevista.",
+      "aceita": "A entrevista foi aceita: os requisitos dela estão aprovados, com os diagramas definitivos e a tag do aceite no repositório do projeto. Publicar no rastreador e na wiki é opcional, na aba Publicação.",
     } %}
     {{ ent.vazio("hourglass", "Nada a fazer por você nesta etapa", quem.get(e.status.value, "Acompanhe pelas abas acima.")) }}
     {% endif %}
@@ -103,7 +106,7 @@
 <div class="kpis kpis-entrevista">
   {{ kpi("Transcrições", transcricoes|length, "file-text", href="#transcricoes", rodape=(segmentos_total ~ " trechos com endereço próprio") if transcricoes else "nenhuma carregada") }}
   {{ kpi("Dados pessoais removidos", transcricoes|sum(attribute="pii_removidas"), "shield-check", classe="sucesso", rodape="antes de gravar e antes do modelo") }}
-  {{ kpi("Requisitos", requisitos|length, "list-checks", href="/projetos/" ~ projeto.id ~ "/requisitos", rodape="com fonte nesta entrevista") }}
+  {{ kpi("Requisitos", requisitos|length, "list-checks", href="/projetos/" ~ projeto.id ~ "/requisitos", rodape="pertencem a esta entrevista") }}
   {{ kpi("Perguntas respondidas", progresso.respondidas, "message-circle-question", href=base ~ "/questionamento", classe="roxo", unidade=" de " ~ progresso.total, rodape=(progresso.abertas ~ " aberta(s) · " ~ progresso.suspensas ~ " suspensa(s)") if progresso.total else "nascem da análise") }}
 </div>
 
@@ -131,6 +134,21 @@
 </details>
 {% endif %}
 
+{% if pode_ciclo %}
+<details class="cartao form-entrevista" id="novo-ciclo">
+  <summary>{{ ic("refresh-cw") }}Abrir novo ciclo</summary>
+  <p class="nota">O novo ciclo é uma entrevista por chat ligada a esta. Ele parte do título, da área, do produto e do segmento desta entrevista, e o enquadramento que você confirma pode mudar esses campos. O entrevistador recebe os requisitos aprovados da cadeia e pergunta o que muda.</p>
+  <form method="post" action="{{ base }}/ciclos">
+    {{ csrf_input(csrf) }}
+    <div class="campo"><label for="ciclo-intencao">O que mudou ou faltou desde o aceite?</label>
+      <textarea id="ciclo-intencao" name="intencao" rows="3" required minlength="10" maxlength="2000" aria-describedby="ciclo-ajuda"></textarea>
+      <p class="ajuda" id="ciclo-ajuda">Dados pessoais, como CPF, e-mail e telefone, saem antes de gravar e antes do modelo.</p>
+    </div>
+    <div class="form-rodape"><button class="botao" type="submit"{% if tarefa_ativa %} disabled aria-describedby="aviso-tarefa"{% endif %}>{{ ic("send") }}Começar o ciclo</button></div>
+  </form>
+</details>
+{% endif %}
+
 <section id="relatorio" class="secao" aria-labelledby="t-relatorio">
   <div class="secao-cabeca">
     <h2 id="t-relatorio">{{ ic("sparkles") }}Relatório da análise</h2>
@@ -152,13 +170,13 @@
   {% endif %}
 
   {% if requisitos %}
-  {% set cores = {"rascunho": "serie-ciclo-1", "em_revisao": "serie-ciclo-2", "validado": "serie-ciclo-3", "aprovado": "serie-ciclo-4", "publicado": "serie-ciclo-6", "rejeitado": "serie-negativa"} %}
+  {% set cores = {"rascunho": "serie-ciclo-1", "aprovado": "serie-ciclo-4", "rejeitado": "serie-negativa"} %}
   {% set segmentos = [] %}
   {% for s, n in por_status.items() %}{% set _ = segmentos.append({"rotulo": rotulo(s), "valor": n, "classe": cores[s.value], "href": None}) %}{% endfor %}
   <div class="cartao">
     <div class="cartao-cabeca"><h3>{{ ic("list-checks") }}Requisitos desta entrevista por situação</h3><a href="/projetos/{{ projeto.id }}/requisitos">Ver os requisitos do projeto</a></div>
     {{ barra_empilhada(segmentos, "Requisitos desta entrevista por situação") }}
-    <p class="nota">{{ requisitos|length }} requisitos têm fonte nas transcrições desta entrevista ou foram alterados por decisões dela.</p>
+    <p class="nota">{{ requisitos|length }} requisitos pertencem a esta entrevista: as fontes estão só nas transcrições dela ou, sem fonte, as decisões são só dela. O aceite e a publicação valem para eles.</p>
   </div>
   {% endif %}
 
@@ -186,6 +204,7 @@
       <span class="transcricao-dados nota">{{ t.formato|upper }} · {{ t.segmentos|length }} trechos · {{ falantes|length }} falante(s) · carregada por {{ t.carregada_por }} em {{ t.carregada_em.strftime("%d/%m/%Y") }}</span>
       {{ selo(t.pii_removidas ~ " dado(s) pessoal(is) removido(s)", "sucesso" if t.pii_removidas else "", "shield-check") }}
     </summary>
+    {% if t.formato == "chat" %}<p class="nota">Só as falas da área, na ordem da conversa. As perguntas do entrevistador não valem como fonte. <a href="{{ base }}/conversa">Ver a conversa</a></p>{% endif %}
     <ol class="segmentos">
       {% for s in t.segmentos %}
       <li id="{{ t.id }}-{{ s.n }}" value="{{ s.n }}">

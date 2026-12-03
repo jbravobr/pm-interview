@@ -1,5 +1,5 @@
 ---
-versao: 1.1.0
+versao: 1.2.2
 ---
 ## Tarefa: requisitos
 
@@ -11,8 +11,7 @@ Responda com `{"requisitos": [...]}`.
   conformidade...) ou `regra_negocio` (política, alçada, limite, prazo ou condição que a área impõe ao
   negócio).
 - `id` provisório pelo tipo: `RF-0001`, `RNF-0001`, `RN-0001`, cada prefixo numerado a partir de `0001`.
-- `titulo`: de 5 a 140 caracteres, afirmativo e específico ("Renovar limite de capital de giro sem nova
-  análise quando o rating não piorou").
+- `titulo`: de 5 a 140 caracteres, afirmativo e específico ({{exemplo_titulo_requisito}}).
 - `descricao`: o que se pede e por quê, com as palavras da área. Sem solução técnica que ninguém citou.
 - `segmento` e `produto`: os do contexto, salvo quando a fala trata de outro.
 - `ator`: quem precisa do requisito ou executa a ação, como dito na entrevista (papel, não nome de
@@ -28,18 +27,16 @@ Responda com `{"requisitos": [...]}`.
   - `seguranca`, `privacidade`, `auditabilidade`, `conformidade` e as demais: a verificação é uma
     regra que um teste confirma: quem pode ver um dado, o que aparece mascarado, o que fica registrado
     e com quais campos, que política ou norma o acesso segue. O critério de aceite testa a regra
-    ("Dado um atendente sem perfil de backoffice Quando abre a contestação Então vê o número do cartão
-    mascarado"). Não invente número que a fala não confirma, como prazo de guarda: descreva só o que
+    ({{exemplo_criterio_aceite}}). Não invente número que a fala não confirma, como prazo de guarda: descreva só o que
     foi dito.
 - **RNF ou regra de negócio.** Restrição de quem vê ou acessa um dado é `nao_funcional` (`privacidade`
   para dado pessoal, `seguranca` para controle de acesso). Exigência de registro para auditoria é
   `nao_funcional` com `auditabilidade`. Exigência de seguir política ou norma no sistema é
-  `nao_funcional` com `conformidade` ou `seguranca`. Política do negócio (alçada, prazo de parecer,
-  cobertura de garantia, documentos exigidos) é `regra_negocio`.
+  `nao_funcional` com `conformidade` ou `seguranca`. Política do negócio ({{exemplos_regra_negocio}}) é `regra_negocio`.
 - `criterios_aceite`: um ou mais cenários em Gherkin, em português, cada um numa string com
   `Dado ... Quando ... Então ...` (pode usar `E` entre as partes). Os cenários são testáveis e usam
   só o que a entrevista sustenta.
-- `dados`: dados de negócio envolvidos (ex.: "rating do cliente", "limite vigente"). Vazio se nada foi
+- `dados`: dados de negócio envolvidos (ex.: {{exemplos_dados_negocio}}). Vazio se nada foi
   citado.
 - `regulatorio`: siga a regra 3. Vazio na maioria dos casos.
 - `prioridade` (MoSCoW): `must` quando a fala é obrigatória ("tem que", "não pode", "obrigatório",
@@ -51,6 +48,10 @@ Responda com `{"requisitos": [...]}`.
 - `conflitos`: ids provisórios de outros requisitos desta resposta que contradizem este (valores
   diferentes para a mesma regra, falas que se anulam). Gere os dois lados do conflito como requisitos
   separados e aponte um para o outro. Não escolha um lado.
+- **Requisitos vigentes.** Num ciclo novo de uma entrevista já aceita, o contexto traz `requisitos_vigentes`: os
+  requisitos que os ciclos anteriores aprovaram, com ids definitivos. Não extraia de novo o que um vigente já diz,
+  nem a versão dele que a fala muda: a tarefa de perguntas pergunta à área se o vigente muda. Extraia só o que é
+  novo neste ciclo.
 
 Um requisito por necessidade. Não junte necessidades diferentes num item só e não divida uma
 necessidade em vários itens. Ignore perguntas do entrevistador que o entrevistado não confirmou.

@@ -13,15 +13,15 @@
   </div>
   <div class="cabecalho-acoes">
     {{ copiar_link(raiz) }}
-    {% if pode_criar %}<a class="botao" href="#nova-entrevista">{{ ic("plus") }}Nova entrevista</a>{% endif %}
+    {% if pode_criar %}<a class="botao secundario" href="#nova-conversa">{{ ic("messages-square") }}Entrevistar por chat</a><a class="botao" href="#nova-entrevista">{{ ic("plus") }}Nova entrevista</a>{% endif %}
   </div>
 </div>
 
 <section aria-labelledby="t-indicadores">
   <h2 id="t-indicadores" class="sr">Indicadores do projeto</h2>
   <div class="kpis kpis-5">
-    {{ kpi("Entrevistas", resumo.entrevistas.total, "messages-square", "#entrevistas", "acento", resumo.entrevistas["em_questionamento"] ~ " em questionamento · " ~ resumo.entrevistas["publicada"] ~ " publicada(s)") }}
-    {{ kpi("Requisitos", resumo.requisitos.total, "list-checks", raiz ~ "/requisitos", "sucesso", resumo.requisitos["aprovado"] ~ " aprovado(s) · " ~ resumo.requisitos["publicado"] ~ " publicado(s)") }}
+    {{ kpi("Entrevistas", resumo.entrevistas.total, "messages-square", "#entrevistas", "acento", resumo.entrevistas["em_questionamento"] ~ " em questionamento · " ~ resumo.entrevistas["aceita"] ~ " aceita(s)") }}
+    {{ kpi("Requisitos", resumo.requisitos.total, "list-checks", raiz ~ "/requisitos", "sucesso", resumo.requisitos["aprovado"] ~ " aprovado(s) · " ~ resumo.requisitos["rascunho"] ~ " em rascunho") }}
     {{ kpi("Perguntas abertas", resumo.pendentes.abertas, "message-circle-question", None, "alerta" if resumo.pendentes.abertas else "", resumo.pendentes.suspensas ~ " suspensa(s)") }}
     {{ kpi("Diagramas", total_diagramas, "workflow", raiz ~ "/diagramas", "", decisoes|length ~ " decisão(ões) registrada(s)") }}
     <a class="kpi roxo kpi-custo" href="{{ raiz }}/custo">
@@ -33,6 +33,26 @@
 </section>
 
 {{ continuar(retomadas) }}
+
+{% if conversas %}
+<section class="cartao" id="conversas" aria-labelledby="t-conversas">
+  <div class="cartao-cabeca"><h2 id="t-conversas">{{ ic("messages-square") }}Conversas em andamento</h2><span class="nota">{{ conversas|length }} conversa(s) por chat</span></div>
+  <ul class="lista-itens">
+    {% for a in conversas %}
+    {% set url = raiz ~ "/entrevistas/" ~ a.entrevista.id ~ "/conversa" %}
+    <li class="conversa-item">
+      <div class="conversa-item-topo">{{ id_artefato(a.entrevista.id, url) }}{% if a.motivo is defined %}{{ selo("Conversa ilegível", "erro", "triangle-alert") }}{% else %}{{ selo_status(a.status) }}{% endif %}</div>
+      <p><a href="{{ url }}">{{ a.entrevista.titulo }}</a></p>
+      {% if a.motivo is defined %}
+      <p class="nota">{{ a.motivo }}. A conversa não expira nem vira transcrição enquanto não puder ser lida.</p>
+      {% else %}
+      <p class="nota">{% if a.ultima_atividade %}{{ a.turnos }} turno(s) · último em {{ a.ultima_atividade.strftime("%d/%m/%Y às %H:%M") }} UTC{% else %}nenhum turno gravado{% endif %} · {% if a.expira_em %}expira em {{ a.expira_em.strftime("%d/%m/%Y às %H:%M") }} UTC se ninguém responder{% else %}encerrada, espera a análise{% endif %}</p>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
 
 <section id="entrevistas" aria-labelledby="t-entrevistas">
   <div class="secao-cabeca">
@@ -59,12 +79,24 @@
     {% endfor %}
   </ul>
   {% elif not pode_criar %}
-  {% call estado_vazio("messages-square", "Nenhuma entrevista ainda", "As entrevistas deste projeto aparecem aqui quando um analista criar a primeira e carregar as transcrições.") %}
+  {% call estado_vazio("messages-square", "Nenhuma entrevista ainda", "As entrevistas deste projeto aparecem aqui quando a área de negócio criar a primeira e carregar as transcrições.") %}
   <a class="botao secundario" href="{{ raiz }}/historico">{{ ic("history") }}Ver o histórico do projeto</a>
   {% endcall %}
   {% endif %}
 
   {% if pode_criar %}
+  <details class="cartao form-entrevista" id="nova-conversa">
+    <summary>{{ ic("messages-square") }}Entrevistar por chat</summary>
+    <p class="nota">Só a intenção basta. O entrevistador propõe o título, a área, o produto e o segmento, que você confirma ou corrige, e pergunta até vocês concordarem que basta. A conversa fica fora do repositório até a análise.</p>
+    <form method="post" action="{{ raiz }}/conversas">
+      {{ csrf_input(csrf) }}
+      <div class="campo"><label for="nc-intencao">O que você quer que mude ou passe a existir?</label>
+        <textarea id="nc-intencao" name="intencao" rows="3" required minlength="10" maxlength="2000" aria-describedby="nc-ajuda"></textarea>
+        <p class="ajuda" id="nc-ajuda">Dados pessoais, como CPF, e-mail e telefone, saem antes de gravar e antes do modelo.</p>
+      </div>
+      <div class="form-rodape"><button class="botao" type="submit">{{ ic("send") }}Começar a conversa</button></div>
+    </form>
+  </details>
   <details class="cartao form-entrevista" id="nova-entrevista"{% if not entrevistas %} open{% endif %}>
     <summary>{{ ic("plus") }}Nova entrevista</summary>
     {% if not entrevistas %}<p class="nota">Comece por aqui: crie a entrevista e, na tela dela, carregue as transcrições para a análise.</p>{% endif %}

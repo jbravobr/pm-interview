@@ -1,84 +1,95 @@
 # Manual do Estúdio de Requisitos
 
-Este manual é para quem usa o Estúdio de Requisitos no banco: o analista de requisitos, a área de negócio, o aprovador e o admin. Ele tem três partes:
+Este manual é para quem usa o Estúdio de Requisitos no banco: a área de negócio, o aprovador de engenharia ou arquitetura e o admin. Ele tem três partes:
 
-- O [tutorial](#tutorial-sua-primeira-entrevista-do-login-à-publicação) leva uma entrevista do login à publicação, passo a passo.
+- O [tutorial](#tutorial-sua-primeira-entrevista-do-login-ao-aceite) leva uma entrevista do login ao aceite e à publicação, passo a passo.
 - Os [guias de tarefa](#guias-de-tarefa) resolvem uma tarefa de cada vez, para quem já conhece o fluxo.
 - A [referência](#referência) lista os papéis, os estados e as telas.
 
-As imagens vêm de uma gravação da aplicação real, com o Claude Opus. O [vídeo do tour](../video/estudio-de-requisitos-tour.mp4) mostra o mesmo percurso em 16 minutos, com narração. A [página do vídeo](../video/README.md) traz os capítulos. As imagens e o vídeo ficam no Git LFS. Se uma imagem não abrir, rode `git lfs pull` na raiz do repositório.
+As imagens vêm da aplicação real, com o modelo de linguagem de demonstração. Por isso, as perguntas, os textos e os números das imagens são os do modelo de demonstração. Com um modelo real, eles mudam. O script `scripts/capturar_manual.py` gera as imagens de novo, e o [índice das imagens](img/INDICE.md) traz a rota e a pessoa de cada uma. As imagens ficam no Git LFS. Se uma imagem não abrir, rode `git lfs pull` na raiz do repositório.
 
 ## Sumário
 
-- [Tutorial: sua primeira entrevista, do login à publicação](#tutorial-sua-primeira-entrevista-do-login-à-publicação)
+- [Tutorial: sua primeira entrevista, do login ao aceite](#tutorial-sua-primeira-entrevista-do-login-ao-aceite)
 	- [O que você precisa](#o-que-você-precisa)
-	- [1. Entre como analista](#1-entre-como-analista)
+	- [1. Entre como área de negócio](#1-entre-como-área-de-negócio)
 	- [2. Crie o projeto](#2-crie-o-projeto)
 	- [3. Crie a entrevista](#3-crie-a-entrevista)
 	- [4. Carregue a transcrição](#4-carregue-a-transcrição)
 	- [5. Rode a análise](#5-rode-a-análise)
 	- [6. Confira um requisito e a fonte dele](#6-confira-um-requisito-e-a-fonte-dele)
 	- [7. Inicie o questionamento](#7-inicie-o-questionamento)
-	- [8. Responda às rodadas como área de negócio](#8-responda-às-rodadas-como-área-de-negócio)
+	- [8. Responda às rodadas](#8-responda-às-rodadas)
 	- [9. Confirme o entendimento](#9-confirme-o-entendimento)
-	- [10. Aprove um requisito com os três papéis](#10-aprove-um-requisito-com-os-três-papéis)
-	- [11. Publique a entrevista](#11-publique-a-entrevista)
+	- [10. Aceite a entrevista](#10-aceite-a-entrevista)
+	- [11. Publique os requisitos, se quiser](#11-publique-os-requisitos-se-quiser)
 - [Guias de tarefa](#guias-de-tarefa)
-	- [Alterar uma resposta pela árvore de decisão](#alterar-uma-resposta-pela-árvore-de-decisão)
+	- [Entrevistar por chat](#entrevistar-por-chat)
+	- [Abrir um novo ciclo](#abrir-um-novo-ciclo)
+	- [Descartar uma conversa](#descartar-uma-conversa)
+	- [Decidir um requisito não funcional sugerido](#decidir-um-requisito-não-funcional-sugerido)
 	- [Pausar e retomar o questionário](#pausar-e-retomar-o-questionário)
 	- [Responder fora do Estúdio com o questionário exportado](#responder-fora-do-estúdio-com-o-questionário-exportado)
+	- [Alterar uma resposta pela árvore de decisão](#alterar-uma-resposta-pela-árvore-de-decisão)
+	- [Devolver a entrevista à área](#devolver-a-entrevista-à-área)
+	- [Quando o aceite bloqueia](#quando-o-aceite-bloqueia)
+	- [Reenviar o aceite ao repositório remoto](#reenviar-o-aceite-ao-repositório-remoto)
 	- [Configurar o modelo de linguagem](#configurar-o-modelo-de-linguagem)
 	- [Configurar as fontes de fatos e o destino da publicação](#configurar-as-fontes-de-fatos-e-o-destino-da-publicação)
+	- [Configurar o repositório Git](#configurar-o-repositório-git)
+	- [Dar papéis pela tela de permissões](#dar-papéis-pela-tela-de-permissões)
 	- [Ler o custo do modelo de linguagem](#ler-o-custo-do-modelo-de-linguagem)
 	- [Ler a auditoria e o histórico](#ler-a-auditoria-e-o-histórico)
 	- [Usar o projeto com Claude Code e outros agentes](#usar-o-projeto-com-claude-code-e-outros-agentes)
 - [Referência](#referência)
 	- [Papéis](#papéis)
 	- [Estados da entrevista](#estados-da-entrevista)
+	- [Estados da conversa](#estados-da-conversa)
 	- [Estados do requisito](#estados-do-requisito)
 	- [Estados da pergunta](#estados-da-pergunta)
 	- [Estados da tarefa](#estados-da-tarefa)
 	- [Ids dos artefatos](#ids-dos-artefatos)
 	- [Termos](#termos)
+	- [Diagramas](#diagramas)
+	- [Decisões e glossário](#decisões-e-glossário)
 	- [Glossário de telas](#glossário-de-telas)
 	- [Tema escuro e celular](#tema-escuro-e-celular)
 
-## Tutorial: sua primeira entrevista, do login à publicação
+## Tutorial: sua primeira entrevista, do login ao aceite
 
-Neste tutorial, você leva a reunião de exemplo sobre a renovação do limite de capital de giro PJ da transcrição até a publicação. Você entra com três pessoas: Ana Analista, Bruno Negócio e Carla Aprovadora. No fim, a entrevista está publicada, e os requisitos aprovados têm um item no rastreador e uma página na wiki.
+Neste tutorial, você leva a reunião de exemplo sobre a renovação do limite de capital de giro PJ da transcrição até o aceite. Você entra com três pessoas: Ana Souza e Bruno Lima, da área de negócio, e Carla Aprovadora, de engenharia. No fim, a entrevista está aceita, os requisitos dela estão aprovados, e uma tag no repositório do projeto marca o que vai para o desenvolvimento. A publicação no rastreador e na wiki fica como passo opcional.
 
 ### O que você precisa
 
 - O Estúdio rodando, com os usuários de desenvolvimento. O README explica como [rodar localmente](../../README.md#rodar-localmente).
 - O arquivo `samples/transcricoes/a-capital-giro-pj.txt`.
-- Tempo para as tarefas do modelo. Na [medição do README](../../README.md#custo-com-o-llm-real), com o Claude Code e o `claude-opus-5-5`, a análise, o início do questionamento e duas rodadas de respostas levaram cerca de 11 minutos e custaram US$ 2,89.
+- Tempo para as tarefas do modelo. Na [medição do README](../../README.md#custo-com-o-llm-real), com o Claude Code e o `claude-opus-5-5`, a análise, o início do questionamento e duas rodadas de respostas levaram cerca de 11 minutos e custaram US$ 2,89. Um aceite custou cerca de US$ 1,00.
 
-Para seguir sem custo, suba o Estúdio com `ESTUDIO_LLM_PROVEDOR=fake`. Com o LLM de demonstração, as perguntas, os textos e os números diferem das imagens.
+Para seguir sem custo, suba o Estúdio com `ESTUDIO_LLM_PROVEDOR=fake`. É o modelo de demonstração das imagens.
 
-### 1. Entre como analista
+### 1. Entre como área de negócio
 
 1. Abra o Estúdio no navegador. Na sua máquina, o endereço é <http://127.0.0.1:8000>.
-	A tela **Entrar** lista os usuários de desenvolvimento e os papéis de cada um. No banco, o login é pelo Microsoft Entra ID. O guia [Configurar o login pelo Microsoft Entra ID](../entra-id.md) cobre essa configuração.
+	A tela **Entrar** lista os usuários de desenvolvimento e o papel de cada um. No banco, o login é pelo Microsoft Entra ID. O guia [Configurar o login pelo Microsoft Entra ID](../entra-id.md) cobre essa configuração.
 
-	![Tela Entrar com os quatro usuários de desenvolvimento: Ana Analista, Bruno Negócio, Carla Aprovadora e Administração, cada um com o selo do papel](img/01-entrar.png)
+	![Tela Entrar com os quatro usuários de desenvolvimento, cada um com o papel](img/01-entrar.png)
 
-2. Escolha **Ana Analista** e clique em **Entrar**.
-	O **Painel** abre. Ele mostra os indicadores de todos os projetos, as entrevistas por etapa, os requisitos por situação e o custo do modelo no mês.
+2. Escolha **Ana Souza** e clique em **Entrar**.
+	O **Painel** abre. Numa instalação nova, ele mostra só "Nenhum projeto ainda" e o formulário **Novo projeto**. Com projetos, ele mostra os indicadores de todos os projetos, as entrevistas por etapa, os requisitos por situação e o custo do modelo no mês. A imagem vem do cenário de demonstração, que já tem dois projetos.
 
-	![Painel com os indicadores de projetos, entrevistas, requisitos, perguntas abertas e custo do mês, e os gráficos por etapa e por situação](img/02-painel.png)
+	![Painel com os indicadores de todos os projetos, as entrevistas por etapa e o custo do mês](img/02-painel.png)
 
 ### 2. Crie o projeto
 
-1. No **Painel**, clique em **Novo projeto**.
-	O formulário **Novo projeto** aparece no fim da página.
+1. No **Painel**, vá até o formulário **Novo projeto**.
 2. Preencha **Nome**, **Segmento**, **Descrição** e **Produtos**. Separe os produtos por vírgula.
 
-	![Formulário Novo projeto preenchido com o nome Capital de Giro PJ, o segmento Pessoa jurídica, a descrição e dois produtos](img/12-novo-projeto.png)
+	![Formulário Novo projeto preenchido com o nome Capital de Giro PJ, o segmento, a descrição e dois produtos](img/03-novo-projeto.png)
 
 3. Clique em **Criar projeto**.
-	A visão geral do projeto abre. O cabeçalho mostra o id do repositório depois de "repositório". O id vem do nome: "Capital de Giro PJ" vira `capital-de-giro-pj`.
+	A visão geral do projeto abre. O cabeçalho mostra o id do repositório depois de "repositório". O id vem do nome: "Capital de Giro PJ" vira `capital-de-giro-pj`. No topo, dois botões começam uma entrevista: **Entrevistar por chat** e **Nova entrevista**. Este tutorial usa a transcrição. O guia [Entrevistar por chat](#entrevistar-por-chat) cobre o outro caminho.
 
-	![Visão geral do projeto Capital de Giro PJ recém-criado, com o id capital-de-giro-pj no cabeçalho e o formulário Nova entrevista aberto](img/13-projeto-criado.png)
+	![Visão geral do projeto recém-criado, com os botões Entrevistar por chat e Nova entrevista](img/04-projeto-criado.png)
 
 ### 3. Crie a entrevista
 
@@ -87,238 +98,342 @@ Para seguir sem custo, suba o Estúdio com `ESTUDIO_LLM_PROVEDOR=fake`. Com o LL
 3. Em **Entrevistados**, escreva o nome de cada pessoa ouvida igual ao falante da transcrição. Na transcrição de exemplo, os entrevistados são Marcelo Tavares, Patrícia Lemos e Fábio Nogueira.
 	Cargo, área e contato são opcionais. O contato aceita só e-mail ou login corporativo. Para incluir mais uma pessoa, clique em **Adicionar entrevistado**.
 
-	![Formulário Nova entrevista com título, área, produto, segmento, data e três entrevistados com cargo, área e contato](img/14-nova-entrevista.png)
+	![Formulário Nova entrevista com título, área, produto, segmento, data e três entrevistados](img/05-nova-entrevista.png)
 
 4. Clique em **Criar entrevista**.
-	A tela da entrevista abre com o id `ENT-0001` e a situação **Criada**. Os seis passos no topo mostram o ciclo da entrevista. **Próximos passos** mostra a próxima ação do seu papel.
+	A tela da entrevista abre com o id `ENT-0001` e a situação **Criada**. Os passos no topo mostram o ciclo da entrevista. **Próximos passos** mostra a próxima ação do seu papel.
 
-	![Tela da entrevista ENT-0001 na situação Criada, com o ciclo de seis passos, as abas, o passo Carregar transcrições e os três entrevistados](img/15-entrevista-criada.png)
+	![Entrevista ENT-0001 na situação Criada, com o ciclo da entrevista e os próximos passos](img/06-entrevista-criada.png)
 
 ### 4. Carregue a transcrição
 
 1. Em **Carregar transcrições**, arraste o arquivo `a-capital-giro-pj.txt` para a área tracejada, ou escolha o arquivo no computador.
 	A lista mostra os arquivos escolhidos antes do envio. O Estúdio aceita `.txt`, `.md`, `.vtt` e `.docx`, com até 5 MB por arquivo.
 
-	![Área de envio com dois arquivos escolhidos e conferidos antes do envio](img/16-upload-escolhidos.png)
-
-	Na gravação, a mesma reunião entrou dividida em dois arquivos. Com um arquivo só, o resultado é o mesmo fluxo.
+	![Área de envio com o arquivo escolhido, antes do envio](img/07-upload-escolhido.png)
 
 2. Clique em **Carregar e redigir**.
 	Um aviso lista `TRN-0001` e o total de dados pessoais removidos. A entrevista passa a **Transcrições carregadas**.
 
-	![Entrevista com as transcrições carregadas, os indicadores de transcrições e de dados pessoais removidos e o passo Analisar transcrições](img/17-transcricoes-carregadas.png)
+	![Entrevista com a transcrição carregada, o aviso do envio e o passo Analisar transcrições](img/08-transcricao-carregada.png)
 
 3. Em **Transcrições redigidas**, clique em `TRN-0001` para abrir a transcrição.
 	Cada trecho tem um número. CPF, CNPJ, telefone, e-mail e conta viraram marcadores como `[CPF]`. Só o texto redigido vai para o repositório do projeto e para o modelo.
 
-	![Transcrição redigida com os trechos numerados e os dados pessoais trocados por marcadores como CPF, CNPJ e telefone](img/18-transcricao-redigida.png)
+	![Transcrição redigida, com os trechos numerados e os dados pessoais trocados por marcadores](img/09-transcricao-redigida.png)
 
 ### 5. Rode a análise
 
 1. Em **Próximos passos**, clique em **Analisar transcrições**.
 	Com um provedor pago, o passo mostra quanto uma análise custa em média com esse provedor.
-
-	![Passo Analisar transcrições com a estimativa de tempo e o aviso de custo do provedor em uso](img/19-analisar.png)
-
 2. Acompanhe a página da tarefa.
-	A barra mostra o progresso. Cada etapa é uma tarefa do modelo, de **Requisitos** a **Glossário**, mais **Gravar no repositório do projeto**. Você pode sair da página. A tarefa continua, e uma notificação avisa quando ela termina.
+	A barra mostra o progresso. Cada etapa é uma tarefa do modelo, de **Requisitos** a **Glossário**, mais **Gravar no repositório do projeto**. A etapa **Sugerir RNF para a área decidir** propõe requisitos não funcionais que a entrevista não citou. Você pode sair da página. A tarefa continua, e uma notificação avisa quando ela termina.
 
-	![Página da tarefa de análise com a barra de progresso e as etapas Requisitos, Processos, Sequências, Workflows, Jornadas, Perguntas, Glossário e Gravar](img/20-analise-andamento.png)
+	![Página da tarefa de análise com a barra de progresso e as etapas](img/10-analise-andamento.png)
 
 3. Espere a mensagem "Análise concluída", com o total de requisitos, diagramas e perguntas. Depois, clique em **Ver o resultado**.
 
-	![Análise concluída, com todas as etapas feitas, a mensagem de resultado, o botão Ver o resultado e a notificação de término](img/21-analise-concluida.png)
+	![Análise concluída, com o resumo e o botão Ver o resultado](img/11-analise-concluida.png)
 
 4. Confira o **Relatório da análise**.
 	Os indicadores mostram **Requisitos gerados**, **Diagramas**, **Perguntas para a área**, **Descartados** e **Falhas do modelo**. Para ver o motivo de cada descarte, abra **Relatório completo, como está no repositório**.
 
-	![Relatório da análise com os indicadores de requisitos gerados, diagramas, perguntas para a área, descartados e falhas do modelo](img/22-relatorio.png)
+	![Relatório da análise com os indicadores de requisitos gerados, diagramas, perguntas para a área, descartados e falhas do modelo](img/12-relatorio.png)
 
 ### 6. Confira um requisito e a fonte dele
 
 1. No menu lateral, clique em **Requisitos**.
 	A lista mostra todos os requisitos do projeto. Depois da análise, todos estão em **Rascunho**.
 
-	![Lista de requisitos com a barra de situação, os filtros por tipo, situação, segmento e produto, e a tabela](img/25-requisitos.png)
+	![Lista de requisitos do projeto, todos em Rascunho](img/13-requisitos.png)
 
 2. Clique no título de um requisito.
-	A tela do requisito mostra **Descrição**, **Critérios de aceite**, **Fontes** e, ao lado, **Dados**, **Ações** e **Publicações**.
+	A tela do requisito mostra **Descrição**, **Critérios de aceite**, **Fontes** e, ao lado, **Dados**, **Ações** e **Publicações**. Em **Ações**, a área vê só **Rejeitar**. A aprovação vem do aceite da entrevista, no passo 10.
 
-	![Tela do requisito RF-0002 com a descrição, os dados, a situação Rascunho e as ações do papel logado](img/27-requisito.png)
+	![Tela do requisito RF-0001 em Rascunho, com a descrição, os dados e as ações](img/14-requisito.png)
 
-3. Em **Fontes**, clique no link de um trecho, como "TRN-0001, segmento 19".
+3. Em **Fontes**, clique no link de um trecho.
 	A transcrição abre no trecho citado, destacado. O Estúdio confere cada trecho citado contra a transcrição e descarta o requisito que fica sem fonte.
 
-	![Transcrição aberta no trecho citado pelo requisito, com o trecho destacado](img/29-fonte-no-trecho.png)
+	![Transcrição aberta no trecho citado pelo requisito, com o trecho destacado](img/15-fonte-no-trecho.png)
 
 ### 7. Inicie o questionamento
 
-1. O link da fonte abriu a tela da entrevista. Volte ao topo dessa tela.
-2. Em **Próximos passos**, clique em **Iniciar questionamento**.
+1. Volte à tela da entrevista. Em **Próximos passos**, clique em **Iniciar questionamento**.
 	A tarefa procura nas fontes configuradas a resposta de cada pergunta de fato. Depois, ela abre a rodada 1. No fim, a página mostra "Rodada 1 aberta" e o número de perguntas.
 
-	![Tarefa Iniciar questionamento com a etapa de busca dos fatos nas fontes e a etapa de gravação](img/24-iniciar-questionamento.png)
+	![Tarefa Iniciar questionamento concluída, com a rodada 1 aberta](img/16-iniciar-questionamento.png)
 
-### 8. Responda às rodadas como área de negócio
+2. Clique em **Ver o resultado** e abra a aba **Questionamento**.
+	Em **Fatos resolvidos pelas fontes**, cada pergunta de fato que uma fonte respondeu aparece com a resposta e a evidência. Essas perguntas não chegam à área.
 
-1. Clique em **Sair**, no topo da página. Entre como **Bruno Negócio**.
-2. No **Painel**, em **Continuar de onde parou**, clique na entrevista.
+	![Fatos resolvidos pelas fontes, com a resposta e a evidência de cada um](img/17-fatos-resolvidos.png)
+
+3. Clique no link da evidência.
+	Com um conector real, o link abre o documento na fonte. Com a fonte de demonstração, ele abre a página do documento de demonstração.
+
+	![Documento da fonte de demonstração que respondeu à pergunta de fato](img/18-evidencia.png)
+
+### 8. Responda às rodadas
+
+1. Clique em **Sair**, no topo da página. Entre como **Bruno Lima**.
+2. Abra a entrevista e clique em **Abrir o questionamento**.
 	A aba **Questionamento** abre. **Andamento das perguntas** mostra quantas perguntas estão respondidas, abertas e suspensas. Abaixo, a rodada atual traz as perguntas cujas dependências já têm resposta.
 
-	![Aba Questionamento com o andamento das perguntas, as abas Rodada atual e Rodadas anteriores e a rodada 1](img/39-questionamento.png)
+	![Aba Questionamento com o andamento das perguntas e a rodada 1](img/19-questionamento.png)
 
 3. Leia cada pergunta.
 	Cada pergunta traz o contexto, os itens que ela **Afeta**, a **Recomendação** e as opções. Uma pergunta de fato que as fontes não responderam começa com "fato não encontrado nas fontes".
 
-	![Pergunta PRG-0001 com o contexto, os itens afetados, a recomendação e as opções Aceitar a recomendação, Opção 1, Opção 2 e Outra resposta](img/40-pergunta.png)
+	![Pergunta com o contexto, os itens afetados, a recomendação e as opções](img/20-pergunta.png)
 
 4. Em cada pergunta, escolha **Aceitar a recomendação**, uma das opções ou **Outra resposta**. Para **Outra resposta**, escreva em **Resposta em texto livre**.
-	O que você marca ou escreve fica salvo como rascunho, sem registrar.
+	O que você marca ou escreve fica salvo como rascunho, sem registrar. O guia [Pausar e retomar o questionário](#pausar-e-retomar-o-questionário) mostra como voltar a ele.
 5. Clique em **Registrar respostas**.
-	A barra de envio mostra quanto a entrevista custou até agora. Você pode responder só parte da rodada. A rodada seguinte abre quando todas as perguntas da rodada atual têm resposta.
+	A barra de envio mostra quantas perguntas têm resposta escolhida e, com um provedor pago, quanto a entrevista custou até agora. Você pode responder só parte da rodada. A rodada seguinte abre quando todas as perguntas da rodada atual têm resposta.
 
-	![Barra de envio com o total de perguntas com resposta escolhida, o custo da entrevista até agora e o botão Registrar respostas](img/45-registrar.png)
+	![Barra de envio com o total de perguntas com resposta escolhida e o botão Registrar respostas](img/24-registrar.png)
 
 6. Acompanhe a tarefa.
 	Cada resposta vira uma decisão `DEC-NNNN` e uma nova versão dos requisitos e diagramas que a pergunta afeta. Se você sair da página, o selo no topo das outras telas mostra a tarefa em andamento.
 
-	![Tarefa Registrar respostas com as etapas de incorporação das respostas, avaliação de impacto, busca de fatos e gravação](img/46-rodada-andamento.png)
-
-	![Selo no topo do Painel com a tarefa em andamento e a porcentagem concluída](img/47-tarefa-no-topo.png)
+	![Tarefa Registrar respostas em andamento, com as etapas](img/25-rodada-andamento.png)
 
 7. Quando a tarefa terminar, clique em **Ver o resultado** e responda à rodada seguinte.
-	Repita até a aba **Questionamento** mostrar "Fronteira vazia".
+	A última rodada traz as perguntas "RNF sugerido pelo modelo", com o selo **Sugerido pelo modelo**. Nessas perguntas, **Aceitar a recomendação** adota o requisito não funcional sugerido. O guia [Decidir um requisito não funcional sugerido](#decidir-um-requisito-não-funcional-sugerido) explica as opções. Repita até a aba **Questionamento** mostrar "Fronteira vazia".
 
 ### 9. Confirme o entendimento
 
-1. Quando a aba **Questionamento** mostrar "Fronteira vazia: não há pergunta aberta nem suspensa", vá até **Portão de confirmação**.
+1. Com a fronteira vazia, vá até **Portão de confirmação**.
+	O portão lista o que ainda impede a confirmação: pergunta aberta ou suspensa, conflito entre dois requisitos e requisito funcional sem critério de aceite. Na imagem, dois requisitos estão em conflito.
 
-	![Aba Questionamento com a fronteira vazia e o Portão de confirmação liberado, com o botão Confirmar entendimento compartilhado](img/60-portao.png)
+	![Fronteira vazia e o Portão de confirmação com um conflito entre RF-0002 e RF-0009 a resolver](img/27-portao-bloqueado.png)
 
-2. Clique em **Confirmar entendimento compartilhado**.
-	A tela da entrevista abre com a situação **Entendimento confirmado**. Só nessa situação a entrevista pode ser publicada.
+2. Para resolver um conflito, clique no id de um dos requisitos.
+	A seção **Possíveis conflitos** mostra o outro requisito. Decida qual dos dois sai. Em **Ações**, clique em **Rejeitar** e confirme no diálogo. A rejeição é definitiva e fica no histórico do requisito.
 
-	![Tela da entrevista na situação Entendimento confirmado, com o aviso de que os requisitos seguem para aprovação](img/61-entendimento-confirmado.png)
+	![Requisito com a seção Possíveis conflitos e a ação Rejeitar](img/28-requisito-conflito.png)
 
-### 10. Aprove um requisito com os três papéis
+3. Volte à aba **Questionamento**. Sem bloqueio, o portão mostra o botão **Revisar o desfecho e confirmar**. Clique nele.
 
-Cada requisito passa por três pessoas: a analista envia para revisão, a área de negócio valida e a aprovadora aprova. Use **Sair** para trocar de pessoa entre os passos.
+	![Portão de confirmação liberado, com o botão Revisar o desfecho e confirmar](img/29-portao-liberado.png)
 
-1. Entre como **Ana Analista**. Abra **Requisitos** e clique num requisito em **Rascunho**. Em **Ações**, clique em **Enviar para revisão**.
-	O requisito passa a **Em revisão**.
+4. Leia o **Desfecho** até o fim.
+	O desfecho diz o que a entrevista decidiu e lista os requisitos que seguem para o aceite. Confirmar o entendimento compartilhado é concordar com esse texto.
 
-	![Requisito RF-0001 na situação Em revisão, depois do envio pela analista](img/62-requisito-em-revisao.png)
+	![Tela de confirmação com o Desfecho: o que a entrevista decidiu e os requisitos que seguem para o aceite](img/30-desfecho.png)
 
-2. Entre como **Bruno Negócio**. Abra o mesmo requisito e clique em **Validar**.
-	O requisito passa a **Validado**.
+5. Em **Concordar com o desfecho**, clique em **Confirmar entendimento compartilhado**.
+	A entrevista passa a **Entendimento confirmado**, e o Estúdio grava o desfecho em `entrevistas/ENT-0001/desfecho.md`. Nessa situação, os requisitos da entrevista não podem ser rejeitados. Para voltar a perguntar antes do aceite, clique em **Reabrir questionamento** na tela da entrevista. A reabertura também libera a rejeição.
 
-	![Requisito RF-0001 na situação Validado, com a ação feita pela área de negócio](img/63-requisito-validado.png)
+	![Entrevista em Entendimento confirmado, à espera do aceite](img/31-entendimento-confirmado.png)
 
-3. Entre como **Carla Aprovadora**. Abra o mesmo requisito e clique em **Aprovar**.
-	O requisito passa a **Aprovado**.
+### 10. Aceite a entrevista
 
-	![Requisito RF-0001 na situação Aprovado, com a ação feita pela aprovadora](img/64-requisito-aprovado.png)
+O aceite é o check formal de engenharia ou arquitetura. Quem participou da entrevista não a aceita. Ana e Bruno participaram, então quem aceita é Carla.
 
-4. Repita os passos de 1 a 3 para cada requisito que você quer publicar.
-	A publicação leva só os requisitos que estão em **Aprovado** no momento do envio.
+1. Clique em **Sair** e entre como **Carla Aprovadora**. Abra a entrevista.
+	**Próximos passos** mostra **Aceitar entrevista**.
 
-### 11. Publique a entrevista
+	![Entrevista vista pela aprovadora, com o passo Aceitar entrevista](img/32-entrevista-para-aceite.png)
+
+2. Clique em **Aceitar entrevista**.
+	A tela de aceite mostra o **Desfecho** como a área o confirmou e, abaixo, as seções **Aceitar** e **Devolver à área**. Para devolver em vez de aceitar, siga o guia [Devolver a entrevista à área](#devolver-a-entrevista-à-área).
+
+	![Tela de aceite com o Desfecho, Aceitar e Devolver à área](img/33-aceitar.png)
+
+3. Em **Aceitar**, clique em **Aceitar entrevista**. No diálogo, clique em **Aceitar**.
+
+	![Diálogo de confirmação do aceite](img/34-aceitar-dialogo.png)
+
+4. Acompanhe a tarefa.
+	O modelo gera os diagramas definitivos, um tipo por etapa: processos, sequências, workflows e jornadas. Depois, o Estúdio grava tudo num commit. Com o modelo real, o aceite leva cerca de 2 minutos. Se a geração falhar, nada é aceito.
+
+	![Tarefa de aceite em andamento, com as etapas dos diagramas definitivos e a gravação](img/35-aceite-andamento.png)
+
+5. Quando a tarefa terminar, clique em **Ver o resultado**.
+	A seção **Pronto para desenvolvimento** mostra a tag `aceite/ENT-0001`, quem aceitou e quando, o número de requisitos aprovados, os diagramas definitivos e o estado do envio ao repositório remoto. Na imagem, o envio automático está desligado, e o botão **Enviar ao repositório remoto** faz o envio. O guia [Reenviar o aceite ao repositório remoto](#reenviar-o-aceite-ao-repositório-remoto) cobre os estados do envio.
+
+	![Aceite gravado: Pronto para desenvolvimento, com a tag, os diagramas definitivos e o estado do envio ao remoto](img/36-aceite-pronto.png)
+
+6. Abra a tela da entrevista.
+	A entrevista está **Aceita**. **Próximos passos** mostra **Publicar**, que é opcional.
+
+	![Entrevista Aceita, com os requisitos aprovados e o passo Publicar](img/37-entrevista-aceita.png)
+
+7. Abra um requisito da entrevista.
+	A situação é **Aprovado**. O aceite aprovou de uma vez os requisitos em rascunho do desfecho. Os rejeitados ficaram como estavam.
+
+	![Requisito RF-0001 Aprovado pelo aceite](img/38-requisito-aprovado.png)
+
+### 11. Publique os requisitos, se quiser
+
+Publicar é opcional. O aceite já vale sem publicar. A publicação envia os requisitos aprovados ao rastreador e à wiki, grava os links em cada requisito e faz um commit no repositório do projeto. Com o envio automático ligado em **Configurações › Repositório Git**, ela também envia o repositório ao remoto.
 
 1. Como **Carla Aprovadora**, abra a entrevista e clique na aba **Publicação**.
-	A aba mostra o rastreador e a wiki de destino, os requisitos aprovados e os que ainda estão em aprovação.
+	A aba mostra o rastreador e a wiki de destino e os requisitos aprovados.
 
-	![Aba Publicação com os destinos rastreador, wiki e repositório, os indicadores de aprovados, em aprovação e publicados, e o formulário Enviar](img/65-publicacao.png)
+	![Aba Publicação com os destinos, os indicadores e o formulário Enviar](img/39-publicacao.png)
 
 2. Confira o campo **Projeto no rastreador**. No Jira, ele é a chave do projeto. No Azure DevOps, ele é o nome do projeto.
-3. Clique em **Publicar**. O botão mostra quantos requisitos vão.
+3. Clique em **Publicar N requisito(s)**.
 	O diálogo **Publicar agora?** aparece. O envio não pode ser cancelado depois de começar, porque o rastreador e a wiki não voltam atrás.
 
-	![Diálogo Publicar agora com o número de requisitos, os destinos e o aviso de que o envio não pode ser cancelado](img/66-publicar-confirmar.png)
+	![Diálogo Publicar agora, com o aviso de que o envio não pode ser cancelado](img/40-publicar-dialogo.png)
 
 4. No diálogo, clique em **Publicar**. Quando a tarefa terminar, clique em **Ver o resultado**.
 	A tabela **Publicados** mostra o link do rastreador e o link da wiki de cada requisito. Com os conectores de demonstração, os links começam com `memoria://`.
 
-	![Tabela Publicados com três requisitos e os links do rastreador e da wiki de cada um](img/67-publicados.png)
+	![Tabela Publicados com os links do rastreador e da wiki de cada requisito](img/41-publicados.png)
 
 5. Abra um requisito publicado.
-	A situação é **Publicado**, e **Publicações** guarda os links. A entrevista passa a **Publicada**.
+	A situação continua **Aprovado**, e **Publicações** guarda os links. A entrevista continua **Aceita**. Publicar de novo atualiza os mesmos itens, sem duplicar.
 
-	![Requisito RF-0001 na situação Publicado, com os links do rastreador e da wiki em Publicações](img/68-requisito-publicado.png)
+	![Requisito aprovado com os links guardados em Publicações](img/42-requisito-publicado.png)
 
-Você levou uma entrevista da transcrição até a publicação. Para mudar uma resposta depois disso, siga o guia [Alterar uma resposta pela árvore de decisão](#alterar-uma-resposta-pela-árvore-de-decisão).
+Você levou uma entrevista da transcrição até o aceite. Para mudar o que foi aceito, siga o guia [Abrir um novo ciclo](#abrir-um-novo-ciclo) ou o guia [Alterar uma resposta pela árvore de decisão](#alterar-uma-resposta-pela-árvore-de-decisão).
 
 ## Guias de tarefa
 
-Cada guia resolve uma tarefa. Os guias presumem que você já conhece o fluxo do [tutorial](#tutorial-sua-primeira-entrevista-do-login-à-publicação).
+Cada guia resolve uma tarefa. Os guias presumem que você já conhece o fluxo do [tutorial](#tutorial-sua-primeira-entrevista-do-login-ao-aceite).
 
-### Alterar uma resposta pela árvore de decisão
+### Entrevistar por chat
 
-Use este guia para trocar uma resposta já registrada. A entrevista precisa estar em **Em questionamento**, **Entendimento confirmado** ou **Publicada**. Analista, área de negócio e admin alteram respostas. No vídeo, o capítulo "Alterar uma resposta" começa em 10:11.
+Use este guia para começar uma entrevista só pela intenção, sem transcrição. O entrevistador é o modelo de linguagem. Ele propõe o enquadramento, pergunta um ponto por vez e propõe encerrar quando acha que basta. Só a área de negócio e o admin conversam.
 
-1. Abra a entrevista e clique na aba **Árvore de decisão**.
-	Cada pergunta fica abaixo da primeira pergunta de que depende, agrupada por rodada.
+1. Na visão geral do projeto, clique em **Entrevistar por chat**.
+2. Em **O que você quer que mude ou passe a existir?**, escreva a intenção. Clique em **Começar a conversa**.
+	Dados pessoais, como CPF, e-mail e telefone, saem antes de gravar e antes do modelo.
 
-	![Árvore de decisão com as perguntas agrupadas por rodada, cada uma abaixo da pergunta de que depende, com a situação e a resposta](img/49-arvore.png)
+	![Formulário Entrevistar por chat, com a intenção escrita](img/44-nova-conversa.png)
 
-2. Clique na pergunta.
-	O painel ao lado mostra **Resposta vigente**, **Histórico de respostas**, **Decisões** e **Itens afetados**.
+3. Confira o enquadramento que o entrevistador propõe: **Título**, **Área de negócio**, **Produto** e **Segmento**. Corrija o que estiver errado e clique em **Confirmar e começar a entrevista**.
 
-	![Painel da pergunta PRG-0002 selecionada, com a resposta vigente, o botão Alterar esta resposta, o histórico, as decisões e os itens afetados](img/50-arvore-no.png)
+	![Enquadramento proposto pelo modelo: título, área, produto e segmento para conferir](img/45-conversa-enquadramento.png)
 
-3. Clique em **Alterar esta resposta**.
-4. Em **Nova resposta**, escolha **Aceitar a recomendação**, uma das opções ou **Outra resposta**.
-5. Escreva o **Motivo da alteração**. O motivo fica no histórico da pergunta e na auditoria. Não escreva CPF nem contato pessoal.
+4. Espere a primeira pergunta.
+	Cada resposta do entrevistador leva alguns segundos. A tela se atualiza sozinha.
 
-	![Tela Alterar a resposta de PRG-0002 com a resposta vigente, as opções da nova resposta e o campo Motivo da alteração](img/51-alterar.png)
+	![O entrevistador escreve a primeira pergunta](img/46-conversa-escrevendo.png)
 
-6. Clique em **Avaliar impacto**. Quando a tarefa terminar, clique em **Ver o resultado**.
-	O modelo avalia as perguntas que dependem desta. A avaliação leva até 1 minuto e não grava nada.
-7. Confira a prévia.
-	Os indicadores mostram **Reabertas**, **Mantidas**, **Suspensas**, **Novas** e **Requisitos a revisar**. O selo "Prévia: nada foi gravado" confirma que nada mudou ainda.
+5. Responda em **Sua resposta** e clique em **Enviar**. Ctrl+Enter também envia.
+	A coluna **O que já foi levantado** resume o que você já afirmou, a cada resposta.
 
-	![Prévia do impacto com a resposta de hoje e a resposta depois da confirmação, os indicadores e a pergunta PRG-0003 que será reaberta, com a justificativa do modelo](img/52-alterar-previa.png)
+	![Conversa em andamento, com a pergunta do entrevistador e O que já foi levantado](img/47-conversa-elicitando.png)
 
-	- Para trocar a nova resposta, clique em **Mudar a resposta**.
-	- Para desistir, clique em **Cancelar**.
+6. Para conferir o fluxo como o entrevistador entendeu, clique em **Pedir um diagrama do que foi dito**.
+	O diagrama é só apoio da conversa. Ele não vira diagrama do projeto nem fonte de requisito.
 
-8. Em até 30 minutos, clique em **Confirmar alteração**.
-	A avaliação vale só para você e só por 30 minutos. Se outra resposta mudar antes da confirmação, avalie de novo.
-9. No diálogo **Aplicar a alteração?**, clique em **Confirmar alteração**.
+	![Diagrama da conversa: o fluxo como o entrevistador entendeu até aqui](img/48-conversa-ilustracao.png)
 
-	![Diálogo Aplicar a alteração com a nova resposta, o número de perguntas que voltam para a área e de requisitos que voltam a rascunho](img/53-alterar-confirmar.png)
+7. Quando o entrevistador propuser encerrar, clique em **Concordo: encerrar e analisar**. Se falta algo, responda, e a conversa continua.
 
-10. Quando a tarefa terminar, clique em **Ver o resultado**.
-	A árvore abre com a pergunta selecionada. A entrevista volta a **Em questionamento**. Os requisitos validados, aprovados ou publicados ligados à resposta voltam a **Rascunho**.
-11. Abra a aba **Questionamento** e responda às perguntas reabertas.
-	Cada pergunta reaberta traz o selo **Reaberta**, a resposta anterior e o motivo.
+	![O entrevistador propõe encerrar, com o botão Concordo: encerrar e analisar](img/49-conversa-encerrar.png)
 
-	![Pergunta reaberta pela alteração, com o selo Reaberta, a resposta anterior e o motivo](img/54-pergunta-reaberta.png)
+8. Acompanhe a tarefa de análise e clique em **Ver o resultado**.
+	A entrevista já está analisada. A conversa virou a transcrição da entrevista, de formato chat, só com as suas falas. As perguntas do entrevistador não valem como fonte. O **Relatório da análise** é o mesmo do item 4 do passo [5 do tutorial](#5-rode-a-análise). Daqui em diante, o fluxo segue do passo [6 do tutorial](#6-confira-um-requisito-e-a-fonte-dele).
 
-12. Confirme o entendimento de novo, como no passo [9 do tutorial](#9-confirme-o-entendimento).
+	![Entrevista por chat analisada: a transcrição de formato chat, só com as falas da área](img/50-conversa-transcricao.png)
 
-Você também chega à tela de alteração pelo link **alterar** de cada linha em **Rodadas anteriores**, na aba **Questionamento**. Essa aba lista cada rodada fechada com a resposta vigente, quem respondeu e quando.
+9. Para reler a conversa, abra a tela da entrevista. Em **Transcrições redigidas**, abra a transcrição de formato chat e clique em **Ver a conversa**.
+	A conversa fica guardada como foi, com o link para a entrevista.
 
-![Rodadas anteriores com as rodadas fechadas, a situação, a resposta vigente, o autor, a data e o link alterar de cada pergunta](img/55-rodadas-anteriores.png)
+	![Conversa encerrada, guardada como foi, com o link para a entrevista](img/51-conversa-encerrada.png)
+
+Estas regras valem para a conversa:
+
+- A conversa fica fora do repositório do projeto até a análise.
+- Sem atividade, a conversa expira depois do prazo da instalação, de 7 dias por padrão. A conversa expirada é apagada, e a entrevista volta a **Criada**.
+- Na entrevista que voltou a **Criada**, **Próximos passos** oferece **Entrevistar por chat**, para uma conversa nova, e **Carregar transcrições**.
+- Durante a conversa e depois da análise, a entrevista por chat não aceita transcrição carregada.
+- Se a resposta do entrevistador falhar, a tela mostra **Pedir a resposta de novo**.
+
+### Abrir um novo ciclo
+
+Use este guia para mudar ou completar o que foi aceito. O novo ciclo é uma entrevista por chat ligada à entrevista aceita. Ele parte do título, da área, do produto e do segmento da aceita, e o enquadramento que você confirma pode mudar esses campos. O entrevistador recebe os requisitos aprovados de toda a cadeia de ciclos e pergunta o que muda. Cada entrevista tem no máximo um ciclo seguinte.
+
+1. Como área de negócio, abra a entrevista aceita. Em **Próximos passos**, clique em **Abrir novo ciclo**.
+2. Em **O que mudou ou faltou desde o aceite?**, escreva a mudança. Clique em **Começar o ciclo**.
+
+	![Formulário Abrir novo ciclo na entrevista aceita, com a mudança escrita](img/52-novo-ciclo.png)
+
+3. Confira o enquadramento e converse como no guia [Entrevistar por chat](#entrevistar-por-chat).
+	O entrevistador parte dos requisitos aprovados da cadeia.
+
+	![Conversa do novo ciclo ENT-0003, com o link Ciclo de ENT-0001, o enquadramento confirmado e a primeira pergunta do entrevistador](img/53-ciclo-conversa.png)
+
+4. Abra a tela da entrevista do ciclo.
+	O cabeçalho mostra o link **Ciclo de ENT-0001**, para a entrevista de que o ciclo partiu.
+
+	![Entrevista do novo ciclo, ligada à entrevista aceita de que partiu](img/54-ciclo-entrevista.png)
+
+5. Siga o fluxo do tutorial até o aceite do ciclo.
+
+Se uma decisão do ciclo alterar um requisito aprovado de outra entrevista, o requisito volta a **Rascunho**, e a outra entrevista volta a **Entendimento confirmado**. O aceite dessa entrevista fica bloqueado com "O desfecho mudou depois que a área o confirmou.", porque o requisito mudou depois da confirmação. Para chegar ao aceite novo, siga estes passos:
+
+1. Como aprovador, devolva a entrevista à área, como no guia [Devolver a entrevista à área](#devolver-a-entrevista-à-área).
+2. Como área de negócio, responda à pergunta da devolução e confirme o entendimento de novo.
+3. Como aprovador que não participou, aceite a entrevista.
+	O aceite grava uma tag nova, como `aceite/ENT-0001-2`.
+
+O guia [Quando o aceite bloqueia](#quando-o-aceite-bloqueia) mostra a tela do bloqueio.
+
+Se a conversa do ciclo for descartada ou expirar, o ciclo volta a **Criada**. Na tela do ciclo, a área começa outra conversa ou carrega uma transcrição. O ciclo continua sendo o ciclo seguinte da entrevista aceita, e por isso a aceita não abre outro.
+
+### Descartar uma conversa
+
+Use este guia para apagar uma conversa por chat e deixar a área começar de novo. Só o admin descarta, e só uma conversa que ainda não foi analisada.
+
+Com uma tarefa do projeto ou uma resposta do entrevistador em andamento, o Estúdio recusa o descarte e não apaga nada. Enquanto o entrevistador escreve, a tela não mostra a seção **Descartar a conversa**. Espere a tarefa ou a resposta terminar antes de descartar.
+
+1. Entre como admin e abra a conversa.
+2. Em **Descartar a conversa**, escreva o **Motivo**.
+
+	![Seção Descartar a conversa, só para a administração, com o motivo](img/55-descartar-conversa.png)
+
+3. Clique em **Descartar a conversa**. No diálogo, clique em **Descartar**.
+	O Estúdio apaga o arquivo da conversa, registra o motivo na auditoria e devolve a entrevista a **Criada**. Na tela da entrevista, a área começa outra conversa ou carrega uma transcrição.
+
+### Decidir um requisito não funcional sugerido
+
+Na análise, o modelo compara os requisitos da entrevista com a lista base de requisitos não funcionais do domínio. Ele propõe até 5 que a entrevista não citou. Cada proposta vira uma pergunta para a área, na última rodada. Nada vira requisito sem a sua decisão.
+
+1. Na aba **Questionamento**, ache as perguntas "RNF sugerido pelo modelo", com o selo **Sugerido pelo modelo**.
+	O corpo diz "Sugestão do modelo: não foi dito na entrevista". Ele mostra a categoria, a prioridade sugerida, o ator, a descrição, os critérios de aceite sugeridos e o motivo da sugestão. Um valor que o modelo propôs leva a marca "(valor sugerido, a confirmar com a área)".
+
+	![Pergunta de RNF sugerido pelo modelo, com o selo Sugerido pelo modelo e as opções Adotar e Não adotar](img/26-rnf-sugerido.png)
+
+2. Escolha uma resposta:
+	- **Aceitar a recomendação** ou **Opção 1**, "Adotar o requisito não funcional sugerido como está, com os valores sugeridos.": o Estúdio cria o requisito não funcional em **Rascunho**, com os valores sugeridos e sem a marca. A recomendação dessas perguntas é adotar.
+	- **Opção 2**, "Não adotar o requisito sugerido.": nada é criado. A análise de um ciclo seguinte recebe a sugestão recusada, e o prompt pede ao modelo que não a proponha de novo. Nenhum filtro do Estúdio confere isso, e o modelo pode sugerir o mesmo requisito outra vez.
+	- **Outra resposta**: escreva os valores que valem, como "adotar, com 99,5% de disponibilidade no horário comercial". O modelo lê o texto e decide se adota e com que valores.
+3. Clique em **Registrar respostas**.
+4. Quando a tarefa terminar, abra **Não funcionais** no menu lateral do projeto.
+	O requisito adotado aparece na categoria dele, com o selo **Sugerido pelo modelo**. Até o aceite da entrevista, ele fica em **Rascunho**. A tela marca o requisito sem métrica, isto é, sem número com unidade.
+
+	![Requisitos não funcionais depois do aceite: RNF-0004 e RNF-0005, adotados da sugestão do modelo, nas categorias Segurança e Privacidade, com o selo Sugerido pelo modelo e sem métrica](img/43-nao-funcionais.png)
+
+Para mudar a decisão depois, altere a resposta pela árvore de decisão. Uma alteração pode revisar ou rejeitar o requisito não funcional que a resposta criou.
 
 ### Pausar e retomar o questionário
 
-O Estúdio salva o que você marca ou escreve em cada pergunta como rascunho, sem registrar a resposta. No vídeo, o capítulo "Rascunho e retomada" começa em 08:12.
+O Estúdio salva o que você marca ou escreve em cada pergunta como rascunho, sem registrar a resposta.
 
 1. Na aba **Questionamento**, marque uma opção ou escreva a resposta.
 	Abaixo da pergunta, aparece "Rascunho salvo às" e a hora.
 
-	![Pergunta com Outra resposta marcada, o texto livre preenchido e a nota de rascunho salvo](img/41-rascunho-salvo.png)
+	![Pergunta com Outra resposta marcada, o texto livre e a nota de rascunho salvo](img/21-rascunho-salvo.png)
 
 2. Saia da página ou feche o navegador.
 	Ao sair, a página envia o texto que falta salvar.
 3. Para retomar, abra o **Painel**. Em **Continuar de onde parou**, clique em **Continuar este rascunho**.
 	A visão geral do projeto também mostra **Continuar de onde parou**. A lista traz primeiro as entrevistas em que você tem rascunho.
 
-	![Painel com a seção Continuar de onde parou, o último rascunho da pessoa logada e o botão Continuar este rascunho](img/42-continuar.png)
+	![Painel com Continuar de onde parou e o último rascunho da pessoa](img/22-continuar.png)
 
 4. Confira a pergunta. A escolha e o texto do rascunho voltaram.
 
-	![Aba Questionamento aberta na pergunta do rascunho, com a escolha e o texto recuperados](img/43-rascunho-retomado.png)
+	![A pergunta do rascunho, com a escolha e o texto recuperados](img/23-rascunho-retomado.png)
 
 5. Clique em **Registrar respostas** quando terminar.
 
@@ -335,17 +450,122 @@ Use este guia quando quem responde não tem acesso ao Estúdio.
 1. Na aba **Questionamento**, clique em **Exportar questionário (Markdown)**.
 	O navegador baixa o arquivo `ENT-NNNN-rodada-NN.md`, com as perguntas da rodada atual.
 2. Mande o arquivo para a pessoa.
-3. Quando a resposta chegar, registre cada resposta na aba **Questionamento**, como no passo [8 do tutorial](#8-responda-às-rodadas-como-área-de-negócio).
+3. Quando a resposta chegar, registre cada resposta na aba **Questionamento**, como no passo [8 do tutorial](#8-responda-às-rodadas).
 	O Estúdio não importa o arquivo respondido.
+
+### Alterar uma resposta pela árvore de decisão
+
+Use este guia para trocar uma resposta já registrada. A entrevista precisa estar em **Em questionamento**, **Entendimento confirmado** ou **Aceita**. Só o papel de área de negócio e o admin alteram respostas.
+
+1. Abra a entrevista e clique na aba **Árvore de decisão**.
+	Cada pergunta fica abaixo da primeira pergunta de que depende, agrupada por rodada.
+
+	![Árvore de decisão com cada pergunta abaixo da pergunta de que depende](img/83-arvore.png)
+
+2. Clique na pergunta.
+	O painel ao lado mostra a resposta vigente, o histórico de respostas, as decisões e os itens afetados.
+
+	![Painel da pergunta selecionada, com a resposta vigente, o histórico e o botão Alterar esta resposta](img/84-arvore-no.png)
+
+3. Clique em **Alterar esta resposta**.
+4. Em **Nova resposta**, escolha **Aceitar a recomendação**, uma das opções ou **Outra resposta**.
+5. Escreva o **Motivo da alteração**. O motivo fica no histórico da pergunta e na auditoria. Não escreva CPF nem contato pessoal.
+
+	![Tela Alterar a resposta, com a nova resposta e o motivo](img/85-alterar.png)
+
+6. Clique em **Avaliar impacto**. Quando a tarefa terminar, clique em **Ver o resultado**.
+	O modelo avalia as perguntas que dependem desta. A avaliação leva até 1 minuto e não grava nada.
+7. Confira a prévia.
+	Os indicadores mostram **Reabertas**, **Mantidas**, **Suspensas**, **Novas** e **Perdem a aprovação**. **Perdem a aprovação** conta os requisitos aprovados que citam a decisão alterada e voltam a rascunho na confirmação. **Requisitos que voltam a rascunho depois** lista os que citam a decisão de uma pergunta reaberta e voltam a rascunho se ela for respondida de novo. O selo "Prévia: nada foi gravado" confirma que nada mudou ainda.
+
+	![Prévia do impacto com a resposta de hoje e a de depois, os indicadores Reabertas, Mantidas, Suspensas, Novas e Perdem a aprovação, as perguntas reabertas e as novas](img/86-alterar-previa.png)
+
+	- Para trocar a nova resposta, clique em **Mudar a resposta**.
+	- Para desistir, clique em **Cancelar**.
+
+8. Em até 30 minutos, clique em **Confirmar alteração**.
+	A avaliação vale só para você e só por 30 minutos. Se outra resposta, um requisito ou a entrevista mudar antes da confirmação, avalie de novo.
+9. No diálogo **Aplicar a alteração?**, clique em **Confirmar alteração**.
+
+	![Diálogo Aplicar a alteração, com as perguntas que voltam para a área e os requisitos que perdem a aprovação](img/87-alterar-dialogo.png)
+
+10. Quando a tarefa terminar, clique em **Ver o resultado**.
+	A entrevista volta a **Em questionamento**. Os requisitos aprovados que citam a decisão alterada voltam a **Rascunho**.
+11. Abra a aba **Questionamento** e responda às perguntas reabertas.
+	Cada pergunta reaberta traz o selo **Reaberta**, a resposta anterior e o motivo.
+
+	![Pergunta reaberta pela alteração, na rodada atual](img/88-pergunta-reaberta.png)
+
+12. Confirme o entendimento de novo, como no passo [9 do tutorial](#9-confirme-o-entendimento). A entrevista passa por um aceite novo.
+
+Você também chega à tela de alteração pelo link **alterar** de cada linha em **Rodadas anteriores**, na aba **Questionamento**. Essa aba lista cada rodada fechada com a resposta vigente, quem respondeu e quando.
+
+![Rodadas anteriores com as perguntas reabertas pela alteração](img/89-rodadas-anteriores.png)
+
+### Devolver a entrevista à área
+
+Use este guia quando o desfecho não basta para o aceite. O aprovador devolve a entrevista com um motivo, e o motivo vira uma pergunta para a área. Devolver não depende de ter participado da entrevista.
+
+1. Como aprovador, abra a tela de aceite da entrevista em **Entendimento confirmado**.
+2. Em **Devolver à área**, escreva o **Motivo da devolução**. A primeira linha vira o título da pergunta.
+3. Se quiser, abra **Requisitos afetados (opcional)** e marque os requisitos que a devolução afeta.
+
+	![Seção Devolver à área, com o motivo que vira pergunta para a área](img/56-devolver.png)
+
+4. Clique em **Devolver à área**.
+	A entrevista volta a **Em questionamento**, com uma rodada nova. A pergunta "Devolução da engenharia: …?" chega à área.
+
+	![Rodadas anteriores de uma entrevista devolvida, com a pergunta Devolução da engenharia](img/57-devolucao-pergunta.png)
+
+5. A área responde à pergunta e confirma o entendimento de novo. Depois, o aprovador aceita.
+
+### Quando o aceite bloqueia
+
+Use este guia quando a tela de aceite não mostra o botão **Aceitar entrevista**, ou quando o aceite falha. A tabela lista a mensagem de cada caso e o que fazer.
+
+| Mensagem | Causa | O que fazer |
+| --- | --- | --- |
+| "Você participou desta entrevista, ou de outra de onde vem decisão do desfecho dela…" | Você tem evento nesta entrevista, ou numa entrevista de onde vem uma decisão de um requisito do desfecho. A regra vale também para o admin. | Peça o aceite a outra pessoa de engenharia ou arquitetura. |
+| "O desfecho mudou depois que a área o confirmou." | Um requisito ou uma decisão da entrevista mudou desde a confirmação, por exemplo por uma decisão de outra entrevista. | Leia **O que mudou desde a confirmação**, que mostra cada mudança. Devolva à área, para ela revisar e confirmar de novo. |
+| "O desfecho mudou desde que a tela foi aberta" | Outra operação mudou o desfecho depois que você abriu a tela. Nada foi gravado. | Recarregue a tela, leia o desfecho de novo e aceite. |
+
+![Aceite bloqueado: O que mudou desde a confirmação, com o requisito alterado](img/58-desfecho-divergente.png)
+
+A tela também avisa quando há "requisito(s) em rascunho sem entrevista dona". As fontes ou as decisões desses requisitos vêm desta e de outra entrevista. O aceite segue, mas não aprova esses requisitos.
+
+### Reenviar o aceite ao repositório remoto
+
+Depois do aceite, o Estúdio envia o repositório do projeto e a tag ao repositório remoto configurado em **Configurações › Repositório Git**. A seção **Pronto para desenvolvimento**, na tela de aceite, mostra o estado do envio:
+
+| Mensagem | O que fazer |
+| --- | --- |
+| "Repositório e tag enviados ao repositório remoto." | Nada. |
+| "O envio automático está desligado nas Configurações…" | Clique em **Enviar ao repositório remoto**. |
+| "O aceite ainda não foi enviado ao repositório remoto." | Clique em **Enviar ao repositório remoto**. Isso acontece, por exemplo, depois que o admin troca o endereço dos repositórios. |
+| "Aceite gravado; envio ao repositório remoto falhou: …" | Corrija a causa e clique em **Reenviar ao repositório remoto**. |
+| "O aceite ficou só no repositório local: o projeto não tem repositório remoto configurado." | Peça ao admin para [configurar o repositório Git](#configurar-o-repositório-git). |
+
+Para reenviar depois de uma falha:
+
+1. Como aprovador, abra a tela de aceite da entrevista.
+2. Leia o erro em **Pronto para desenvolvimento**.
+	Causas comuns são o repositório que ainda não existe no provedor, a credencial vencida e o servidor fora do ar. O Estúdio não cria o repositório no provedor.
+
+	![Pronto para desenvolvimento com o envio ao remoto que falhou, o erro e o botão de reenvio](img/59-envio-falhou.png)
+
+3. Corrija a causa. O admin troca a credencial e o endereço em **Configurações › Repositório Git**.
+4. Clique em **Reenviar ao repositório remoto**.
+
+Na imagem, o endereço aponta para um servidor local de demonstração que não responde. Por isso, o erro diz "sem conexão com o servidor".
 
 ### Configurar o modelo de linguagem
 
-Só o papel `admin` abre **Configurações**. Uma mudança vale sem reiniciar o servidor. As tarefas que já rodam terminam com o provedor anterior. No vídeo, o capítulo "Configurações: modelo de linguagem" começa em 01:38.
+Só o papel admin abre **Configurações**. Uma mudança vale sem reiniciar o servidor. As tarefas que já rodam terminam com o provedor anterior.
 
 1. Entre como admin. No menu lateral, clique em **Configurações**.
 	A aba **Modelo de linguagem** abre. **Provedor em uso** mostra o provedor, o modelo em execução e quem fez a escolha. **De onde vem cada valor** explica a ordem: variável de ambiente, valor salvo na tela e padrão do Estúdio.
 
-	![Aba Modelo de linguagem com o provedor em uso Claude Code, o modelo em execução, os provedores prontos para usar e a ordem de origem dos valores](img/04-config-llm.png)
+	![Aba Modelo de linguagem com o provedor em uso, os provedores e a origem dos valores](img/60-config-llm.png)
 
 2. Em **Provedores**, ache o cartão do provedor.
 	A tela lista sete provedores: Claude Code (local), Claude API (Anthropic), Claude no Microsoft Foundry, Modelos OpenAI no Microsoft Foundry, Azure OpenAI, Compatível com OpenAI (OpenAI, Ollama) e Demonstração (offline).
@@ -356,21 +576,21 @@ Só o papel `admin` abre **Configurações**. Uma mudança vale sem reiniciar o 
 5. Clique em **Testar conexão**.
 	O teste faz uma chamada de poucos tokens. O cartão mostra a latência, os tokens e o custo. O custo entra na auditoria global.
 
-	![Resultado do teste de conexão do provedor em uso, com a latência, os tokens e o custo da chamada](img/05-config-llm-teste.png)
+	![Resultado do teste de conexão do provedor, com a latência, os tokens e o custo](img/61-config-llm-teste.png)
 
 6. Clique em **Usar este provedor**.
-	O selo no pé do menu lateral passa a mostrar o novo provedor. Com um provedor pago, o selo termina em "pago", como "Claude Code · pago". Com o LLM de demonstração, o selo diz **Demonstração offline**.
+	O selo no pé do menu lateral passa a mostrar o novo provedor. Com um provedor pago, o selo termina em "pago", como "Claude Code · pago". Com o modelo de demonstração, o selo diz **Demonstração offline**.
 
 Se `ESTUDIO_LLM_PROVEDOR` está definida, **Usar este provedor** não aparece, e a tela não troca o provedor. Para trocar pela tela, retire a variável do ambiente. A seção [LLM do README](../../README.md#llm) lista as variáveis.
 
 ### Configurar as fontes de fatos e o destino da publicação
 
-As fontes respondem às perguntas de fato antes de elas chegarem à área. O rastreador e a wiki recebem os requisitos publicados. No vídeo, o capítulo "Configurações: fontes e publicação" começa em 02:14.
+As fontes respondem às perguntas de fato antes de elas chegarem à área. O rastreador e a wiki recebem os requisitos publicados.
 
 1. Em **Configurações**, clique na aba **Fontes e publicação**.
 	O topo mostra o fluxo: as fontes de fatos, o Estúdio e o destino da publicação.
 
-	![Aba Fontes e publicação com o fluxo das fontes de fatos ao Estúdio e à publicação, e a lista de conectores](img/06-config-fontes.png)
+	![Aba Fontes e publicação com o fluxo das fontes ao Estúdio e à publicação, e os conectores](img/62-config-fontes.png)
 
 2. Em **Conectores**, ache o cartão do conector: Confluence, Jira, Azure Boards, Azure DevOps Wiki, Databricks ou Dados de demonstração.
 3. Ligue **Habilitada**, abra **Configurar** e preencha os campos.
@@ -379,42 +599,67 @@ As fontes respondem às perguntas de fato antes de elas chegarem à área. O ras
 	Ligar, desligar e mudar os campos só valem depois de salvar. Um conector habilitado que serve como fonte entra na busca de fatos.
 5. Clique em **Testar conexão**.
 	O teste usa o que está salvo. O resultado aparece no cartão.
-
-	![Cartão da fonte de demonstração com o resultado do teste de conexão](img/07-config-fontes-teste.png)
-
 6. Em **Destino da publicação**, escolha o **Rastreador** e a **Wiki** entre os conectores habilitados. Clique em **Salvar o destino**.
 
-	![Seção Destino da publicação com o rastreador e a wiki escolhidos entre os conectores habilitados e o botão Salvar o destino](img/08-config-publicacao.png)
+	![Seção Destino da publicação com o rastreador e a wiki escolhidos e o botão Salvar o destino](img/63-config-publicacao.png)
 
 7. Confira o efeito no próximo questionamento.
 	Ao iniciar o questionamento e a cada rodada, o Estúdio procura nas fontes as perguntas de fato. As que têm resposta aparecem em **Fatos resolvidos pelas fontes**, na aba **Questionamento**, com a evidência. Elas não chegam à área. Para discordar de um fato, clique em **alterar** ao lado da evidência.
 
-	![Seção Fatos resolvidos pelas fontes com a pergunta PRG-0001, a resposta da fonte, o link da evidência e o link alterar](img/92-fatos-resolvidos.png)
-
-8. Clique no link da evidência.
-	Com um conector real, o link abre o documento na fonte. Com a fonte de demonstração, ele abre a página do documento de demonstração.
-
-	![Página da evidência com o documento da fonte de demonstração que respondeu à pergunta de fato](img/93-evidencia.png)
-
-As imagens 92 e 93 vêm do projeto Investimentos PF, preparado antes da gravação com o LLM de demonstração e a fonte de demonstração. Por isso, a resposta fala de crédito PJ. Na gravação com o modelo real, nenhuma fonte respondeu às perguntas de fato, e a seção ficou vazia.
-
 `ESTUDIO_FONTES`, `ESTUDIO_RASTREADOR` e `ESTUDIO_WIKI` vencem a escolha da tela. Com `ESTUDIO_RASTREADOR` ou `ESTUDIO_WIKI` definida, o campo do destino fica só para leitura. Com `ESTUDIO_FONTES` definida, a tela avisa que a variável vence os interruptores **Habilitada**.
+
+### Configurar o repositório Git
+
+O repositório remoto recebe o repositório de cada projeto e a tag de cada aceite. Só o admin configura.
+
+1. Em **Configurações**, clique na aba **Repositório Git**.
+	**Como está agora** mostra o provedor, se a credencial está configurada, como o envio acontece e o endereço de um projeto.
+
+	![Aba Repositório Git com o provedor, o endereço com o marcador do projeto, a credencial e o envio automático](img/64-config-repositorio.png)
+
+2. Em **Onde ficam os repositórios**, escolha o **Provedor**: Azure Repos, GitHub, GitLab ou Outro servidor (https). **Nenhum** deixa os aceites só neste servidor.
+3. Em **Endereço dos repositórios**, escreva o endereço com `{projeto}` onde entra o id de cada projeto. Comece com `https://` e não ponha usuário nem senha no endereço.
+	Exemplo para o Azure Repos: `https://dev.azure.com/minha-organizacao/meu-projeto/_git/{projeto}`.
+4. Em **Credencial**, cole o token. Com uma credencial já salva, o campo se chama **Trocar a credencial**.
+	No Azure Repos, use um token de acesso pessoal com a permissão Code: Read & write. O token fica cifrado e nunca aparece de novo. Ao trocar o provedor ou o servidor do endereço, o Estúdio descarta a credencial salva. Cole a credencial de novo.
+5. No GitHub e em outro servidor, preencha **Usuário**. O GitHub exige o usuário dono do token.
+6. Decida **Enviar automaticamente depois do aceite**. Desligado, o aceite fica só neste servidor até o aprovador clicar em **Enviar ao repositório remoto**.
+7. Clique em **Salvar o repositório**.
+8. Em **Testar o acesso**, escolha um **Projeto** e clique em **Testar**.
+
+O Estúdio não cria o repositório no provedor. Crie um repositório vazio para cada projeto antes do primeiro envio, com o id do projeto no nome.
+
+### Dar papéis pela tela de permissões
+
+Use este guia para dar ou tirar um papel sem reiniciar o servidor. As permissões da tela se somam às da instalação. A mudança vale na página seguinte, também para quem já está dentro.
+
+1. Em **Configurações**, clique na aba **Permissões**.
+	**Os papéis** explica o que cada papel faz e a regra fixa: quem participou de uma entrevista não pode aceitá-la. **Definidas na instalação** mostra os papéis que vêm de `ESTUDIO_USUARIOS_DEV` ou de `ESTUDIO_ENTRA_PAPEIS`, só para leitura.
+
+	![Aba Permissões com os papéis, a regra fixa e as permissões definidas na instalação](img/65-config-permissoes.png)
+
+2. Em **Definidas nesta tela**, preencha uma linha vazia.
+	No login de desenvolvimento, **Quem** é um login com letras minúsculas, números e hífen, como `maria-silva`. No login pelo Entra ID, escolha o tipo: grupo, pessoa ou app role. Grupo e pessoa usam o ID do objeto do portal do Entra ID. App role usa o valor do papel no registro do app, como `Estudio.Aprovador`.
+3. Marque os papéis da linha: **Área**, **Aprovador** e **Administração**.
+4. Para tirar uma linha, marque **Remover**.
+5. Clique em **Salvar as permissões**.
+	O Estúdio recusa salvar se ninguém ficar com Administração ou com Aprovador, contando os papéis da instalação. A tela aceita até 500 linhas. Cada mudança fica na auditoria global.
 
 ### Ler o custo do modelo de linguagem
 
-Todo usuário logado vê o custo. Cada chamada ao modelo guarda os tokens e o custo na auditoria. As telas somam esses valores. No vídeo, o capítulo "Custo" começa em 14:23.
+Todo usuário logado vê o custo. Cada chamada ao modelo guarda os tokens e o custo na auditoria. As telas somam esses valores.
 
 1. Para ver o custo de uma entrevista, abra a entrevista e clique na aba **Custo**.
 	A tela mostra o total, **Para onde foram os tokens**, **Por tarefa** e **Por modelo**.
 
-	![Custo da entrevista com o total informado pelo provedor, os tokens e o número de chamadas](img/72-custo-entrevista.png)
+	![Custo da entrevista com o total, os tokens e o número de chamadas](img/66-custo-entrevista.png)
 
-	![Custo da entrevista por tarefa e por modelo, em dólar e em reais](img/73-custo-tarefas.png)
+	![Custo da entrevista por tarefa e por modelo](img/67-custo-tarefas.png)
 
 2. Para ver o custo do projeto, clique em **Custo** no menu lateral do projeto.
 	A tela soma todas as entrevistas e acrescenta **Por entrevista**.
 
-	![Custo do projeto com a soma de todas as entrevistas e a tabela por entrevista](img/74-custo-projeto.png)
+	![Custo do projeto com a soma das entrevistas](img/68-custo-projeto.png)
 
 3. Para ver o custo do mês em todos os projetos, abra o **Painel**. O indicador **Custo de LLM no mês** leva ao gráfico por dia e por projeto.
 4. Para ver cada chamada, clique em **Ver as chamadas na auditoria**, no topo da tela de custo.
@@ -428,72 +673,71 @@ Para ver o custo também em reais, entre como admin e siga estes passos:
 1. Em **Configurações**, clique na aba **Preços e câmbio**.
 2. Em **Câmbio USD → BRL**, escreva o valor em **Reais por dólar** e clique em **Salvar a taxa**.
 	`ESTUDIO_USD_BRL` vence a taxa salva na tela.
-
-	![Seção Câmbio USD para BRL com a taxa salva](img/10-config-cambio.png)
-
 3. Para corrigir o preço de um modelo, edite a linha em **Tabela de preços** e clique em **Salvar**. **Voltar ao padrão** desfaz a edição. **Incluir o modelo** acrescenta um modelo novo.
 
-	![Tabela de preços com o preço por milhão de tokens de cada modelo](img/09-config-precos.png)
+	![Aba Preços e câmbio com a taxa e a tabela de preços](img/69-config-precos.png)
 
 ### Ler a auditoria e o histórico
 
-Cada operação vira um evento num log encadeado por hash e um commit no repositório do projeto, com a pessoa como autora. No vídeo, os capítulos "Auditoria" e "Histórico Git" começam em 13:56 e 14:44.
+Cada operação vira um evento num log encadeado por hash e um commit no repositório do projeto, com a pessoa como autora.
 
 1. No menu lateral do projeto, clique em **Auditoria**.
 	O selo de integridade diz "Cadeia íntegra" e o número de eventos conferidos, ou diz em que linha a cadeia quebra. O selo acusa uma linha editada. Ele não acusa as últimas linhas apagadas nem o arquivo reescrito por inteiro. Veja a [lacuna aberta](../ROADMAP.md#o-selo-de-integridade-da-auditoria-não-detecta-a-reescrita-do-arquivo).
 
-	![Auditoria do projeto com o selo de cadeia íntegra, os indicadores e a linha do tempo dos eventos](img/69-auditoria.png)
+	![Auditoria do projeto com o selo de integridade, os indicadores e a linha do tempo dos eventos](img/70-auditoria.png)
 
 2. Para filtrar, preencha **Pessoa**, **Ação**, **Entrevista**, **Desde** ou **Até** e clique em **Filtrar**.
 
-	![Auditoria filtrada pela pessoa bruno, com a linha do tempo dos eventos dela](img/70-auditoria-filtro.png)
+	![Auditoria filtrada pela pessoa carla: aceite, publicação e envio](img/71-auditoria-filtro.png)
 
 3. Para baixar os eventos filtrados, clique em **Exportar CSV**.
 4. Para ver as respostas de uma entrevista como a auditoria guardou, abra a entrevista e clique na aba **Perguntas e respostas**.
 	A aba mostra quem respondeu, quando e de onde veio cada resposta.
 
-	![Aba Perguntas e respostas com cada pergunta, a resposta, quem respondeu e quando](img/71-perguntas-e-respostas.png)
+	![Aba Perguntas e respostas: cada resposta como a auditoria guardou](img/72-perguntas-e-respostas.png)
 
 5. Para ver o que mudou nos arquivos, clique em **Histórico** no menu lateral do projeto.
 	A linha do tempo lista os commits por dia, com o autor e a operação.
 
-	![Histórico do repositório com os commits por dia, o autor e a operação de cada um](img/75-historico.png)
+	![Histórico Git do projeto: commits por dia, com autor e operação](img/73-historico.png)
 
 6. Clique num commit para ver os arquivos criados, alterados e removidos. Em um arquivo alterado, clique em **Diferença**.
 
-	![Commit com a lista de arquivos criados, alterados e removidos](img/76-commit.png)
+	![Um commit: arquivos criados, alterados e removidos](img/74-commit.png)
 
-	![Diferença linha a linha do arquivo AGENTS.md entre duas versões](img/77-diff.png)
+Com o papel admin, a aba **Auditoria global** de **Configurações** mostra os eventos fora dos projetos: entradas, saídas, logins recusados, mudanças de configuração e testes de conexão.
 
-Com o papel `admin`, a aba **Auditoria global** de **Configurações** mostra os eventos fora dos projetos: entradas, saídas, logins recusados, mudanças de configuração e testes de conexão.
-
-![Auditoria global com entradas, saídas, mudanças de configuração e testes de conexão](img/11-auditoria-global.png)
+![Auditoria global com entradas, saídas e mudanças de configuração](img/75-auditoria-global.png)
 
 ### Usar o projeto com Claude Code e outros agentes
 
 Cada projeto é um repositório Git em `data/workspaces/<projeto>/`. A variável `ESTUDIO_DADOS` muda a pasta `data/`. O repositório traz dois arquivos para agentes:
 
-- `AGENTS.md`: explica como ler o repositório, lista as convenções para agentes e indexa entrevistas, requisitos, diagramas, perguntas abertas, perguntas suspensas e decisões. O Estúdio regenera o arquivo em todo commit. Não edite o arquivo à mão.
+- `AGENTS.md`: explica como ler o repositório, lista as convenções para agentes e indexa entrevistas, requisitos, diagramas, perguntas abertas, perguntas suspensas e decisões. A seção **Pronto para desenvolvimento** diz que o insumo de desenvolvimento são só as entrevistas aceitas, lidas na tag do aceite. O Estúdio regenera o arquivo em todo commit. Não edite o arquivo à mão.
 - `CLAUDE.md`: contém só a linha `@AGENTS.md`. O Claude Code importa o `AGENTS.md` por essa linha.
-
-No vídeo, o capítulo "AGENTS.md e agentes" começa em 15:00.
 
 1. Para ler o `AGENTS.md` na tela, clique em **Histórico** e abra um commit. Abra **Todos os arquivos nesta revisão** e clique em `AGENTS.md`.
 
-	![AGENTS.md do projeto Capital de Giro PJ na tela, com as seções Como ler este repositório, Convenções para agentes e Índice](img/78-agents-md.png)
+	![AGENTS.md do projeto na tela, com a seção Pronto para desenvolvimento](img/76-agents-md.png)
 
-	![CLAUDE.md do projeto com a única linha @AGENTS.md](img/79-claude-md.png)
+2. Para ver o que a área confirmou, abra `entrevistas/<ENT>/desfecho.md`. Para ver o registro do aceite, abra `entrevistas/<ENT>/aceite.yaml`. O registro traz a tag, quem aceitou e quando, o sha256 do desfecho aceito, os requisitos aprovados e os diagramas definitivos.
 
-2. Num terminal, na pasta em que o Estúdio roda, entre no repositório do projeto e rode `claude`. Troque `capital-de-giro-pj` pelo id do seu projeto:
+	![desfecho.md da entrevista: o que a área confirmou](img/77-desfecho-md.png)
+
+	![aceite.yaml da entrevista: a tag, quem aceitou, o sha256 do desfecho, os requisitos e os diagramas definitivos](img/78-aceite-yaml.png)
+
+3. Num terminal, na pasta em que o Estúdio roda, entre no repositório do projeto e rode `claude`. Troque `capital-de-giro-pj` pelo id do seu projeto:
 
 	```
 	cd data/workspaces/capital-de-giro-pj
 	claude
 	```
 
-3. Antes da próxima operação na interface, faça commit do que o agente mudou.
+	Para trabalhar só com o que foi aceito, abra uma cópia na tag do aceite, como `git worktree add ../aceite-ENT-0001 aceite/ENT-0001`.
+
+4. Antes da próxima operação na interface, faça commit do que o agente mudou no repositório do projeto.
 	Cada operação na interface roda `git add -A` e leva junto o que estiver sem commit, com a pessoa logada como autora. Se a operação falhar, o Estúdio roda `git reset --hard HEAD` e `git clean -fd`, e as mudanças sem commit se perdem.
-4. Não faça commit enquanto uma tarefa de respostas, de alteração ou de publicação roda no projeto.
+5. Não faça commit enquanto uma tarefa de respostas, de alteração, de aceite ou de publicação roda no projeto.
 	Essas tarefas conferem o último commit antes de gravar. Se ele mudou, a tarefa falha com "O projeto mudou durante a tarefa" e não grava nada. Rode a operação de novo.
 
 Para ver o histórico de um artefato, rode `git log --follow -- requisitos/RF-0001.md` dentro do repositório do projeto.
@@ -502,77 +746,89 @@ Para ver o histórico de um artefato, rode `git log --follow -- requisitos/RF-00
 
 ### Papéis
 
-Todo usuário logado vê todas as telas dos projetos. As ações dependem do papel. As máquinas de estado de `src/estudio/domain/states.py` e as constantes `CRIAR` e `RESPONDER` de `src/estudio/servicos.py` definem as permissões. Uma pessoa pode ter mais de um papel.
+Todo usuário logado vê todas as telas dos projetos. As ações dependem do papel. As máquinas de estado de `src/estudio/domain/states.py` e as constantes `CRIAR` e `RESPONDER` de `src/estudio/servicos.py` definem as permissões. Uma pessoa pode ter mais de um papel. Nas telas, o papel `area` aparece como "Área de negócio". Na tela **Permissões**, ele aparece como **Área**.
 
-| Ação | Analista | Área de negócio | Aprovador | Admin |
-| --- | --- | --- | --- | --- |
-| Criar projeto e entrevista | Sim | Não | Não | Sim |
-| Carregar transcrições, analisar e iniciar o questionamento | Sim | Não | Não | Sim |
-| Responder às perguntas da rodada | Sim | Sim | Não | Sim |
-| Alterar uma resposta registrada | Sim | Sim | Não | Sim |
-| Confirmar o entendimento e reabrir o questionamento | Sim | Sim | Não | Sim |
-| Publicar a entrevista | Não | Não | Sim | Sim |
-| Enviar um requisito para revisão | Sim | Não | Não | Sim |
-| Validar um requisito | Não | Sim | Não | Sim |
-| Aprovar um requisito | Não | Não | Sim | Sim |
-| Cancelar uma tarefa em segundo plano | Só a própria | Só a própria | Só a própria | Qualquer uma |
-| Ver o resultado de uma tarefa | Só a própria | Só a própria | Só a própria | Qualquer uma |
-| Abrir **Configurações** e a **Auditoria global** | Não | Não | Não | Sim |
+| Ação | Área de negócio (`area`) | Aprovador (`aprovador`) | Admin (`admin`) |
+| --- | --- | --- | --- |
+| Criar projeto e entrevista | Sim | Não | Sim |
+| Carregar transcrições, conversar por chat, analisar e iniciar o questionamento | Sim | Não | Sim |
+| Responder às perguntas e alterar uma resposta registrada | Sim | Não | Sim |
+| Rejeitar um requisito em rascunho | Sim | Não | Sim |
+| Confirmar o entendimento e reabrir o questionamento | Sim | Não | Sim |
+| Abrir um novo ciclo | Sim | Não | Sim |
+| Aceitar a entrevista | Não | Sim, se não participou | Sim, se não participou |
+| Devolver a entrevista à área | Não | Sim | Sim |
+| Publicar e enviar ao repositório remoto | Não | Sim | Sim |
+| Descartar uma conversa por chat | Não | Não | Sim |
+| Cancelar uma tarefa em segundo plano | Só a própria | Só a própria | Qualquer uma |
+| Ver o resultado de uma tarefa | Só a própria | Só a própria | Qualquer uma |
+| Abrir **Configurações** e a **Auditoria global** | Não | Não | Sim |
 
-As outras ações sobre o requisito, como devolver, rejeitar e reabrir, estão em [Estados do requisito](#estados-do-requisito).
+Participar de uma entrevista é ter qualquer evento nela, como carregar, conversar, responder ou confirmar. Rejeitar um requisito conta como participação na entrevista dona dele. Aceitar, devolver, publicar e enviar ao remoto não contam. A regra do aceite vale também entre entrevistas: quem participou da entrevista de onde vem uma decisão de um requisito do desfecho também não aceita.
 
-No modo de desenvolvimento, os usuários vêm de `ESTUDIO_USUARIOS_DEV`. A lista padrão é `ana` como analista, `bruno` como área de negócio, `carla` como aprovadora e `admin` como admin. Veja [Usuários de desenvolvimento e papéis](../../README.md#usuários-de-desenvolvimento-e-papéis). No login pelo Microsoft Entra ID, os papéis vêm dos app roles ou dos grupos da pessoa. Veja [Dar os papéis do Estúdio](../entra-id.md#dar-os-papéis-do-estúdio).
+No modo de desenvolvimento, os usuários vêm de `ESTUDIO_USUARIOS_DEV`. A lista padrão é `ana` e `bruno` como área de negócio, `carla` como aprovadora e `admin` como admin. Veja [Usuários de desenvolvimento e papéis](../../README.md#usuários-de-desenvolvimento-e-papéis). No login pelo Microsoft Entra ID, os papéis vêm dos app roles, dos grupos ou da pessoa. Veja [Dar os papéis do Estúdio](../entra-id.md#dar-os-papéis-do-estúdio). Nos dois casos, a tela **Permissões** soma papéis. Veja [Dar papéis pela tela de permissões](#dar-papéis-pela-tela-de-permissões).
 
 ### Estados da entrevista
 
-A máquina `ENTREVISTA`, em `src/estudio/domain/states.py`, define as transições. O valor entre parênteses é o que fica em `entrevista.yaml`. O admin dispara qualquer transição.
+A máquina `ENTREVISTA`, em `src/estudio/domain/states.py`, define as transições. O valor entre parênteses é o que fica em `entrevista.yaml`. O admin dispara qualquer transição, mas o aceite exige que ele não tenha participado.
 
 | Situação | Ação na tela | Vai para | Quem dispara |
 | --- | --- | --- | --- |
-| Criada (`criada`) | **Carregar e redigir** | Transcrições carregadas | Analista |
-| Transcrições carregadas (`transcricoes_carregadas`) | **Carregar e redigir** | Transcrições carregadas | Analista |
-| Transcrições carregadas (`transcricoes_carregadas`) | **Analisar transcrições** | Analisada | Analista |
-| Analisada (`analisada`) | **Carregar e redigir** | Transcrições carregadas | Analista |
-| Analisada (`analisada`) | **Iniciar questionamento** | Em questionamento | Analista |
-| Em questionamento (`em_questionamento`) | **Confirmar entendimento compartilhado** | Entendimento confirmado | Analista, área de negócio |
-| Em questionamento (`em_questionamento`) | **Confirmar alteração** | Em questionamento | Analista, área de negócio |
-| Entendimento confirmado (`entendimento_confirmado`) | **Publicar** | Publicada | Aprovador |
-| Entendimento confirmado (`entendimento_confirmado`) | **Reabrir questionamento** | Em questionamento | Analista, área de negócio |
-| Entendimento confirmado (`entendimento_confirmado`) | **Confirmar alteração** | Em questionamento | Analista, área de negócio |
-| Publicada (`publicada`) | **Confirmar alteração** | Em questionamento | Analista, área de negócio |
+| Criada (`criada`) | **Carregar e redigir** | Transcrições carregadas | Área de negócio |
+| Criada (`criada`) | **Começar a conversa** | Em conversa | Área de negócio |
+| Em conversa (`em_entrevista`) | **Concordo: encerrar e analisar** | Analisada | Área de negócio |
+| Em conversa (`em_entrevista`) | **Descartar a conversa**, ou o prazo sem atividade | Criada | Admin |
+| Transcrições carregadas (`transcricoes_carregadas`) | **Carregar e redigir** | Transcrições carregadas | Área de negócio |
+| Transcrições carregadas (`transcricoes_carregadas`) | **Analisar transcrições** | Analisada | Área de negócio |
+| Analisada (`analisada`) | **Carregar e redigir** | Transcrições carregadas | Área de negócio |
+| Analisada (`analisada`) | **Iniciar questionamento** | Em questionamento | Área de negócio |
+| Em questionamento (`em_questionamento`) | **Confirmar entendimento compartilhado** | Entendimento confirmado | Área de negócio |
+| Em questionamento (`em_questionamento`) | **Confirmar alteração** | Em questionamento | Área de negócio |
+| Entendimento confirmado (`entendimento_confirmado`) | **Aceitar entrevista** | Aceita | Aprovador que não participou |
+| Entendimento confirmado (`entendimento_confirmado`) | **Devolver à área** | Em questionamento | Aprovador |
+| Entendimento confirmado (`entendimento_confirmado`) | **Reabrir questionamento** | Em questionamento | Área de negócio |
+| Entendimento confirmado (`entendimento_confirmado`) | **Confirmar alteração** | Em questionamento | Área de negócio |
+| Aceita (`aceita`) | **Publicar N requisito(s)** ou **Enviar ao repositório remoto** | Aceita | Aprovador |
+| Aceita (`aceita`) | **Começar o ciclo** | Aceita, com o ciclo novo em Em conversa | Área de negócio |
+| Aceita (`aceita`) | **Confirmar alteração** | Em questionamento | Área de negócio |
+| Aceita (`aceita`) | Uma decisão de outra entrevista revisa um requisito aprovado desta | Entendimento confirmado | Área de negócio, pela outra entrevista |
 
 Regras que valem junto com a tabela:
 
-- **Confirmar entendimento compartilhado** só libera sem pergunta aberta nem suspensa na entrevista.
+- **Confirmar entendimento compartilhado** só libera sem bloqueio no portão: pergunta aberta ou suspensa, conflito entre requisitos ou requisito funcional sem critério de aceite.
+- Com o entendimento confirmado, os requisitos da entrevista não podem ser rejeitados. O aceite, a devolução, a reabertura e a alteração de uma resposta tiram a entrevista dessa situação.
 - Uma transcrição carregada depois da análise pede uma nova análise. A nova análise substitui os requisitos em **Rascunho** que vieram só desta entrevista e descarta as perguntas abertas.
-- A entrevista publicada não aceita transcrição nova.
+- A entrevista aceita não aceita transcrição nova. Para mudar o que foi aceito, abra um novo ciclo ou altere uma resposta.
+- Durante a conversa e depois da análise, a entrevista por chat não aceita transcrição carregada. Depois do descarte ou da expiração da conversa, ela volta a **Criada** e aceita.
+- O estado antigo `publicada` é lido como `aceita`.
+
+### Estados da conversa
+
+A máquina `CONVERSA`, em `src/estudio/domain/states.py`, controla a entrevista por chat. A tela mostra a situação da conversa ao lado do título **Conversa com o entrevistador**.
+
+| Situação | Valor | O que quer dizer |
+| --- | --- | --- |
+| Enquadrando | `enquadrando` | O entrevistador propôs título, área, produto e segmento. A área confere e confirma. |
+| Em entrevista | `elicitando` | A área responde às perguntas do entrevistador. |
+| Encerrada | `suficiente` | A área concordou em encerrar. A análise roda sobre as falas da área. |
 
 ### Estados do requisito
 
-A máquina `REQUISITO`, em `src/estudio/domain/states.py`, define as transições. O botão aparece em **Ações**, na tela do requisito, só para quem pode dispará-lo. O admin dispara qualquer transição.
+A máquina `REQUISITO`, em `src/estudio/domain/states.py`, define as transições. O botão aparece em **Ações**, na tela do requisito, só para quem pode dispará-lo.
 
-| Situação | Ação na tela | Vai para | Quem dispara |
+| Situação | Ação | Vai para | Quem dispara |
 | --- | --- | --- | --- |
-| Rascunho (`rascunho`) | **Enviar para revisão** | Em revisão | Analista |
-| Rascunho (`rascunho`) | **Rejeitar** | Rejeitado | Analista, área de negócio, aprovador |
-| Em revisão (`em_revisao`) | **Validar** | Validado | Área de negócio |
-| Em revisão (`em_revisao`) | **Devolver para rascunho** | Rascunho | Analista, área de negócio |
-| Em revisão (`em_revisao`) | **Rejeitar** | Rejeitado | Área de negócio, aprovador |
-| Em revisão (`em_revisao`) | **Reabrir para revisão** | Rascunho | Analista, área de negócio |
-| Validado (`validado`) | **Aprovar** | Aprovado | Aprovador |
-| Validado (`validado`) | **Devolver para rascunho** | Rascunho | Aprovador |
-| Validado (`validado`) | **Reabrir para revisão** | Rascunho | Analista, área de negócio |
-| Aprovado (`aprovado`) | **Publicar**, na aba **Publicação** da entrevista | Publicado | Aprovador |
-| Aprovado (`aprovado`) | **Reabrir para revisão** | Rascunho | Analista, área de negócio |
-| Publicado (`publicado`) | **Reabrir para revisão** | Rascunho | Analista, área de negócio |
+| Rascunho (`rascunho`) | **Rejeitar**, na tela do requisito | Rejeitado | Área de negócio |
+| Rascunho (`rascunho`) | **Aceitar entrevista**, na tela de aceite | Aprovado | Aprovador, pelo aceite da entrevista dona |
+| Aprovado (`aprovado`) | Uma decisão nova altera o requisito, por alteração de resposta ou por um ciclo | Rascunho | Área de negócio, pela decisão |
 | Rejeitado (`rejeitado`) | Nenhuma | Fica em Rejeitado | Ninguém |
 
 Regras que valem junto com a tabela:
 
-- **Reabrir para revisão** leva o requisito a **Rascunho**, não a **Em revisão**.
-- O requisito só chega a **Publicado** pela publicação da entrevista. A tela do requisito não tem esse botão.
-- A confirmação de uma resposta alterada devolve a **Rascunho** os requisitos validados, aprovados ou publicados ligados à resposta.
-- As ações do requisito não dependem da situação da entrevista. A publicação, sim: ela exige a entrevista em **Entendimento confirmado**.
+- O requisito só chega a **Aprovado** pelo aceite da entrevista dona. A tela do requisito não tem esse botão.
+- Com a entrevista em **Entendimento confirmado**, a rejeição fica travada. Ela volta a valer quando a devolução, a reabertura ou a alteração de uma resposta levam a entrevista a **Em questionamento**.
+- Publicar não muda a situação do requisito. Os links ficam em **Publicações**.
+- Os estados antigos `em_revisao` e `validado` são lidos como `rascunho`, e `publicado` como `aprovado`.
 
 ### Estados da pergunta
 
@@ -587,11 +843,11 @@ Regras que valem junto com a tabela:
 Cada pergunta tem uma natureza:
 
 - **Fato**: o Estúdio procura a resposta nas fontes antes de perguntar à área. Sem resposta nas fontes, a pergunta vira decisão, marcada com "fato não encontrado nas fontes".
-- **Decisão**: só uma pessoa responde.
+- **Decisão**: só uma pessoa responde. As perguntas "RNF sugerido pelo modelo" e "Devolução da engenharia" são decisões.
 
 ### Estados da tarefa
 
-A análise, o início do questionamento, o registro de respostas, a avaliação e a confirmação de uma alteração e a publicação rodam em segundo plano. Cada uma abre a página da tarefa, em `/tarefas/<id>`.
+A análise, o início do questionamento, o registro de respostas, a avaliação e a confirmação de uma alteração, o aceite, a publicação e o envio ao remoto rodam em segundo plano. Cada uma abre a página da tarefa, em `/tarefas/<id>`. As falas do chat não abrem página de tarefa: a tela da conversa espera a resposta do entrevistador.
 
 | Situação da tarefa | O que quer dizer |
 | --- | --- |
@@ -605,16 +861,16 @@ Cada etapa aparece como **A fazer**, **Em andamento**, **Feita**, **Falhou** ou 
 
 Regras que valem junto com a tabela:
 
-- Um projeto roda uma tarefa por vez. Enquanto ela roda, o Estúdio recusa outra tarefa e as outras gravações no mesmo projeto. A mensagem diz qual tarefa roda, quem a iniciou e a que horas.
-- **Cancelar** vale na próxima etapa. A publicação não tem **Cancelar**.
+- Um projeto roda uma tarefa por vez. Enquanto ela roda, o Estúdio recusa outra tarefa e as outras gravações no mesmo projeto. A mensagem diz qual tarefa roda, quem a iniciou e a que horas. A conversa por chat é a exceção: as falas, o pedido de diagrama e **Pedir a resposta de novo** seguem durante a tarefa.
+- **Cancelar** vale na próxima etapa. A publicação, o envio ao repositório remoto e o teste de conexão do modelo não têm **Cancelar**.
 - Um reinício do servidor marca como **Falhou** a tarefa que estava rodando, com o título "Tarefa interrompida". Rode a operação de novo.
 
 ### Ids dos artefatos
 
 | Prefixo | Artefato | Arquivo no repositório do projeto |
 | --- | --- | --- |
-| `ENT-` | Entrevista | `entrevistas/<ENT>/entrevista.yaml` |
-| `TRN-` | Transcrição redigida | `entrevistas/<ENT>/<TRN>.md` |
+| `ENT-` | Entrevista | `entrevistas/<ENT>/entrevista.yaml`, com o desfecho em `desfecho.md` e o aceite em `aceite.yaml` |
+| `TRN-` | Transcrição redigida, carregada ou vinda do chat | `entrevistas/<ENT>/<TRN>.md` |
 | `RF-` | Requisito funcional | `requisitos/<id>.md` |
 | `RNF-` | Requisito não funcional | `requisitos/<id>.md` |
 | `RN-` | Regra de negócio | `requisitos/<id>.md` |
@@ -625,19 +881,43 @@ Regras que valem junto com a tabela:
 | `PRG-` | Pergunta do questionamento | `perguntas/PRG-NNNN.yaml` |
 | `DEC-` | Decisão no formato ADR | `decisoes/DEC-NNNN.md` |
 
-Um trecho de transcrição tem o endereço `<TRN>-<número>`, como `#TRN-0001-12`. As fontes dos requisitos apontam para esse endereço.
+Um trecho de transcrição tem o endereço `<TRN>-<número>`, como `#TRN-0001-12`. As fontes dos requisitos apontam para esse endereço. A tag de um aceite é `aceite/<ENT>`, e a partir do segundo aceite da mesma entrevista, `aceite/<ENT>-<n>`.
 
 ### Termos
 
 | Termo | Significado |
 | --- | --- |
 | Rodada | As perguntas abertas cujas dependências já têm resposta, numeradas. A rodada seguinte abre quando nenhuma pergunta da rodada atual está aberta. |
-| Fronteira vazia | Nenhuma pergunta aberta nem suspensa. Libera o **Portão de confirmação**. |
+| Fronteira vazia | Nenhuma pergunta aberta nem suspensa. Mostra o **Portão de confirmação** sem perguntas pendentes. |
 | Recomendação | A resposta que o modelo sugere para a pergunta. **Aceitar a recomendação** registra a recomendação como decisão. |
 | Decisão | O registro, no formato ADR, de uma resposta de pessoa a uma pergunta. Uma resposta alterada gera uma decisão nova, e a anterior fica marcada como substituída. |
+| Desfecho | O texto com o que a entrevista decidiu e os requisitos dela. A área confirma o desfecho, e o aprovador o aceita. |
+| Aceite | O check formal de engenharia ou arquitetura sobre o desfecho. Aprova os requisitos, gera os diagramas definitivos e marca a tag. |
+| Diagramas definitivos | Os diagramas que o aceite gera a partir do desfecho. Substituem os do aceite anterior da mesma entrevista. |
+| Entrevista dona | A entrevista de onde vêm as fontes de um requisito ou, sem fonte, as decisões dele. O aceite e a publicação valem só para os requisitos de que a entrevista é dona. |
+| Ciclo | Uma entrevista por chat ligada a uma aceita, para mudar ou completar o que foi aceito. |
+| RNF sugerido | Um requisito não funcional que o modelo propõe e a área decide se adota. |
 | Rascunho da resposta | O que a pessoa marcou ou escreveu numa pergunta sem registrar. Não confunda com a situação **Rascunho** do requisito. |
 | Repositório do projeto | O repositório Git de cada projeto, em `data/workspaces/<projeto>/`. Cada operação na interface grava um commit nele. |
 | Selo do LLM | O selo no pé do menu lateral com o provedor em execução, como "Claude Code · pago" ou **Demonstração offline**. |
+
+### Diagramas
+
+A tela **Diagramas** agrupa os diagramas do projeto por tipo: processo, sequência, workflow e jornada. Os diagramas da análise são de trabalho. O aceite gera os diagramas definitivos, que a seção **Pronto para desenvolvimento** lista.
+
+![Diagramas do projeto agrupados por tipo](img/79-diagramas.png)
+
+A tela de um diagrama tem o visor com **Aproximar**, **Afastar** e **Ajustar à tela**, **Baixar fonte**, a **Explicação numerada** e o **Histórico do modelo**. O processo é desenhado em BPMN, e os outros tipos em Mermaid.
+
+![Diagrama de processo em BPMN no visor, com a explicação numerada](img/80-diagrama-bpmn.png)
+
+![Diagrama de sequência no visor](img/81-diagrama-sequencia.png)
+
+### Decisões e glossário
+
+A tela de uma decisão mostra **Decisão**, **Contexto**, **Alternativas consideradas**, **Consequências**, os requisitos alterados e **Dados**. Uma decisão substituída aponta para a que a substituiu. **Glossário e decisões**, no menu lateral do projeto, lista os termos e as decisões.
+
+![Decisão no formato ADR, com a pergunta de origem e os requisitos afetados](img/82-decisao.png)
 
 ### Glossário de telas
 
@@ -646,46 +926,50 @@ As rotas usam `<projeto>` para o id do projeto e `<ENT>` para o id da entrevista
 | Tela | Rota | O que mostra | Imagens |
 | --- | --- | --- | --- |
 | Entrar | `/entrar` | Os usuários de desenvolvimento e os papéis. No login pelo Entra ID, leva à Microsoft. | [01](img/01-entrar.png) |
-| Painel | `/projetos` | Indicadores de todos os projetos, **Continuar de onde parou**, entrevistas por etapa, requisitos por situação, custo do mês, cartões dos projetos e **Novo projeto**. | [02](img/02-painel.png), [03](img/03-painel-projetos.png), [91](img/91-painel-final.png) |
-| Visão geral do projeto | `/projetos/<projeto>` | Indicadores, entrevistas, **Nova entrevista**, requisitos, diagramas, glossário, decisões e histórico recente. | [13](img/13-projeto-criado.png) |
-| Entrevista, aba **Visão geral** | `/projetos/<projeto>/entrevistas/<ENT>` | Ciclo da entrevista, **Próximos passos**, entrevistados, envio de transcrições, **Relatório da análise** e **Transcrições redigidas**. | [15](img/15-entrevista-criada.png), [17](img/17-transcricoes-carregadas.png), [22](img/22-relatorio.png), [23](img/23-relatorio-completo.png) |
-| Questionamento | `/projetos/<projeto>/entrevistas/<ENT>/questionamento` | **Andamento das perguntas**, **Rodada atual**, **Rodadas anteriores**, suspensas, **Portão de confirmação** e **Fatos resolvidos pelas fontes**. | [39](img/39-questionamento.png), [44](img/44-fatos.png), [55](img/55-rodadas-anteriores.png) |
-| Árvore de decisão | `/projetos/<projeto>/entrevistas/<ENT>/arvore` | Perguntas por rodada e por dependência. O painel da pergunta selecionada mostra a resposta vigente, o histórico, as decisões e os itens afetados. | [49](img/49-arvore.png), [50](img/50-arvore-no.png) |
-| Alterar resposta | `/projetos/<projeto>/entrevistas/<ENT>/perguntas/<PRG>/alterar` | Nova resposta, motivo e prévia do impacto. | [51](img/51-alterar.png), [52](img/52-alterar-previa.png) |
-| Perguntas e respostas | `/projetos/<projeto>/entrevistas/<ENT>/respostas` | Cada resposta como a auditoria guardou: quem, quando e de onde. | [71](img/71-perguntas-e-respostas.png) |
-| Custo da entrevista | `/projetos/<projeto>/entrevistas/<ENT>/custo` | Total, tokens, custo por tarefa e por modelo. | [72](img/72-custo-entrevista.png), [73](img/73-custo-tarefas.png) |
-| Publicação | `/projetos/<projeto>/entrevistas/<ENT>/publicar` | Destinos, requisitos aprovados, requisitos em aprovação, envio e **Publicados**. | [65](img/65-publicacao.png), [67](img/67-publicados.png) |
-| Tarefa | `/tarefas/<id>` | Barra de progresso, etapas, tempo decorrido, resultado e **Cancelar**. | [20](img/20-analise-andamento.png), [21](img/21-analise-concluida.png) |
-| Requisitos | `/projetos/<projeto>/requisitos` | Lista com filtros por tipo, situação, segmento e produto. | [25](img/25-requisitos.png), [26](img/26-requisitos-filtro.png) |
-| Requisito | `/projetos/<projeto>/requisitos/<id>` | **Descrição**, **Critérios de aceite** em Gherkin, **Fontes**, **Decisões ligadas**, **Possíveis conflitos**, **Histórico de versões**, **Dados**, **Ações** e **Publicações**. | [27](img/27-requisito.png), [28](img/28-requisito-gherkin.png), [30](img/30-requisito-conflitos.png), [59](img/59-requisito-versoes.png) |
-| Não funcionais | `/projetos/<projeto>/requisitos/nao-funcionais` | Requisitos não funcionais por categoria. Marca os que não têm métrica. | [31](img/31-nao-funcionais.png) |
-| Diagramas | `/projetos/<projeto>/diagramas` | Diagramas por tipo: processo, sequência, workflow e jornada. | [32](img/32-diagramas.png) |
-| Diagrama | `/projetos/<projeto>/diagramas/<id>` | Visor com **Aproximar**, **Afastar** e **Ajustar à tela**, **Baixar fonte**, **Explicação numerada** e **Histórico do modelo**. | [33](img/33-diagrama-bpmn.png), [34](img/34-diagrama-explicacao.png), [35](img/35-diagrama-sequencia.png), [36](img/36-sequencia-partes.png), [37](img/37-diagrama-workflow.png), [38](img/38-diagrama-jornada.png) |
-| Glossário e decisões | `/projetos/<projeto>#glossario` | As seções **Glossário** e **Decisões** da visão geral do projeto. | [56](img/56-decisoes.png), [58](img/58-glossario.png) |
-| Decisão | `/projetos/<projeto>/decisoes/<DEC>` | **Decisão**, **Contexto**, **Alternativas consideradas**, **Consequências**, requisitos alterados e **Dados**. | [57](img/57-decisao.png) |
-| Evidência | `/projetos/<projeto>/evidencias?url=<url>` | O documento da fonte de demonstração que respondeu a um fato. Só existe para links `memoria://`. | [93](img/93-evidencia.png) |
-| Auditoria do projeto | `/projetos/<projeto>/auditoria` | Selo de integridade, indicadores, filtros, linha do tempo e **Exportar CSV**. | [69](img/69-auditoria.png), [70](img/70-auditoria-filtro.png) |
-| Custo do projeto | `/projetos/<projeto>/custo` | Soma de todas as entrevistas, com a tabela por entrevista. | [74](img/74-custo-projeto.png) |
-| Histórico | `/projetos/<projeto>/historico` | Commits por dia, com autor e operação. | [75](img/75-historico.png) |
-| Commit | `/projetos/<projeto>/historico/<sha>` | Arquivos criados, alterados e removidos. | [76](img/76-commit.png) |
-| Arquivo | `/projetos/<projeto>/arquivo?caminho=<caminho>` | Conteúdo de um arquivo do repositório, as versões e a diferença entre duas versões. | [77](img/77-diff.png), [78](img/78-agents-md.png), [79](img/79-claude-md.png) |
-| Configurações, aba **Modelo de linguagem** | `/configuracoes/llm` | Provedor em uso, provedores, teste de conexão e modelo por tarefa. | [04](img/04-config-llm.png), [05](img/05-config-llm-teste.png) |
-| Configurações, aba **Fontes e publicação** | `/configuracoes/conexoes` | Conectores, teste de conexão e **Destino da publicação**. | [06](img/06-config-fontes.png), [07](img/07-config-fontes-teste.png), [08](img/08-config-publicacao.png) |
-| Configurações, aba **Preços e câmbio** | `/configuracoes/custos` | Câmbio, comparativo de preços e **Tabela de preços**. | [09](img/09-config-precos.png), [10](img/10-config-cambio.png) |
-| Configurações, aba **Auditoria global** | `/configuracoes/auditoria` | Entradas, saídas, logins recusados, mudanças de configuração e testes de conexão. | [11](img/11-auditoria-global.png) |
+| Painel | `/projetos` | Indicadores de todos os projetos, **Continuar de onde parou**, entrevistas por etapa, requisitos por situação, custo do mês, cartões dos projetos e **Novo projeto**. | [02](img/02-painel.png), [22](img/22-continuar.png) |
+| Visão geral do projeto | `/projetos/<projeto>` | Indicadores, entrevistas, conversas em andamento, **Entrevistar por chat**, **Nova entrevista**, requisitos, diagramas, glossário, decisões e histórico recente. | [04](img/04-projeto-criado.png), [44](img/44-nova-conversa.png) |
+| Entrevista, aba **Visão geral** | `/projetos/<projeto>/entrevistas/<ENT>` | Ciclo da entrevista, **Próximos passos**, entrevistados, envio de transcrições, **Abrir novo ciclo**, **Relatório da análise** e **Transcrições redigidas**. | [06](img/06-entrevista-criada.png), [08](img/08-transcricao-carregada.png), [12](img/12-relatorio.png), [37](img/37-entrevista-aceita.png), [52](img/52-novo-ciclo.png) |
+| Conversa | `/projetos/<projeto>/entrevistas/<ENT>/conversa` | Enquadramento, falas, **O que já foi levantado**, o diagrama da conversa e, para o admin, **Descartar a conversa**. | [45](img/45-conversa-enquadramento.png), [47](img/47-conversa-elicitando.png), [48](img/48-conversa-ilustracao.png), [49](img/49-conversa-encerrar.png), [55](img/55-descartar-conversa.png) |
+| Questionamento | `/projetos/<projeto>/entrevistas/<ENT>/questionamento` | **Andamento das perguntas**, **Rodada atual**, **Rodadas anteriores**, suspensas, **Portão de confirmação** e **Fatos resolvidos pelas fontes**. | [19](img/19-questionamento.png), [17](img/17-fatos-resolvidos.png), [27](img/27-portao-bloqueado.png), [89](img/89-rodadas-anteriores.png) |
+| Confirmação | `/projetos/<projeto>/entrevistas/<ENT>/confirmar` | O **Desfecho** e **Concordar com o desfecho**. | [30](img/30-desfecho.png) |
+| Aceite | `/projetos/<projeto>/entrevistas/<ENT>/aceitar` | O **Desfecho**, **O que mudou desde a confirmação**, **Aceitar**, **Devolver à área** e, depois do aceite, **Pronto para desenvolvimento**. | [33](img/33-aceitar.png), [36](img/36-aceite-pronto.png), [56](img/56-devolver.png), [58](img/58-desfecho-divergente.png), [59](img/59-envio-falhou.png) |
+| Árvore de decisão | `/projetos/<projeto>/entrevistas/<ENT>/arvore` | Perguntas por rodada e por dependência. O painel da pergunta selecionada mostra a resposta vigente, o histórico, as decisões e os itens afetados. | [83](img/83-arvore.png), [84](img/84-arvore-no.png) |
+| Alterar resposta | `/projetos/<projeto>/entrevistas/<ENT>/perguntas/<PRG>/alterar` | Nova resposta, motivo e prévia do impacto. | [85](img/85-alterar.png), [86](img/86-alterar-previa.png) |
+| Perguntas e respostas | `/projetos/<projeto>/entrevistas/<ENT>/respostas` | Cada resposta como a auditoria guardou: quem, quando e de onde. | [72](img/72-perguntas-e-respostas.png) |
+| Custo da entrevista | `/projetos/<projeto>/entrevistas/<ENT>/custo` | Total, tokens, custo por tarefa e por modelo. | [66](img/66-custo-entrevista.png), [67](img/67-custo-tarefas.png) |
+| Publicação | `/projetos/<projeto>/entrevistas/<ENT>/publicar` | Destinos, requisitos aprovados, envio e **Publicados**. | [39](img/39-publicacao.png), [41](img/41-publicados.png) |
+| Tarefa | `/tarefas/<id>` | Barra de progresso, etapas, tempo decorrido, resultado e **Cancelar**. | [10](img/10-analise-andamento.png), [11](img/11-analise-concluida.png), [35](img/35-aceite-andamento.png) |
+| Requisitos | `/projetos/<projeto>/requisitos` | Lista com filtros por tipo, situação, segmento e produto. | [13](img/13-requisitos.png) |
+| Requisito | `/projetos/<projeto>/requisitos/<id>` | **Descrição**, **Critérios de aceite** em Gherkin, **Fontes**, **Decisões ligadas**, **Possíveis conflitos**, **Histórico de versões**, **Dados**, **Ações** e **Publicações**. | [14](img/14-requisito.png), [28](img/28-requisito-conflito.png), [38](img/38-requisito-aprovado.png), [42](img/42-requisito-publicado.png) |
+| Não funcionais | `/projetos/<projeto>/requisitos/nao-funcionais` | Requisitos não funcionais por categoria. Marca os que não têm métrica. | [43](img/43-nao-funcionais.png) |
+| Diagramas | `/projetos/<projeto>/diagramas` | Diagramas por tipo: processo, sequência, workflow e jornada. | [79](img/79-diagramas.png) |
+| Diagrama | `/projetos/<projeto>/diagramas/<id>` | Visor, **Baixar fonte**, **Explicação numerada** e **Histórico do modelo**. | [80](img/80-diagrama-bpmn.png), [81](img/81-diagrama-sequencia.png) |
+| Decisão | `/projetos/<projeto>/decisoes/<DEC>` | **Decisão**, **Contexto**, **Alternativas consideradas**, **Consequências**, requisitos alterados e **Dados**. | [82](img/82-decisao.png) |
+| Evidência | `/projetos/<projeto>/evidencias?url=<url>` | O documento da fonte de demonstração que respondeu a um fato. Só existe para links `memoria://`. | [18](img/18-evidencia.png) |
+| Auditoria do projeto | `/projetos/<projeto>/auditoria` | Selo de integridade, indicadores, filtros, linha do tempo e **Exportar CSV**. | [70](img/70-auditoria.png), [71](img/71-auditoria-filtro.png) |
+| Custo do projeto | `/projetos/<projeto>/custo` | Soma de todas as entrevistas, com a tabela por entrevista. | [68](img/68-custo-projeto.png) |
+| Histórico | `/projetos/<projeto>/historico` | Commits por dia, com autor e operação. | [73](img/73-historico.png) |
+| Commit | `/projetos/<projeto>/historico/<sha>` | Arquivos criados, alterados e removidos. | [74](img/74-commit.png) |
+| Arquivo | `/projetos/<projeto>/arquivo?caminho=<caminho>` | Conteúdo de um arquivo do repositório, as versões e a diferença entre duas versões. | [76](img/76-agents-md.png), [77](img/77-desfecho-md.png), [78](img/78-aceite-yaml.png) |
+| Configurações, aba **Modelo de linguagem** | `/configuracoes/llm` | Provedor em uso, provedores, teste de conexão e modelo por tarefa. | [60](img/60-config-llm.png), [61](img/61-config-llm-teste.png) |
+| Configurações, aba **Fontes e publicação** | `/configuracoes/conexoes` | Conectores, teste de conexão e **Destino da publicação**. | [62](img/62-config-fontes.png), [63](img/63-config-publicacao.png) |
+| Configurações, aba **Repositório Git** | `/configuracoes/repositorio` | Provedor, endereço dos repositórios, credencial, envio automático e teste de acesso. | [64](img/64-config-repositorio.png) |
+| Configurações, aba **Permissões** | `/configuracoes/permissoes` | Os papéis, as permissões da instalação e as desta tela. | [65](img/65-config-permissoes.png) |
+| Configurações, aba **Preços e câmbio** | `/configuracoes/custos` | Câmbio, comparativo de preços e **Tabela de preços**. | [69](img/69-config-precos.png) |
+| Configurações, aba **Auditoria global** | `/configuracoes/auditoria` | Entradas, saídas, logins recusados, mudanças de configuração e testes de conexão. | [75](img/75-auditoria-global.png) |
 
-A imagem 44 mostra a seção **Fatos resolvidos pelas fontes** vazia, como ficou na gravação com o modelo real. O índice das imagens, com a rota e o papel de cada uma, está em [img/INDICE.md](img/INDICE.md).
+O índice das imagens, com a rota e o papel de cada uma, está em [img/INDICE.md](img/INDICE.md).
 
 ### Tema escuro e celular
 
 O tema segue a preferência de cor do sistema operacional. A tela não tem botão de tema.
 
-![Painel no tema escuro](img/84-painel-escuro.png)
+![Painel no tema escuro](img/90-painel-escuro.png)
 
-As outras telas no tema escuro estão nas imagens [80](img/80-projeto-escuro.png), [81](img/81-requisitos-escuro.png), [82](img/82-diagrama-escuro.png) e [83](img/83-arvore-escuro.png).
+A conversa por chat no tema escuro está na imagem [91](img/91-conversa-escuro.png).
 
 Em telas estreitas, como a do celular, o menu lateral vira uma gaveta. O botão de menu, no topo, abre a gaveta. As tabelas viram cartões.
 
-<img src="img/86-gaveta-celular.png" alt="Gaveta de navegação aberta no celular, com o Painel e o menu do projeto" width="320">
+<img src="img/93-gaveta-celular.png" alt="Gaveta de navegação aberta no celular, com o Painel e o menu do projeto" width="320">
 
-As outras telas no celular estão nas imagens [85](img/85-painel-celular.png), [87](img/87-requisitos-celular.png), [88](img/88-questionamento-celular.png), [89](img/89-arvore-celular.png) e [90](img/90-painel-celular-escuro.png).
+O painel e os requisitos no celular estão nas imagens [92](img/92-painel-celular.png) e [94](img/94-requisitos-celular.png).

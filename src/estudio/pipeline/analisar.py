@@ -9,9 +9,10 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass
 from difflib import SequenceMatcher
+from itertools import count
 from typing import Protocol
 
 from estudio.domain.models import (
@@ -23,6 +24,7 @@ from estudio.domain.models import (
     ProcessoBPMN,
     Requisito,
     ResultadoAnalise,
+    RNFSugerido,
     StatusPergunta,
     StatusRequisito,
     TermoGlossario,
@@ -32,7 +34,15 @@ from estudio.domain.models import (
 )
 from estudio.llm import LLM, LLMInfo, SaidaInvalida, gerar_validado
 from estudio.pipeline.fontes import Descarte, normalizar, verificar_requisitos
-from estudio.pipeline.tarefas import DIAGRAMAS, SaidaGlossario, SaidaPerguntas, SaidaRequisitos
+from estudio.pipeline.questionamento import pergunta_de_rnf
+from estudio.pipeline.tarefas import (
+    DIAGRAMAS,
+    Ligacao,
+    SaidaGlossario,
+    SaidaPerguntas,
+    SaidaRequisitos,
+    SaidaSugerirRNF,
+)
 from estudio.prompts import carregar, montar_usuario
 from estudio.store.workspace import Artefatos
 
@@ -40,6 +50,8 @@ log = logging.getLogger(__name__)
 
 Diagrama = ProcessoBPMN | DiagramaSequencia | Workflow | Jornada
 LIMIAR_CONFLITO = 0.8
+MAX_SUGESTOES = 5
+PREFIXO_SUGERIDA = "SUG"
 PREFIXO_REQUISITO = {
     TipoRequisito.FUNCIONAL: "RF",
     TipoRequisito.NAO_FUNCIONAL: "RNF",
@@ -59,6 +71,12 @@ class Falha:
 
 
 @dataclass(frozen=True)
+class LigacaoPodada:
+    pergunta: str
+    molde: str
+
+
+@dataclass(frozen=True)
 class Bruto:
     """Saída da fase 1: itens validados e com fontes verificadas, ainda com ids provisórios."""
 
@@ -67,10 +85,13 @@ class Bruto:
     requisitos: list[Requisito]
     diagramas: list[Diagrama]
     perguntas: list[Pergunta]
+    ligacoes: list[Ligacao]
+    sugestoes: list[RNFSugerido]
     glossario: list[TermoGlossario]
     descartes: list[Descarte]
     correcoes: list[str]
     falhas: list[Falha]
+    podas: list[LigacaoPodada]
     versoes_prompt: dict[str, str]
     llm: LLMInfo
 
@@ -84,7 +105,7 @@ class Analise:
     relatorio_md: str
 
 
-def _contexto(entrevista: Entrevista, transcricoes: Sequence[Transcricao]) -> dict:
+def contexto_entrevista(entrevista: Entrevista, transcricoes: Sequence[Transcricao]) -> dict:
     return {
         "entrevista_id": entrevista.id,
         "titulo": entrevista.titulo,
@@ -97,32 +118,123 @@ def _contexto(entrevista: Entrevista, transcricoes: Sequence[Transcricao]) -> di
     }
 
 
+def renumerar_provisorios(saida: SaidaRequisitos, ocupados: Collection[str]) -> SaidaRequisitos:
+    usados = {*ocupados, *(i for r in saida.requisitos for i in (r.id, *r.conflitos))}
+    mapa: dict[str, str] = {}
+    for r in saida.requisitos:
+        if r.id in ocupados and r.id not in mapa:
+            prefixo = r.id.rsplit("-", 1)[0]
+            mapa[r.id] = next(i for n in count(1) if (i := f"{prefixo}-{n:04d}") not in usados)
+            usados.add(mapa[r.id])
+    return saida.model_copy(
+        update={
+            "requisitos": [
+                r.model_copy(
+                    update={"id": mapa.get(r.id, r.id), "conflitos": [mapa.get(c, c) for c in r.conflitos]}
+                )
+                for r in saida.requisitos
+            ]
+        }
+    )
+
+
+def erros_das_ligacoes(saida: SaidaPerguntas, vigentes: Collection[str]) -> list[str]:
+    perguntas = {p.id for p in saida.perguntas}
+    return [
+        *(
+            f"ligacoes.{i}.pergunta: {lig.pergunta} não está entre as perguntas desta resposta"
+            for i, lig in enumerate(saida.ligacoes)
+            if lig.pergunta not in perguntas
+        ),
+        *(
+            f"ligacoes.{i}.vigentes: {v} não está em requisitos_vigentes"
+            for i, lig in enumerate(saida.ligacoes)
+            for v in lig.vigentes
+            if v not in vigentes
+        ),
+    ]
+
+
+def podar_ligacoes(
+    saida: SaidaPerguntas, vigentes: Collection[str]
+) -> tuple[SaidaPerguntas, list[LigacaoPodada]]:
+    perguntas = {p.id for p in saida.perguntas}
+    validas: list[Ligacao] = []
+    podas: list[LigacaoPodada] = []
+    for lig in saida.ligacoes:
+        ficam = [v for v in lig.vigentes if v in vigentes]
+        fora = list(dict.fromkeys(v for v in lig.vigentes if v not in vigentes))
+        if lig.pergunta not in perguntas:
+            molde = f"ligação de {lig.pergunta} (id provisório) descartada: a pergunta não está nesta resposta"
+            podas.append(LigacaoPodada(lig.pergunta, molde))
+        elif not ficam:
+            molde = f"ligação de {{pergunta}} descartada: {', '.join(fora)} fora de requisitos_vigentes"
+            podas.append(LigacaoPodada(lig.pergunta, molde))
+        else:
+            podas += [
+                LigacaoPodada(
+                    lig.pergunta,
+                    f"vigente {v} descartado da ligação de {{pergunta}}: fora de requisitos_vigentes",
+                )
+                for v in fora
+            ]
+            validas.append(lig.model_copy(update={"vigentes": ficam}))
+    return saida.model_copy(update={"ligacoes": validas}), podas
+
+
+def contexto_vigentes(vigentes: Sequence[Requisito]) -> list[dict]:
+    campos = {"id", "tipo", "titulo", "descricao", "categoria_rnf", "criterios_aceite"}
+    return [r.model_dump(mode="json", include=campos) for r in vigentes]
+
+
 def executar_tarefas(
     entrevista: Entrevista,
     transcricoes: Sequence[Transcricao],
     llm: LLM,
     *,
+    dominio: str,
     decisoes_validas: frozenset[str] = frozenset(),
+    requisitos_vigentes: Sequence[Requisito] = (),
+    rnf_vigentes: Sequence[Requisito] = (),
+    recusadas: Sequence[RNFSugerido] = (),
 ) -> Bruto:
     versoes: dict[str, str] = {}
     falhas: list[Falha] = []
+    podas: list[LigacaoPodada] = []
 
     def tarefa(
-        nome: str, modelo: type[Modelo], contexto: dict, *, obrigatoria: bool = False
+        nome: str,
+        modelo: type[Modelo],
+        contexto: dict,
+        *,
+        obrigatoria: bool = False,
+        verificar: Callable[[Modelo], list[str]] = lambda _: [],
+        podar: Callable[[Modelo], tuple[Modelo, list[LigacaoPodada]]] | None = None,
     ) -> Modelo | None:
         """Sem requisitos não há análise: só essa tarefa propaga `SaidaInvalida`; as demais viram falha no relatório."""
-        prompt = carregar(nome)
+        prompt = carregar(nome, dominio)
         versoes[nome] = prompt.versao
         try:
-            return gerar_validado(llm, nome, prompt.texto, montar_usuario(contexto, transcricoes), modelo)
+            return gerar_validado(
+                llm, nome, prompt.texto, montar_usuario(contexto, transcricoes), modelo, verificar
+            )
         except SaidaInvalida as e:
+            if podar is not None and isinstance(e.saida, modelo):
+                saida, podadas = podar(e.saida)
+                podas.extend(podadas)
+                return saida
             if obrigatoria:
                 raise
             falhas.append(Falha(nome, e.erros))
             return None
 
-    ctx = _contexto(entrevista, transcricoes)
-    saida = tarefa("requisitos", SaidaRequisitos, ctx, obrigatoria=True)
+    ctx = contexto_entrevista(entrevista, transcricoes)
+    vigentes = {"requisitos_vigentes": contexto_vigentes(requisitos_vigentes)}
+    ids_vigentes = {r.id for r in requisitos_vigentes}
+    saida = renumerar_provisorios(
+        tarefa("requisitos", SaidaRequisitos, {**ctx, **vigentes}, obrigatoria=True),
+        ids_vigentes | {r.id for r in rnf_vigentes},
+    )
     candidatos = [
         r.model_copy(update={"status": StatusRequisito.RASCUNHO, "publicacoes": {}}) for r in saida.requisitos
     ]
@@ -138,8 +250,18 @@ def executar_tarefas(
         if saida_d is not None:
             diagramas += getattr(saida_d, nome)
 
-    ctx_perguntas = {**ctx_itens, "diagramas": [{"id": d.id, "titulo": d.titulo} for d in diagramas]}
-    saida_p = tarefa("perguntas", SaidaPerguntas, ctx_perguntas)
+    ctx_perguntas = {
+        **ctx_itens,
+        "diagramas": [{"id": d.id, "titulo": d.titulo} for d in diagramas],
+        **vigentes,
+    }
+    saida_p = tarefa(
+        "perguntas",
+        SaidaPerguntas,
+        ctx_perguntas,
+        verificar=lambda s: erros_das_ligacoes(s, ids_vigentes),
+        podar=lambda s: podar_ligacoes(s, ids_vigentes),
+    )
     perguntas = [
         p.model_copy(
             update={
@@ -154,6 +276,19 @@ def executar_tarefas(
         )
         for p in (saida_p.perguntas if saida_p else [])
     ]
+    ctx_rnf = {
+        **ctx,
+        "requisitos": [
+            {"id": r.id, "tipo": r.tipo.value, "titulo": r.titulo, "categoria_rnf": r.categoria_rnf}
+            for r in verificacao.aceitos
+        ],
+        "rnf_vigentes": [
+            {"id": r.id, "titulo": r.titulo, "categoria_rnf": r.categoria_rnf} for r in rnf_vigentes
+        ],
+        "recusadas": [s.model_dump(mode="json") for s in recusadas],
+        "perguntas": [p.titulo for p in perguntas],
+    }
+    saida_s = tarefa("sugerir_rnf", SaidaSugerirRNF, ctx_rnf)
     saida_g = tarefa("glossario", SaidaGlossario, ctx)
     glossario = [t.model_copy(update={"fonte": entrevista.id}) for t in (saida_g.termos if saida_g else [])]
 
@@ -163,10 +298,13 @@ def executar_tarefas(
         requisitos=verificacao.aceitos,
         diagramas=diagramas,
         perguntas=perguntas,
+        ligacoes=saida_p.ligacoes if saida_p else [],
+        sugestoes=saida_s.sugestoes if saida_s else [],
         glossario=glossario,
         descartes=verificacao.descartes,
         correcoes=verificacao.correcoes,
         falhas=falhas,
+        podas=podas,
         versoes_prompt=versoes,
         llm=llm.info,
     )
@@ -192,11 +330,16 @@ def remapear_ids(
     diagramas: Sequence[Diagrama],
     perguntas: Sequence[Pergunta],
     novo_id: Callable[[str], str],
+    ligacoes: Sequence[Ligacao] = (),
+    podas: Sequence[LigacaoPodada] = (),
 ) -> tuple[list[Requisito], list[Diagrama], list[Pergunta], list[str]]:
     """Troca ids provisórios por definitivos e remapeia todas as referências cruzadas.
 
     Cada família tem seu próprio mapa. Referência a item inexistente (ou descartado) sai e vira aviso.
     """
+    vigentes: dict[str, list[str]] = {}
+    for lig in ligacoes:
+        vigentes.setdefault(lig.pergunta, []).extend(lig.vigentes)
     mapa_req: dict[str, str] = {}
     novos_req = []
     for r in requisitos:
@@ -241,10 +384,20 @@ def remapear_ids(
             update={
                 "id": novo,
                 "depende_de": traduzir(novo, p.depende_de, mapa_prg),
-                "afeta": traduzir(novo, p.afeta, mapa_req, mapa_diag),
+                "afeta": list(
+                    dict.fromkeys([*traduzir(novo, p.afeta, mapa_req, mapa_diag), *vigentes.get(p.id, [])])
+                ),
+                "rnf_sugerido": p.rnf_sugerido.model_copy(
+                    update={"motivado_por": traduzir(novo, p.rnf_sugerido.motivado_por, mapa_req)}
+                )
+                if p.rnf_sugerido
+                else None,
             }
         )
         for novo, p in novas_prg
+    ]
+    avisos += [
+        p.molde.format(pergunta=mapa_prg.get(p.pergunta)) for p in podas
     ]
     return requisitos_finais, diagramas_finais, perguntas_finais, avisos
 
@@ -315,9 +468,29 @@ def consolidar(
     renderizar: Renderizador,
     existentes: Sequence[Requisito] = (),
 ) -> Analise:
+    sugeridas = [
+        pergunta_de_rnf(
+            f"{PREFIXO_SUGERIDA}-{i:04d}", bruto.entrevista.id, s, [p.id for p in bruto.perguntas]
+        )
+        for i, s in enumerate(bruto.sugestoes[:MAX_SUGESTOES], start=1)
+    ]
+    provisorios = {s.id for s in sugeridas}
+    do_llm = [
+        p.model_copy(update={"depende_de": [d for d in p.depende_de if d not in provisorios]})
+        for p in bruto.perguntas
+    ]
     requisitos, diagramas, perguntas, avisos = remapear_ids(
-        bruto.requisitos, bruto.diagramas, bruto.perguntas, Numerador(proximo_id)
+        bruto.requisitos,
+        bruto.diagramas,
+        [*do_llm, *sugeridas],
+        Numerador(proximo_id),
+        bruto.ligacoes,
+        bruto.podas,
     )
+    avisos += [
+        f"{s.titulo}: RNF sugerido além do limite de {MAX_SUGESTOES}, ignorado"
+        for s in bruto.sugestoes[MAX_SUGESTOES:]
+    ]
     perguntas, avisos_ciclo = quebrar_ciclos(perguntas)
     requisitos, conflitos = detectar_conflitos(requisitos, existentes)
     artefatos: dict[str, Artefatos] = {}
@@ -351,11 +524,14 @@ def analisar(
     llm: LLM,
     renderizar: Renderizador,
     *,
+    dominio: str,
     proximo_id: Callable[[str], str],
     existentes: Sequence[Requisito] = (),
     decisoes_validas: frozenset[str] = frozenset(),
 ) -> Analise:
-    bruto = executar_tarefas(entrevista, transcricoes, llm, decisoes_validas=decisoes_validas)
+    bruto = executar_tarefas(
+        entrevista, transcricoes, llm, dominio=dominio, decisoes_validas=decisoes_validas
+    )
     return consolidar(bruto, proximo_id=proximo_id, renderizar=renderizar, existentes=existentes)
 
 

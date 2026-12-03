@@ -24,19 +24,14 @@ from estudio.domain.models import (
 )
 from estudio.store.auditoria import ACAO_LLM
 from estudio.store.custos import LinhaCusto, resumir
-from estudio.web.apresentacao import rotulo
+from estudio.web.apresentacao import etapa, rotulo
 
 # Classe de série de cada valor, na ordem em que o gráfico desenha. A rampa segue o ciclo de vida; o
 # rejeitado sai da rampa; os tipos são categorias. As classes valem nos dois temas (estudio.css).
-SERIE_ENTREVISTA: dict[StatusEntrevista, str] = {
-    s: f"serie-ciclo-{k}" for k, s in enumerate(StatusEntrevista, start=1)
-}
+SERIE_ENTREVISTA: dict[StatusEntrevista, str] = {s: f"serie-ciclo-{etapa(s)}" for s in StatusEntrevista}
 SERIE_REQUISITO: dict[StatusRequisito, str] = {
     StatusRequisito.RASCUNHO: "serie-ciclo-1",
-    StatusRequisito.EM_REVISAO: "serie-ciclo-2",
-    StatusRequisito.VALIDADO: "serie-ciclo-3",
     StatusRequisito.APROVADO: "serie-ciclo-4",
-    StatusRequisito.PUBLICADO: "serie-ciclo-6",
     StatusRequisito.REJEITADO: "serie-negativa",
 }
 SERIE_TIPO: dict[TipoRequisito, str] = {

@@ -1,10 +1,9 @@
 ---
-versao: 1.0.0
+versao: 1.0.1
 ---
 ## Tarefa: workflows (máquina de estados)
 
-Modele o ciclo de vida das entidades de negócio citadas na entrevista (proposta de crédito,
-contestação, perfil de investidor...) como máquina de estados. Responda com `{"workflows": [...]}`.
+Modele o ciclo de vida das entidades de negócio citadas na entrevista ({{exemplos_entidades_workflow}}) como máquina de estados. Responda com `{"workflows": [...]}`.
 O sistema gera o Mermaid `stateDiagram-v2`.
 
 - Um workflow por entidade cuja mudança de situação a entrevista descreve. Se nenhuma foi descrita,

@@ -208,6 +208,15 @@ details.carregar > summary .nota { margin: 0; font-weight: 400; }
 .portao h2 { margin: 0 0 var(--e-1); font-size: var(--t-lg); }
 .portao .nota { margin: 0; }
 .portao form { margin: 0; }
+.desfecho .markdown { min-width: 0; }
+.desfecho .markdown td:first-child { min-width: 6.5em; }
+.aceite-acoes { margin-top: var(--e-4); }
+.devolver-afeta { margin: 0 0 var(--e-3); }
+.devolver-afeta fieldset { border: 0; margin: var(--e-2) 0 0; padding: 0; }
+.lista-marcaveis { list-style: none; margin: 0; padding: 0; max-height: 18rem; overflow-y: auto; }
+.lista-marcaveis li { padding: var(--e-1) 0; overflow-wrap: anywhere; }
+.portao .bloqueios { margin-top: var(--e-3); }
+.bloqueios > li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e-2); }
 .portao-icone { width: 3rem; height: 3rem; border-radius: 50%; display: grid; place-items: center;
   background: var(--cor-superficie-3); color: var(--cor-texto-3); }
 .portao.destacado .portao-icone { background: var(--cor-sucesso-fundo); color: var(--cor-sucesso); }
@@ -341,3 +350,30 @@ fieldset.sem-borda { border: 0; padding: 0; margin: 0; background: none; }
 .tarefa-dicas { margin-top: var(--e-4); }
 .tarefa-dicas p { display: flex; align-items: flex-start; gap: .35rem; margin: 0 0 var(--e-1); }
 .tarefa-dicas .icone { margin-top: .2rem; }
+
+.conversa-grade { margin-top: var(--e-4); }
+.falas { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--e-3); }
+.fala { max-width: min(44rem, 92%); padding: var(--e-3) var(--e-4); border: 1px solid var(--cor-borda); border-radius: var(--raio-3);
+  background: var(--cor-superficie-2); min-width: 0; overflow-wrap: anywhere; }
+.fala-pessoa { align-self: flex-end; background: var(--cor-marca-suave); border-color: var(--cor-info-borda); border-bottom-right-radius: var(--raio-1); }
+.fala-entrevistador { align-self: flex-start; border-bottom-left-radius: var(--raio-1); }
+.fala p { margin: var(--e-1) 0 0; }
+.fala .fala-autor { margin: 0; display: flex; align-items: center; gap: .35rem; font-size: var(--t-xs); font-weight: 600; color: var(--cor-texto-2); }
+.fala-texto { white-space: pre-wrap; }
+.enquadramento { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 11rem), 1fr)); gap: var(--e-2) var(--e-4);
+  margin: var(--e-2) 0 0; }
+.enquadramento dt { font-size: var(--t-xs); color: var(--cor-texto-3); }
+.enquadramento dd { margin: 0; font-weight: 600; }
+.conversa-rodape { margin-top: var(--e-4); display: grid; gap: var(--e-3); scroll-margin-top: calc(var(--topo-altura) + 1rem); }
+.conversa-rodape .aviso { margin: 0; }
+.conversa-rodape .aviso form { margin-top: var(--e-2); }
+.fala-esperando { display: flex; align-items: center; gap: var(--e-2); margin: 0; color: var(--cor-texto-2); }
+.conversa-form .campo { margin-bottom: var(--e-2); }
+.levantado { margin: 0; padding-left: 1.2rem; display: grid; gap: var(--e-2); overflow-wrap: anywhere; }
+.conversa-lado { display: grid; gap: var(--e-4); align-content: start; }
+.conversa-lado .cartao { margin: 0; }
+.conversa-ilustrar { display: grid; gap: var(--e-2); justify-items: start; }
+.conversa-ilustrar .nota { margin: 0; display: flex; align-items: center; gap: .35rem; }
+.visor-conversa .visor { height: 60vh; }
+.conversa-item p { margin: var(--e-1) 0 0; }
+.conversa-item-topo { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e-2); }

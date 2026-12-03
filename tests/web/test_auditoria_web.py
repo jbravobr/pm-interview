@@ -10,14 +10,16 @@ from datetime import UTC, datetime
 
 import pytest
 
-from estudio.domain.models import Papel, UsoLLM, Usuario
+from estudio.domain.models import EventoAuditoria, Papel, UsoLLM, Usuario
 from estudio.servicos import Arquivo
 from estudio.store.auditoria import log_do_projeto
+from estudio.web.auditoria_visao import falhou as falhou_
+from estudio.web.auditoria_visao import resumo, rotulo_acao
 
 from .conftest import SAMPLES, Navegador
 
-ANA = Usuario(login="ana", nome="Ana Analista", papeis=frozenset({Papel.ANALISTA}))
-BRUNO = Usuario(login="bruno", nome="Bruno Negócio", papeis=frozenset({Papel.AREA_NEGOCIO}))
+ANA = Usuario(login="ana", nome="Ana Souza", papeis=frozenset({Papel.AREA}))
+BRUNO = Usuario(login="bruno", nome="Bruno Lima", papeis=frozenset({Papel.AREA}))
 PROJETO = "credito-pj"
 BASE = f"/projetos/{PROJETO}/auditoria"
 TOTAL = 6
@@ -121,6 +123,66 @@ def test_filtros_mudam_a_lista_e_a_contagem(nav: Navegador, projeto, query, espe
         assert "Nenhum evento com esses filtros" in r.text
 
 
+def test_resumo_do_aceite_desfeito_e_dos_sem_dona():
+    def evento(acao, detalhes):
+        quando = datetime(2026, 11, 29, 16, 0, tzinfo=UTC)
+        return EventoAuditoria(
+            ts=quando,
+            usuario="dora",
+            acao=acao,
+            entrevista_id="ENT-0001",
+            detalhes=detalhes,
+            hash_anterior="0",
+            hash="1",
+        )
+
+    desfeito = evento(
+        "entrevista.requisito_revisado",
+        {"de": "aceita", "para": "entendimento_confirmado", "requisitos": ["RF-0003"], "origem": "ENT-0002"},
+    )
+    aceite = evento("entrevista.aceitar", {"aprovados": ["RF-0001"], "sem_dona": ["RF-0002"]})
+
+    assert rotulo_acao(desfeito.acao) == "Aceite desfeito por requisito revisado"
+    assert resumo(desfeito) == "RF-0003 voltou a rascunho por decisão da ENT-0002; falta um novo aceite"
+    assert resumo(aceite) == "1 requisito aprovado · 1 sem entrevista dona, fora do aceite"
+
+
+def test_resumo_da_transicao_cita_a_decisao_que_a_causou():
+    def transicao(acao="requisito.transicionar", **detalhes):
+        quando = datetime(2026, 11, 29, 16, 0, tzinfo=UTC)
+        return EventoAuditoria(
+            ts=quando, usuario="dora", acao=acao, detalhes=detalhes, hash_anterior="0", hash="1"
+        )
+
+    automatica = transicao(evento="rejeitar", de="aprovado", para="rejeitado", decisao_id="DEC-0008")
+    manual = transicao(evento="rejeitar", de="rascunho", para="rejeitado")
+    sem_decisao = transicao(evento="rejeitar", de="aprovado", para="rejeitado", decisao_id=None)
+    revisado = transicao(
+        "requisito.revisado", evento="revisar", de="aprovado", para="rascunho", decisao_id="DEC-0009"
+    )
+
+    assert resumo(automatica) == "De Aprovado para Rejeitado pela decisão DEC-0008"
+    assert resumo(manual) == "De Rascunho para Rejeitado"
+    assert resumo(sem_decisao) == "De Aprovado para Rejeitado"
+    assert resumo(revisado) == "De Aprovado para Rascunho pela decisão DEC-0009"
+
+
+def test_resumo_do_rejeitado_que_a_decisao_nao_muda():
+    ignorado = EventoAuditoria(
+        ts=datetime(2026, 11, 29, 16, 0, tzinfo=UTC),
+        usuario="bruno",
+        acao="requisito.rejeitado_ignorado",
+        entrevista_id="ENT-0002",
+        alvo="RF-0001",
+        detalhes={"pergunta_id": "PRG-0010", "decisao_id": "DEC-0013"},
+        hash_anterior="0",
+        hash="1",
+    )
+
+    assert rotulo_acao(ignorado.acao) == "Requisito rejeitado mantido"
+    assert resumo(ignorado) == "RF-0001 está rejeitado; a decisão DEC-0013 da PRG-0010 não o muda"
+
+
 def test_filtro_invalido_vira_aviso_e_nao_erro(nav: Navegador, projeto):
     nav.entrar("ana")
     r = nav.get(BASE + "?desde=ontem&acao=DROP%20TABLE&entrevista=x")
@@ -220,13 +282,13 @@ def test_lista_longa_mostra_200_e_mostrar_mais(nav: Navegador, app, projeto):
     log = log_do_projeto(ws, lambda: datetime(2026, 11, 23, 8, 0, tzinfo=UTC))
     for n in range(200):
         log.registrar("ana", "requisito.transicionar", projeto=PROJETO, alvo=f"RF-{n + 1:04d}",
-                      detalhes={"evento": "enviar_revisao", "de": "rascunho", "para": "em_revisao"})  # fmt: skip
+                      detalhes={"evento": "rejeitar", "de": "rascunho", "para": "rejeitado"})  # fmt: skip
     nav.entrar("ana")
     html = nav.get(BASE).text
     assert len(_linhas(html)) == 200 and max(_linhas(html)) == TOTAL + 200
     assert f"{TOTAL + 200} de {TOTAL + 200} eventos" in html
     assert "Mostrando os 200 eventos mais recentes de 206" in html and f'href="{BASE}?limite=400"' in html
-    assert "De Rascunho para Em revisão" in html
+    assert "De Rascunho para Rejeitado" in html
     assert len(_linhas(nav.get(BASE + "?limite=400").text)) == TOTAL + 200
 
 
@@ -293,3 +355,35 @@ def test_perguntas_e_respostas_mostram_horario_origem_e_resposta_anterior(nav: N
     assert "A área decidiu outra regra." in bloco and "Política revista em comitê." in bloco
     assert "bruno" in bloco and f"/projetos/{p.id}/decisoes/DEC-" in bloco
     assert f'href="/projetos/{p.id}/perguntas/{alvo.id}"' in bloco
+
+
+def test_resumo_do_aceite_com_tag_e_do_envio_ao_remoto():
+    def evento(acao, detalhes):
+        return EventoAuditoria(
+            ts=datetime(2026, 11, 30, 9, 0, tzinfo=UTC),
+            usuario="carla",
+            acao=acao,
+            entrevista_id="ENT-0001",
+            detalhes=detalhes,
+            hash_anterior="0",
+            hash="1",
+        )
+
+    aceite = evento(
+        "entrevista.aceitar",
+        {
+            "aprovados": ["RF-0001", "RF-0002"],
+            "sem_dona": [],
+            "diagramas": ["PRC-0003"],
+            "tag": "aceite/ENT-0001",
+        },
+    )
+    enviado = evento("entrevista.enviar", {"ok": True, "tag": "aceite/ENT-0001"})
+    falhou = evento(
+        "entrevista.enviar", {"ok": False, "tag": "aceite/ENT-0001", "erro": "git push falhou: fatal"}
+    )
+
+    assert resumo(aceite) == "2 requisitos aprovados · 1 diagrama definitivo · tag aceite/ENT-0001"
+    assert rotulo_acao(enviado.acao) == "Envio ao repositório remoto"
+    assert resumo(enviado) == "HEAD e tag aceite/ENT-0001 enviados ao remoto"
+    assert resumo(falhou) == "Falhou: git push falhou: fatal" and falhou_(falhou) and not falhou_(enviado)

@@ -23,6 +23,7 @@ from estudio.domain.models import (
     UsoLLM,
 )
 from estudio.web import painel
+from estudio.web.apresentacao import ciclo_entrevista
 
 AGORA = datetime(2026, 11, 29, 15, 0, tzinfo=UTC)
 
@@ -103,21 +104,11 @@ def test_contagens_por_status_seguem_o_ciclo_e_levam_link_da_lista_filtrada():
     ]
     por_status = painel.requisitos_por_status(requisitos, "credito")
     assert [f.chave for f in por_status] == [s.value for s in StatusRequisito]
-    assert (por_status["aprovado"], por_status["rascunho"], por_status["publicado"], por_status.total) == (
-        2,
-        1,
-        0,
-        4,
-    )
+    assert (por_status["aprovado"], por_status["rascunho"], por_status.total) == (2, 1, 4)
     rejeitado = next(f for f in por_status if f.chave == "rejeitado")
     assert rejeitado.classe == "serie-negativa" and rejeitado.rotulo == "Rejeitado"
     assert rejeitado.href == "/projetos/credito/requisitos?status=rejeitado"
-    assert [f.classe for f in por_status][:4] == [
-        "serie-ciclo-1",
-        "serie-ciclo-2",
-        "serie-ciclo-3",
-        "serie-ciclo-4",
-    ]
+    assert [f.classe for f in por_status] == ["serie-ciclo-1", "serie-ciclo-4", "serie-negativa"]
 
     por_tipo = painel.requisitos_por_tipo(requisitos, "credito")
     assert [(f.chave, f.valor, f.classe) for f in por_tipo] == [
@@ -132,7 +123,7 @@ def test_contagens_por_status_seguem_o_ciclo_e_levam_link_da_lista_filtrada():
 def test_entrevistas_por_etapa_usam_a_rampa_do_ciclo_inteira():
     entrevistas = [_entrevista(1, StatusEntrevista.ANALISADA), _entrevista(2, StatusEntrevista.ANALISADA)]
     dist = painel.entrevistas_por_status(entrevistas)
-    assert [f.classe for f in dist] == [f"serie-ciclo-{k}" for k in range(1, 7)]
+    assert [f.classe for f in dist] == [f"serie-ciclo-{k}" for k in (1, 2, 2, 3, 4, 5, 6)]
     assert dist["analisada"] == 2 and dist["criada"] == 0 and dist.total == 2
 
 
@@ -212,15 +203,22 @@ def test_montar_painel_consolida_os_projetos_e_mantem_o_link_de_cada_um():
     )
     b = painel.DadosProjeto(
         _projeto("cartoes"),
-        [_entrevista(1, StatusEntrevista.PUBLICADA)],
-        [_requisito(1, TipoRequisito.NAO_FUNCIONAL, StatusRequisito.PUBLICADO)],
+        [_entrevista(1, StatusEntrevista.ACEITA)],
+        [_requisito(1, TipoRequisito.NAO_FUNCIONAL, StatusRequisito.APROVADO)],
         [_pergunta(1, StatusPergunta.SUSPENSA)],
         [_chamada(datetime(2026, 11, 6, tzinfo=UTC), 2.0, origem="provedor")],
     )
     p = painel.montar_painel([a, b], AGORA, None)
     assert p.entrevistas.total == 2 and p.entrevistas["em_questionamento"] == 1
-    assert (p.requisitos["aprovado"], p.requisitos["publicado"], p.tipos["nao_funcional"]) == (1, 1, 1)
+    assert (p.requisitos["aprovado"], p.requisitos["rascunho"], p.tipos["nao_funcional"]) == (2, 0, 1)
     assert p.pendentes == painel.Pendentes(abertas=1, suspensas=1)
     assert p.custo.total.custo_usd == pytest.approx(3.0) and p.custo.total.origem == "tabela"
     assert [r.custo_mes.custo_usd for r in p.projetos] == [pytest.approx(1.0), pytest.approx(2.0)]
-    assert p.projetos[1].requisitos.fatias[4].href == "/projetos/cartoes/requisitos?status=publicado"
+    assert p.projetos[1].requisitos.fatias[1].href == "/projetos/cartoes/requisitos?status=aprovado"
+
+
+def test_conversa_e_upload_sao_portas_da_mesma_etapa_do_ciclo():
+    E = StatusEntrevista
+    assert ciclo_entrevista(E.EM_ENTREVISTA)[:3] == [E.CRIADA, E.EM_ENTREVISTA, E.ANALISADA]
+    assert ciclo_entrevista(E.ANALISADA)[:3] == [E.CRIADA, E.TRANSCRICOES_CARREGADAS, E.ANALISADA]
+    assert len(ciclo_entrevista(E.EM_ENTREVISTA)) == len(ciclo_entrevista(E.CRIADA)) == 6

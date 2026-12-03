@@ -24,7 +24,7 @@ import threading
 import time
 import unicodedata
 import uuid
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated, Any, Literal
@@ -37,8 +37,18 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric.rsa import RSAPrivateKey
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError
 
+from estudio.config.permissoes import Concessao
 from estudio.domain.models import Papel, Usuario
-from estudio.web.auth import LoginInvalido, ProvedorIndisponivel, Redirecionar, SemAcesso, Sessao
+from estudio.web.auth import (
+    Entrada,
+    LoginInvalido,
+    Permissoes,
+    ProvedorIndisponivel,
+    Redirecionar,
+    SemAcesso,
+    Sessao,
+    sem_permissoes,
+)
 from estudio.web.config import ConfiguracaoInvalida, ConfiguracaoWeb
 
 log = logging.getLogger("estudio.web")
@@ -69,9 +79,34 @@ def _guid(texto: str) -> bool:
 
 @dataclass(frozen=True)
 class RegraPapel:
-    claim: Literal["groups", "roles"]
+    claim: Literal["groups", "roles", "oid"]
     valor: str
     papel: Papel
+
+
+_CLAIM_DA_CONCESSAO: dict[str, Literal["groups", "roles", "oid"]] = {
+    "grupo": "groups",
+    "app_role": "roles",
+    "usuario": "oid",
+}
+_CONCESSAO_DO_CLAIM = {claim: tipo for tipo, claim in _CLAIM_DA_CONCESSAO.items()}
+
+
+def regras_das_permissoes(concessoes: Sequence[Concessao]) -> tuple[RegraPapel, ...]:
+    return tuple(
+        RegraPapel(_CLAIM_DA_CONCESSAO[c.tipo], c.valor, papel)
+        for c in concessoes
+        if c.tipo in _CLAIM_DA_CONCESSAO
+        for papel in c.papeis
+    )
+
+
+def concessoes_das_regras(regras: Sequence[RegraPapel]) -> list[Concessao]:
+    """As regras de `ESTUDIO_ENTRA_PAPEIS` como concessões, para a tela de permissões e a contagem de papéis."""
+    return [
+        Concessao(tipo=_CONCESSAO_DO_CLAIM[r.claim], valor=r.valor, papeis=frozenset({r.papel}))
+        for r in regras
+    ]
 
 
 @dataclass(frozen=True)
@@ -235,6 +270,18 @@ class Identidade(BaseModel):
         """Mais grupos do que cabem no token: o Entra ID omite `groups` e aponta para o Graph."""
         return self.hasgroups or "groups" in self.claim_names
 
+    def para_sessao(self, grupos_com_regra: set[str]) -> dict[str, Any]:
+        """O que a sessão guarda. O cookie tem uns 4 KB e o token traz até 200 grupos: ficam só os grupos que têm
+        regra de papel no login. Um grupo que ganhe regra depois vale no próximo login de quem já está dentro."""
+        return {
+            "oid": self.oid,
+            "name": self.name,
+            "preferred_username": self.preferred_username,
+            "groups": sorted(g for g in self.groups if g.lower() in grupos_com_regra),
+            "roles": sorted(self.roles),
+            "hasgroups": self.overage,
+        }
+
 
 def login_de(identidade: Identidade) -> str:
     """Slug determinístico: parte local do `preferred_username` mais os 8 primeiros dígitos hex do `oid`.
@@ -249,16 +296,22 @@ def login_de(identidade: Identidade) -> str:
 
 
 def usuario_de(identidade: Identidade, regras: tuple[RegraPapel, ...]) -> Usuario:
+    """No overage o token vem sem `groups`: valem só as regras de app role e de pessoa, e a recusa por overage
+    vem apenas quando elas não dão papel nenhum."""
     login = login_de(identidade)
-    if identidade.overage and any(r.claim == "groups" for r in regras):
+    presentes = {
+        "groups": {g.lower() for g in identidade.groups},
+        "roles": identidade.roles,
+        "oid": {identidade.oid.lower()},
+    }
+    papeis = frozenset(r.papel for r in regras if r.valor in presentes[r.claim])
+    if not papeis and identidade.overage and any(r.claim == "groups" for r in regras):
         raise SemAcesso(
             "Sua conta está em grupos demais para caber no token do Entra ID (overage de grupos), e o Estúdio "
             "não consulta o Microsoft Graph. Peça ao administrador para dar o papel por app role "
             "(claim roles) em vez de grupo.",
             login=login,
         )
-    presentes = {"groups": {g.lower() for g in identidade.groups}, "roles": identidade.roles}
-    papeis = frozenset(r.papel for r in regras if r.valor in presentes[r.claim])
     if not papeis:
         raise SemAcesso(
             "Você entrou com a conta corporativa, mas ela não tem papel no Estúdio de Requisitos. Peça ao "
@@ -437,9 +490,10 @@ class ProvedorEntra:
 class AutenticacaoEntra:
     origem_externa = AUTORIDADE
 
-    def __init__(self, cfg: ConfigEntra, http: httpx.Client):
+    def __init__(self, cfg: ConfigEntra, http: httpx.Client, permissoes: Permissoes = sem_permissoes):
         self._cfg = cfg
         self._provedor = ProvedorEntra(cfg, http)
+        self._permissoes = permissoes
 
     def iniciar(self, sessao: Sessao) -> Redirecionar:
         autorizacao = self._provedor.metadados().authorization_endpoint
@@ -459,7 +513,13 @@ class AutenticacaoEntra:
         }
         return Redirecionar(f"{autorizacao}?{urlencode(consulta)}")
 
-    def concluir(self, sessao: Sessao, parametros: Mapping[str, str]) -> Usuario:
+    def _regras(self) -> tuple[RegraPapel, ...]:
+        return self._cfg.regras + regras_das_permissoes(self._permissoes())
+
+    def usuario(self, identidade: Mapping[str, Any]) -> Usuario:
+        return usuario_de(Identidade.model_validate(identidade), self._regras())
+
+    def concluir(self, sessao: Sessao, parametros: Mapping[str, str]) -> Entrada:
         transacao = retirar_transacao(sessao, parametros.get("state", ""), time.time())
         if erro := parametros.get("error"):
             log.warning("Entra ID devolveu %s: %s", erro[:64], parametros.get("error_description", "")[:300])
@@ -468,7 +528,10 @@ class AutenticacaoEntra:
         if not codigo:
             raise LoginInvalido("o retorno do Entra ID veio sem código de autorização")
         id_token = self._provedor.trocar_codigo(codigo, transacao.verificador)
-        return usuario_de(self._provedor.validar(id_token, transacao.nonce), self._cfg.regras)
+        identidade = self._provedor.validar(id_token, transacao.nonce)
+        regras = self._regras()
+        grupos = {r.valor for r in regras if r.claim == "groups"}
+        return Entrada(usuario_de(identidade, regras), identidade.para_sessao(grupos))
 
     def url_saida(self) -> str:
         """Sem `post_logout_redirect_uri`: ele exigiria registrar mais um redirect URI no app."""

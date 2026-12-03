@@ -1,0 +1,211 @@
+{% extends "base.html" %}
+{% from "_macros.html" import ic, csrf_input, selo, selo_status, estado_vazio, etapas_entrevista, aviso_custo %}
+{% from "_abas.html" import abas_entrevista %}
+{% import "_entrevista.html" as ent %}
+{% block titulo %}{{ e.id }} · Conversa{% endblock %}
+{% block migalhas %}{{ ent.migalhas(projeto, e, "Conversa") }}{% endblock %}
+{% block cabeca %}
+{% if notacao == "bpmn" %}
+<link rel="stylesheet" href="/static/vendor/bpmn-js/diagram-js.css">
+<link rel="stylesheet" href="/static/vendor/bpmn-js/bpmn-js.css">
+{% endif %}
+{% endblock %}
+
+{% macro enquadramento_lista(q) -%}
+<dl class="enquadramento">
+  <div><dt>Título</dt><dd>{{ q.titulo }}</dd></div>
+  <div><dt>Área</dt><dd>{{ q.area }}</dd></div>
+  <div><dt>Produto</dt><dd>{{ q.produto }}</dd></div>
+  <div><dt>Segmento</dt><dd>{{ rotulo(q.segmento) }}</dd></div>
+</dl>
+{%- endmacro %}
+
+{% block conteudo %}
+{{ ent.cabecalho(e, e.titulo, "Entrevista por chat", projeto) }}
+{{ etapas_entrevista(e.status) }}
+{{ abas_entrevista(projeto, e, "conversa") }}
+{{ ent.aviso_tarefa(tarefa_ativa) }}
+
+<div class="grade-lateral conversa-grade" data-conversa="{{ conversa }}?formato=json" data-versao="{{ vez.versao }}"{% if vez.situacao.value == "ocupado" %} data-esperando{% endif %}>
+  <section class="cartao conversa" aria-labelledby="t-conversa">
+    <div class="cartao-cabeca">
+      <h2 id="t-conversa">{{ ic("messages-square") }}Conversa com o entrevistador</h2>
+      {% if ilegivel %}{{ selo("Conversa ilegível", "erro", "triangle-alert") }}{% elif c.turnos %}{{ selo_status(c.status) }}{% endif %}
+    </div>
+    {% if ilegivel %}
+    <div class="aviso aviso-erro" role="alert">{{ ic("triangle-alert") }}<div>
+      <p><strong>Conversa ilegível:</strong> {{ ilegivel }}.</p>
+      <p>Enquanto o arquivo não puder ser lido, a conversa não continua nem vira transcrição.</p>
+    </div></div>
+    {% elif c.turnos %}
+    {% set n = namespace(ilustracao=0) %}
+    <ol class="falas" aria-label="Falas da conversa">
+      {% for t in c.turnos %}
+      {% if t.tipo in ("abertura", "fala", "enquadramento", "encerramento") %}
+      <li class="fala fala-pessoa">
+        <p class="fala-autor">{{ ic("user", "icone-sm") }}{{ t.nome if t.nome is defined else t.por }}{% if t.tipo == "abertura" %} · intenção{% endif %}</p>
+        {% if t.tipo == "enquadramento" %}
+        <p>Enquadramento confirmado:</p>
+        {{ enquadramento_lista(t.enquadramento) }}
+        {% elif t.tipo == "encerramento" %}
+        <p>Concordo: a conversa basta para a análise.</p>
+        {% else %}
+        <p class="fala-texto">{{ t.texto }}</p>
+        {% endif %}
+      </li>
+      {% else %}
+      <li class="fala fala-entrevistador">
+        <p class="fala-autor">{{ ic("bot", "icone-sm") }}Entrevistador</p>
+        {% if t.tipo == "proposta" %}
+        <p>Proponho este enquadramento. Confirme ou corrija abaixo.</p>
+        {{ enquadramento_lista(t.enquadramento) }}
+        {% elif t.tipo == "pergunta" %}
+        <p class="fala-texto">{{ t.texto }}</p>
+        {% else %}
+        {% set n.ilustracao = n.ilustracao + 1 %}
+        <p>{{ ic("workflow", "icone-sm") }}Diagrama {{ n.ilustracao }}: {{ t.legenda }} <a href="{{ conversa }}?ilustracao={{ n.ilustracao }}#ilustracao">Ver o diagrama {{ n.ilustracao }}</a></p>
+        {% endif %}
+      </li>
+      {% endif %}
+      {% endfor %}
+    </ol>
+    {% elif e.status.value == "em_entrevista" %}
+    {{ ent.vazio("messages-square", "A conversa não chegou a abrir", "A intenção não foi gravada. A entrevista volta a aceitar uma conversa quando esta expirar, em " ~ expira_em.strftime("%d/%m/%Y às %H:%M") ~ " UTC.") }}
+    {% else %}
+    {{ ent.vazio("messages-square", "A conversa ainda não começou", "Conte ao entrevistador o que você quer que mude ou passe a existir. Ele propõe o enquadramento e pergunta até vocês concordarem que basta.") }}
+    {% endif %}
+
+    <div id="fala" class="conversa-rodape">
+      {% if vez.situacao.value == "ocupado" %}
+      <p class="fala-esperando" role="status">{{ ic("loader-circle", "girando") }}O entrevistador está escrevendo. A resposta aparece aqui sozinha.</p>
+      {% elif vez.situacao.value == "sem_resposta" %}
+      <div class="aviso aviso-alerta" role="status">{{ ic("triangle-alert") }}<div>
+        <p>O entrevistador não respondeu{% if vez.falhou and vez.falhou.pedido.value == "resposta" %}: {{ vez.falhou.falha.titulo }}. {{ vez.falhou.falha.detalhe }}{% elif vez.ultimo %}. A resposta não chegou; peça de novo.{% else %}. O servidor pode ter reiniciado; a sua mensagem ficou gravada.{% endif %}</p>
+        {% if pode_pedir %}
+        <form method="post" action="{{ conversa }}/responder">{{ csrf_input(csrf) }}<input type="hidden" name="versao" value="{{ c.versao }}"><button class="botao pequeno" type="submit">{{ ic("refresh-cw") }}Pedir a resposta de novo</button></form>
+        {% endif %}
+      </div></div>
+      {% endif %}
+      {% if vez.falhou and vez.falhou.pedido.value == "ilustracao" %}
+      <div class="aviso aviso-alerta" role="status">{{ ic("triangle-alert") }}<div>
+        <p>O diagrama pedido não chegou: {{ vez.falhou.falha.titulo }}. {{ vez.falhou.falha.detalhe }} A conversa segue; peça o diagrama de novo quando quiser.</p>
+      </div></div>
+      {% endif %}
+
+      {% if pode_iniciar %}
+      <form method="post" action="{{ conversa }}/iniciar" class="conversa-form">
+        {{ csrf_input(csrf) }}
+        <div class="campo"><label for="intencao">O que você quer que mude ou passe a existir?</label>
+          <textarea id="intencao" name="intencao" rows="4" required minlength="10" maxlength="2000" aria-describedby="intencao-ajuda"></textarea>
+          <p class="ajuda" id="intencao-ajuda">Dados pessoais, como CPF, e-mail e telefone, saem antes de gravar e antes do modelo. A conversa fica fora do repositório até a análise.</p>
+        </div>
+        <div class="form-rodape"><button class="botao" type="submit">{{ ic("send") }}Começar a conversa</button></div>
+      </form>
+      {% endif %}
+
+      {% if pode_enquadrar %}
+      {% set q = c.proposta %}
+      <form method="post" action="{{ conversa }}/enquadramento" class="grade-form conversa-form">
+        {{ csrf_input(csrf) }}<input type="hidden" name="versao" value="{{ c.versao }}">
+        <div class="campo largo"><label for="eq-titulo">Título</label><input id="eq-titulo" name="titulo" value="{{ q.titulo }}" required minlength="5" maxlength="140"></div>
+        <div class="campo"><label for="eq-area">Área de negócio</label><input id="eq-area" name="area" value="{{ q.area }}" required minlength="2" maxlength="140"></div>
+        <div class="campo"><label for="eq-produto">Produto</label><input id="eq-produto" name="produto" value="{{ q.produto }}" required minlength="2" maxlength="140"></div>
+        <div class="campo"><label for="eq-segmento">Segmento</label>
+          <select id="eq-segmento" name="segmento">{% for s in segmentos %}<option value="{{ s.value }}"{% if s == q.segmento %} selected{% endif %}>{{ rotulo(s) }}</option>{% endfor %}</select>
+        </div>
+        <div class="form-rodape"><button class="botao" type="submit">{{ ic("check") }}Confirmar e começar a entrevista</button><p class="nota">Corrija o que estiver errado antes de confirmar.</p></div>
+      </form>
+      {% endif %}
+
+      {% if pode_encerrar %}
+      <div class="aviso aviso-info conversa-encerrar" role="status">{{ ic("circle-check") }}<div>
+        <p><strong>O entrevistador propõe encerrar.</strong> Se você concorda, a conversa vira a transcrição desta entrevista, só com as suas falas, e a análise roda em segundo plano. Se falta algo, responda abaixo e a conversa continua.</p>
+        <form method="post" action="{{ conversa }}/encerrar">{{ csrf_input(csrf) }}<input type="hidden" name="versao" value="{{ c.versao }}"><button class="botao" type="submit"{% if tarefa_ativa %} disabled aria-describedby="aviso-tarefa"{% endif %}>{{ ic("sparkles") }}Concordo: encerrar e analisar</button></form>
+        {% call aviso_custo(llm, base ~ "/custo") %}A análise chama o modelo várias vezes.{% endcall %}
+      </div></div>
+      {% endif %}
+
+      {% if pode_ilustrar %}
+      <form method="post" action="{{ conversa }}/ilustrar" class="conversa-ilustrar">
+        {{ csrf_input(csrf) }}<input type="hidden" name="versao" value="{{ c.versao }}">
+        {% if c.turnos[-1].tipo == "pergunta" and c.turnos[-1].ilustrar %}<p class="nota">{{ ic("lightbulb", "icone-sm") }}O entrevistador sugere um diagrama do que entendeu até aqui, para você conferir.</p>{% endif %}
+        <button class="botao secundario pequeno" type="submit">{{ ic("workflow") }}Pedir um diagrama do que foi dito</button>
+      </form>
+      {% endif %}
+
+      {% if pode_falar %}
+      <form method="post" action="{{ conversa }}/falas" class="conversa-form">
+        {{ csrf_input(csrf) }}<input type="hidden" name="versao" value="{{ c.versao }}">
+        <div class="campo"><label for="texto">Sua resposta</label>
+          <textarea id="texto" name="texto" rows="3" required maxlength="4000" data-fala-texto aria-describedby="texto-ajuda"></textarea>
+          <p class="ajuda" id="texto-ajuda">Ctrl+Enter envia. Dados pessoais saem antes de gravar.</p>
+        </div>
+        <div class="form-rodape"><button class="botao" type="submit">{{ ic("send") }}Enviar</button></div>
+      </form>
+      {% endif %}
+
+      {% if c.status.value == "suficiente" %}
+      <div class="aviso aviso-sucesso" role="status">{{ ic("circle-check") }}<div>
+        <p>A conversa terminou. {% if e.status.value == "em_entrevista" %}A análise transforma as falas em requisitos, diagramas e perguntas.{% else %}Ela virou a transcrição da entrevista, só com as falas da área.{% endif %}</p>
+        {% if pode_analisar %}
+        <form method="post" action="{{ conversa }}/analisar">{{ csrf_input(csrf) }}<button class="botao pequeno" type="submit">{{ ic("sparkles") }}Analisar a conversa</button></form>
+        {% else %}
+        <a class="botao pequeno secundario" href="{{ base }}">{{ ic("arrow-right") }}Ver a entrevista</a>
+        {% endif %}
+      </div></div>
+      {% endif %}
+    </div>
+  </section>
+
+  <aside class="conversa-lado" aria-label="Apoio da conversa">
+    <section class="cartao" aria-labelledby="t-levantado">
+      <div class="cartao-cabeca"><h2 id="t-levantado">{{ ic("list-checks") }}O que já foi levantado</h2></div>
+      {% if c.levantado %}
+      <ul class="levantado">{% for item in c.levantado %}<li>{{ item }}</li>{% endfor %}</ul>
+      {% else %}
+      <p class="nota">O entrevistador resume aqui o que você já afirmou, a cada resposta.</p>
+      {% endif %}
+    </section>
+    {% if pode_descartar %}
+    <section class="cartao" aria-labelledby="t-descartar">
+      <div class="cartao-cabeca"><h2 id="t-descartar">{{ ic("trash-2") }}Descartar a conversa</h2></div>
+      <p class="nota">Só a administração. Apaga o arquivo da conversa, registra o motivo na auditoria e devolve a entrevista a criada, para a área começar de novo.</p>
+      <form method="post" action="{{ conversa }}/descartar" class="conversa-form">
+        {{ csrf_input(csrf) }}<input type="hidden" name="versao" value="{{ versao_registrada }}">
+        <div class="campo"><label for="motivo-descarte">Motivo</label>
+          <textarea id="motivo-descarte" name="motivo" rows="2" required minlength="5" maxlength="500"></textarea>
+        </div>
+        <div class="form-rodape"><button class="botao perigo pequeno" type="submit" data-confirmar="O arquivo da conversa é apagado e a entrevista volta a criada. O motivo fica na auditoria." data-confirmar-titulo="Descartar a conversa de {{ e.id }}?" data-confirmar-acao="Descartar" data-perigo>{{ ic("trash-2") }}Descartar a conversa</button></div>
+      </form>
+    </section>
+    {% endif %}
+  </aside>
+</div>
+
+{% if ilustracao %}
+<section id="ilustracao" class="secao" aria-labelledby="t-ilustracao">
+  <div class="secao-cabeca">
+    <h2 id="t-ilustracao">{{ ic("workflow") }}Diagrama {{ numero_ilustracao }} da conversa</h2>
+    <p class="nota">{{ ilustracao.legenda }} Só apoio da conversa: não vira diagrama do projeto nem fonte de requisito.</p>
+  </div>
+  {% if c.ilustracoes|length > 1 %}
+  <nav class="chips" aria-label="Diagramas da conversa">{% for k in range(1, c.ilustracoes|length + 1) %}<a class="chip" href="{{ conversa }}?ilustracao={{ k }}#ilustracao"{% if k == numero_ilustracao %} aria-current="true"{% endif %}>Diagrama {{ k }}</a>{% endfor %}</nav>
+  {% endif %}
+  <figure class="visor-moldura visor-conversa">
+    <div id="visor" class="visor visor-{{ notacao }}" data-notacao="{{ notacao }}" data-fonte="{{ conversa }}/ilustracoes/{{ numero_ilustracao }}/fonte" data-id="ilustracao-{{ numero_ilustracao }}" role="region" tabindex="0" aria-label="Diagrama {{ numero_ilustracao }} da conversa: {{ ilustracao.legenda }}">
+      <p class="nota" data-carregando>Carregando o diagrama…</p>
+    </div>
+    <p class="erro-visor" id="erro-visor" role="alert" hidden></p>
+  </figure>
+</section>
+{% endif %}
+{% endblock %}
+{% block scripts %}
+{% if notacao == "bpmn" %}
+<script src="/static/vendor/bpmn-js/bpmn-navigated-viewer.production.min.js"></script>
+{% elif notacao == "mmd" %}
+<script src="/static/vendor/mermaid/mermaid.min.js"></script>
+{% endif %}
+{% if notacao %}<script src="/static/js/diagrama.js"></script>{% endif %}
+<script src="/static/js/conversa.js"></script>
+{% endblock %}

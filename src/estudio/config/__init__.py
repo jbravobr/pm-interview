@@ -14,6 +14,7 @@ from estudio.config.store import (
     ConfiguracaoStore,
     PerfilVisao,
     PrecoVisao,
+    RepositorioVisao,
     ResultadoTeste,
     VisaoConfiguracao,
 )
@@ -34,6 +35,7 @@ __all__ = [
     "Metadados",
     "PerfilVisao",
     "PrecoVisao",
+    "RepositorioVisao",
     "ResultadoTeste",
     "VisaoConfiguracao",
 ]

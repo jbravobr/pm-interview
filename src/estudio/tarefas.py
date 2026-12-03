@@ -15,7 +15,7 @@ import re
 import secrets
 import threading
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from enum import StrEnum
 from pathlib import Path
@@ -260,6 +260,16 @@ INTERROMPIDA = FalhaTarefa(
     titulo="Tarefa interrompida",
     detalhe="O servidor reiniciou durante a tarefa. Rode a operação de novo.",
 )
+NAO_INICIADA = FalhaTarefa(
+    status=503,
+    titulo="Tarefa não iniciada",
+    detalhe="O servidor desligou antes de a tarefa começar. Rode a operação de novo.",
+)
+NAO_ENFILEIRADA = FalhaTarefa(
+    status=503,
+    titulo="Tarefa não iniciada",
+    detalhe="O servidor não conseguiu pôr a tarefa na fila. Rode a operação de novo.",
+)
 
 
 def _agora() -> datetime:
@@ -335,6 +345,69 @@ class Resultado:
 Trabalho = Callable[[], Resultado]
 
 
+FALHA_SEM_DESCRICAO = FalhaTarefa(
+    status=500, titulo="Erro inesperado", detalhe="A falha não pôde ser descrita; veja o log do servidor."
+)
+
+
+def _descrita(descrever: Callable[[BaseException], FalhaTarefa], e: BaseException) -> FalhaTarefa:
+    try:
+        return descrever(e)
+    except BaseException:
+        log.exception("a descrição da falha também falhou")
+        return FALHA_SEM_DESCRICAO
+
+
+class _Trabalhadores:
+    def __init__(self, nome: str, quantos: int, trabalhar: Callable[[queue.Queue], None]):
+        self._nomes = [f"{nome}-{i}" for i in range(quantos)]
+        self._trabalhar = trabalhar
+        self._trava = threading.Lock()
+        self._fila: queue.Queue | None = None
+        self._encerrada = False
+        self.threads: list[threading.Thread] = []
+
+    def iniciar(self) -> None:
+        with self._trava:
+            self._encerrada = False
+            self._ligar()
+
+    def _ligar(self) -> queue.Queue:
+        if self._fila is None:
+            fila: queue.Queue = queue.Queue()
+            threads: list[threading.Thread] = []
+            try:
+                for nome in self._nomes:
+                    threads.append(self._comecar(nome, fila))
+            except BaseException:
+                for _ in self._nomes:
+                    fila.put(None)
+                raise
+            self._fila, self.threads = fila, threads
+        return self._fila
+
+    def _comecar(self, nome: str, fila: queue.Queue) -> threading.Thread:
+        thread = threading.Thread(target=self._trabalhar, args=(fila,), name=nome, daemon=True)
+        thread.start()
+        return thread
+
+    def por(self, item: object) -> bool:
+        with self._trava:
+            if self._encerrada:
+                return False
+            self._ligar().put(item)
+            return True
+
+    def parar(self) -> list[threading.Thread]:
+        with self._trava:
+            fila, threads, self._fila, self._encerrada = self._fila, self.threads, None, True
+        if fila is None:
+            return []
+        for _ in threads:
+            fila.put(None)
+        return threads
+
+
 class Executor:
     """Fila e threads daemon: uma thread presa numa chamada ao LLM não segura a saída do processo.
 
@@ -357,13 +430,10 @@ class Executor:
         self._descrever = descrever
         self._mudou = threading.Condition(threading.RLock())
         self._tarefas = {t.id: t for t in armazem.listar()}
-        self._fila: queue.Queue[tuple[str, Trabalho] | None] = queue.Queue()
-        self._threads = [
-            threading.Thread(target=self._trabalhar, name=f"estudio-tarefas-{i}", daemon=True)
-            for i in range(trabalhadores)
-        ]
-        for thread in self._threads:
-            thread.start()
+        self._trabalhadores = _Trabalhadores("estudio-tarefas", trabalhadores, self._trabalhar)
+
+    def iniciar(self) -> None:
+        self._trabalhadores.iniciar()
 
     # ---------- consultas ----------
 
@@ -407,7 +477,8 @@ class Executor:
         trabalho: Trabalho,
         cancelavel: bool = True,
     ) -> Tarefa:
-        """Põe o trabalho na fila. Com `projeto_id`, `TarefaEmAndamento` se o projeto já tem tarefa ativa."""
+        """Põe o trabalho na fila. Com `projeto_id`, `TarefaEmAndamento` se o projeto já tem tarefa ativa.
+        Entre `encerrar` e `iniciar`, a tarefa nasce falha com `NAO_INICIADA`."""
         tarefa = Tarefa(
             id=secrets.token_hex(16),
             tipo=tipo,
@@ -423,7 +494,13 @@ class Executor:
             if projeto_id is not None and (outra := self.ativa(projeto_id)) is not None:
                 raise TarefaEmAndamento(outra)
             self._guardar(tarefa)
-        self._fila.put((tarefa.id, trabalho))
+            try:
+                aceita = self._trabalhadores.por((tarefa.id, trabalho))
+            except BaseException:
+                self._aplicar(tarefa.id, Falhou(NAO_ENFILEIRADA))
+                raise
+            if not aceita:
+                return self._aplicar(tarefa.id, Falhou(NAO_INICIADA))
         return tarefa
 
     def cancelar(self, tarefa_id: str, usuario_login: str, admin: bool) -> Tarefa:
@@ -438,10 +515,11 @@ class Executor:
             return self._guardar(aplicar(t, evento, self._relogio(), self._rotulos))
 
     def encerrar(self, timeout: float = 5.0) -> None:
-        """Termina o que está na fila e para as threads. Uma thread presa no LLM não segura o processo."""
-        for _ in self._threads:
-            self._fila.put(None)
-        for thread in self._threads:
+        with self._mudou:
+            for t in [t for t in self._tarefas.values() if t.estado is EstadoTarefa.NA_FILA]:
+                self._aplicar(t.id, Falhou(NAO_INICIADA))
+            parando = self._trabalhadores.parar()
+        for thread in parando:
             thread.join(timeout)
 
     # ---------- threads ----------
@@ -468,11 +546,23 @@ class Executor:
             self._aplicar(tarefa_id, Iniciou())
             return True
 
-    def _trabalhar(self) -> None:
-        while (item := self._fila.get()) is not None:
+    def _trabalhar(self, fila: queue.Queue) -> None:
+        while (item := fila.get()) is not None:
             tarefa_id, trabalho = item
-            if self._iniciar(tarefa_id):
-                self._aplicar(tarefa_id, self._executar(tarefa_id, trabalho))
+            try:
+                if self._iniciar(tarefa_id):
+                    self._aplicar(tarefa_id, self._executar(tarefa_id, trabalho))
+            except BaseException:
+                log.exception("tarefa %s: falha fora do trabalho", tarefa_id)
+                self._falhar_se_ativa(tarefa_id)
+
+    def _falhar_se_ativa(self, tarefa_id: str) -> None:
+        try:
+            with self._mudou:
+                if self._tarefas[tarefa_id].estado not in TERMINAIS:
+                    self._aplicar(tarefa_id, Falhou(FALHA_SEM_DESCRICAO))
+        except BaseException:
+            log.exception("tarefa %s: a falha também não pôde ser gravada", tarefa_id)
 
     def _executar(self, tarefa_id: str, trabalho: Trabalho) -> Evento:
         def ouvir(etapa: str) -> None:
@@ -484,10 +574,123 @@ class Executor:
         try:
             with progresso.ouvindo(ouvir):
                 r = trabalho()
-        except progresso.Cancelada:
-            log.info("tarefa %s cancelada", tarefa_id)
-            return Cancelou()
-        except Exception as e:
+            return Concluiu(r.mensagem, r.link, r.dados)
+        except progresso.Cancelada as e:
+            if self._tarefas[tarefa_id].cancelamento_pedido:
+                log.info("tarefa %s cancelada", tarefa_id)
+                return Cancelou()
+            log.exception("tarefa %s parou sem pedido de cancelamento", tarefa_id)
+            return Falhou(_descrita(self._descrever, e))
+        except BaseException as e:
             log.exception("tarefa %s falhou", tarefa_id)
-            return Falhou(self._descrever(e))
-        return Concluiu(r.mensagem, r.link, r.dados)
+            return Falhou(_descrita(self._descrever, e))
+
+
+class SituacaoTurno(StrEnum):
+    NA_FILA = "na_fila"
+    RODANDO = "rodando"
+    CONCLUIDO = "concluido"
+    FALHOU = "falhou"
+
+
+class PedidoTurno(StrEnum):
+    RESPOSTA = "resposta"
+    ILUSTRACAO = "ilustracao"
+
+
+@dataclass(frozen=True)
+class UltimoTurno:
+    situacao: SituacaoTurno
+    pedido: PedidoTurno
+    versao: str
+    falha: FalhaTarefa | None = None
+
+    @property
+    def ativo(self) -> bool:
+        return self.situacao in (SituacaoTurno.NA_FILA, SituacaoTurno.RODANDO)
+
+
+class FilaTurnos:
+    def __init__(self, *, trabalhadores: int = 2, descrever: Callable[[BaseException], FalhaTarefa]):
+        self._descrever = descrever
+        self._mudou = threading.Condition()
+        self._estados: dict[str, UltimoTurno] = {}
+        self._pendentes: dict[str, Callable[[], object]] = {}
+        self._trabalhadores = _Trabalhadores("estudio-turnos", trabalhadores, self._trabalhar)
+
+    def iniciar(self) -> None:
+        self._trabalhadores.iniciar()
+
+    def estado(self, chave: str) -> UltimoTurno | None:
+        with self._mudou:
+            return self._estados.get(chave)
+
+    def submeter(
+        self, chave: str, trabalho: Callable[[], object], *, pedido: PedidoTurno, versao: str
+    ) -> bool:
+        with self._mudou:
+            atual = self._estados.get(chave)
+            if atual is not None and atual.ativo:
+                return False
+            estado = UltimoTurno(SituacaoTurno.NA_FILA, pedido, versao)
+            if self._trabalhadores.por(chave):
+                self._pendentes[chave] = trabalho
+            else:
+                estado = replace(estado, situacao=SituacaoTurno.FALHOU, falha=NAO_INICIADA)
+            self._mudar(chave, estado)
+        return True
+
+    def limpar(self, chave: str) -> None:
+        with self._mudou:
+            if (atual := self._estados.get(chave)) is not None and not atual.ativo:
+                del self._estados[chave]
+
+    def aguardar(self, chave: str, timeout: float) -> UltimoTurno | None:
+        with self._mudou:
+            if not self._mudou.wait_for(lambda: not (e := self._estados.get(chave)) or not e.ativo, timeout):
+                raise TimeoutError(f"turno de {chave} ainda ativo depois de {timeout} s")
+            return self._estados.get(chave)
+
+    def encerrar(self, timeout: float = 5.0) -> None:
+        with self._mudou:
+            for chave in self._pendentes:
+                del self._estados[chave]
+            self._pendentes.clear()
+            self._mudou.notify_all()
+            parando = self._trabalhadores.parar()
+        for thread in parando:
+            thread.join(timeout)
+
+    def _mudar(self, chave: str, estado: UltimoTurno) -> None:
+        with self._mudou:
+            self._estados[chave] = estado
+            self._mudou.notify_all()
+
+    def _trabalhar(self, fila: queue.Queue) -> None:
+        while (chave := fila.get()) is not None:
+            try:
+                self._rodar(chave)
+            except BaseException:
+                log.exception("turno de %s: falha fora do trabalho", chave)
+                with self._mudou:
+                    if (atual := self._estados.get(chave)) is not None and atual.ativo:
+                        self._mudar(
+                            chave, replace(atual, situacao=SituacaoTurno.FALHOU, falha=FALHA_SEM_DESCRICAO)
+                        )
+
+    def _rodar(self, chave: str) -> None:
+        with self._mudou:
+            trabalho = self._pendentes.pop(chave, None)
+            if trabalho is None:
+                return
+            estado = replace(self._estados[chave], situacao=SituacaoTurno.RODANDO)
+            self._mudar(chave, estado)
+        try:
+            trabalho()
+        except BaseException as e:
+            log.exception("turno de %s falhou", chave)
+            self._mudar(
+                chave, replace(estado, situacao=SituacaoTurno.FALHOU, falha=_descrita(self._descrever, e))
+            )
+        else:
+            self._mudar(chave, replace(estado, situacao=SituacaoTurno.CONCLUIDO))

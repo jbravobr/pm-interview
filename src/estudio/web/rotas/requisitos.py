@@ -7,7 +7,6 @@ from fastapi.responses import Response
 
 from estudio.domain.models import CategoriaRNF, Segmento, StatusRequisito, TipoRequisito
 from estudio.domain.states import REQUISITO
-from estudio.servicos import EVENTO_PUBLICAR
 from estudio.store.workspace import NaoEncontrado, Workspace
 from estudio.web import painel
 from estudio.web.apresentacao import EVENTOS_REQUISITO, linhas_diff, metrica, passos_gherkin, rotulo
@@ -27,6 +26,11 @@ from estudio.web.formularios import Evento
 
 router = APIRouter(prefix="/projetos/{projeto_id}/requisitos")
 Filtro = Annotated[str, Query(max_length=80)]
+
+
+def _decisoes_de_sugestao(ws: Workspace) -> set[str]:
+    sugeridas = {p.id for p in ws.listar_perguntas() if p.rnf_sugerido}
+    return {d.id for d in ws.listar_decisoes() if d.pergunta_id in sugeridas}
 
 
 def _entrevista_de(ws: Workspace) -> dict[str, str]:
@@ -83,6 +87,7 @@ def nao_funcionais(
 ) -> Response:
     ws = estudio.workspace(projeto_id)
     rnfs = [r for r in ws.listar_requisitos() if r.tipo is TipoRequisito.NAO_FUNCIONAL]
+    de_sugestao = _decisoes_de_sugestao(ws)
     grupos = [
         (categoria, [(r, metrica(r)) for r in rnfs if r.categoria_rnf is categoria])
         for categoria in CategoriaRNF
@@ -96,6 +101,7 @@ def nao_funcionais(
             "grupos": [(c, itens) for c, itens in grupos if itens],
             "total": len(rnfs),
             "sem_metrica": sum(1 for r in rnfs if metrica(r) is None),
+            "sugeridos": {r.id for r in rnfs if de_sugestao & set(r.decisoes)},
             "entrevista_de": _entrevista_de(ws),
             "passos": passos_gherkin,
         },
@@ -125,7 +131,10 @@ def detalhe(
         except NaoEncontrado:
             continue
     existentes = {q.id for q in ws.listar_requisitos()}
-    eventos = [ev for ev in REQUISITO.eventos(r.status, usuario.papeis) if ev != EVENTO_PUBLICAR]
+    eventos = [ev for ev in REQUISITO.eventos(r.status, usuario.papeis) if ev in EVENTOS_REQUISITO]
+    travada = estudio.rejeicao_travada(ws, r) if "rejeitar" in eventos else None
+    if travada:
+        eventos.remove("rejeitar")
     return pagina(
         request,
         "requisito.html",
@@ -133,12 +142,14 @@ def detalhe(
             "projeto": ws.ler_projeto(),
             "secao": "rnf" if r.tipo is TipoRequisito.NAO_FUNCIONAL else "requisitos",
             "r": r,
+            "sugerido": bool(_decisoes_de_sugestao(ws) & set(r.decisoes)),
             "metrica": metrica(r) if r.tipo is TipoRequisito.NAO_FUNCIONAL else None,
             "entrevista_de": _entrevista_de(ws),
             "passos": passos_gherkin,
             "decisoes": decisoes,
             "conflitos": [(c, c in existentes) for c in r.conflitos],
-            "eventos": [(ev, EVENTOS_REQUISITO.get(ev, ev)) for ev in eventos],
+            "eventos": [(ev, EVENTOS_REQUISITO[ev]) for ev in eventos],
+            "travada": travada,
             "historico": historico,
             "a": a,
             "b": b,

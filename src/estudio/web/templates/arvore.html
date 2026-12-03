@@ -70,7 +70,7 @@
   {% if pode_alterar and sel.status in respondidas %}
   <p><a class="botao" href="{{ base }}/perguntas/{{ sel.id }}/alterar">{{ ic("pencil") }}Alterar esta resposta</a></p>
   {% elif sel.status in respondidas %}
-  <p class="nota">{{ ic("lock", "icone-sm") }} Só analista e área de negócio alteram respostas, e só depois de iniciado o questionamento.</p>
+  <p class="nota">{{ ic("lock", "icone-sm") }} Só a área de negócio altera respostas, e só depois de iniciado o questionamento.</p>
   {% endif %}
 
   <h3>{{ ic("history") }}Histórico de respostas</h3>
