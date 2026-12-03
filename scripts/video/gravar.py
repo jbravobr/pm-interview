@@ -316,7 +316,11 @@ class Gravador:
 
     @contextmanager
     def acelerar(self) -> Iterator[None]:
-        """Trecho de espera: no vídeo, ele encolhe e ganha o rótulo "acelerado Nx"."""
+        """Trecho de espera: no vídeo, ele encolhe e ganha o rótulo "acelerado Nx". Dentro de outro trecho
+        acelerado, não abre um segundo."""
+        if self.acelerando:
+            yield
+            return
         inicio = time.time()
         self.acelerando = True
         try:
@@ -1546,11 +1550,12 @@ def _chat(t: Tour, r: Ritmo) -> None:
     r.frase("Bruno pede um diagrama")
     t.ilustrar(conversa)
     encerrar = t.p.locator(".conversa-encerrar")
-    while not encerrar.count():
-        texto = next(falas, None)
-        if texto is None:
-            raise RuntimeError("o entrevistador não propôs encerrar a conversa")
-        t.falar(conversa, texto)
+    with t.g.acelerar():
+        while not encerrar.count():
+            texto = next(falas, None)
+            if texto is None:
+                raise RuntimeError("o entrevistador não propôs encerrar a conversa")
+            t.falar(conversa, texto)
     r.frase("Quando o entrevistador")
     t.a.rolar_ate(encerrar, "center")
     t.a.apontar(encerrar.locator("strong"), 0.8)
@@ -1606,9 +1611,11 @@ def _ciclo(t: Tour, r: Ritmo) -> None:
 @cena("novo-aceite")
 def _novo_aceite(t: Tour, r: Ritmo) -> None:
     t.ir(f"{t.url_entrevista(t.ciclo)}/questionamento")
-    t.ate_fronteira_vazia(t.ciclo)
-    t.resolver_bloqueios(t.ciclo)
-    t.confirmar(t.ciclo)
+    with t.g.acelerar():
+        t.ate_fronteira_vazia(t.ciclo)
+        t.resolver_bloqueios(t.ciclo)
+        t.confirmar(t.ciclo)
+    r.frase("Carla aceita o novo ciclo")
     t.entrar("carla")
     t.no_projeto()
     t.aceitar(t.ciclo)
@@ -1631,9 +1638,10 @@ def _novo_aceite(t: Tour, r: Ritmo) -> None:
     devolucao = t.p.locator("li.pergunta-cartao", has_text="Devolução da engenharia").first
     t.a.rolar_ate(devolucao, "start")
     t.a.apontar(devolucao.locator(".pergunta-titulo"), 0.8)
-    t.ate_fronteira_vazia()
-    t.resolver_bloqueios(ENTREVISTA)
-    t.confirmar(ENTREVISTA)
+    with t.g.acelerar():
+        t.ate_fronteira_vazia()
+        t.resolver_bloqueios(ENTREVISTA)
+        t.confirmar(ENTREVISTA)
     r.frase("Então Carla aceita")
     t.entrar("carla")
     t.no_projeto()

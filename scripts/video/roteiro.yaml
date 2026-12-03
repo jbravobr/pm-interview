@@ -204,7 +204,7 @@ cenas:
     titulo: Fatos das fontes e exportação
     texto: >-
       O Estúdio procura nas fontes as perguntas de fato antes da rodada. Quando uma fonte responde, a pergunta
-      vai para Fatos resolvidos pelas fontes. Aqui, nenhuma respondeu. Para quem responde fora do Estúdio, o botão
+      vai para Fatos resolvidos pelas fontes, com o link da evidência. Para quem responde fora do Estúdio, o botão
       Exportar questionário baixa a rodada em Markdown.
 
   - id: registrar
@@ -304,10 +304,10 @@ cenas:
   - id: novo-aceite
     titulo: Novo aceite
     texto: >-
-      Bruno confirma o ciclo, e Carla o aceita. Na entrevista de origem, a tela de aceite avisa que o desfecho
-      mudou depois da confirmação e mostra a diferença. O aceite fica bloqueado. Carla devolve à área, com o
-      motivo. A devolução vira uma pergunta para Bruno, que responde e confirma de novo. Então Carla aceita outra
-      vez, com uma tag nova, e o requisito revisado volta a aprovado.
+      Bruno responde as rodadas do novo ciclo e confirma. Carla aceita o novo ciclo. Na entrevista de origem, a
+      tela de aceite avisa que o desfecho mudou depois da confirmação e mostra a diferença. O aceite fica
+      bloqueado. Carla devolve à área, com o motivo. A devolução vira uma pergunta para Bruno, que responde e
+      confirma de novo. Então Carla aceita outra vez, com uma tag nova, e o requisito revisado volta a aprovado.
 
   - id: auditoria
     titulo: Auditoria
