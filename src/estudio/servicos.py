@@ -541,10 +541,6 @@ def voltaram_a_rascunho(transicoes: Iterable[Transicao]) -> list[str]:
     return [t.requisito for t in transicoes if t.evento == "revisar"]
 
 
-def _sem_front_matter(texto: str) -> str:
-    return texto.split("\n---\n", 1)[1].lstrip() if texto.startswith("---\n") else texto
-
-
 @dataclass(frozen=True)
 class FonteRedigida:
     """O que vem dos conectores passa pelo redator antes de chegar ao prompt, ao workspace e ao log."""
@@ -2668,7 +2664,7 @@ class Estudio:
             notificar("publicar")
             for r in aprovados:
                 item = self.conectores.rastreador.publicar_requisito(r, chave_rastreador)
-                markdown = _sem_front_matter(ws.ler_texto(f"requisitos/{r.id}.md"))
+                markdown = ws.corpo_requisito(r)
                 pagina = self.conectores.wiki.publicar_pagina(
                     f"{projeto_id}/requisitos/{r.id}", f"{r.id} — {r.titulo}", markdown
                 )

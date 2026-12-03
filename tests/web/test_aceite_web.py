@@ -234,6 +234,8 @@ def test_aceita_com_a_categoria_crua_publica_e_reaceita_depois_da_cedilha(tmp_pa
         nav, app, nav.post(f"{base}/publicar", {"chave_rastreador": "CRED"}, follow_redirects=False)
     )
     assert "requisito(s) publicado(s)" in t.mensagem
+    wiki = "\n".join(p.markdown for p in estudio.conectores.wiki.paginas.values())
+    assert "(segurança)" in wiki and "(seguranca)" not in wiki
 
     p = next(
         q

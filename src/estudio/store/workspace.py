@@ -656,9 +656,9 @@ class Workspace:
     # ---------- requisitos ----------
 
     def salvar_requisito(self, r: Requisito) -> None:
-        self._salvar_md(f"requisitos/{r.id}.md", r.model_dump(mode="json"), self._corpo_requisito(r))
+        self._salvar_md(f"requisitos/{r.id}.md", r.model_dump(mode="json"), self.corpo_requisito(r))
 
-    def _corpo_requisito(self, r: Requisito) -> str:
+    def corpo_requisito(self, r: Requisito) -> str:
         linhas = [
             f"# {r.id} — {r.titulo}",
             "",
