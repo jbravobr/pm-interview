@@ -507,38 +507,38 @@ def test_primeira_resposta_que_muda_requisito_aprovado_devolve_a_dona_aceita(est
     }
 
 
-def test_resposta_que_nao_muda_requisito_aprovado_o_mantem_aprovado(estudio, llm, ana, area, aprovador):
-    projeto, ent1, ent2, sobre_rid, rid, ws = _ent2_sobre_requisito_aceito(estudio, ana, area, aprovador)
-    aprovado = ws.ler_requisito(rid)
-    llm.trocar["incorporar_resposta"] = lambda dados: {**dados, "requisitos": []}
-
-    _responder_tudo(estudio, area, projeto, ent2, ws)
-    av = estudio.avaliar_alteracao(area, projeto, sobre_rid, "2", "A área mudou de ideia.")
-    assert av.revisar_na_confirmacao == [], "só volta se a incorporação o mudar"
-    assert av.revisar_na_confirmacao_se_mudar == [rid]
-    estudio.confirmar_alteracao(area, projeto, av.token)
-
-    assert ws.ler_requisito(rid) == aprovado
-    assert ws.ler_entrevista(ent1).status is StatusEntrevista.ACEITA
-    assert not estudio.auditoria(projeto).consultar(acao="requisito.revisado")
+def _omite(dados):
+    return {**dados, "requisitos": []}
 
 
-def test_resposta_que_devolve_o_aprovado_sem_mudar_o_conteudo_o_mantem_aprovado_com_a_decisao(
-    estudio, llm, ana, area, aprovador
-):
-    projeto, ent1, ent2, sobre_rid, rid, ws = _ent2_sobre_requisito_aceito(estudio, ana, area, aprovador)
-    aprovado = ws.ler_requisito(rid)
-    llm.trocar["incorporar_resposta"] = lambda dados: {
+def _devolve_sem_mudar(dados):
+    return {
         **dados,
         "requisitos": [
             {**r, "descricao": r["descricao"].rsplit("\n\nDecisão ", 1)[0]} for r in dados["requisitos"]
         ],
     }
 
-    _responder_tudo(estudio, area, projeto, ent2, ws)
 
-    decisao = ws.ler_pergunta(sobre_rid).decisao_id
-    assert ws.ler_requisito(rid) == aprovado.model_copy(update={"decisoes": [*aprovado.decisoes, decisao]})
+@pytest.mark.parametrize("incorporacao", [_omite, _devolve_sem_mudar])
+def test_resposta_que_nao_muda_requisito_aprovado_o_mantem_aprovado(
+    estudio, llm, ana, area, aprovador, incorporacao
+):
+    projeto, ent1, ent2, sobre_rid, rid, ws = _ent2_sobre_requisito_aceito(estudio, ana, area, aprovador)
+    aprovado = ws.ler_requisito(rid)
+    llm.trocar["incorporar_resposta"] = incorporacao
+
+    _responder_tudo(estudio, area, projeto, ent2, ws)
+    assert ws.ler_requisito(rid) == aprovado
+    assert ws.ler_entrevista(ent1).status is StatusEntrevista.ACEITA
+    resposta = estudio.auditoria(projeto).consultar(acao="pergunta.responder")[-1]
+    assert resposta.detalhes["itens_alterados"] == []
+    av = estudio.avaliar_alteracao(area, projeto, sobre_rid, "2", "A área mudou de ideia.")
+    assert av.revisar_na_confirmacao == [], "só volta se a incorporação o mudar"
+    assert av.revisar_na_confirmacao_se_mudar == [rid]
+    estudio.confirmar_alteracao(area, projeto, av.token)
+
+    assert ws.ler_requisito(rid) == aprovado
     assert ws.ler_entrevista(ent1).status is StatusEntrevista.ACEITA
     assert not estudio.auditoria(projeto).consultar(acao="requisito.revisado")
 

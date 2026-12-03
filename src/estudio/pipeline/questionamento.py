@@ -464,20 +464,22 @@ def incorporar(
         if not isinstance(orig, Requisito):
             ignorados.append(f"{r.id}: não estava entre os itens afetados")
             continue
-        novos_requisitos.append(
-            Requisito.model_validate(
-                {
-                    **r.model_dump(),
-                    "tipo": orig.tipo,
-                    "categoria_rnf": orig.categoria_rnf,
-                    "status": orig.status,
-                    "fontes": orig.fontes,
-                    "publicacoes": orig.publicacoes,
-                    "decisoes": list(dict.fromkeys([*orig.decisoes, decisao.id])),
-                    "conflitos": [c for c in r.conflitos if c in orig.conflitos],
-                }
-            )
+        novo = Requisito.model_validate(
+            {
+                **r.model_dump(),
+                "tipo": orig.tipo,
+                "categoria_rnf": orig.categoria_rnf,
+                "status": orig.status,
+                "fontes": orig.fontes,
+                "publicacoes": orig.publicacoes,
+                "decisoes": orig.decisoes,
+                "conflitos": [c for c in r.conflitos if c in orig.conflitos],
+            }
         )
+        if novo != orig:
+            novos_requisitos.append(
+                novo.model_copy(update={"decisoes": list(dict.fromkeys([*orig.decisoes, decisao.id]))})
+            )
     novos_diagramas: list[Diagrama] = []
     for nome in _DIAGRAMAS:
         for d in getattr(saida, nome):
@@ -485,9 +487,11 @@ def incorporar(
             if type(orig) is not type(d):
                 ignorados.append(f"{d.id}: não estava entre os itens afetados")
                 continue
-            novos_diagramas.append(
-                d.model_copy(update={"requisitos": [x for x in d.requisitos if x in orig.requisitos]})
+            novo_diagrama = d.model_copy(
+                update={"requisitos": [x for x in d.requisitos if x in orig.requisitos]}
             )
+            if novo_diagrama != orig:
+                novos_diagramas.append(novo_diagrama)
     glossario = [t.model_copy(update={"fonte": decisao.id}) for t in saida.glossario]
     return Incorporacao(novos_requisitos, novos_diagramas, glossario, ignorados)
 
