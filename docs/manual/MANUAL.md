@@ -411,7 +411,7 @@ Na análise, o modelo compara os requisitos da entrevista com a lista base de re
 4. Quando a tarefa terminar, abra **Não funcionais** no menu lateral do projeto.
 	O requisito adotado aparece na categoria dele, com o selo **Sugerido pelo modelo**. Até o aceite da entrevista, ele fica em **Rascunho**. A tela marca o requisito sem métrica, isto é, sem número com unidade.
 
-	![Requisitos não funcionais por categoria, depois do aceite: os indicadores Não funcionais, Com métrica e Sem métrica e os primeiros requisitos aprovados](img/43-nao-funcionais.png)
+	![Requisitos não funcionais depois do aceite: RNF-0004 e RNF-0005, adotados da sugestão do modelo, nas categorias Segurança e Privacidade, com o selo Sugerido pelo modelo e sem métrica](img/43-nao-funcionais.png)
 
 Para mudar a decisão depois, altere a resposta pela árvore de decisão. Uma alteração pode revisar ou rejeitar o requisito não funcional que a resposta criou.
 

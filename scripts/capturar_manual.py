@@ -384,7 +384,7 @@ def percurso(s: Servidor, nav: Browser, a: Album) -> None:
     a.foto(
         bruno,
         "registrar",
-        "Barra de envio com o total de perguntas abertas, o custo até agora e Registrar respostas.",
+        "Barra de envio com o total de perguntas com resposta escolhida e o botão Registrar respostas.",
         alvo=".barra-envio",
     )
     with llm_lento(s):
@@ -528,7 +528,8 @@ def percurso(s: Servidor, nav: Browser, a: Album) -> None:
     a.foto(
         ana,
         "nao-funcionais",
-        "Requisitos não funcionais por categoria, com o RNF adotado da sugestão do modelo.",
+        "RNF adotados da sugestão do modelo, cada um na sua categoria, com o selo Sugerido pelo modelo e sem métrica.",
+        alvo=".categoria-rnf:has(.selo-roxo)",
     )
 
     a.secao = "Entrevistar por chat"
@@ -613,7 +614,8 @@ def percurso(s: Servidor, nav: Browser, a: Album) -> None:
     a.foto(
         ana,
         "ciclo-conversa",
-        "Conversa do novo ciclo: o entrevistador parte dos requisitos aprovados da cadeia.",
+        "Conversa do novo ciclo ENT-0003, com o link Ciclo de ENT-0001, o enquadramento confirmado e a primeira "
+        "pergunta do entrevistador.",
     )
     ana.goto(ciclo.removesuffix("/conversa"))
     a.foto(ana, "ciclo-entrevista", "Entrevista do novo ciclo, ligada à entrevista aceita de que partiu.")
