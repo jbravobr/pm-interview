@@ -165,7 +165,7 @@ def podar_ligacoes(
         ficam = [v for v in lig.vigentes if v in vigentes]
         fora = list(dict.fromkeys(v for v in lig.vigentes if v not in vigentes))
         if lig.pergunta not in perguntas:
-            molde = "ligação de {pergunta} descartada: a pergunta não está nesta resposta"
+            molde = f"ligação de {lig.pergunta} (id provisório) descartada: a pergunta não está nesta resposta"
             podas.append(LigacaoPodada(lig.pergunta, molde))
         elif not ficam:
             molde = f"ligação de {{pergunta}} descartada: {', '.join(fora)} fora de requisitos_vigentes"
@@ -396,7 +396,7 @@ def remapear_ids(
         for novo, p in novas_prg
     ]
     avisos += [
-        p.molde.format(pergunta=mapa_prg.get(p.pergunta, f"{p.pergunta} (id provisório)")) for p in podas
+        p.molde.format(pergunta=mapa_prg.get(p.pergunta)) for p in podas
     ]
     return requisitos_finais, diagramas_finais, perguntas_finais, avisos
 

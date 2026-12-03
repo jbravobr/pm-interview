@@ -432,6 +432,11 @@ def test_ciclo_cujo_modelo_repete_ids_dos_vigentes_e_analisado_sem_nova_chamada(
             "ligação de PRG-0099 (id provisório) descartada: a pergunta não está nesta resposta",
         ),
         (
+            {"pergunta": "SUG-0001", "vigentes": ["RF-0001"]},
+            [],
+            "ligação de SUG-0001 (id provisório) descartada: a pergunta não está nesta resposta",
+        ),
+        (
             {"pergunta": "PRG-0001", "vigentes": ["RF-0001", "RF-0007"]},
             [{"pergunta": "PRG-0001", "vigentes": ["RF-0001"]}],
             "vigente RF-0007 descartado da ligação de PRG-0009: fora de requisitos_vigentes",
