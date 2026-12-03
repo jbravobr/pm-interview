@@ -2,11 +2,13 @@
 
 O Estúdio fala com sistemas externos por três portas. A [seção Portas e adaptadores da arquitetura](ARCHITECTURE.md#portas-e-adaptadores) mostra onde elas entram no desenho.
 
-| Porta | Uso | Passo do fluxo |
+| Porta | Uso | Etapa do fluxo |
 | --- | --- | --- |
-| `FonteConhecimento` | Responde perguntas de fato antes que elas virem perguntas de decisão. | 4, questionamento |
-| `RastreadorTrabalho` | Publica requisitos aprovados como itens de trabalho. | 7, publicação |
-| `Wiki` | Publica páginas Markdown. | 7, publicação |
+| `FonteConhecimento` | Responde perguntas de fato antes que elas virem perguntas de decisão. | Questionamento, em cada rodada e na confirmação de uma alteração |
+| `RastreadorTrabalho` | Publica requisitos aprovados como itens de trabalho. | Publicação, depois do aceite |
+| `Wiki` | Publica páginas Markdown. | Publicação, depois do aceite |
+
+A publicação é opcional. O aceite já aprova os requisitos e grava a tag `aceite/ENT-NNNN` no repositório Git do projeto, que é o produto final para quem desenvolve. Publicar só copia os requisitos aprovados para o rastreador e para a wiki. Quem publica é o papel aprovador ou o admin, na aba **Publicação** de uma entrevista aceita.
 
 Cada porta tem uma implementação fake, em memória, e implementações reais via REST. O padrão é fake nas três portas. Trocar fake por real é só configuração. Os conectores reais, porém, só rodaram contra transporte simulado. Antes do primeiro uso, leia [O que não foi verificado contra serviço real](#o-que-não-foi-verificado-contra-serviço-real).
 

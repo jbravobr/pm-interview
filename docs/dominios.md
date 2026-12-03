@@ -33,7 +33,12 @@ Rode cada comando na raiz do repositório.
 	```
 
 	Os trechos do `bancario` mudam de linha no meio de algumas frases. O perfil novo não precisa copiar essas quebras.
-4. Confira se o perfil compõe todas as tarefas:
+4. Reescreva a seção `rnf_base`. Ela é a lista base de requisitos não funcionais do domínio. Na última rodada do questionamento, a tarefa `sugerir_rnf` compara os requisitos da entrevista com essa lista e propõe à área os que faltam, cada um como uma pergunta.
+
+	Comece cada item com uma das 12 categorias entre crases, como no `bancario`: `desempenho`, `disponibilidade`, `seguranca`, `privacidade`, `usabilidade`, `acessibilidade`, `auditabilidade`, `conformidade`, `escalabilidade`, `interoperabilidade`, `observabilidade` ou `manutenibilidade`. A sugestão do modelo só passa com uma dessas categorias. A conferência do passo 5 não olha as categorias da lista.
+
+	Cite uma norma só onde ela vale para o domínio. O modelo pode citar a norma na sugestão, e a área decide se adota.
+5. Confira se o perfil compõe todas as tarefas:
 
 	```
 	uv run python -c "from estudio.prompts import TAREFAS, carregar; [carregar(t, 'seguros') for t in TAREFAS]"
@@ -62,7 +67,7 @@ Rode cada comando na raiz do repositório.
 
 1. Edite os trechos do perfil.
 2. Suba a `versao` do cabeçalho. Assim, cada versão no `analise.md` e na auditoria aponta para um texto só.
-3. Rode a conferência do passo 4 de [Escrever o perfil](#escrever-o-perfil).
+3. Rode a conferência do passo 5 de [Escrever o perfil](#escrever-o-perfil).
 4. Reinicie o servidor.
 
 ## Trocar um texto que não tem marcador
