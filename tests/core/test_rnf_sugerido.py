@@ -286,6 +286,29 @@ def test_sim_adota_o_rnf_sugerido_sem_chamar_o_modelo_e_sem_mexer_no_resto(estud
     assert (evento.alvo, evento.detalhes["itens_alterados"]) == (s1, [rnf.id])
 
 
+def test_adotar_como_esta_confirma_os_valores_sugeridos_e_tira_a_marca(estudio, llm, ana, area):
+    marca = "(valor sugerido, a confirmar com a área)"
+    sugestao = {
+        **SUGESTAO,
+        "descricao": f"Cada consulta ao rating fica registrada em até 5 segundos {marca}.",
+        "criterios_aceite": [
+            f"Dado um gerente Quando consulta o rating Então o registro sai em até 5 segundos {marca}"
+        ],
+    }
+    outra = {**sugestao, "titulo": "Proteger o rating consultado pelo gerente", "categoria_rnf": "seguranca"}
+    llm.saidas["sugerir_rnf"] = {"sugestoes": [sugestao, outra]}
+    projeto, ent, ws, (s1, _) = _ate_as_sugeridas(estudio, ana, area)
+    assert marca in ws.ler_pergunta(s1).corpo and "com os valores sugeridos" in ws.ler_pergunta(s1).opcoes[0]
+
+    estudio.responder_perguntas(area, projeto, ent, {s1: "sim"})
+
+    (rnf,) = [r for r in ws.listar_requisitos() if ws.ler_pergunta(s1).decisao_id in r.decisoes]
+    assert (rnf.descricao, rnf.criterios_aceite) == (
+        "Cada consulta ao rating fica registrada em até 5 segundos.",
+        ["Dado um gerente Quando consulta o rating Então o registro sai em até 5 segundos"],
+    )
+
+
 def test_opcao_dois_recusa_e_nenhum_rnf_nasce(estudio, ana, area):
     projeto, ent, ws, (s1, _) = _ate_as_sugeridas(estudio, ana, area)
     antes = ws.listar_requisitos()

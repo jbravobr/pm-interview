@@ -174,8 +174,9 @@ def bloqueios(
     ]
 
 
-ADOTAR = "Adotar o requisito não funcional sugerido como está."
+ADOTAR = "Adotar o requisito não funcional sugerido como está, com os valores sugeridos."
 NAO_ADOTAR = "Não adotar o requisito sugerido."
+MARCA_VALOR_SUGERIDO = " (valor sugerido, a confirmar com a área)"
 
 
 def pergunta_de_rnf(
@@ -510,7 +511,7 @@ def base_da_adocao(sugestao: RNFSugerido, vivo: Requisito | None, da_pergunta: f
 
 def rnf_adotado(sugestao: RNFSugerido, decisao: Decisao, llm: LLM, *, dominio: str) -> RNFSugerido | None:
     if decisao.decisao in (ADOTAR, NAO_ADOTAR):
-        return sugestao if decisao.decisao == ADOTAR else None
+        return _valores_confirmados(sugestao) if decisao.decisao == ADOTAR else None
     contexto = {
         "pergunta": {"id": decisao.pergunta_id, "titulo": decisao.titulo},
         "sugestao": sugestao.model_dump(mode="json"),
@@ -523,6 +524,19 @@ def rnf_adotado(sugestao: RNFSugerido, decisao: Decisao, llm: LLM, *, dominio: s
     if not saida.adotar or saida.rnf is None:
         return None
     return saida.rnf.model_copy(update={"categoria_rnf": sugestao.categoria_rnf})
+
+
+def _valores_confirmados(sugestao: RNFSugerido) -> RNFSugerido:
+    def tirar(texto: str) -> str:
+        return texto.replace(MARCA_VALOR_SUGERIDO, "")
+
+    return sugestao.model_copy(
+        update={
+            "titulo": tirar(sugestao.titulo),
+            "descricao": tirar(sugestao.descricao),
+            "criterios_aceite": [tirar(c) for c in sugestao.criterios_aceite],
+        }
+    )
 
 
 def materializar_rnf(
