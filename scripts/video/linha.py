@@ -11,7 +11,8 @@ import json
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
-# Um trecho acelerado vira de 6 a 14 s de vídeo, com fator inteiro. Menos de 4 s reais fica em tempo real.
+# Um trecho acelerado mira 1/12 da espera, entre 6 e 14 s de vídeo, com fator inteiro de no mínimo 2: uma espera de
+# menos de 12 s reais vira menos de 6 s. Menos de 4 s reais fica em tempo real.
 MINIMO_S = 4.0
 # A fala de cada cena começa este tanto depois do início da cena.
 ATRASO_FALA = 0.4
