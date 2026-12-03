@@ -12,9 +12,17 @@ from pydantic import SecretStr
 
 from estudio.config.repositorio import TrocarCredencial
 from estudio.connectors import ConfiguracaoConectores
-from estudio.domain.models import Papel, StatusEntrevista, StatusRequisito, Usuario
+from estudio.domain.models import (
+    CategoriaRNF,
+    Papel,
+    StatusEntrevista,
+    StatusPergunta,
+    StatusRequisito,
+    Usuario,
+)
 from estudio.llm import ConfiguracaoLLM
 from estudio.pipeline.desfecho import sha256
+from estudio.pipeline.questionamento import fronteira
 from estudio.servicos import Arquivo
 from estudio.web.app import criar_app
 from estudio.web.config import ConfiguracaoWeb, usuarios_dev
@@ -187,3 +195,61 @@ def test_reaceite_mostra_no_cartao_e_no_dialogo_a_tag_que_vai_ser_criada(tmp_pat
 
     assert "<code>aceite/ENT-0001-2</code>" in tela and "a tag aceite/ENT-0001-2 marca o commit" in tela
     assert "<code>aceite/ENT-0001</code>" not in tela
+
+
+def _categoria_crua(monkeypatch) -> None:
+    """Como o Estúdio escrevia a categoria antes: o valor gravado do enum, "seguranca", sem cedilha."""
+    monkeypatch.setattr(CategoriaRNF, "nome", property(lambda c: c.value))
+
+
+def test_confirmada_com_a_categoria_crua_aceita_sem_divergencia_depois_da_cedilha(tmp_path, monkeypatch):
+    _categoria_crua(monkeypatch)
+    app, _, ws, nav, base = _confirmada(tmp_path)
+    confirmado = ws.ler_desfecho("ENT-0001")
+    monkeypatch.undo()
+    assert "(seguranca)" in confirmado
+    assert "(segurança)" in app.state.estudio.desfecho(ws, ws.ler_entrevista("ENT-0001"))
+
+    tela = nav.get(f"{base}/aceitar").text
+
+    assert "O desfecho mudou" not in tela and f'action="{base}/aceitar"' in tela
+    assert _sha_da_tela(tela) == sha256(confirmado)
+    concluir(nav, app, nav.post(f"{base}/aceitar", {"desfecho": sha256(confirmado)}, follow_redirects=False))
+    assert ws.ler_entrevista("ENT-0001").status is StatusEntrevista.ACEITA
+    assert ws.ler_aceite("ENT-0001").desfecho_sha256 == sha256(confirmado)
+    assert ws.ler_desfecho("ENT-0001") == confirmado, "o aceite grava o desfecho que a área confirmou"
+
+
+def test_aceita_com_a_categoria_crua_publica_e_reaceita_depois_da_cedilha(tmp_path, monkeypatch):
+    _categoria_crua(monkeypatch)
+    app, ana, ws, nav, base = _confirmada(tmp_path)
+    concluir(nav, app, nav.post(f"{base}/aceitar", follow_redirects=False))
+    primeiro = ws.ler_aceite("ENT-0001")
+    monkeypatch.undo()
+    estudio = app.state.estudio
+    assert "(seguranca)" in ws.ler_desfecho("ENT-0001")
+
+    assert "O desfecho mudou" not in nav.get(f"{base}/aceitar").text
+    assert estudio.desfecho_do_aceite(ws, ws.ler_entrevista("ENT-0001")).divergencias == []
+    t, _ = concluir(
+        nav, app, nav.post(f"{base}/publicar", {"chave_rastreador": "CRED"}, follow_redirects=False)
+    )
+    assert "requisito(s) publicado(s)" in t.mensagem
+
+    p = next(
+        q
+        for q in ws.listar_perguntas("ENT-0001")
+        if q.status is StatusPergunta.RESPONDIDA and len(q.opcoes) >= 2 and not q.rnf_sugerido
+    )
+    estudio.alterar_resposta(ana, ws.slug, p.id, "2", "A área mudou de ideia.")
+    while abertas := fronteira(ws.listar_perguntas("ENT-0001")):
+        estudio.responder_perguntas(ana, ws.slug, "ENT-0001", {q.id: "sim" for q in abertas})
+    rejeitar_conflitos(estudio, ana, ws.slug, "ENT-0001")
+    estudio.confirmar_entendimento(ana, ws.slug, "ENT-0001")
+    tela = nav.get(f"{base}/aceitar").text
+    assert "O desfecho mudou" not in tela and f'action="{base}/aceitar"' in tela
+    concluir(nav, app, nav.post(f"{base}/aceitar", {"desfecho": _sha_da_tela(tela)}, follow_redirects=False))
+
+    segundo = ws.ler_aceite("ENT-0001")
+    assert (primeiro.tag, segundo.tag) == ("aceite/ENT-0001", "aceite/ENT-0001-2")
+    assert "(segurança)" in ws.ler_desfecho("ENT-0001")

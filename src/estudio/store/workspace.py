@@ -663,7 +663,7 @@ class Workspace:
             f"# {r.id} — {r.titulo}",
             "",
             f"**Tipo:** {r.tipo.value}"
-            + (f" ({r.categoria_rnf.value})" if r.categoria_rnf else "")
+            + (f" ({r.categoria_rnf.nome})" if r.categoria_rnf else "")
             + f" · **Status:** {r.status.value} · **Prioridade:** {r.prioridade.value}",
             f"**Segmento:** {r.segmento.value} · **Produto:** {r.produto} · **Ator:** {r.ator}"
             + (f" · **Jornada:** {r.jornada}" if r.jornada else ""),

@@ -2,6 +2,7 @@ import pytest
 from pydantic import ValidationError
 
 from estudio.connectors import Conectores
+from estudio.connectors._conteudo import Tabela, requisito_para_blocos
 from estudio.domain.models import (
     CategoriaRNF,
     NaturezaPergunta,
@@ -267,6 +268,30 @@ def _ate_as_sugeridas(estudio, ana, area):
         abertas = fronteira(ws.listar_perguntas(ent))
     assert len(abertas) == 2
     return projeto, ent, ws, [p.id for p in abertas]
+
+
+def test_categoria_seguranca_sai_com_cedilha_na_pergunta_no_desfecho_e_na_publicacao(
+    estudio, ana, area, aprovador
+):
+    projeto, ent, ws, sugeridas = _ate_as_sugeridas(estudio, ana, area)
+    (pergunta,) = [
+        p for p in map(ws.ler_pergunta, sugeridas) if p.rnf_sugerido.categoria_rnf is CategoriaRNF.SEGURANCA
+    ]
+    assert "- **Categoria:** segurança\n" in pergunta.corpo
+
+    estudio.responder_perguntas(area, projeto, ent, dict.fromkeys(sugeridas, "sim"))
+    rejeitar_conflitos(estudio, area, projeto, ent)
+    estudio.confirmar_entendimento(area, projeto, ent)
+    estudio.aceitar(aprovador, projeto, ent)
+    estudio.publicar(aprovador, projeto, ent, chave_rastreador="CRED")
+
+    (rnf,) = [r for r in ws.listar_requisitos() if r.categoria_rnf is CategoriaRNF.SEGURANCA]
+    desfecho = ws.ler_desfecho(ent)
+    assert "**Tipo:** Não funcional (segurança)" in desfecho and "seguranca" not in desfecho
+    _, markdown = estudio.conectores.wiki.paginas[f"{projeto}/requisitos/{rnf.id}"]
+    assert "**Tipo:** nao_funcional (segurança)" in markdown
+    (ficha,) = [b for b in requisito_para_blocos(rnf) if isinstance(b, Tabela)]
+    assert ("Categoria RNF", "segurança") in ficha.linhas
 
 
 def test_rnf_sugerido_sem_decisao_trava_a_confirmacao(estudio, ana, area):

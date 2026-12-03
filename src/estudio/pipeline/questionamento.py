@@ -190,7 +190,7 @@ def pergunta_de_rnf(
         corpo=(
             "**Sugestão do modelo: não foi dito na entrevista.** O modelo propõe este requisito não funcional a "
             "partir da lista base do domínio. Ele só entra nos requisitos se a área o adotar.\n\n"
-            f"- **Categoria:** {sugestao.categoria_rnf.value}\n"
+            f"- **Categoria:** {sugestao.categoria_rnf.nome}\n"
             f"- **Prioridade sugerida:** {sugestao.prioridade.value}\n"
             f"- **Ator:** {sugestao.ator}\n\n"
             f"{sugestao.descricao}\n\n"

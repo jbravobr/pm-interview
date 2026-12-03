@@ -185,7 +185,7 @@ def escrever(d: Desfecho) -> str:
 
 
 def _conteudo(r: Requisito) -> list[str]:
-    tipo = _TIPOS[r.tipo][1] + (f" ({r.categoria_rnf.value})" if r.categoria_rnf else "")
+    tipo = _TIPOS[r.tipo][1] + (f" ({r.categoria_rnf.nome})" if r.categoria_rnf else "")
     atributos = [
         (
             f"- **Tipo:** {tipo} · **Prioridade:** {r.prioridade.value} · **Segmento:** {r.segmento.value} · "
