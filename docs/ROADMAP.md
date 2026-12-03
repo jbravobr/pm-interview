@@ -10,7 +10,7 @@ A revisão da arquitetura acrescentou dois itens achados no código. O texto de 
 
 Com o executável `claude` no `PATH` e sem configuração salva, `provedor_padrao` escolhe o `claude_code`. Cada chamada roda `claude -p` com a conta logada no Claude Code e tem custo. O Estúdio não limita o gasto por chamada, por entrevista nem por mês. A falta de teto é decisão do usuário. As telas **Custo** mostram o gasto depois de cada chamada. O [README](../README.md#custo-com-o-llm-real) traz o custo medido numa entrevista de exemplo.
 
-A interface avisa, mas não bloqueia. Um selo no menu lateral mostra o LLM em execução e marca "pago". Os avisos aparecem antes da análise, no encerramento da conversa por chat, no envio das respostas e no aceite. Iniciar o questionamento, cada fala do chat, avaliar o impacto de uma alteração e confirmar a alteração também chamam o LLM e não mostram aviso. O `openai_compat` conta sempre como pago, porque a tela não sabe se ele aponta para um Ollama local.
+A interface avisa, mas não bloqueia. Um selo no menu lateral mostra o LLM em execução e marca "pago". Os avisos aparecem antes da análise, no encerramento da conversa por chat, no envio das respostas e no aceite. Iniciar o questionamento, o início da conversa por chat, cada fala do chat, o pedido de diagrama da conversa, avaliar o impacto de uma alteração e confirmar a alteração também chamam o LLM e não mostram aviso. Na rodada A9, cada diagrama da conversa custou cerca de US$ 0,13. O `openai_compat` conta sempre como pago, porque a tela não sabe se ele aponta para um Ollama local.
 
 - **Origem:** `src/estudio/llm/fabrica.py` (`provedor_padrao`), `src/estudio/web/apresentacao.py` (`PROVEDORES_LLM`) e `decisions.tsv`, linha `auditoria` de `2026-11-30T02:41:51Z`.
 
@@ -83,9 +83,11 @@ Quando uma alteração reabre uma pergunta de fato e a fonte a resolve na confir
 
 ### A entrevista aceita só muda por um ciclo, e a tela só abre ciclo por chat
 
-A máquina `ENTREVISTA` não tem `carregar_transcricao` a partir de `aceita`. Para mudar o que foi aceito, a área abre um novo ciclo, ou altera uma resposta, que volta a entrevista a `em_questionamento`. Na tela, o novo ciclo é sempre uma entrevista por chat. `Estudio.criar_entrevista` aceita `ciclo_de`, mas nenhuma rota passa esse campo. Por isso, a área não tem como trazer uma transcrição nova a um ciclo.
+A máquina `ENTREVISTA` não tem `carregar_transcricao` a partir de `aceita`. Para mudar o que foi aceito, a área abre um novo ciclo, ou altera uma resposta, que volta a entrevista a `em_questionamento`. Na tela, o novo ciclo começa sempre como entrevista por chat. `Estudio.criar_entrevista` aceita `ciclo_de`, mas nenhuma rota passa esse campo.
 
-- **Origem:** `src/estudio/domain/states.py` (`ENTREVISTA`), `src/estudio/servicos.py` (`criar_entrevista`) e `src/estudio/web/rotas/conversas.py` (`ciclo`).
+Uma transcrição só chega a um ciclo por um caminho indireto. Quando o admin descarta a conversa do ciclo, ou quando ela expira, o ciclo volta a `criada` e aceita transcrição carregada. Esse ciclo continua sendo o ciclo seguinte da aceita. Como cada entrevista tem um ciclo seguinte só, a aceita não abre outro ciclo, e nenhuma tela desfaz a ligação.
+
+- **Origem:** `src/estudio/domain/states.py` (`ENTREVISTA`), `src/estudio/servicos.py` (`criar_entrevista`, `_anterior_do_ciclo` e `ciclo_seguinte`) e `src/estudio/web/rotas/conversas.py` (`ciclo`).
 
 ### O envio ao remoto nunca falou com um provedor real
 
