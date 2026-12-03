@@ -23,6 +23,9 @@ from estudio.pipeline.questionamento import ConflitoAberto
 
 PAPEL = {"": "sem login", "ana": "área", "bruno": "área", "carla": "aprovadora", "admin": "admin"}
 REMOTO_PORTA_FECHADA = "http://127.0.0.1:9/{projeto}.git"
+ROLAR_ATE_ABAIXO_DO_TOPO_FIXO = """e => window.scrollTo(
+    0, e.getBoundingClientRect().top + window.scrollY - parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop)
+)"""
 
 
 @dataclass
@@ -72,9 +75,7 @@ class Album:
         self, pagina: Page, nome: str, descricao: str, *, alvo: str | None = None, avisos: bool = False
     ) -> None:
         if alvo:
-            pagina.locator(alvo).first.evaluate(
-                "e => e.scrollIntoView({block: 'start', behavior: 'instant'})"
-            )
+            pagina.locator(alvo).first.evaluate(ROLAR_ATE_ABAIXO_DO_TOPO_FIXO)
         else:
             pagina.evaluate("window.scrollTo(0, 0)")
         if not avisos:
@@ -444,14 +445,14 @@ def percurso(s: Servidor, nav: Browser, a: Album) -> None:
     )
     carla.goto(f"{ent}/aceitar")
     a.foto(carla, "aceitar", "Tela de aceite com o Desfecho, Aceitar e Devolver à área.", alvo="#t-desfecho")
+    com_dialogo(
+        a,
+        carla,
+        "form[action$='/aceitar'] button[type=submit]",
+        "aceitar-dialogo",
+        "Diálogo de confirmação do aceite.",
+    )
     with llm_lento(s):
-        com_dialogo(
-            a,
-            carla,
-            "form[action$='/aceitar'] button[type=submit]",
-            "aceitar-dialogo",
-            "Diálogo de confirmação do aceite.",
-        )
         esperar_etapa_rodando(carla)
         a.foto(
             carla,
