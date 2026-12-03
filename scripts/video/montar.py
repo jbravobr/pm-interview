@@ -40,6 +40,8 @@ NOME = "estudio-de-requisitos-tour"
 FONTES = Path("C:/Windows/Fonts")
 ANTES_S, DEPOIS_S = 0.6, 1.2  # respiro antes da primeira cena e depois da última
 TITULO_S = 3.4
+LINHA = 42  # caracteres por linha de legenda, até duas linhas
+CURTA = 16  # legenda com menos caracteres que isto some antes de dar tempo de ler
 
 
 @dataclass(frozen=True)
@@ -163,27 +165,37 @@ def tempo_curto(s: float) -> str:
     return f"{s // 60:02d}:{s % 60:02d}"
 
 
-def pedacos(frase: str, limite: int = 84) -> list[str]:
-    """Legenda de no máximo duas linhas de 42 caracteres; frase maior vira mais de uma legenda, cortada em vírgula
-    ou dois-pontos quando dá."""
-    if len(frase) <= limite:
-        return [frase]
-    partes, atual = [], ""
-    for trecho in frase.replace(": ", ":| ").replace(", ", ",| ").replace("; ", ";| ").split("| "):
-        if atual and len(atual) + 1 + len(trecho) > limite:
-            partes.append(atual)
-            atual = trecho
-        else:
-            atual = f"{atual} {trecho}".strip()
-    partes.append(atual)
-    saida = []
-    for p in partes:
-        saida += textwrap.wrap(p, limite) if len(p) > limite else [p]
-    return saida
+def cabe(texto: str) -> bool:
+    return len(textwrap.wrap(texto, LINHA)) <= 2
+
+
+def pedacos(frase: str) -> list[str]:
+    """Corta a frase em legendas de no máximo duas linhas. Na ordem, o corte evita legenda curta, prefere cortar
+    depois de vírgula, ponto e vírgula ou dois-pontos, usa menos legendas e deixa as legendas de tamanho parecido."""
+    palavras = frase.split()
+    n = len(palavras)
+    melhor: dict[int, tuple[tuple[int, int, int, int], list[str]]] = {n: ((0, 0, 0, 0), [])}
+    for i in range(n - 1, -1, -1):
+        opcoes = []
+        for j in range(i + 1, n + 1):
+            texto = " ".join(palavras[i:j])
+            if not cabe(texto):
+                break
+            (curtas, fora, total, quadrados), resto = melhor[j]
+            sem_pontuacao = j < n and texto[-1] not in ",;:"
+            custo = (
+                curtas + (len(texto) < CURTA),
+                fora + sem_pontuacao,
+                total + 1,
+                quadrados + len(texto) ** 2,
+            )
+            opcoes.append((custo, [texto, *resto]))
+        melhor[i] = min(opcoes, key=lambda o: o[0])
+    return melhor[0][1]
 
 
 def legenda(texto: str) -> str:
-    return "\n".join(textwrap.wrap(texto, 42)) if len(texto) > 42 else texto
+    return "\n".join(textwrap.wrap(texto, LINHA))
 
 
 def montar(gravacao: Path, narr_dir: Path, saida: Path, docs: Path) -> int:
