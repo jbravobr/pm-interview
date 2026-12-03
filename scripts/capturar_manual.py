@@ -1,0 +1,877 @@
+"""Captura as imagens do manual no app real, com o LLM fake, e regenera `docs/manual/img/INDICE.md`.
+
+Sobe o Estúdio com o cenário de `tests/web/telas.py` (projetos Crédito PJ e Cartões PF, repositório Git e
+permissões configurados) e percorre no Edge headless o tutorial e os guias de `docs/manual/MANUAL.md`, na ordem
+do manual. Desktop: viewport 1920x1080 com escala 2. Celular: 390x844 com escala 3.
+
+Uso: uv run python scripts/capturar_manual.py [--saida docs/manual/img]
+
+A pasta de saída é deste script: os PNG numerados que já estão nela são apagados antes da captura.
+"""
+
+from __future__ import annotations
+
+import argparse
+import re
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+
+RAIZ = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(RAIZ / "scripts"))
+sys.path.insert(0, str(RAIZ / "tests"))
+
+from core.conftest import rejeitar_conflitos
+from playwright.sync_api import Browser, Page
+from verificar_telas import TEMPO_TAREFA_MS, enviar
+from web.telas import SAMPLES, U, edge, servidor
+from web.telas import _configurar_instalacao as configurar_instalacao
+
+from estudio.domain.models import StatusPergunta, StatusRequisito
+from estudio.pipeline.questionamento import ConflitoAberto
+
+PAPEL = {"": "sem login", "ana": "área", "bruno": "área", "carla": "aprovadora", "admin": "admin"}
+# A 1920x1080, o clique forçado no rádio escondido sob o cartão da opção não o marca ("Clicking the checkbox did not
+# change its state"). Marcar pelo DOM dispara o mesmo `change` que o clique.
+MARCAR = "e => { e.checked = true; e.dispatchEvent(new Event('change', {bubbles: true})); }"
+FOLGA_TOPO = 76  # altura do topo fixo (3,75rem) mais uma margem
+
+
+@dataclass
+class Foto:
+    arquivo: str
+    descricao: str
+    rota: str
+    login: str
+    secao: str
+
+
+class Album:
+    def __init__(self, saida: Path, base: str):
+        self.saida = saida
+        self.base = base
+        self.fotos: list[Foto] = []
+        self.secao = ""
+
+    def foto(
+        self, pagina: Page, nome: str, descricao: str, *, alvo: str | None = None, avisos: bool = False
+    ) -> None:
+        """Rola até `alvo` (o topo do elemento logo abaixo do topo fixo) e fotografa a janela visível."""
+        if alvo:
+            pagina.locator(alvo).first.evaluate(
+                "(e, f) => window.scrollTo(0, e.getBoundingClientRect().top + window.scrollY - f)", FOLGA_TOPO
+            )
+        else:
+            pagina.evaluate("window.scrollTo(0, 0)")
+        if not avisos:
+            pagina.evaluate("document.querySelector('#toasts')?.replaceChildren()")
+        pagina.mouse.move(0, 0)
+        pagina.wait_for_timeout(400)
+        arquivo = f"{len(self.fotos) + 1:02d}-{nome}.png"
+        pagina.screenshot(path=str(self.saida / arquivo))
+        rota = pagina.url.removeprefix(self.base)
+        self.fotos.append(Foto(arquivo, descricao, rota, pagina.login, self.secao))  # type: ignore[attr-defined]
+        print(f"  {arquivo}: {rota}")
+
+    def indice(self) -> str:
+        linhas = [
+            "# Índice das imagens do manual",
+            "",
+            (
+                "O `scripts/capturar_manual.py` captura estas imagens no percurso do manual, na aplicação real com o "
+                "LLM de demonstração (`fake`). Para gerar de novo, rode na raiz do repositório:"
+            ),
+            "",
+            "```",
+            "uv run python scripts/capturar_manual.py",
+            "```",
+            "",
+            (
+                "O script apaga os PNG numerados desta pasta, captura tudo de novo e reescreve este índice. Ele "
+                "precisa do Microsoft Edge instalado, para o Playwright."
+            ),
+            "",
+            "As imagens seguem estas convenções:",
+            "",
+            "- Desktop: 3840x2160 pixels. O viewport é de 1920x1080, com escala 2.",
+            "- Celular: 1170x2532 pixels. O viewport é de 390x844, com escala 3. O nome termina em `-celular`.",
+            "- Tema escuro: o nome termina em `-escuro`.",
+            "- Notificações passageiras: ficam fora, salvo nas imagens que as mostram de propósito.",
+            "- Textos, perguntas e números vêm do LLM de demonstração. Com um modelo real, eles mudam.",
+            "- Armazenamento: os PNG ficam no Git LFS. Se um PNG abrir como texto, rode `git lfs pull`.",
+            "",
+            f"São {len(self.fotos)} imagens.",
+            "",
+            "| Arquivo | O que mostra | Rota | Pessoa (papel) | Seção do manual |",
+            "| --- | --- | --- | --- | --- |",
+        ]
+        for f in self.fotos:
+            pessoa = f"{f.login} ({PAPEL[f.login]})" if f.login else PAPEL[f.login]
+            rota = f.rota.replace("|", "%7C")
+            linhas.append(
+                f"| [`{f.arquivo}`]({f.arquivo}) | {f.descricao} | `{rota}` | {pessoa} | {f.secao} |"
+            )
+        return "\n".join(linhas) + "\n"
+
+
+def entrar(nav: Browser, base: str, login: str, *, tema: str = "light", celular: bool = False) -> Page:
+    if celular:
+        ctx = nav.new_context(
+            viewport={"width": 390, "height": 844},
+            device_scale_factor=3,
+            is_mobile=True,
+            has_touch=True,
+            locale="pt-BR",
+            color_scheme=tema,
+        )
+    else:
+        ctx = nav.new_context(
+            viewport={"width": 1920, "height": 1080}, device_scale_factor=2, locale="pt-BR", color_scheme=tema
+        )
+    pagina = ctx.new_page()
+    pagina.login = login  # type: ignore[attr-defined]
+    pagina.goto(f"{base}/entrar")
+    if login:
+        pagina.check(f"#login-{login}", force=True)
+        pagina.click("form[action='/entrar'] button[type=submit]")
+        pagina.wait_for_load_state()
+    return pagina
+
+
+def terminar_tarefa(pagina: Page) -> None:
+    pagina.wait_for_url(re.compile(r".*/tarefas/[0-9a-f]{32}$"))
+    pagina.wait_for_selector(
+        "[data-tarefa]:not([data-estado=na_fila]):not([data-estado=rodando])", timeout=TEMPO_TAREFA_MS
+    )
+    estado = pagina.get_attribute("[data-tarefa]", "data-estado")
+    if estado != "concluida":
+        raise RuntimeError(f"tarefa terminou {estado}: {pagina.inner_text('[data-tarefa-resultado]')}")
+
+
+def seguir_resultado(pagina: Page) -> None:
+    link = pagina.locator("[data-tarefa-resultado] a")
+    if link.count():
+        link.first.click()
+        pagina.wait_for_load_state()
+
+
+def com_dialogo(album: Album, pagina: Page, seletor: str, nome: str, descricao: str) -> None:
+    pagina.locator(seletor).first.click()
+    pagina.locator("#dialogo-confirmar[open]").wait_for(timeout=5000)
+    album.foto(pagina, nome, descricao, alvo=None)
+    pagina.click("[data-dialogo-confirmar]")
+
+
+def lento(s, pagina: Page, seletor: str) -> None:
+    """Envia com o LLM fake lento, para a tela mostrar a tarefa em andamento, e volta ao normal."""
+    s.estudio.llm.atraso_s = 2.5
+    enviar(pagina, seletor)
+    pagina.wait_for_selector("[data-tarefa-etapas] .etapa-rodando", timeout=TEMPO_TAREFA_MS)
+    pagina.wait_for_timeout(1200)
+
+
+def rapido(s) -> None:
+    s.estudio.llm.atraso_s = 0.0
+
+
+def responder_rodada(pagina: Page) -> bool:
+    radios = pagina.locator("form[data-rascunhos] input[type=radio][value=sim]")
+    if not radios.count():
+        return False
+    for k in range(radios.count()):
+        radios.nth(k).evaluate(MARCAR)
+    enviar(pagina, "form[data-rascunhos] button[type=submit]")
+    terminar_tarefa(pagina)
+    return True
+
+
+def percurso(s, nav: Browser, a: Album) -> None:
+    base = s.base
+    est = s.estudio
+
+    a.secao = "Tutorial, passo 1"
+    anon = entrar(nav, base, "")
+    a.foto(anon, "entrar", "Tela Entrar com os quatro usuários de desenvolvimento e o papel de cada um.")
+    anon.context.close()
+    ana = entrar(nav, base, "ana")
+    a.foto(
+        ana,
+        "painel",
+        "Painel com os indicadores de todos os projetos, as entrevistas por etapa e o custo do mês.",
+    )
+
+    a.secao = "Tutorial, passo 2"
+    ana.fill("#np-nome", "Capital de Giro PJ")
+    ana.select_option("#np-segmento", "PJ")
+    ana.fill(
+        "#np-descricao",
+        "Renovação do limite de capital de giro para empresas, com rating, alçadas e garantias.",
+    )
+    ana.fill("#np-produtos", "capital de giro, conta garantida")
+    a.foto(ana, "novo-projeto", "Formulário Novo projeto preenchido.", alvo="#novo-projeto")
+    enviar(ana, "form[action='/projetos'] button[type=submit]")
+    ana.wait_for_url(re.compile(r".*/projetos/capital-de-giro-pj$"))
+    projeto = "capital-de-giro-pj"
+    raiz = f"{base}/projetos/{projeto}"
+    a.foto(
+        ana,
+        "projeto-criado",
+        "Visão geral do projeto recém-criado, com os botões Entrevistar por chat e Nova entrevista.",
+    )
+
+    a.secao = "Tutorial, passo 3"
+    form = f"form[action='/projetos/{projeto}/entrevistas']"
+    ana.locator("#nova-entrevista").evaluate("d => { d.open = true; }")
+    ana.fill("#ne-titulo", "Renovação do limite de capital de giro")
+    ana.fill("#ne-area", "Crédito PJ")
+    ana.fill("#ne-produto", "capital de giro")
+    ana.select_option("#ne-segmento", "PJ")
+    ana.fill("#ne-data", "2026-11-20")
+    ana.fill(f"{form} [name='entrevistados-1-nome']", "Marcelo Tavares")
+    ana.fill(f"{form} [name='entrevistados-1-cargo']", "Gerente PJ")
+    ana.fill(f"{form} [name='entrevistados-1-area']", "Comercial PJ")
+    ana.fill(f"{form} [name='entrevistados-1-contato']", "mtavares")
+    ana.fill(f"{form} [name='entrevistados-2-nome']", "Patrícia Lemos")
+    ana.fill(f"{form} [name='entrevistados-2-area']", "Crédito PJ")
+    ana.click(f"{form} [data-adicionar-entrevistado]")
+    ana.fill(f"{form} [name='entrevistados-3-nome']", "Fábio Nogueira")
+    ana.fill(f"{form} [name='entrevistados-3-cargo']", "Coordenador de Crédito PJ")
+    a.foto(
+        ana, "nova-entrevista", "Formulário Nova entrevista com três entrevistados.", alvo="#nova-entrevista"
+    )
+    enviar(ana, f"{form} button[type=submit]")
+    ana.wait_for_url(re.compile(r".*/entrevistas/ENT-0001$"))
+    ent = f"{raiz}/entrevistas/ENT-0001"
+    a.foto(
+        ana,
+        "entrevista-criada",
+        "Entrevista ENT-0001 criada, com o ciclo da entrevista e os próximos passos.",
+    )
+
+    a.secao = "Tutorial, passo 4"
+    ana.set_input_files("input[type=file][name=arquivos]", [str(SAMPLES / "a-capital-giro-pj.txt")])
+    a.foto(
+        ana, "upload-escolhido", "Área de envio com o arquivo escolhido, antes do envio.", alvo="#carregar"
+    )
+    enviar(ana, "form[action$='/transcricoes'] button[type=submit]")
+    ana.wait_for_url(re.compile(r".*/entrevistas/ENT-0001(#.*)?$"))
+    a.foto(
+        ana,
+        "transcricao-carregada",
+        "Entrevista com a transcrição carregada e o passo Analisar transcrições.",
+        avisos=True,
+    )
+    ana.locator("details#TRN-0001 summary").click()
+    a.foto(
+        ana,
+        "transcricao-redigida",
+        "Transcrição redigida, com os trechos numerados e os dados pessoais trocados por marcadores.",
+        alvo="#TRN-0001",
+    )
+
+    a.secao = "Tutorial, passo 5"
+    ana.goto(ent)
+    lento(s, ana, "form[action$='/analisar'] button[type=submit]")
+    a.foto(ana, "analise-andamento", "Página da tarefa de análise, com a barra de progresso e as etapas.")
+    rapido(s)
+    terminar_tarefa(ana)
+    a.foto(ana, "analise-concluida", "Análise concluída, com o resumo e o botão Ver o resultado.")
+    seguir_resultado(ana)
+    a.foto(
+        ana,
+        "relatorio",
+        "Relatório da análise com os indicadores de requisitos, diagramas, perguntas, descartes e falhas.",
+        alvo="#relatorio",
+    )
+
+    a.secao = "Tutorial, passo 6"
+    ana.goto(f"{raiz}/requisitos")
+    a.foto(ana, "requisitos", "Lista de requisitos do projeto, todos em Rascunho depois da análise.")
+    ws = est.workspace(projeto)
+    rf = next(r for r in ws.listar_requisitos() if r.id.startswith("RF-") and r.fontes)
+    ana.goto(f"{raiz}/requisitos/{rf.id}")
+    a.foto(ana, "requisito", f"Tela do requisito {rf.id} em Rascunho, com a descrição, os dados e as ações.")
+    ana.locator("#fontes a[href*='#TRN-']").first.click()
+    ana.wait_for_load_state()
+    ana.wait_for_timeout(300)
+    a.foto(
+        ana,
+        "fonte-no-trecho",
+        "Transcrição aberta no trecho citado pelo requisito, com o trecho destacado.",
+        alvo=":target",
+    )
+
+    a.secao = "Tutorial, passo 7"
+    ana.goto(ent)
+    enviar(ana, "form[action$='/questionamento/iniciar'] button[type=submit]")
+    terminar_tarefa(ana)
+    a.foto(ana, "iniciar-questionamento", "Tarefa Iniciar questionamento concluída, com a rodada 1 aberta.")
+    seguir_resultado(ana)
+    ana.goto(f"{ent}/questionamento")
+    if ana.locator("#t-fatos").count():
+        a.foto(
+            ana,
+            "fatos-resolvidos",
+            "Fatos resolvidos pelas fontes, com a resposta e a evidência de cada um.",
+            alvo="#t-fatos",
+        )
+        evidencia = ana.locator("main a[href*='/evidencias?']")
+        if evidencia.count():
+            evidencia.first.click()
+            ana.wait_for_load_state()
+            a.foto(ana, "evidencia", "Documento da fonte de demonstração que respondeu à pergunta de fato.")
+
+    a.secao = "Tutorial, passo 8"
+    bruno = entrar(nav, base, "bruno")
+    bruno.goto(f"{ent}/questionamento")
+    a.foto(bruno, "questionamento", "Aba Questionamento com o andamento das perguntas e a rodada 1.")
+    a.foto(
+        bruno,
+        "pergunta",
+        "Pergunta com o contexto, os itens afetados, a recomendação e as opções.",
+        alvo=".pergunta-cartao",
+    )
+
+    a.secao = "Pausar e retomar o questionário"
+    primeira = bruno.locator("form[data-rascunhos] fieldset[data-rascunho]").first
+    pid = primeira.locator("input[type=radio][value=sim]").get_attribute("name").removeprefix("escolha-")
+    bruno.locator(f"#{pid}-outra").evaluate(MARCAR)
+    bruno.fill(f"#{pid}-texto", "Prazo de 3 dias úteis, com exceção aprovada pelo comitê de crédito.")
+    bruno.wait_for_function(
+        f"() => /Rascunho salvo/.test(document.querySelector('#{pid}').innerText)", timeout=15_000
+    )
+    a.foto(
+        bruno,
+        "rascunho-salvo",
+        "Pergunta com Outra resposta marcada, o texto livre e a nota de rascunho salvo.",
+        alvo=f"#{pid}",
+    )
+    bruno.goto(f"{base}/projetos")
+    a.foto(
+        bruno,
+        "continuar",
+        "Painel com Continuar de onde parou e o último rascunho da pessoa.",
+        alvo="#t-continuar",
+    )
+    bruno.locator("a[href$='#" + pid + "']").first.click()
+    bruno.wait_for_load_state()
+    a.foto(
+        bruno,
+        "rascunho-retomado",
+        "A pergunta do rascunho, com a escolha e o texto recuperados.",
+        alvo=f"#{pid}",
+    )
+
+    a.secao = "Tutorial, passo 8"
+    radios = bruno.locator("form[data-rascunhos] input[type=radio][value=sim]")
+    for k in range(radios.count()):
+        if radios.nth(k).get_attribute("name") != f"escolha-{pid}":
+            radios.nth(k).evaluate(MARCAR)
+    a.foto(
+        bruno,
+        "registrar",
+        "Barra de envio com o total de perguntas abertas, o custo até agora e Registrar respostas.",
+        alvo=".barra-envio",
+    )
+    lento(s, bruno, "form[data-rascunhos] button[type=submit]")
+    a.foto(bruno, "rodada-andamento", "Tarefa Registrar respostas em andamento, com as etapas.")
+    rapido(s)
+    terminar_tarefa(bruno)
+
+    rnf_visto = False
+    for _ in range(12):
+        bruno.goto(f"{ent}/questionamento")
+        sugerida = bruno.locator("form[data-rascunhos] .pergunta-cartao:has-text('Sugerido pelo modelo')")
+        if sugerida.count() and not rnf_visto:
+            rnf_visto = True
+            a.secao = "Decidir um requisito não funcional sugerido"
+            a.foto(
+                bruno,
+                "rnf-sugerido",
+                "Pergunta de RNF sugerido pelo modelo, com o selo Sugerido pelo modelo e as opções Adotar e Não adotar.",
+                alvo="form[data-rascunhos] .pergunta-cartao:has-text('Sugerido pelo modelo')",
+            )
+            a.secao = "Tutorial, passo 8"
+        if not responder_rodada(bruno):
+            break
+    if not rnf_visto:
+        raise RuntimeError("nenhuma pergunta de RNF sugerido apareceu no questionamento")
+
+    a.secao = "Tutorial, passo 9"
+    bruno.goto(f"{ent}/questionamento")
+    a.foto(
+        bruno,
+        "portao-bloqueado",
+        "Fronteira vazia e o Portão de confirmação com os bloqueios que faltam resolver.",
+        alvo=".portao",
+    )
+    ws = est.workspace(projeto)
+    conflitos = [b for b in est.bloqueios(ws, ws.ler_entrevista("ENT-0001")) if isinstance(b, ConflitoAberto)]
+    if conflitos:
+        bruno.goto(f"{raiz}/requisitos/{conflitos[0].requisito}")
+        a.foto(
+            bruno,
+            "requisito-conflito",
+            "Requisito com a seção Possíveis conflitos e a ação Rejeitar.",
+            alvo="#conflitos",
+        )
+        rejeitar_conflitos(est, U["bruno"], projeto, "ENT-0001")
+    bruno.goto(f"{ent}/questionamento")
+    a.foto(
+        bruno,
+        "portao-liberado",
+        "Portão de confirmação liberado, com o botão Revisar o desfecho e confirmar.",
+        alvo=".portao",
+    )
+    bruno.goto(f"{ent}/confirmar")
+    a.foto(
+        bruno,
+        "desfecho",
+        "Tela de confirmação com o Desfecho: o que a entrevista decidiu e os requisitos que seguem para o aceite.",
+    )
+    enviar(bruno, "form[action$='/confirmar'] button[type=submit]")
+    bruno.wait_for_load_state()
+    a.foto(
+        bruno,
+        "entendimento-confirmado",
+        "Entrevista em Entendimento confirmado, à espera do aceite.",
+        avisos=True,
+    )
+
+    a.secao = "Tutorial, passo 10"
+    carla = entrar(nav, base, "carla")
+    carla.goto(ent)
+    a.foto(
+        carla, "entrevista-para-aceite", "Entrevista vista pela aprovadora, com o passo Aceitar entrevista."
+    )
+    carla.goto(f"{ent}/aceitar")
+    a.foto(carla, "aceitar", "Tela de aceite com o Desfecho, Aceitar e Devolver à área.", alvo="#t-desfecho")
+    com_dialogo(
+        a,
+        carla,
+        "form[action$='/aceitar'] button[type=submit]",
+        "aceitar-dialogo",
+        "Diálogo de confirmação do aceite.",
+    )
+    s.estudio.llm.atraso_s = 2.5
+    carla.wait_for_selector("[data-tarefa-etapas] .etapa-rodando", timeout=TEMPO_TAREFA_MS)
+    carla.wait_for_timeout(1200)
+    a.foto(
+        carla,
+        "aceite-andamento",
+        "Tarefa de aceite em andamento, com as etapas dos diagramas definitivos e a gravação.",
+    )
+    rapido(s)
+    terminar_tarefa(carla)
+    seguir_resultado(carla)
+    carla.goto(f"{ent}/aceitar")
+    a.foto(
+        carla,
+        "aceite-pronto",
+        "Aceite gravado: Pronto para desenvolvimento, com a tag e o estado do envio ao remoto.",
+        alvo="#t-pronto",
+    )
+    carla.goto(ent)
+    a.foto(
+        carla,
+        "entrevista-aceita",
+        "Entrevista Aceita, com os requisitos aprovados e o passo Publicar (opcional).",
+    )
+    ws = est.workspace(projeto)
+    aprovado = next(
+        r for r in ws.listar_requisitos() if r.id.startswith("RF-") and r.status is StatusRequisito.APROVADO
+    )
+    carla.goto(f"{raiz}/requisitos/{aprovado.id}")
+    a.foto(carla, "requisito-aprovado", f"Requisito {aprovado.id} Aprovado pelo aceite.")
+
+    a.secao = "Tutorial, passo 11"
+    carla.goto(f"{ent}/publicar")
+    a.foto(carla, "publicacao", "Aba Publicação com os destinos, os indicadores e o formulário Enviar.")
+    com_dialogo(
+        a,
+        carla,
+        "form[action$='/publicar'] button[type=submit]",
+        "publicar-dialogo",
+        "Diálogo Publicar agora, com o aviso de que o envio não pode ser cancelado.",
+    )
+    terminar_tarefa(carla)
+    seguir_resultado(carla)
+    carla.goto(f"{ent}/publicar")
+    a.foto(
+        carla,
+        "publicados",
+        "Tabela Publicados com os links do rastreador e da wiki de cada requisito.",
+        alvo="#t-publicados",
+    )
+    carla.goto(f"{raiz}/requisitos/{aprovado.id}")
+    a.foto(
+        carla,
+        "requisito-publicado",
+        "Requisito aprovado com os links guardados em Publicações.",
+        alvo="#publicacoes",
+    )
+
+    a.secao = "Decidir um requisito não funcional sugerido"
+    ana.goto(f"{raiz}/requisitos/nao-funcionais")
+    a.foto(
+        ana,
+        "nao-funcionais",
+        "Requisitos não funcionais por categoria, com o RNF adotado da sugestão do modelo.",
+    )
+
+    a.secao = "Entrevistar por chat"
+    ana.goto(raiz)
+    ana.locator("#nova-conversa").evaluate("d => { d.open = true; }")
+    ana.fill(
+        "#nc-intencao",
+        "Quero que a empresa renove o capital de giro pelo app, sem ir à agência, com a alçada respeitada.",
+    )
+    a.foto(
+        ana,
+        "nova-conversa",
+        "Formulário Entrevistar por chat, com a intenção escrita.",
+        alvo="#nova-conversa",
+    )
+    enviar(ana, "form[action$='/conversas'] button[type=submit]")
+    ana.wait_for_selector("form[action$='/conversa/enquadramento']", timeout=TEMPO_TAREFA_MS)
+    a.foto(
+        ana,
+        "conversa-enquadramento",
+        "Enquadramento proposto pelo modelo: título, área, produto e segmento para conferir.",
+    )
+    conversa = ana.url.split("#")[0]
+    s.estudio.llm.atraso_s = 2.5
+    enviar(ana, "form[action$='/conversa/enquadramento'] button[type=submit]")
+    ana.wait_for_selector(".fala-esperando", timeout=TEMPO_TAREFA_MS)
+    a.foto(ana, "conversa-escrevendo", "O entrevistador escreve a primeira pergunta.")
+    rapido(s)
+    falas = (
+        "O gerente PJ abre a renovação, o crédito confere a documentação e roda o rating, e a alçada aprova.",
+        "O limite renovado não pode subir mais de 20% sem nova análise do comitê de crédito.",
+        "Se o rating cair, a renovação vai para o comitê, e o gerente avisa o cliente pelo app.",
+    )
+    for k, fala in enumerate(falas):
+        ana.wait_for_selector("form[action$='/conversa/falas']", timeout=TEMPO_TAREFA_MS)
+        if k == 1:
+            a.foto(
+                ana,
+                "conversa-elicitando",
+                "Conversa em andamento, com a pergunta do entrevistador e O que já foi levantado.",
+            )
+            enviar(ana, "form[action$='/conversa/ilustrar'] button[type=submit]")
+            ana.wait_for_selector("#visor svg", timeout=TEMPO_TAREFA_MS)
+            a.foto(
+                ana,
+                "conversa-ilustracao",
+                "Diagrama da conversa: o fluxo como o entrevistador entendeu até aqui.",
+                alvo="#ilustracao",
+            )
+        ana.fill("#texto", fala)
+        enviar(ana, "form[action$='/conversa/falas'] button[type=submit]")
+    ana.wait_for_selector("form[action$='/conversa/encerrar']", timeout=TEMPO_TAREFA_MS)
+    a.foto(
+        ana,
+        "conversa-encerrar",
+        "O entrevistador propõe encerrar, com o botão Concordo: encerrar e analisar.",
+        alvo="#fala",
+    )
+    enviar(ana, "form[action$='/conversa/encerrar'] button[type=submit]")
+    terminar_tarefa(ana)
+    seguir_resultado(ana)
+    ana.goto(conversa.removesuffix("/conversa"))
+    ana.locator("#transcricoes details summary").first.click()
+    a.foto(
+        ana,
+        "conversa-transcricao",
+        "Entrevista por chat analisada: a transcrição de formato chat, só com as falas da área.",
+        alvo="#transcricoes",
+    )
+    ana.goto(conversa)
+    a.foto(ana, "conversa-encerrada", "Conversa encerrada, guardada como foi, com o link para a entrevista.")
+
+    a.secao = "Abrir um novo ciclo"
+    ana.goto(f"{ent}#novo-ciclo")
+    ana.locator("#novo-ciclo").evaluate("d => { d.open = true; }")
+    ana.fill("#ciclo-intencao", "A alçada mudou: renovações acima de 2 milhões passam pelo comitê executivo.")
+    a.foto(ana, "novo-ciclo", "Formulário Abrir novo ciclo na entrevista aceita.", alvo="#novo-ciclo")
+    enviar(ana, "form[action$='/ciclos'] button[type=submit]")
+    ana.wait_for_selector("form[action$='/conversa/enquadramento']", timeout=TEMPO_TAREFA_MS)
+    ciclo = ana.url.split("#")[0]
+    enviar(ana, "form[action$='/conversa/enquadramento'] button[type=submit]")
+    ana.wait_for_selector("form[action$='/conversa/falas']", timeout=TEMPO_TAREFA_MS)
+    a.foto(
+        ana,
+        "ciclo-conversa",
+        "Conversa do novo ciclo: o entrevistador parte dos requisitos aprovados da cadeia.",
+    )
+    ana.goto(ciclo.removesuffix("/conversa"))
+    a.foto(ana, "ciclo-entrevista", "Entrevista do novo ciclo, ligada à entrevista aceita de que partiu.")
+
+    a.secao = "Descartar uma conversa"
+    admin = entrar(nav, base, "admin")
+    admin.goto(ciclo)
+    admin.fill("#motivo-descarte", "A área pediu para recomeçar com outra pessoa.")
+    a.foto(
+        admin,
+        "descartar-conversa",
+        "Seção Descartar a conversa, só para a administração, com o motivo.",
+        alvo="#t-descartar",
+    )
+
+    a.secao = "Devolver a entrevista à área"
+    b = s.ids["projeto_b"]
+    rb = f"{base}/projetos/{b}"
+    carla.goto(f"{rb}/entrevistas/{s.ids['entrevista_c']}/aceitar")
+    carla.fill("#motivo", "Detalhar o prazo do estorno provisório.\nSem ele não há como testar o fluxo.")
+    a.foto(
+        carla,
+        "devolver",
+        "Seção Devolver à área, com o motivo que vira pergunta para a área.",
+        alvo="#t-devolver",
+    )
+    carla.goto(f"{rb}/entrevistas/{s.ids['entrevista_b']}/questionamento?aba=anteriores")
+    a.foto(
+        carla,
+        "devolucao-pergunta",
+        "Rodadas anteriores de uma entrevista devolvida, com a pergunta Devolução da engenharia.",
+    )
+
+    a.secao = "Quando o aceite bloqueia"
+    carla.goto(f"{rb}/entrevistas/{s.ids['entrevista_d']}/aceitar")
+    a.foto(
+        carla,
+        "desfecho-divergente",
+        "Aceite bloqueado: O que mudou desde a confirmação, com o requisito alterado.",
+        alvo="#t-divergencia",
+    )
+
+    a.secao = "Reenviar o aceite ao repositório remoto"
+    # O cenário troca o endereço depois do envio que falhou, e o envio volta a pendente. Uma porta local fechada
+    # faz o envio falhar de novo sem rede externa; o endereço do cenário volta depois da foto.
+    est.configuracao.salvar_repositorio(
+        U["admin"], provedor="generico", modelo_url="http://127.0.0.1:9/{projeto}.git", push_no_aceite=False
+    )
+    carla.goto(f"{rb}/entrevistas/{s.ids['entrevista_b']}/aceitar")
+    enviar(carla, "form[action$='/enviar'] button[type=submit]")
+    terminar_tarefa(carla)
+    carla.goto(f"{rb}/entrevistas/{s.ids['entrevista_b']}/aceitar")
+    carla.get_by_role("button", name="Reenviar ao repositório remoto").wait_for(timeout=TEMPO_TAREFA_MS)
+    a.foto(
+        carla,
+        "envio-falhou",
+        "Pronto para desenvolvimento com o envio ao remoto que falhou, o erro e o botão de reenvio.",
+        alvo="#t-pronto",
+    )
+    configurar_instalacao(est)
+
+    a.secao = "Configurar o modelo de linguagem"
+    admin.goto(f"{base}/configuracoes/llm")
+    a.foto(
+        admin,
+        "config-llm",
+        "Aba Modelo de linguagem com o provedor em uso, os provedores e a origem dos valores.",
+    )
+    admin.locator("form[action='/configuracoes/llm/fake/testar'] button[type=submit]").click()
+    admin.wait_for_function(
+        "() => /respondeu|não passou|Limite/.test(document.querySelector(\"form[action='/configuracoes/llm/fake/testar']\")"
+        ".closest('section, article, .cartao').innerText)",
+        timeout=TEMPO_TAREFA_MS,
+    )
+    a.foto(
+        admin,
+        "config-llm-teste",
+        "Resultado do teste de conexão, com a latência, os tokens e o custo.",
+        alvo="form[action='/configuracoes/llm/fake/testar']",
+    )
+
+    a.secao = "Configurar as fontes de fatos e o destino da publicação"
+    admin.goto(f"{base}/configuracoes/conexoes")
+    a.foto(
+        admin, "config-fontes", "Aba Fontes e publicação com o fluxo das fontes ao Estúdio e à publicação."
+    )
+    a.foto(
+        admin,
+        "config-publicacao",
+        "Seção Destino da publicação com o rastreador e a wiki.",
+        alvo="#t-publicacao",
+    )
+
+    a.secao = "Configurar o repositório Git"
+    admin.goto(f"{base}/configuracoes/repositorio")
+    a.foto(
+        admin,
+        "config-repositorio",
+        "Aba Repositório Git com o provedor, o modelo de URL, a credencial e o envio no aceite.",
+    )
+
+    a.secao = "Dar papéis pela tela de permissões"
+    admin.goto(f"{base}/configuracoes/permissoes")
+    a.foto(admin, "config-permissoes", "Aba Permissões com as concessões da instalação e as salvas na tela.")
+
+    a.secao = "Ler o custo do modelo de linguagem"
+    ana.goto(f"{ent}/custo")
+    a.foto(ana, "custo-entrevista", "Custo da entrevista com o total, os tokens e o número de chamadas.")
+    a.foto(ana, "custo-tarefas", "Custo da entrevista por tarefa e por modelo.", alvo="#t-tarefas")
+    ana.goto(f"{raiz}/custo")
+    a.foto(ana, "custo-projeto", "Custo do projeto com a soma das entrevistas.")
+    admin.goto(f"{base}/configuracoes/custos")
+    a.foto(admin, "config-precos", "Aba Preços e câmbio com a taxa e a tabela de preços.")
+
+    a.secao = "Ler a auditoria e o histórico"
+    ana.goto(f"{raiz}/auditoria")
+    a.foto(
+        ana, "auditoria", "Auditoria do projeto com o selo de integridade, os indicadores e a linha do tempo."
+    )
+    ana.goto(f"{raiz}/auditoria?usuario=carla")
+    a.foto(ana, "auditoria-filtro", "Auditoria filtrada pela pessoa carla: aceite, publicação e envio.")
+    ana.goto(f"{ent}/respostas")
+    a.foto(ana, "perguntas-e-respostas", "Aba Perguntas e respostas: cada resposta como a auditoria guardou.")
+    ana.goto(f"{raiz}/historico")
+    a.foto(ana, "historico", "Histórico Git do projeto: commits por dia, com autor e operação.")
+    ana.locator("main a[href*='/historico/']").first.click()
+    ana.wait_for_load_state()
+    a.foto(ana, "commit", "Um commit: arquivos criados, alterados e removidos.")
+    admin.goto(f"{base}/configuracoes/auditoria")
+    a.foto(admin, "auditoria-global", "Auditoria global com entradas, saídas e mudanças de configuração.")
+
+    a.secao = "Usar o projeto com Claude Code e outros agentes"
+    ana.goto(f"{raiz}/arquivo?caminho=AGENTS.md")
+    a.foto(
+        ana, "agents-md", "AGENTS.md do projeto: como ler o repositório, convenções para agentes e índice."
+    )
+    ana.goto(f"{raiz}/arquivo?caminho=entrevistas/ENT-0001/desfecho.md")
+    a.foto(ana, "desfecho-md", "desfecho.md da entrevista: o que a área confirmou.")
+    ana.goto(f"{raiz}/arquivo?caminho=entrevistas/ENT-0001/aceite.yaml")
+    a.foto(
+        ana,
+        "aceite-yaml",
+        "aceite.yaml da entrevista: quem aceitou, quando, os requisitos e os diagramas definitivos.",
+    )
+
+    a.secao = "Diagramas"
+    ana.goto(f"{raiz}/diagramas")
+    a.foto(
+        ana, "diagramas", "Diagramas do projeto por tipo: processos, sequências, ciclos de vida e jornadas."
+    )
+    for prefixo, nome, descricao in (
+        (
+            "PRC-",
+            "diagrama-bpmn",
+            "Processo em BPMN no visor, com os controles de zoom e a explicação numerada.",
+        ),
+        ("SEQ-", "diagrama-sequencia", "Diagrama de sequência no visor."),
+    ):
+        ana.goto(f"{raiz}/diagramas")
+        ana.locator(f"a[href*='/diagramas/{prefixo}']").first.click()
+        ana.wait_for_selector("#visor svg", timeout=30_000)
+        a.foto(ana, nome, descricao)
+
+    a.secao = "Decisões e glossário"
+    ws = est.workspace(projeto)
+    ana.goto(f"{raiz}/decisoes/{ws.listar_decisoes()[0].id}")
+    a.foto(
+        ana,
+        "decisao",
+        "Uma decisão no formato ADR, com o contexto, as alternativas e os requisitos alterados.",
+    )
+
+    a.secao = "Alterar uma resposta pela árvore de decisão"
+    eb = f"{rb}/entrevistas/{s.ids['entrevista_b']}"
+    wb = est.workspace(b)
+    perguntas = wb.listar_perguntas(s.ids["entrevista_b"])
+    respondidas = [p for p in perguntas if p.status is StatusPergunta.RESPONDIDA and p.afeta]
+    dependentes = {p.id: sum(p.id in q.depende_de for q in perguntas) for p in respondidas}
+    alvo = max(respondidas, key=lambda p: dependentes[p.id])
+    bruno.goto(f"{eb}/arvore")
+    a.foto(
+        bruno,
+        "arvore",
+        "Árvore de decisão com as perguntas por rodada, cada uma abaixo da pergunta de que depende.",
+    )
+    bruno.goto(f"{eb}/arvore?no={alvo.id}#painel")
+    a.foto(
+        bruno,
+        "arvore-no",
+        f"Painel da pergunta {alvo.id}: resposta vigente, Alterar esta resposta, histórico e itens afetados.",
+        alvo="#painel",
+    )
+    bruno.goto(f"{eb}/perguntas/{alvo.id}/alterar")
+    bruno.locator("form[action$='/alterar/avaliar'] input[type=radio][value=outra]").evaluate(MARCAR)
+    bruno.fill(
+        "form[action$='/alterar/avaliar'] textarea[data-escolha]",
+        "Prazo de 30 dias corridos para contestar, com exceção aprovada pelo comitê.",
+    )
+    bruno.fill("#motivo", "A área revisou a política de contestação: vale a recomendação.")
+    a.foto(bruno, "alterar", f"Tela Alterar a resposta de {alvo.id}, com a nova resposta e o motivo.")
+    enviar(bruno, "form[action$='/alterar/avaliar'] button[type=submit]")
+    terminar_tarefa(bruno)
+    seguir_resultado(bruno)
+    a.foto(
+        bruno,
+        "alterar-previa",
+        "Prévia do impacto com os indicadores, entre eles Perdem a aprovação, e o selo Prévia: nada foi gravado.",
+        alvo="#t-previa",
+    )
+    com_dialogo(
+        a,
+        bruno,
+        "form[action$='/alterar/confirmar'] button[type=submit]",
+        "alterar-dialogo",
+        "Diálogo Aplicar a alteração, com as perguntas que voltam para a área e os requisitos que perdem a aprovação.",
+    )
+    terminar_tarefa(bruno)
+    seguir_resultado(bruno)
+    bruno.goto(f"{eb}/questionamento")
+    a.foto(
+        bruno,
+        "pergunta-reaberta",
+        "Pergunta reaberta pela alteração, com o selo Reaberta, a resposta anterior e o motivo.",
+        alvo=".pergunta-cartao:has-text('Reaberta')",
+    )
+    bruno.goto(f"{eb}/questionamento?aba=anteriores")
+    a.foto(
+        bruno,
+        "rodadas-anteriores",
+        "Rodadas anteriores com a resposta vigente, quem respondeu, quando e o link alterar.",
+    )
+
+    a.secao = "Tema escuro e celular"
+    escuro = entrar(nav, base, "carla", tema="dark")
+    escuro.goto(f"{base}/projetos")
+    a.foto(escuro, "painel-escuro", "Painel no tema escuro.")
+    escuro.goto(conversa)
+    a.foto(escuro, "conversa-escuro", "Conversa encerrada no tema escuro.")
+    escuro.context.close()
+    cel = entrar(nav, base, "ana", celular=True)
+    cel.goto(f"{base}/projetos")
+    a.foto(cel, "painel-celular", "Painel no celular, a 390 px.")
+    cel.goto(raiz)
+    cel.click("[data-gaveta]")
+    cel.wait_for_timeout(400)
+    a.foto(cel, "gaveta-celular", "Gaveta de navegação aberta no celular.")
+    cel.goto(f"{raiz}/requisitos")
+    a.foto(cel, "requisitos-celular", "Requisitos no celular: a tabela vira cartões.")
+    cel.context.close()
+
+    abertos = [r for r in ws.listar_requisitos() if r.status is StatusRequisito.RASCUNHO]
+    print(f"  requisitos em rascunho no projeto do tutorial: {len(abertos)}")
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--saida", type=Path, default=RAIZ / "docs" / "manual" / "img")
+    args = ap.parse_args()
+    saida: Path = args.saida
+    saida.mkdir(parents=True, exist_ok=True)
+    for velho in saida.glob("[0-9][0-9]-*.png"):
+        velho.unlink()
+    with servidor() as s, edge() as nav:
+        album = Album(saida, s.base)
+        percurso(s, nav, album)
+    (saida / "INDICE.md").write_text(album.indice(), encoding="utf-8", newline="\n")
+    print(f"{len(album.fotos)} imagens em {saida}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
