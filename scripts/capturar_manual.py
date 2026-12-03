@@ -26,6 +26,11 @@ REMOTO_PORTA_FECHADA = "http://127.0.0.1:9/{projeto}.git"
 ROLAR_ATE_ABAIXO_DO_TOPO_FIXO = """e => window.scrollTo(
     0, e.getBoundingClientRect().top + window.scrollY - parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop)
 )"""
+TRECHOS_VOLATEIS_DA_ROTA = (
+    (re.compile(r"/tarefas/[0-9a-f]{32}"), "/tarefas/<id>"),
+    (re.compile(r"/historico/[0-9a-f]{40}"), "/historico/<sha>"),
+    (re.compile(r"avaliacao=[\w-]+"), "avaliacao=<token>"),
+)
 
 
 @dataclass
@@ -84,7 +89,7 @@ class Album:
         pagina.wait_for_timeout(400)
         arquivo = f"{len(self.fotos) + 1:02d}-{nome}.png"
         pagina.screenshot(path=str(self.saida / arquivo))
-        rota = pagina.url.removeprefix(self.base)
+        rota = rota_estavel(pagina.url.removeprefix(self.base))
         self.fotos.append(Foto(arquivo, descricao, rota, self.logins[pagina], self.secao))
         print(f"  {arquivo}: {rota}")
 
@@ -127,6 +132,17 @@ class Album:
                 f"| [`{f.arquivo}`]({f.arquivo}) | {f.descricao} | `{rota}` | {pessoa} | {f.secao} |"
             )
         return "\n".join(linhas) + "\n"
+
+
+def rota_estavel(rota: str) -> str:
+    for volatil, marcador in TRECHOS_VOLATEIS_DA_ROTA:
+        rota = volatil.sub(marcador, rota)
+    return rota
+
+
+def exigir_tela(apareceu: object, falta: str) -> None:
+    if not apareceu:
+        raise RuntimeError(f"a tela esperada não apareceu: {falta}")
 
 
 def terminar_tarefa(pagina: Page) -> None:
@@ -306,18 +322,18 @@ def percurso(s: Servidor, nav: Browser, a: Album) -> None:
     a.foto(ana, "iniciar-questionamento", "Tarefa Iniciar questionamento concluída, com a rodada 1 aberta.")
     seguir_resultado(ana)
     ana.goto(f"{ent}/questionamento")
-    if ana.locator("#t-fatos").count():
-        a.foto(
-            ana,
-            "fatos-resolvidos",
-            "Fatos resolvidos pelas fontes, com a resposta e a evidência de cada um.",
-            alvo="#t-fatos",
-        )
-        evidencia = ana.locator("main a[href*='/evidencias?']")
-        if evidencia.count():
-            evidencia.first.click()
-            ana.wait_for_load_state()
-            a.foto(ana, "evidencia", "Documento da fonte de demonstração que respondeu à pergunta de fato.")
+    exigir_tela(ana.locator("#t-fatos").count(), "o questionamento não mostrou fatos resolvidos")
+    a.foto(
+        ana,
+        "fatos-resolvidos",
+        "Fatos resolvidos pelas fontes, com a resposta e a evidência de cada um.",
+        alvo="#t-fatos",
+    )
+    evidencia = ana.locator("main a[href*='/evidencias?']")
+    exigir_tela(evidencia.count(), "nenhum fato resolvido traz o link da evidência")
+    evidencia.first.click()
+    ana.wait_for_load_state()
+    a.foto(ana, "evidencia", "Documento da fonte de demonstração que respondeu à pergunta de fato.")
 
     a.secao = "Tutorial, passo 8"
     bruno = a.entrar(nav, "bruno")
@@ -393,8 +409,7 @@ def percurso(s: Servidor, nav: Browser, a: Album) -> None:
             a.secao = "Tutorial, passo 8"
         if not responder_rodada(bruno):
             break
-    if not rnf_visto:
-        raise RuntimeError("nenhuma pergunta de RNF sugerido apareceu no questionamento")
+    exigir_tela(rnf_visto, "nenhuma pergunta de RNF sugerido apareceu no questionamento")
 
     a.secao = "Tutorial, passo 9"
     bruno.goto(f"{ent}/questionamento")
@@ -406,15 +421,15 @@ def percurso(s: Servidor, nav: Browser, a: Album) -> None:
     )
     ws = est.workspace(projeto)
     conflitos = [b for b in est.bloqueios(ws, ws.ler_entrevista("ENT-0001")) if isinstance(b, ConflitoAberto)]
-    if conflitos:
-        bruno.goto(f"{raiz}/requisitos/{conflitos[0].requisito}")
-        a.foto(
-            bruno,
-            "requisito-conflito",
-            "Requisito com a seção Possíveis conflitos e a ação Rejeitar.",
-            alvo="#conflitos",
-        )
-        rejeitar_conflitos(est, U["bruno"], projeto, "ENT-0001")
+    exigir_tela(conflitos, "o portão não tem conflito aberto")
+    bruno.goto(f"{raiz}/requisitos/{conflitos[0].requisito}")
+    a.foto(
+        bruno,
+        "requisito-conflito",
+        "Requisito com a seção Possíveis conflitos e a ação Rejeitar.",
+        alvo="#conflitos",
+    )
+    rejeitar_conflitos(est, U["bruno"], projeto, "ENT-0001")
     bruno.goto(f"{ent}/questionamento")
     a.foto(
         bruno,
