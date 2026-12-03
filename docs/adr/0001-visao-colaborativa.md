@@ -2,6 +2,8 @@
 
 **Status:** proposto em 2026-11-29. O código não implementa nada deste ADR. Ele só entrega as URLs estáveis da seção [Contexto](#contexto) e segue as regras de [O que a interface atual precisa respeitar](#o-que-a-interface-atual-precisa-respeitar).
 
+**Revisão:** em 2026-12-03, o ADR continua proposto e sem código. A seção [Revisão de 2026-12-03: papéis, aceite e ciclos](#revisão-de-2026-12-03-papéis-aceite-e-ciclos) registra o que mudou no contexto desde a proposta. O texto anterior fica como foi escrito.
+
 ## Contexto
 
 O Estúdio de Requisitos grava cada projeto num repositório Git em `data/workspaces/<projeto>/`. Cada operação na interface vira um commit, com a pessoa logada como autora. As perguntas `PRG-NNNN` têm rodada, dependências em `depende_de` e uma natureza, `fato` ou `decisao`. Cada resposta vira uma decisão `DEC-NNNN`. O log `auditoria/eventos.jsonl` é só de acréscimo e encadeado por hash. Antes de gravar, o `Redator` troca dados pessoais por marcadores como `[CPF]`. Os papéis são `analista`, `area_negocio`, `aprovador` e `admin`, e cada um dispara alguma transição.
@@ -123,3 +125,15 @@ Estas regras valem desde a rodada 2:
 - O contrato em `src/estudio/domain/models.py` ganha `Comentario`, o campo `origem` em `Pergunta` e os papéis `colaborador` e `entrevistado` em `Papel`. A máquina `DUVIDA` e o evento `incluir_pergunta` de `ENTREVISTA` entram em `states.py`.
 - O papel `entrevistado` traz autorização por objeto. Hoje todo usuário logado vê todas as telas.
 - Quem comenta não espera o LLM de `responder_perguntas`, porque a chamada roda fora da trava. Mas cada comentário é um commit e muda o `HEAD`. Um comentário gravado durante o LLM faz a resposta falhar com `ProjetoMudou`, e a pessoa precisa enviar de novo.
+
+## Revisão de 2026-12-03: papéis, aceite e ciclos
+
+Entre a proposta e esta revisão, a branch `feat/entrevista-por-chat` mudou o fluxo da entrevista. A [arquitetura](../ARCHITECTURE.md#fluxo-de-uma-entrevista) descreve o fluxo novo. A recomendação continua a mesma: comentários e dúvidas ficam no workspace Git, como na opção 1. Estes fatos mudam a leitura do texto acima:
+
+- **Papéis.** Os papéis são `area`, `aprovador` e `admin`. Os valores `analista` e `area_negocio` viram `area` na leitura. Onde o texto diz `analista`, leia `area`, inclusive na máquina `DUVIDA`. Os papéis novos `colaborador` e `entrevistado` continuam como propostos.
+- **Estados.** A entrevista não tem mais o estado `publicada`. Depois da confirmação, o aprovador aceita, e a entrevista passa a `aceita`. Publicar é opcional e não muda o estado. Onde o texto cita `publicada`, leia `aceita`. O evento `incluir_pergunta` sairia de `entendimento_confirmado` ou de `aceita`, as mesmas origens de `alterar_resposta` com a entrevista já confirmada.
+- **Requisitos da entrevista.** O requisito não passa mais por `em_revisao`, `validado` e `publicado`. Ele fica em `rascunho` até o aceite da entrevista, que o leva a `aprovado`. Os requisitos que o papel `entrevistado` veria passam a ser os de que a entrevista é dona, pela função `entrevista_dona`. A opção 3 continua descartada: a publicação leva só requisitos aprovados, nunca diagramas, perguntas, decisões ou transcrições.
+- **Separação de funções.** Quem participou de uma entrevista não a aceita. A função `participantes` conta como participação todo evento da entrevista no log do projeto, menos os do usuário `sistema` e as ações do aprovador. Um evento `comentario.criar` com `entrevista_id` tornaria o autor participante. A extensão precisa decidir quais eventos de comentário contam. Uma dúvida convertida em pergunta muda o conteúdo da entrevista e deveria contar. Um comentário que só pergunta talvez não.
+- **Ciclos.** Uma entrevista aceita pode ter um ciclo seguinte, outra entrevista ligada por `ciclo_de`. Uma dúvida sobre um requisito aceito tem, nesse caso, um caminho além de `converter`: virar a intenção de um novo ciclo.
+- **Conversa por chat.** A conversa fica fora do Git até a análise, em `<dados>/conversas/`. Um comentário sobre uma fala não teria alvo estável antes da análise. Depois dela, o alvo é o segmento da transcrição de formato `chat`, com a mesma âncora `#TRN-NNNN-n` das outras transcrições.
+
