@@ -22,7 +22,7 @@ Estas são as capacidades que o código desta branch entrega:
 - **Rascunho e retomada.** A tela do questionamento salva o que a pessoa marca ou escreve antes do envio. O painel lista as entrevistas em questionamento para continuar, primeiro as que têm um rascunho seu.
 - **Confirmação e aceite.** A área confirma o entendimento compartilhado sobre o desfecho, um texto com o que a entrevista decidiu e os requisitos dela. O aprovador aceita ou devolve. O aceite aprova de uma vez os requisitos da entrevista, gera os diagramas definitivos e marca o commit com uma tag.
 - **Separação de funções.** Quem participou de uma entrevista não a aceita, inclusive o admin. A regra vale também entre entrevistas: quem participou da entrevista de onde vem uma decisão do desfecho também não aceita.
-- **Ciclos.** Para mudar o que foi aceito, a área abre um novo ciclo: uma entrevista por chat ligada à aceita. O entrevistador parte dos requisitos aprovados da cadeia.
+- **Ciclos.** Para mudar o que foi aceito, a área abre um novo ciclo: uma entrevista por chat ligada à aceita. O entrevistador parte dos requisitos aprovados da cadeia. Cada entrevista tem um ciclo seguinte só, mesmo quando a conversa desse ciclo é descartada ou expira.
 - **Envio ao repositório remoto.** O aceite e a publicação enviam o repositório do projeto e a tag ao Azure Repos, ao GitHub, ao GitLab ou a outro servidor Git por HTTPS.
 - **Auditoria.** Cada operação vira um commit no repositório do projeto, com a pessoa como autora, e um evento num log encadeado por hash. As telas filtram os eventos e exportam CSV.
 - **Custo por entrevista.** Cada chamada ao LLM guarda os tokens e o custo. As telas somam o custo por tarefa, por modelo, por entrevista, por projeto e por mês. Um selo no menu lateral diz quando o LLM em execução gera custo.
@@ -106,7 +106,7 @@ A interface avisa, mas não bloqueia. No pé do menu lateral, ao lado de **Sandb
 - Na tela **Questionamento**, o envio das respostas mostra quanto a entrevista custou até agora.
 - Na tela de aceite, o aviso diz que o aceite chama o modelo quatro vezes.
 
-Iniciar o questionamento, cada fala do chat e a alteração de uma resposta também chamam o LLM, sem aviso.
+Iniciar o questionamento, o início da conversa por chat, cada fala do chat, **Pedir um diagrama do que foi dito** e a alteração de uma resposta também chamam o LLM, sem aviso. Na medição acima, o início da conversa custou cerca de US$ 0,05, e cada diagrama, cerca de US$ 0,13.
 
 ### Testes e lint
 
@@ -167,7 +167,7 @@ Todo usuário logado vê todas as telas dos projetos. Só o papel `admin` vê **
 | `aprovador` | Aceita ou devolve a entrevista com entendimento confirmado. Publica a entrevista aceita e reenvia o aceite ao repositório remoto. | Nenhuma ação direta. O aceite aprova os requisitos da entrevista. |
 | `admin` | Faz tudo o que os outros papéis fazem, menos aceitar a entrevista de que participou. Descarta uma conversa por chat. Vê e muda as **Configurações**. | Faz o que a área faz. |
 
-Quem participou de uma entrevista não a aceita. Participar é ter qualquer evento na entrevista, como carregar, conversar, responder, confirmar ou rejeitar um requisito. Aceitar, devolver, publicar e enviar ao remoto não contam. A regra vale para o `admin` e também entre entrevistas: quem participou da entrevista de onde vem uma decisão de um requisito do desfecho também não aceita. A tela de aceite mostra o motivo no lugar do botão.
+Quem participou de uma entrevista não a aceita. Participar é ter qualquer evento na entrevista, como carregar, conversar, responder ou confirmar. Rejeitar um requisito conta como participação na entrevista dona dele. Aceitar, devolver, publicar e enviar ao remoto não contam. A regra vale para o `admin` e também entre entrevistas: quem participou da entrevista de onde vem uma decisão de um requisito do desfecho também não aceita. A tela de aceite mostra o motivo no lugar do botão.
 
 ## Fluxo completo na interface
 
@@ -208,12 +208,12 @@ A análise, o início do questionamento, o envio de respostas, a alteração de 
 	- O que você marca ou escreve fica salvo como rascunho antes do envio. Se você sair, o rascunho volta quando você abre a tela de novo.
 	- Na tarefa, cada resposta vira uma decisão `DEC-NNNN` e gera uma nova versão dos requisitos e diagramas afetados.
 	- Você pode responder parte da rodada. A rodada seguinte abre quando todas as perguntas da rodada atual têm resposta.
-	- A última rodada traz as perguntas "RNF sugerido pelo modelo", com o selo **Sugerido pelo modelo**. Adotar cria o requisito não funcional em rascunho. Não adotar o deixa de fora. Uma resposta em texto livre passa pelo modelo, que decide se adota e com que valores.
+	- A última rodada traz as perguntas "RNF sugerido pelo modelo", com o selo **Sugerido pelo modelo**. Adotar cria o requisito não funcional em rascunho, e **Aceitar a recomendação** também adota. Não adotar o deixa de fora. Uma resposta em texto livre passa pelo modelo, que decide se adota e com que valores.
 	- Para mandar a rodada a uma pessoa fora do Estúdio, clique em **Exportar questionário (Markdown)**. O Estúdio não importa o arquivo respondido. Registre as respostas recebidas nesta mesma tela.
 11. Quando a tela **Questionamento** mostrar "Fronteira vazia", resolva os bloqueios do **Portão de confirmação**.
 	O portão bloqueia por pergunta aberta ou suspensa, por conflito entre dois requisitos e por requisito funcional sem critério de aceite. Para resolver um conflito, abra um dos requisitos, clique em **Rejeitar**, em **Ações**, e confirme. A rejeição é definitiva.
 12. Clique em **Revisar o desfecho e confirmar**. Leia o **Desfecho** e clique em **Confirmar entendimento compartilhado**.
-	A entrevista passa a `entendimento_confirmado`, e o Estúdio grava `entrevistas/ENT-0001/desfecho.md`. Até o aceite ou a devolução, os requisitos da entrevista não podem ser rejeitados. Para voltar a perguntar, use **Reabrir questionamento** na tela da entrevista.
+	A entrevista passa a `entendimento_confirmado`, e o Estúdio grava `entrevistas/ENT-0001/desfecho.md`. Nesse estado, os requisitos da entrevista não podem ser rejeitados. Para voltar a perguntar, use **Reabrir questionamento** na tela da entrevista. A reabertura também libera a rejeição.
 13. Entre como **Carla Aprovadora**, abra a entrevista e clique em **Aceitar entrevista**. Leia o desfecho, clique em **Aceitar entrevista** e confirme no diálogo.
 	- Carla não participou da entrevista, então pode aceitar. Ana e Bruno não podem.
 	- A tarefa gera os diagramas definitivos, aprova os requisitos em rascunho do desfecho e marca o commit com a tag `aceite/ENT-0001`. A entrevista passa a `aceita`.
@@ -230,11 +230,13 @@ Para incluir outra transcrição depois da análise, carregue o arquivo antes de
 
 Para mudar uma resposta já registrada, mesmo depois do aceite, entre com o papel `area` e abra a aba **Árvore de decisão** da entrevista. Selecione a pergunta e clique em **Alterar esta resposta**. Escreva a nova resposta e o motivo e clique em **Avaliar impacto**. Quando a tarefa termina, clique em **Ver o resultado** para ver a prévia: as perguntas que reabrem, as que mantêm a resposta, as que ficam suspensas, as novas e os requisitos que perdem a aprovação. Nada é gravado até você clicar em **Confirmar alteração**. A alteração volta a entrevista a `em_questionamento` e devolve a rascunho os requisitos aprovados que citam a decisão substituída. A entrevista passa de novo pela confirmação e pelo aceite.
 
-Para mudar ou completar o que foi aceito, abra um novo ciclo. Na tela da entrevista aceita, abra **Abrir novo ciclo**, escreva o que mudou ou faltou e clique em **Começar o ciclo**. O ciclo é uma entrevista por chat ligada à aceita, com o mesmo título, área, produto e segmento. Se uma decisão do ciclo alterar um requisito aprovado de outra entrevista, o requisito volta a rascunho, e a outra entrevista espera um aceite novo.
+Para mudar ou completar o que foi aceito, abra um novo ciclo. Na tela da entrevista aceita, abra **Abrir novo ciclo**, escreva o que mudou ou faltou e clique em **Começar o ciclo**. O ciclo é uma entrevista por chat ligada à aceita. Ele parte do título, da área, do produto e do segmento da aceita, e o enquadramento confirmado pode mudar esses campos. Se uma decisão do ciclo alterar um requisito aprovado de outra entrevista, o requisito volta a rascunho, e a outra entrevista volta a `entendimento_confirmado`. O aceite dela fica bloqueado com "O desfecho mudou depois que a área o confirmou." O aprovador devolve a entrevista. A área responde à devolução e confirma de novo. O aceite seguinte grava uma tag nova, como `aceite/ENT-0001-2`.
+
+Se a conversa do ciclo for descartada ou expirar, o ciclo volta a `criada`. A área começa outra conversa ou carrega uma transcrição na tela do ciclo. O ciclo continua sendo o ciclo seguinte da aceita, e por isso a aceita não abre outro.
 
 Para devolver uma entrevista à área, o aprovador escreve o motivo em **Devolver à área**, na tela de aceite, e clica em **Devolver à área**. O motivo vira uma pergunta nova numa rodada nova, e a entrevista volta a `em_questionamento`.
 
-Enquanto uma tarefa roda num projeto, o Estúdio recusa outra tarefa e as outras gravações no mesmo projeto. A mensagem diz qual tarefa está rodando, quem a iniciou e a que horas. O rascunho das respostas espera a tarefa terminar e tenta de novo sozinho. Na página da tarefa, quem a iniciou e o `admin` podem clicar em **Cancelar**. O cancelamento vale na próxima etapa, e nada é gravado no repositório.
+Enquanto uma tarefa roda num projeto, o Estúdio recusa outra tarefa e as outras gravações no mesmo projeto. A mensagem diz qual tarefa está rodando, quem a iniciou e a que horas. O rascunho das respostas espera a tarefa terminar e tenta de novo sozinho. A conversa por chat é a exceção: as falas, **Pedir um diagrama do que foi dito** e **Pedir a resposta de novo** seguem durante a tarefa. Na página da tarefa, quem a iniciou e o `admin` podem clicar em **Cancelar**. O cancelamento vale na próxima etapa, e nada é gravado no repositório. A publicação, o envio ao repositório remoto e o teste de conexão do LLM não têm **Cancelar**.
 
 As outras telas do projeto ficam no menu lateral:
 
@@ -259,7 +261,7 @@ A pasta de dados é `data/` por padrão. A variável `ESTUDIO_DADOS` muda esse c
 | `data/workspaces/<projeto>/` | Um repositório Git por projeto, com os artefatos da tabela abaixo. | Sim, no repositório do projeto. |
 | `data/raw/<projeto>/<ENT>/<TRN>.<extensão>` | O arquivo original de cada transcrição, com os dados pessoais. | Não. |
 | `data/tarefas/<id>.json` | O estado de cada tarefa em segundo plano: etapas, resultado ou falha. Ao subir, o Estúdio marca como falha a tarefa que um reinício interrompeu. | Não. |
-| `data/conversas/<projeto>/<ENT>.jsonl` | Os turnos de uma conversa por chat, já redigidos, até a análise. O sha256 de cada turno fica no log de auditoria do projeto. A expiração e o descarte apagam o arquivo. | Não. |
+| `data/conversas/<projeto>/<ENT>.jsonl` | Os turnos de uma conversa por chat, já redigidos. O sha256 de cada turno fica no log de auditoria do projeto. O arquivo continua depois da análise, e a tela da conversa o lê. A expiração, o descarte e a abertura de outra conversa sobre um arquivo órfão apagam o arquivo. | Não. |
 | `data/rascunhos/<projeto>/<PRG>.json` | O rascunho salvo na saída da página que passou do limite de um commit forçado por pessoa e pergunta a cada 5 s. O texto já vem redigido. O próximo commit de rascunho o leva para a pergunta e apaga o arquivo. | Não. |
 | `data/config/conexoes.json` | A configuração salva pela tela **Configurações**: LLM, conexões, destinos de publicação, repositório Git, permissões, preços e câmbio. Os segredos ficam cifrados. No modo dev, sem `ESTUDIO_CHAVE_CONFIG`, a chave da cifra fica em `data/config/.chave`, na mesma pasta. Quem lê a pasta decifra os segredos. | Não. |
 | `data/auditoria/app.jsonl` | A auditoria global: entrada, saída, login recusado, mudança de configuração e teste de conexão. | Não. |
@@ -339,9 +341,9 @@ uv run pytest -m visual
 O comando roda 95 testes, em cerca de 4 minutos:
 
 - Os 86 casos da bateria de diagramas, 5 controles do detector e um teste de cobertura, em `tests/visual/`.
-- Três testes de tela, em `tests/web/test_telas_navegador.py`. Eles abrem 28 telas principais em 1440 e 390 px, e a tela **Entrar** em 390 px. Cada tela precisa passar sem violação grave ou crítica do axe-core, sem rolagem horizontal e sem erro de console.
+- Três testes de tela, em `tests/web/test_telas_navegador.py`. Eles abrem as 29 telas da lista `TELAS` em 1440 e 390 px, e a tela **Entrar** em 390 px. Cada tela precisa passar sem violação grave ou crítica do axe-core, sem rolagem horizontal e sem erro de console.
 
-Para recontar os testes, rode `uv run pytest -m visual --collect-only -q`.
+Para recontar os testes, rode `uv run pytest -m visual --collect-only -q`. Para recontar as telas, rode `uv run python -c "import sys; sys.path[:0] = ['tests']; from web.test_telas_navegador import TELAS; print(len(TELAS))"`.
 
 O axe-core 4.14.0 fica em `tests/web/vendor/axe-core/`, só para os testes. A bancada injeta o script na página pelo Playwright, e a aplicação nunca o serve.
 
@@ -389,6 +391,8 @@ uv run python scripts/capturar_manual.py
 ```
 
 O script sobe o Estúdio com o cenário de `tests/web/telas.py` e percorre no Edge o tutorial e os guias do manual, na ordem do manual. Ele apaga os PNG numerados de `docs/manual/img/`, grava as imagens novas e reescreve `docs/manual/img/INDICE.md`, com a rota, a pessoa e a seção do manual de cada imagem. `--saida` troca a pasta. O desktop sai em 3840x2160 pixels, e o celular em 1170x2532. Os PNG ficam no Git LFS.
+
+O log da captura traz três avisos esperados. O primeiro diz que a chave de sessão é aleatória, porque falta `ESTUDIO_SECRET_KEY`. O segundo diz que a chave da configuração foi gerada só para desenvolvimento. O terceiro é um `git push falhou (rede)` para `http://127.0.0.1:9/cartoes-pf.git/`, porque a imagem 59 mostra um envio ao remoto que falhou.
 
 ## Variáveis de ambiente
 
