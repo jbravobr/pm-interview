@@ -259,8 +259,10 @@ ESTUDIO_ENTRA_TENANT_ID=<directory-tenant-id>
 ESTUDIO_ENTRA_CLIENT_ID=<application-client-id>
 ESTUDIO_ENTRA_CLIENT_SECRET=<value-do-client-secret>
 ESTUDIO_ENTRA_REDIRECT_URI=http://localhost:8000/auth/callback
-ESTUDIO_ENTRA_PAPEIS=admin=Estudio.Admin
+ESTUDIO_ENTRA_PAPEIS=area=Estudio.Area,aprovador=Estudio.Aprovador,admin=Estudio.Admin
 ```
+
+Mantenha uma regra de `aprovador` e uma de `admin` em `ESTUDIO_ENTRA_PAPEIS`. Sem elas, a tela **Permissões** só salva quando uma linha da tela dá o papel que falta.
 
 1. Registre `http://localhost:8000/auth/callback` no aplicativo, como em [Registrar o aplicativo no Entra ID](#registrar-o-aplicativo-no-entra-id).
 2. Na raiz do repositório, rode `uv run estudio`.
