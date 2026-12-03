@@ -1,108 +1,117 @@
 # Índice das imagens do manual
 
-O `scripts/video/gravar.py` captura estas imagens no mesmo percurso que grava o vídeo `docs/video/estudio-de-requisitos-tour.mp4`. O percurso usa a aplicação real e o Claude Opus.
+O `scripts/capturar_manual.py` captura estas imagens no percurso do manual, na aplicação real com o LLM de demonstração (`fake`). Para gerar de novo, rode na raiz do repositório:
+
+```
+uv run python scripts/capturar_manual.py
+```
+
+O script apaga os PNG numerados desta pasta, captura tudo de novo e reescreve este índice. Ele precisa do Microsoft Edge instalado, para o Playwright.
 
 As imagens seguem estas convenções:
 
 - Desktop: 3840x2160 pixels. O viewport é de 1920x1080, com escala 2.
 - Celular: 1170x2532 pixels. O viewport é de 390x844, com escala 3. O nome termina em `-celular`.
 - Tema escuro: o nome termina em `-escuro`.
-- Cursor: nunca aparece.
 - Notificações passageiras: ficam fora, salvo nas imagens que as mostram de propósito.
+- Textos, perguntas e números vêm do LLM de demonstração. Com um modelo real, eles mudam.
 - Armazenamento: os PNG ficam no Git LFS. Se um PNG abrir como texto, rode `git lfs pull`.
 
-| Arquivo | O que mostra | Tela ou rota | Papel logado | Passo do fluxo |
+São 94 imagens.
+
+| Arquivo | O que mostra | Rota | Pessoa (papel) | Seção do manual |
 | --- | --- | --- | --- | --- |
-| [`01-entrar.png`](01-entrar.png) | Tela Entrar do modo de desenvolvimento, com os quatro usuários e os papéis. | `/entrar` | sem login | Abertura |
-| [`02-painel.png`](02-painel.png) | Painel com os indicadores, as entrevistas por etapa e os requisitos por situação. | `/projetos` | admin | Painel |
-| [`03-painel-projetos.png`](03-painel-projetos.png) | Cartões dos projetos no painel, com entrevistas, requisitos e custo do mês. | `/projetos` | admin | Painel |
-| [`04-config-llm.png`](04-config-llm.png) | Configurações, aba Modelo de linguagem: o provedor em uso e de onde vem cada valor. | `/configuracoes/llm` | admin | Configurações: modelo de linguagem |
-| [`05-config-llm-teste.png`](05-config-llm-teste.png) | Teste de conexão do provedor em uso: latência, tokens e custo da chamada. | `/configuracoes/llm` | admin | Configurações: modelo de linguagem |
-| [`06-config-fontes.png`](06-config-fontes.png) | Aba Fontes e publicação: fontes de fatos, o Estúdio e os destinos da publicação. | `/configuracoes/conexoes` | admin | Configurações: fontes e publicação |
-| [`07-config-fontes-teste.png`](07-config-fontes-teste.png) | Teste de conexão da fonte de demonstração, com o resultado no cartão. | `/configuracoes/conexoes` | admin | Configurações: fontes e publicação |
-| [`08-config-publicacao.png`](08-config-publicacao.png) | Destino da publicação: rastreador e wiki escolhidos entre os conectores habilitados. | `/configuracoes/conexoes` | admin | Configurações: fontes e publicação |
-| [`09-config-precos.png`](09-config-precos.png) | Tabela de preços por milhão de tokens de cada modelo. | `/configuracoes/custos` | admin | Configurações: preços e câmbio |
-| [`10-config-cambio.png`](10-config-cambio.png) | Câmbio USD para BRL salvo: a partir dele, os custos aparecem também em reais. | `/configuracoes/custos#cambio` | admin | Configurações: preços e câmbio |
-| [`11-auditoria-global.png`](11-auditoria-global.png) | Auditoria global: entradas, saídas, mudanças de configuração e testes de conexão. | `/configuracoes/auditoria` | admin | Configurações: preços e câmbio |
-| [`12-novo-projeto.png`](12-novo-projeto.png) | Formulário Novo projeto preenchido: nome, segmento, descrição e produtos. | `/projetos#novo-projeto` | ana (analista) | Criar projeto |
-| [`13-projeto-criado.png`](13-projeto-criado.png) | Visão geral do projeto recém-criado, com o id do repositório no cabeçalho. | `/projetos/capital-de-giro-pj` | ana (analista) | Criar projeto |
-| [`14-nova-entrevista.png`](14-nova-entrevista.png) | Formulário Nova entrevista com três entrevistados estruturados. | `/projetos/capital-de-giro-pj` | ana (analista) | Criar entrevista |
-| [`15-entrevista-criada.png`](15-entrevista-criada.png) | Entrevista criada: próximos passos, entrevistados e a área de carregar transcrições. | `/projetos/capital-de-giro-pj/entrevistas/ENT-0001` | ana (analista) | Criar entrevista |
-| [`16-upload-escolhidos.png`](16-upload-escolhidos.png) | Área de envio com os dois arquivos soltos, conferidos antes do envio. | `/projetos/capital-de-giro-pj/entrevistas/ENT-0001` | ana (analista) | Carregar transcrições |
-| [`17-transcricoes-carregadas.png`](17-transcricoes-carregadas.png) | Entrevista com as transcrições carregadas e o total de dados pessoais removidos. | `/projetos/capital-de-giro-pj/entrevistas/ENT-0001#transcricoes` | ana (analista) | Carregar transcrições |
-| [`18-transcricao-redigida.png`](18-transcricao-redigida.png) | Transcrição redigida: CPF, CNPJ, telefone, e-mail e conta viraram marcadores. | `/projetos/capital-de-giro-pj/entrevistas/ENT-0001#transcricoes` | ana (analista) | Carregar transcrições |
-| [`19-analisar.png`](19-analisar.png) | Passo Analisar transcrições, com o aviso de custo do provedor em uso. | `/projetos/capital-de-giro-pj/entrevistas/ENT-0001#transcricoes` | ana (analista) | Análise em segundo plano |
-| [`20-analise-andamento.png`](20-analise-andamento.png) | Tarefa de análise em segundo plano: barra de progresso e uma etapa por tarefa do modelo. | `/tarefas/c63eaad069401f711063ddd46b0fed49` | ana (analista) | Análise em segundo plano |
-| [`21-analise-concluida.png`](21-analise-concluida.png) | Análise concluída: resultado, etapas feitas e a notificação de término. | `/tarefas/c63eaad069401f711063ddd46b0fed49` | ana (analista) | Análise em segundo plano |
-| [`22-relatorio.png`](22-relatorio.png) | Relatório da análise: requisitos, diagramas, perguntas, descartes e falhas do modelo. | `/projetos/capital-de-giro-pj/entrevistas/ENT-0001#relatorio` | ana (analista) | Relatório da análise |
-| [`23-relatorio-completo.png`](23-relatorio-completo.png) | Relatório completo, como está no repositório, com os descartes e o motivo. | `/projetos/capital-de-giro-pj/entrevistas/ENT-0001#relatorio` | ana (analista) | Relatório da análise |
-| [`24-iniciar-questionamento.png`](24-iniciar-questionamento.png) | Tarefa Iniciar questionamento: busca dos fatos nas fontes antes da rodada 1. | `/tarefas/48476c9d5a7cf360563a599585f4673a` | ana (analista) | Relatório da análise |
-| [`25-requisitos.png`](25-requisitos.png) | Lista de requisitos com a situação de todos e os filtros. | `/projetos/capital-de-giro-pj/requisitos` | ana (analista) | Requisitos |
-| [`26-requisitos-filtro.png`](26-requisitos-filtro.png) | Requisitos filtrados por tipo funcional. | `/projetos/capital-de-giro-pj/requisitos?tipo=funcional&status=&segmento=&produto=` | ana (analista) | Requisitos |
-| [`27-requisito.png`](27-requisito.png) | Detalhe do requisito: descrição, dados, situação e ações do papel logado. | `/projetos/capital-de-giro-pj/requisitos/RF-0002` | ana (analista) | Requisitos |
-| [`28-requisito-gherkin.png`](28-requisito-gherkin.png) | Critérios de aceite em Gherkin: dado, quando, então. | `/projetos/capital-de-giro-pj/requisitos/RF-0002` | ana (analista) | Requisitos |
-| [`29-fonte-no-trecho.png`](29-fonte-no-trecho.png) | O link da fonte abre a transcrição no trecho citado, destacado. | `/projetos/capital-de-giro-pj/entrevistas/ENT-0001#TRN-0001-19` | ana (analista) | Requisitos |
-| [`30-requisito-conflitos.png`](30-requisito-conflitos.png) | Decisões ligadas e possíveis conflitos do requisito. | `/projetos/capital-de-giro-pj/requisitos/RF-0002` | ana (analista) | Requisitos |
-| [`31-nao-funcionais.png`](31-nao-funcionais.png) | Requisitos não funcionais agrupados por categoria, com e sem métrica. | `/projetos/capital-de-giro-pj/requisitos/nao-funcionais` | ana (analista) | Requisitos não funcionais |
-| [`32-diagramas.png`](32-diagramas.png) | Diagramas do projeto por tipo: processo, sequência, workflow e jornada. | `/projetos/capital-de-giro-pj/diagramas` | ana (analista) | Diagramas |
-| [`33-diagrama-bpmn.png`](33-diagrama-bpmn.png) | Processo em BPMN no visor, com zoom e a explicação numerada. | `/projetos/capital-de-giro-pj/diagramas/PRC-0001` | ana (analista) | Diagramas |
-| [`34-diagrama-explicacao.png`](34-diagrama-explicacao.png) | Explicação numerada do diagrama, com a mesma numeração do desenho. | `/projetos/capital-de-giro-pj/diagramas/PRC-0001` | ana (analista) | Diagramas |
-| [`35-diagrama-sequencia.png`](35-diagrama-sequencia.png) | Diagrama de sequência desenhado no navegador. | `/projetos/capital-de-giro-pj/diagramas/SEQ-0002` | ana (analista) | Diagramas |
-| [`36-sequencia-partes.png`](36-sequencia-partes.png) | Menu Baixar fonte de uma sequência longa: arquivo completo, cada parte ou o zip. | `/projetos/capital-de-giro-pj/diagramas/SEQ-0002` | ana (analista) | Diagramas |
-| [`37-diagrama-workflow.png`](37-diagrama-workflow.png) | Workflow de estados do processo. | `/projetos/capital-de-giro-pj/diagramas/WFL-0001` | ana (analista) | Diagramas |
-| [`38-diagrama-jornada.png`](38-diagrama-jornada.png) | Jornada do cliente. | `/projetos/capital-de-giro-pj/diagramas/JOR-0001` | ana (analista) | Diagramas |
-| [`39-questionamento.png`](39-questionamento.png) | Questionamento: andamento das perguntas e a rodada atual. | `/projetos/capital-de-giro-pj/entrevistas/ENT-0001/questionamento` | bruno (área de negócio) | Questionamento por rodadas |
-| [`40-pergunta.png`](40-pergunta.png) | Uma pergunta da rodada: contexto, itens afetados, recomendação e opções de resposta. | `/projetos/capital-de-giro-pj/entrevistas/ENT-0001/questionamento` | bruno (área de negócio) | Questionamento por rodadas |
-| [`41-rascunho-salvo.png`](41-rascunho-salvo.png) | Resposta em texto livre salva como rascunho, sem registrar. | `/projetos/capital-de-giro-pj/entrevistas/ENT-0001/questionamento` | bruno (área de negócio) | Rascunho e retomada |
-| [`42-continuar.png`](42-continuar.png) | Painel: Continuar de onde parou, com o último rascunho da pessoa logada. | `/projetos` | bruno (área de negócio) | Rascunho e retomada |
-| [`43-rascunho-retomado.png`](43-rascunho-retomado.png) | De volta ao questionamento: as escolhas e o texto do rascunho voltaram. | `/projetos/capital-de-giro-pj/entrevistas/ENT-0001/questionamento#PRG-0004` | bruno (área de negócio) | Rascunho e retomada |
-| [`44-fatos.png`](44-fatos.png) | Seção Fatos resolvidos pelas fontes vazia: nenhuma fonte respondeu às perguntas de fato. | `/projetos/capital-de-giro-pj/entrevistas/ENT-0001/questionamento#PRG-0004` | bruno (área de negócio) | Fatos das fontes e exportação |
-| [`45-registrar.png`](45-registrar.png) | Envio das respostas, com o aviso de quanto a entrevista custou até agora. | `/projetos/capital-de-giro-pj/entrevistas/ENT-0001/questionamento#PRG-0004` | bruno (área de negócio) | Registrar respostas |
-| [`46-rodada-andamento.png`](46-rodada-andamento.png) | Tarefa Registrar respostas: cada resposta vira decisão e nova versão dos itens. | `/tarefas/f8b31fce4f2ce6091e375511b03f5815` | bruno (área de negócio) | Registrar respostas |
-| [`47-tarefa-no-topo.png`](47-tarefa-no-topo.png) | Selo no topo: a tarefa em andamento acompanha a pessoa em outras telas. | `/projetos` | bruno (área de negócio) | Registrar respostas |
-| [`48-notificacao.png`](48-notificacao.png) | Notificação de término da tarefa, com o link para o resultado. | `/projetos` | bruno (área de negócio) | Registrar respostas |
-| [`49-arvore.png`](49-arvore.png) | Árvore de decisão: cada pergunta abaixo da pergunta de que depende, por rodada. | `/projetos/capital-de-giro-pj/entrevistas/ENT-0001/arvore` | bruno (área de negócio) | Árvore de decisão |
-| [`50-arvore-no.png`](50-arvore-no.png) | Nó selecionado: resposta vigente, histórico, decisões e itens afetados. | `/projetos/capital-de-giro-pj/entrevistas/ENT-0001/arvore?no=PRG-0002#painel` | bruno (área de negócio) | Árvore de decisão |
-| [`51-alterar.png`](51-alterar.png) | Alterar uma resposta: nova resposta e motivo, antes de avaliar o impacto. | `/projetos/capital-de-giro-pj/entrevistas/ENT-0001/perguntas/PRG-0002/alterar` | bruno (área de negócio) | Alterar uma resposta |
-| [`52-alterar-previa.png`](52-alterar-previa.png) | Prévia do impacto avaliada pelo modelo: reabertas, mantidas, suspensas e requisitos. | `/projetos/capital-de-giro-pj/entrevistas/ENT-0001/perguntas/PRG-0002/alterar?avaliacao=lEuA9YWe0pfHetLpH6xFrNxWftkTtqvL` | bruno (área de negócio) | Alterar uma resposta |
-| [`53-alterar-confirmar.png`](53-alterar-confirmar.png) | Diálogo de confirmação da alteração, com o que muda. | `/projetos/capital-de-giro-pj/entrevistas/ENT-0001/perguntas/PRG-0002/alterar?avaliacao=lEuA9YWe0pfHetLpH6xFrNxWftkTtqvL` | bruno (área de negócio) | Alterar uma resposta |
-| [`54-pergunta-reaberta.png`](54-pergunta-reaberta.png) | Pergunta reaberta pela alteração, com a resposta anterior e o motivo. | `/projetos/capital-de-giro-pj/entrevistas/ENT-0001/questionamento` | bruno (área de negócio) | Rodadas anteriores |
-| [`55-rodadas-anteriores.png`](55-rodadas-anteriores.png) | Rodadas anteriores: cada rodada fechada com a resposta vigente e o autor. | `/projetos/capital-de-giro-pj/entrevistas/ENT-0001/questionamento?aba=anteriores` | bruno (área de negócio) | Rodadas anteriores |
-| [`56-decisoes.png`](56-decisoes.png) | Lista de decisões do projeto, com as substituídas marcadas. | `/projetos/capital-de-giro-pj#glossario` | bruno (área de negócio) | Glossário e decisões |
-| [`57-decisao.png`](57-decisao.png) | Uma decisão no formato ADR: contexto, decisão, consequências e itens afetados. | `/projetos/capital-de-giro-pj/decisoes/DEC-0009` | bruno (área de negócio) | Glossário e decisões |
-| [`58-glossario.png`](58-glossario.png) | Glossário do projeto: termos preferidos, definições e sinônimos a evitar. | `/projetos/capital-de-giro-pj#glossario` | bruno (área de negócio) | Glossário e decisões |
-| [`59-requisito-versoes.png`](59-requisito-versoes.png) | Requisito com as decisões ligadas e a diferença entre duas versões. | `/projetos/capital-de-giro-pj/requisitos/RF-0002` | bruno (área de negócio) | Glossário e decisões |
-| [`60-portao.png`](60-portao.png) | Portão de confirmação liberado: fronteira vazia, sem pergunta aberta nem suspensa. | `/projetos/capital-de-giro-pj/entrevistas/ENT-0001/questionamento` | bruno (área de negócio) | Confirmar entendimento |
-| [`61-entendimento-confirmado.png`](61-entendimento-confirmado.png) | Entrevista com o entendimento confirmado: segue para aprovação. | `/projetos/capital-de-giro-pj/entrevistas/ENT-0001` | bruno (área de negócio) | Confirmar entendimento |
-| [`62-requisito-em-revisao.png`](62-requisito-em-revisao.png) | Requisito enviado para revisão pela analista. | `/projetos/capital-de-giro-pj/requisitos/RF-0001` | ana (analista) | Aprovação por papéis |
-| [`63-requisito-validado.png`](63-requisito-validado.png) | Requisito validado pela área de negócio. | `/projetos/capital-de-giro-pj/requisitos/RF-0001` | bruno (área de negócio) | Aprovação por papéis |
-| [`64-requisito-aprovado.png`](64-requisito-aprovado.png) | Requisito aprovado pela aprovadora. | `/projetos/capital-de-giro-pj/requisitos/RF-0001` | carla (aprovadora) | Aprovação por papéis |
-| [`65-publicacao.png`](65-publicacao.png) | Aba Publicação: destinos, requisitos aprovados e os que ainda estão em aprovação. | `/projetos/capital-de-giro-pj/entrevistas/ENT-0001/publicar` | carla (aprovadora) | Publicação |
-| [`66-publicar-confirmar.png`](66-publicar-confirmar.png) | Confirmação da publicação: o envio não pode ser cancelado depois de começar. | `/projetos/capital-de-giro-pj/entrevistas/ENT-0001/publicar` | carla (aprovadora) | Publicação |
-| [`67-publicados.png`](67-publicados.png) | Requisitos publicados, com os links do rastreador e da wiki. | `/projetos/capital-de-giro-pj/entrevistas/ENT-0001/publicar` | carla (aprovadora) | Publicação |
-| [`68-requisito-publicado.png`](68-requisito-publicado.png) | Requisito publicado com os links guardados em Publicações. | `/projetos/capital-de-giro-pj/requisitos/RF-0001` | carla (aprovadora) | Publicação |
-| [`69-auditoria.png`](69-auditoria.png) | Auditoria do projeto: selo de integridade da cadeia, indicadores e linha do tempo. | `/projetos/capital-de-giro-pj/auditoria` | carla (aprovadora) | Auditoria |
-| [`70-auditoria-filtro.png`](70-auditoria-filtro.png) | Auditoria filtrada por pessoa, com a linha do tempo dos eventos. | `/projetos/capital-de-giro-pj/auditoria?usuario=bruno&acao=&entrevista=&desde=&ate=` | carla (aprovadora) | Auditoria |
-| [`71-perguntas-e-respostas.png`](71-perguntas-e-respostas.png) | Aba Perguntas e respostas: cada resposta como a auditoria guardou. | `/projetos/capital-de-giro-pj/entrevistas/ENT-0001/respostas` | carla (aprovadora) | Auditoria |
-| [`72-custo-entrevista.png`](72-custo-entrevista.png) | Custo da entrevista: total informado pelo provedor, por tarefa e por modelo. | `/projetos/capital-de-giro-pj/entrevistas/ENT-0001/custo` | carla (aprovadora) | Custo |
-| [`73-custo-tarefas.png`](73-custo-tarefas.png) | Custo da entrevista por tarefa e por modelo, em dólar e em reais. | `/projetos/capital-de-giro-pj/entrevistas/ENT-0001/custo` | carla (aprovadora) | Custo |
-| [`74-custo-projeto.png`](74-custo-projeto.png) | Custo do projeto: a soma de todas as entrevistas. | `/projetos/capital-de-giro-pj/custo` | carla (aprovadora) | Custo |
-| [`75-historico.png`](75-historico.png) | Histórico Git do projeto: commits por dia, com autor e operação. | `/projetos/capital-de-giro-pj/historico` | carla (aprovadora) | Histórico Git |
-| [`76-commit.png`](76-commit.png) | Um commit: arquivos criados, alterados e removidos. | `/projetos/capital-de-giro-pj/historico/377d9d9f7982940a5a11ae6ebe78ddeac658a5c2` | carla (aprovadora) | Histórico Git |
-| [`77-diff.png`](77-diff.png) | Diferença linha a linha de um arquivo entre duas versões. | `/projetos/capital-de-giro-pj/arquivo?caminho=AGENTS.md&rev=377d9d9f7982940a5a11ae6ebe78ddeac658a5c2&diff=true` | carla (aprovadora) | Histórico Git |
-| [`78-agents-md.png`](78-agents-md.png) | AGENTS.md do workspace: estrutura, convenções e índice para agentes. | `/projetos/capital-de-giro-pj/arquivo?caminho=AGENTS.md` | carla (aprovadora) | AGENTS.md e agentes |
-| [`79-claude-md.png`](79-claude-md.png) | CLAUDE.md: uma linha, @AGENTS.md, que o Claude Code importa. | `/projetos/capital-de-giro-pj/arquivo?caminho=CLAUDE.md` | carla (aprovadora) | AGENTS.md e agentes |
-| [`80-projeto-escuro.png`](80-projeto-escuro.png) | Visão geral do projeto no tema escuro. | `/projetos/capital-de-giro-pj` | carla (aprovadora) | Tema escuro |
-| [`81-requisitos-escuro.png`](81-requisitos-escuro.png) | Requisitos no tema escuro. | `/projetos/capital-de-giro-pj/requisitos` | carla (aprovadora) | Tema escuro |
-| [`82-diagrama-escuro.png`](82-diagrama-escuro.png) | Diagrama BPMN no tema escuro. | `/projetos/capital-de-giro-pj/diagramas/PRC-0001` | carla (aprovadora) | Tema escuro |
-| [`83-arvore-escuro.png`](83-arvore-escuro.png) | Árvore de decisão no tema escuro. | `/projetos/capital-de-giro-pj/entrevistas/ENT-0001/arvore?no=PRG-0002#painel` | carla (aprovadora) | Tema escuro |
-| [`84-painel-escuro.png`](84-painel-escuro.png) | Painel no tema escuro. | `/projetos` | carla (aprovadora) | Tema escuro |
-| [`85-painel-celular.png`](85-painel-celular.png) | Painel no celular, a 390 px. | `/projetos` | ana (analista) | Celular |
-| [`86-gaveta-celular.png`](86-gaveta-celular.png) | Gaveta de navegação aberta no celular. | `/projetos/capital-de-giro-pj` | ana (analista) | Celular |
-| [`87-requisitos-celular.png`](87-requisitos-celular.png) | Requisitos no celular: a tabela vira cartões. | `/projetos/capital-de-giro-pj/requisitos` | ana (analista) | Celular |
-| [`88-questionamento-celular.png`](88-questionamento-celular.png) | Rodadas anteriores do questionamento no celular. | `/projetos/capital-de-giro-pj/entrevistas/ENT-0001/questionamento?aba=anteriores` | ana (analista) | Celular |
-| [`89-arvore-celular.png`](89-arvore-celular.png) | Árvore de decisão no celular. | `/projetos/capital-de-giro-pj/entrevistas/ENT-0001/arvore?no=PRG-0002#painel` | ana (analista) | Celular |
-| [`90-painel-celular-escuro.png`](90-painel-celular-escuro.png) | Painel no celular, no tema escuro. | `/projetos` | ana (analista) | Celular |
-| [`91-painel-final.png`](91-painel-final.png) | Painel ao fim do percurso: o custo do mês em dólar e em reais. | `/projetos` | carla (aprovadora) | Encerramento |
-| [`92-fatos-resolvidos.png`](92-fatos-resolvidos.png) | Fatos resolvidos pelas fontes, com a evidência, no projeto de exemplo. | `/projetos/investimentos-pf/entrevistas/ENT-0001/questionamento` | ana (analista) | Fatos das fontes e exportação (projeto Investimentos PF, preparado com o LLM de demonstração) |
-| [`93-evidencia.png`](93-evidencia.png) | Evidência de um fato: o documento da fonte que respondeu à pergunta. | `/projetos/investimentos-pf/evidencias?url=memoria%3A%2F%2Fconfluence%2FCRED%2Fpolitica-credito-pj` | ana (analista) | Fatos das fontes e exportação (projeto Investimentos PF, preparado com o LLM de demonstração) |
+| [`01-entrar.png`](01-entrar.png) | Tela Entrar com os quatro usuários de desenvolvimento e o papel de cada um. | `/entrar` | sem login | Tutorial, passo 1 |
+| [`02-painel.png`](02-painel.png) | Painel com os indicadores de todos os projetos, as entrevistas por etapa e o custo do mês. | `/projetos` | ana (área) | Tutorial, passo 1 |
+| [`03-novo-projeto.png`](03-novo-projeto.png) | Formulário Novo projeto preenchido. | `/projetos` | ana (área) | Tutorial, passo 2 |
+| [`04-projeto-criado.png`](04-projeto-criado.png) | Visão geral do projeto recém-criado, com os botões Entrevistar por chat e Nova entrevista. | `/projetos/capital-de-giro-pj` | ana (área) | Tutorial, passo 2 |
+| [`05-nova-entrevista.png`](05-nova-entrevista.png) | Formulário Nova entrevista com três entrevistados. | `/projetos/capital-de-giro-pj` | ana (área) | Tutorial, passo 3 |
+| [`06-entrevista-criada.png`](06-entrevista-criada.png) | Entrevista ENT-0001 criada, com o ciclo da entrevista e os próximos passos. | `/projetos/capital-de-giro-pj/entrevistas/ENT-0001` | ana (área) | Tutorial, passo 3 |
+| [`07-upload-escolhido.png`](07-upload-escolhido.png) | Área de envio com o arquivo escolhido, antes do envio. | `/projetos/capital-de-giro-pj/entrevistas/ENT-0001` | ana (área) | Tutorial, passo 4 |
+| [`08-transcricao-carregada.png`](08-transcricao-carregada.png) | Entrevista com a transcrição carregada e o passo Analisar transcrições. | `/projetos/capital-de-giro-pj/entrevistas/ENT-0001#transcricoes` | ana (área) | Tutorial, passo 4 |
+| [`09-transcricao-redigida.png`](09-transcricao-redigida.png) | Transcrição redigida, com os trechos numerados e os dados pessoais trocados por marcadores. | `/projetos/capital-de-giro-pj/entrevistas/ENT-0001#transcricoes` | ana (área) | Tutorial, passo 4 |
+| [`10-analise-andamento.png`](10-analise-andamento.png) | Página da tarefa de análise, com a barra de progresso e as etapas. | `/tarefas/a1b0aa2521da002e2e4becb0046b0e38` | ana (área) | Tutorial, passo 5 |
+| [`11-analise-concluida.png`](11-analise-concluida.png) | Análise concluída, com o resumo e o botão Ver o resultado. | `/tarefas/a1b0aa2521da002e2e4becb0046b0e38` | ana (área) | Tutorial, passo 5 |
+| [`12-relatorio.png`](12-relatorio.png) | Relatório da análise com os indicadores de requisitos, diagramas, perguntas, descartes e falhas. | `/projetos/capital-de-giro-pj/entrevistas/ENT-0001#relatorio` | ana (área) | Tutorial, passo 5 |
+| [`13-requisitos.png`](13-requisitos.png) | Lista de requisitos do projeto, todos em Rascunho depois da análise. | `/projetos/capital-de-giro-pj/requisitos` | ana (área) | Tutorial, passo 6 |
+| [`14-requisito.png`](14-requisito.png) | Tela do requisito RF-0001 em Rascunho, com a descrição, os dados e as ações. | `/projetos/capital-de-giro-pj/requisitos/RF-0001` | ana (área) | Tutorial, passo 6 |
+| [`15-fonte-no-trecho.png`](15-fonte-no-trecho.png) | Transcrição aberta no trecho citado pelo requisito, com o trecho destacado. | `/projetos/capital-de-giro-pj/entrevistas/ENT-0001#TRN-0001-10` | ana (área) | Tutorial, passo 6 |
+| [`16-iniciar-questionamento.png`](16-iniciar-questionamento.png) | Tarefa Iniciar questionamento concluída, com a rodada 1 aberta. | `/tarefas/8ddc7bc18bfc1acdf8267e79f6249ca1` | ana (área) | Tutorial, passo 7 |
+| [`17-fatos-resolvidos.png`](17-fatos-resolvidos.png) | Fatos resolvidos pelas fontes, com a resposta e a evidência de cada um. | `/projetos/capital-de-giro-pj/entrevistas/ENT-0001/questionamento` | ana (área) | Tutorial, passo 7 |
+| [`18-evidencia.png`](18-evidencia.png) | Documento da fonte de demonstração que respondeu à pergunta de fato. | `/projetos/capital-de-giro-pj/evidencias?url=memoria%3A%2F%2Fjira%2Fbrowse%2FCRED-101` | ana (área) | Tutorial, passo 7 |
+| [`19-questionamento.png`](19-questionamento.png) | Aba Questionamento com o andamento das perguntas e a rodada 1. | `/projetos/capital-de-giro-pj/entrevistas/ENT-0001/questionamento` | bruno (área) | Tutorial, passo 8 |
+| [`20-pergunta.png`](20-pergunta.png) | Pergunta com o contexto, os itens afetados, a recomendação e as opções. | `/projetos/capital-de-giro-pj/entrevistas/ENT-0001/questionamento` | bruno (área) | Tutorial, passo 8 |
+| [`21-rascunho-salvo.png`](21-rascunho-salvo.png) | Pergunta com Outra resposta marcada, o texto livre e a nota de rascunho salvo. | `/projetos/capital-de-giro-pj/entrevistas/ENT-0001/questionamento` | bruno (área) | Pausar e retomar o questionário |
+| [`22-continuar.png`](22-continuar.png) | Painel com Continuar de onde parou e o último rascunho da pessoa. | `/projetos` | bruno (área) | Pausar e retomar o questionário |
+| [`23-rascunho-retomado.png`](23-rascunho-retomado.png) | A pergunta do rascunho, com a escolha e o texto recuperados. | `/projetos/capital-de-giro-pj/entrevistas/ENT-0001/questionamento#PRG-0002` | bruno (área) | Pausar e retomar o questionário |
+| [`24-registrar.png`](24-registrar.png) | Barra de envio com o total de perguntas abertas, o custo até agora e Registrar respostas. | `/projetos/capital-de-giro-pj/entrevistas/ENT-0001/questionamento#PRG-0002` | bruno (área) | Tutorial, passo 8 |
+| [`25-rodada-andamento.png`](25-rodada-andamento.png) | Tarefa Registrar respostas em andamento, com as etapas. | `/tarefas/035b100ba3ddc170aae5e125f924234c` | bruno (área) | Tutorial, passo 8 |
+| [`26-rnf-sugerido.png`](26-rnf-sugerido.png) | Pergunta de RNF sugerido pelo modelo, com o selo Sugerido pelo modelo e as opções Adotar e Não adotar. | `/projetos/capital-de-giro-pj/entrevistas/ENT-0001/questionamento` | bruno (área) | Decidir um requisito não funcional sugerido |
+| [`27-portao-bloqueado.png`](27-portao-bloqueado.png) | Fronteira vazia e o Portão de confirmação com os bloqueios que faltam resolver. | `/projetos/capital-de-giro-pj/entrevistas/ENT-0001/questionamento` | bruno (área) | Tutorial, passo 9 |
+| [`28-requisito-conflito.png`](28-requisito-conflito.png) | Requisito com a seção Possíveis conflitos e a ação Rejeitar. | `/projetos/capital-de-giro-pj/requisitos/RF-0002` | bruno (área) | Tutorial, passo 9 |
+| [`29-portao-liberado.png`](29-portao-liberado.png) | Portão de confirmação liberado, com o botão Revisar o desfecho e confirmar. | `/projetos/capital-de-giro-pj/entrevistas/ENT-0001/questionamento` | bruno (área) | Tutorial, passo 9 |
+| [`30-desfecho.png`](30-desfecho.png) | Tela de confirmação com o Desfecho: o que a entrevista decidiu e os requisitos que seguem para o aceite. | `/projetos/capital-de-giro-pj/entrevistas/ENT-0001/confirmar` | bruno (área) | Tutorial, passo 9 |
+| [`31-entendimento-confirmado.png`](31-entendimento-confirmado.png) | Entrevista em Entendimento confirmado, à espera do aceite. | `/projetos/capital-de-giro-pj/entrevistas/ENT-0001` | bruno (área) | Tutorial, passo 9 |
+| [`32-entrevista-para-aceite.png`](32-entrevista-para-aceite.png) | Entrevista vista pela aprovadora, com o passo Aceitar entrevista. | `/projetos/capital-de-giro-pj/entrevistas/ENT-0001` | carla (aprovadora) | Tutorial, passo 10 |
+| [`33-aceitar.png`](33-aceitar.png) | Tela de aceite com o Desfecho, Aceitar e Devolver à área. | `/projetos/capital-de-giro-pj/entrevistas/ENT-0001/aceitar` | carla (aprovadora) | Tutorial, passo 10 |
+| [`34-aceitar-dialogo.png`](34-aceitar-dialogo.png) | Diálogo de confirmação do aceite. | `/projetos/capital-de-giro-pj/entrevistas/ENT-0001/aceitar` | carla (aprovadora) | Tutorial, passo 10 |
+| [`35-aceite-andamento.png`](35-aceite-andamento.png) | Tarefa de aceite em andamento, com as etapas dos diagramas definitivos e a gravação. | `/tarefas/2e829298fe6ac05761394ccb79d4f882` | carla (aprovadora) | Tutorial, passo 10 |
+| [`36-aceite-pronto.png`](36-aceite-pronto.png) | Aceite gravado: Pronto para desenvolvimento, com a tag e o estado do envio ao remoto. | `/projetos/capital-de-giro-pj/entrevistas/ENT-0001/aceitar` | carla (aprovadora) | Tutorial, passo 10 |
+| [`37-entrevista-aceita.png`](37-entrevista-aceita.png) | Entrevista Aceita, com os requisitos aprovados e o passo Publicar (opcional). | `/projetos/capital-de-giro-pj/entrevistas/ENT-0001` | carla (aprovadora) | Tutorial, passo 10 |
+| [`38-requisito-aprovado.png`](38-requisito-aprovado.png) | Requisito RF-0001 Aprovado pelo aceite. | `/projetos/capital-de-giro-pj/requisitos/RF-0001` | carla (aprovadora) | Tutorial, passo 10 |
+| [`39-publicacao.png`](39-publicacao.png) | Aba Publicação com os destinos, os indicadores e o formulário Enviar. | `/projetos/capital-de-giro-pj/entrevistas/ENT-0001/publicar` | carla (aprovadora) | Tutorial, passo 11 |
+| [`40-publicar-dialogo.png`](40-publicar-dialogo.png) | Diálogo Publicar agora, com o aviso de que o envio não pode ser cancelado. | `/projetos/capital-de-giro-pj/entrevistas/ENT-0001/publicar` | carla (aprovadora) | Tutorial, passo 11 |
+| [`41-publicados.png`](41-publicados.png) | Tabela Publicados com os links do rastreador e da wiki de cada requisito. | `/projetos/capital-de-giro-pj/entrevistas/ENT-0001/publicar` | carla (aprovadora) | Tutorial, passo 11 |
+| [`42-requisito-publicado.png`](42-requisito-publicado.png) | Requisito aprovado com os links guardados em Publicações. | `/projetos/capital-de-giro-pj/requisitos/RF-0001` | carla (aprovadora) | Tutorial, passo 11 |
+| [`43-nao-funcionais.png`](43-nao-funcionais.png) | Requisitos não funcionais por categoria, com o RNF adotado da sugestão do modelo. | `/projetos/capital-de-giro-pj/requisitos/nao-funcionais` | ana (área) | Decidir um requisito não funcional sugerido |
+| [`44-nova-conversa.png`](44-nova-conversa.png) | Formulário Entrevistar por chat, com a intenção escrita. | `/projetos/capital-de-giro-pj` | ana (área) | Entrevistar por chat |
+| [`45-conversa-enquadramento.png`](45-conversa-enquadramento.png) | Enquadramento proposto pelo modelo: título, área, produto e segmento para conferir. | `/projetos/capital-de-giro-pj/entrevistas/ENT-0002/conversa#fala` | ana (área) | Entrevistar por chat |
+| [`46-conversa-escrevendo.png`](46-conversa-escrevendo.png) | O entrevistador escreve a primeira pergunta. | `/projetos/capital-de-giro-pj/entrevistas/ENT-0002/conversa#fala` | ana (área) | Entrevistar por chat |
+| [`47-conversa-elicitando.png`](47-conversa-elicitando.png) | Conversa em andamento, com a pergunta do entrevistador e O que já foi levantado. | `/projetos/capital-de-giro-pj/entrevistas/ENT-0002/conversa#fala` | ana (área) | Entrevistar por chat |
+| [`48-conversa-ilustracao.png`](48-conversa-ilustracao.png) | Diagrama da conversa: o fluxo como o entrevistador entendeu até aqui. | `/projetos/capital-de-giro-pj/entrevistas/ENT-0002/conversa#fala` | ana (área) | Entrevistar por chat |
+| [`49-conversa-encerrar.png`](49-conversa-encerrar.png) | O entrevistador propõe encerrar, com o botão Concordo: encerrar e analisar. | `/projetos/capital-de-giro-pj/entrevistas/ENT-0002/conversa#fala` | ana (área) | Entrevistar por chat |
+| [`50-conversa-transcricao.png`](50-conversa-transcricao.png) | Entrevista por chat analisada: a transcrição de formato chat, só com as falas da área. | `/projetos/capital-de-giro-pj/entrevistas/ENT-0002` | ana (área) | Entrevistar por chat |
+| [`51-conversa-encerrada.png`](51-conversa-encerrada.png) | Conversa encerrada, guardada como foi, com o link para a entrevista. | `/projetos/capital-de-giro-pj/entrevistas/ENT-0002/conversa` | ana (área) | Entrevistar por chat |
+| [`52-novo-ciclo.png`](52-novo-ciclo.png) | Formulário Abrir novo ciclo na entrevista aceita. | `/projetos/capital-de-giro-pj/entrevistas/ENT-0001#novo-ciclo` | ana (área) | Abrir um novo ciclo |
+| [`53-ciclo-conversa.png`](53-ciclo-conversa.png) | Conversa do novo ciclo: o entrevistador parte dos requisitos aprovados da cadeia. | `/projetos/capital-de-giro-pj/entrevistas/ENT-0003/conversa#fala` | ana (área) | Abrir um novo ciclo |
+| [`54-ciclo-entrevista.png`](54-ciclo-entrevista.png) | Entrevista do novo ciclo, ligada à entrevista aceita de que partiu. | `/projetos/capital-de-giro-pj/entrevistas/ENT-0003` | ana (área) | Abrir um novo ciclo |
+| [`55-descartar-conversa.png`](55-descartar-conversa.png) | Seção Descartar a conversa, só para a administração, com o motivo. | `/projetos/capital-de-giro-pj/entrevistas/ENT-0003/conversa` | admin (admin) | Descartar uma conversa |
+| [`56-devolver.png`](56-devolver.png) | Seção Devolver à área, com o motivo que vira pergunta para a área. | `/projetos/cartoes-pf/entrevistas/ENT-0002/aceitar` | carla (aprovadora) | Devolver a entrevista à área |
+| [`57-devolucao-pergunta.png`](57-devolucao-pergunta.png) | Rodadas anteriores de uma entrevista devolvida, com a pergunta Devolução da engenharia. | `/projetos/cartoes-pf/entrevistas/ENT-0001/questionamento?aba=anteriores` | carla (aprovadora) | Devolver a entrevista à área |
+| [`58-desfecho-divergente.png`](58-desfecho-divergente.png) | Aceite bloqueado: O que mudou desde a confirmação, com o requisito alterado. | `/projetos/cartoes-pf/entrevistas/ENT-0003/aceitar` | carla (aprovadora) | Quando o aceite bloqueia |
+| [`59-envio-falhou.png`](59-envio-falhou.png) | Pronto para desenvolvimento com o envio ao remoto que falhou, o erro e o botão de reenvio. | `/projetos/cartoes-pf/entrevistas/ENT-0001/aceitar` | carla (aprovadora) | Reenviar o aceite ao repositório remoto |
+| [`60-config-llm.png`](60-config-llm.png) | Aba Modelo de linguagem com o provedor em uso, os provedores e a origem dos valores. | `/configuracoes/llm` | admin (admin) | Configurar o modelo de linguagem |
+| [`61-config-llm-teste.png`](61-config-llm-teste.png) | Resultado do teste de conexão, com a latência, os tokens e o custo. | `/configuracoes/llm` | admin (admin) | Configurar o modelo de linguagem |
+| [`62-config-fontes.png`](62-config-fontes.png) | Aba Fontes e publicação com o fluxo das fontes ao Estúdio e à publicação. | `/configuracoes/conexoes` | admin (admin) | Configurar as fontes de fatos e o destino da publicação |
+| [`63-config-publicacao.png`](63-config-publicacao.png) | Seção Destino da publicação com o rastreador e a wiki. | `/configuracoes/conexoes` | admin (admin) | Configurar as fontes de fatos e o destino da publicação |
+| [`64-config-repositorio.png`](64-config-repositorio.png) | Aba Repositório Git com o provedor, o modelo de URL, a credencial e o envio no aceite. | `/configuracoes/repositorio` | admin (admin) | Configurar o repositório Git |
+| [`65-config-permissoes.png`](65-config-permissoes.png) | Aba Permissões com as concessões da instalação e as salvas na tela. | `/configuracoes/permissoes` | admin (admin) | Dar papéis pela tela de permissões |
+| [`66-custo-entrevista.png`](66-custo-entrevista.png) | Custo da entrevista com o total, os tokens e o número de chamadas. | `/projetos/capital-de-giro-pj/entrevistas/ENT-0001/custo` | ana (área) | Ler o custo do modelo de linguagem |
+| [`67-custo-tarefas.png`](67-custo-tarefas.png) | Custo da entrevista por tarefa e por modelo. | `/projetos/capital-de-giro-pj/entrevistas/ENT-0001/custo` | ana (área) | Ler o custo do modelo de linguagem |
+| [`68-custo-projeto.png`](68-custo-projeto.png) | Custo do projeto com a soma das entrevistas. | `/projetos/capital-de-giro-pj/custo` | ana (área) | Ler o custo do modelo de linguagem |
+| [`69-config-precos.png`](69-config-precos.png) | Aba Preços e câmbio com a taxa e a tabela de preços. | `/configuracoes/custos` | admin (admin) | Ler o custo do modelo de linguagem |
+| [`70-auditoria.png`](70-auditoria.png) | Auditoria do projeto com o selo de integridade, os indicadores e a linha do tempo. | `/projetos/capital-de-giro-pj/auditoria` | ana (área) | Ler a auditoria e o histórico |
+| [`71-auditoria-filtro.png`](71-auditoria-filtro.png) | Auditoria filtrada pela pessoa carla: aceite, publicação e envio. | `/projetos/capital-de-giro-pj/auditoria?usuario=carla` | ana (área) | Ler a auditoria e o histórico |
+| [`72-perguntas-e-respostas.png`](72-perguntas-e-respostas.png) | Aba Perguntas e respostas: cada resposta como a auditoria guardou. | `/projetos/capital-de-giro-pj/entrevistas/ENT-0001/respostas` | ana (área) | Ler a auditoria e o histórico |
+| [`73-historico.png`](73-historico.png) | Histórico Git do projeto: commits por dia, com autor e operação. | `/projetos/capital-de-giro-pj/historico` | ana (área) | Ler a auditoria e o histórico |
+| [`74-commit.png`](74-commit.png) | Um commit: arquivos criados, alterados e removidos. | `/projetos/capital-de-giro-pj/historico/a659aa9853767701fd7bf53c146ea66020c8339d` | ana (área) | Ler a auditoria e o histórico |
+| [`75-auditoria-global.png`](75-auditoria-global.png) | Auditoria global com entradas, saídas e mudanças de configuração. | `/configuracoes/auditoria` | admin (admin) | Ler a auditoria e o histórico |
+| [`76-agents-md.png`](76-agents-md.png) | AGENTS.md do projeto: como ler o repositório, convenções para agentes e índice. | `/projetos/capital-de-giro-pj/arquivo?caminho=AGENTS.md` | ana (área) | Usar o projeto com Claude Code e outros agentes |
+| [`77-desfecho-md.png`](77-desfecho-md.png) | desfecho.md da entrevista: o que a área confirmou. | `/projetos/capital-de-giro-pj/arquivo?caminho=entrevistas/ENT-0001/desfecho.md` | ana (área) | Usar o projeto com Claude Code e outros agentes |
+| [`78-aceite-yaml.png`](78-aceite-yaml.png) | aceite.yaml da entrevista: quem aceitou, quando, os requisitos e os diagramas definitivos. | `/projetos/capital-de-giro-pj/arquivo?caminho=entrevistas/ENT-0001/aceite.yaml` | ana (área) | Usar o projeto com Claude Code e outros agentes |
+| [`79-diagramas.png`](79-diagramas.png) | Diagramas do projeto por tipo: processos, sequências, ciclos de vida e jornadas. | `/projetos/capital-de-giro-pj/diagramas` | ana (área) | Diagramas |
+| [`80-diagrama-bpmn.png`](80-diagrama-bpmn.png) | Processo em BPMN no visor, com os controles de zoom e a explicação numerada. | `/projetos/capital-de-giro-pj/diagramas/PRC-0001` | ana (área) | Diagramas |
+| [`81-diagrama-sequencia.png`](81-diagrama-sequencia.png) | Diagrama de sequência no visor. | `/projetos/capital-de-giro-pj/diagramas/SEQ-0001` | ana (área) | Diagramas |
+| [`82-decisao.png`](82-decisao.png) | Uma decisão no formato ADR, com o contexto, as alternativas e os requisitos alterados. | `/projetos/capital-de-giro-pj/decisoes/DEC-0001` | ana (área) | Decisões e glossário |
+| [`83-arvore.png`](83-arvore.png) | Árvore de decisão com as perguntas por rodada, cada uma abaixo da pergunta de que depende. | `/projetos/cartoes-pf/entrevistas/ENT-0001/arvore` | bruno (área) | Alterar uma resposta pela árvore de decisão |
+| [`84-arvore-no.png`](84-arvore-no.png) | Painel da pergunta PRG-0002: resposta vigente, Alterar esta resposta, histórico e itens afetados. | `/projetos/cartoes-pf/entrevistas/ENT-0001/arvore?no=PRG-0002#painel` | bruno (área) | Alterar uma resposta pela árvore de decisão |
+| [`85-alterar.png`](85-alterar.png) | Tela Alterar a resposta de PRG-0002, com a nova resposta e o motivo. | `/projetos/cartoes-pf/entrevistas/ENT-0001/perguntas/PRG-0002/alterar` | bruno (área) | Alterar uma resposta pela árvore de decisão |
+| [`86-alterar-previa.png`](86-alterar-previa.png) | Prévia do impacto com os indicadores, entre eles Perdem a aprovação, e o selo Prévia: nada foi gravado. | `/projetos/cartoes-pf/entrevistas/ENT-0001/perguntas/PRG-0002/alterar?avaliacao=m2qYDbLhqBjTRP-OLWcXv2xdA_ggEDZ5` | bruno (área) | Alterar uma resposta pela árvore de decisão |
+| [`87-alterar-dialogo.png`](87-alterar-dialogo.png) | Diálogo Aplicar a alteração, com as perguntas que voltam para a área e os requisitos que perdem a aprovação. | `/projetos/cartoes-pf/entrevistas/ENT-0001/perguntas/PRG-0002/alterar?avaliacao=m2qYDbLhqBjTRP-OLWcXv2xdA_ggEDZ5` | bruno (área) | Alterar uma resposta pela árvore de decisão |
+| [`88-pergunta-reaberta.png`](88-pergunta-reaberta.png) | Pergunta reaberta pela alteração, com o selo Reaberta, a resposta anterior e o motivo. | `/projetos/cartoes-pf/entrevistas/ENT-0001/questionamento` | bruno (área) | Alterar uma resposta pela árvore de decisão |
+| [`89-rodadas-anteriores.png`](89-rodadas-anteriores.png) | Rodadas anteriores com a resposta vigente, quem respondeu, quando e o link alterar. | `/projetos/cartoes-pf/entrevistas/ENT-0001/questionamento?aba=anteriores` | bruno (área) | Alterar uma resposta pela árvore de decisão |
+| [`90-painel-escuro.png`](90-painel-escuro.png) | Painel no tema escuro. | `/projetos` | carla (aprovadora) | Tema escuro e celular |
+| [`91-conversa-escuro.png`](91-conversa-escuro.png) | Conversa encerrada no tema escuro. | `/projetos/capital-de-giro-pj/entrevistas/ENT-0002/conversa` | carla (aprovadora) | Tema escuro e celular |
+| [`92-painel-celular.png`](92-painel-celular.png) | Painel no celular, a 390 px. | `/projetos` | ana (área) | Tema escuro e celular |
+| [`93-gaveta-celular.png`](93-gaveta-celular.png) | Gaveta de navegação aberta no celular. | `/projetos/capital-de-giro-pj` | ana (área) | Tema escuro e celular |
+| [`94-requisitos-celular.png`](94-requisitos-celular.png) | Requisitos no celular: a tabela vira cartões. | `/projetos/capital-de-giro-pj/requisitos` | ana (área) | Tema escuro e celular |
