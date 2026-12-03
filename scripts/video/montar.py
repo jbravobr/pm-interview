@@ -191,6 +191,7 @@ def montar(gravacao: Path, narr_dir: Path, saida: Path, docs: Path) -> int:
         c["id"]: c for c in json.loads((narr_dir / "narracao.json").read_text(encoding="utf-8"))["cenas"]
     }
     linha = Linha.ler(gravacao / "linha.json")
+    custo = json.loads((gravacao / "custo.json").read_text(encoding="utf-8"))["custo_usd"]
     if not linha.cenas or not linha.quadros:
         raise SystemExit("linha.json sem cenas ou sem quadros")
     origem = linha.cenas[0].inicio - ANTES_S
@@ -333,7 +334,6 @@ def montar(gravacao: Path, narr_dir: Path, saida: Path, docs: Path) -> int:
            "-c:s", "mov_text", "-metadata:s:a:0", "language=por", "-metadata:s:s:0", "language=por",
            "-metadata:s:s:0", "title=Português (Brasil)", "-t", f"{fim_video:.3f}", "-movflags", "+faststart", str(final)])  # fmt: skip
     (docs / f"{NOME}.srt").write_text(arquivo_srt.read_text(encoding="utf-8"), encoding="utf-8")
-    custo = json.loads((gravacao / "custo.json").read_text(encoding="utf-8"))["custo_usd"]
     readme(docs, cenas, fim_video, roteiro["voz"], custo)
     print(f"Vídeo: {final} ({fim_video / 60:.1f} min, {len(cenas)} capítulos)")
     return 0
