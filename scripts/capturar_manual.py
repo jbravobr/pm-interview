@@ -1,19 +1,10 @@
-"""Captura as imagens do manual no app real, com o LLM fake, e regenera `docs/manual/img/INDICE.md`.
-
-Sobe o Estúdio com o cenário de `tests/web/telas.py` (projetos Crédito PJ e Cartões PF, repositório Git e
-permissões configurados) e percorre no Edge headless o tutorial e os guias de `docs/manual/MANUAL.md`, na ordem
-do manual. Desktop: viewport 1920x1080 com escala 2. Celular: 390x844 com escala 3.
-
-Uso: uv run python scripts/capturar_manual.py [--saida docs/manual/img]
-
-A pasta de saída é deste script: os PNG numerados que já estão nela são apagados antes da captura.
-"""
-
 from __future__ import annotations
 
 import argparse
 import re
 import sys
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -22,19 +13,16 @@ sys.path.insert(0, str(RAIZ / "scripts"))
 sys.path.insert(0, str(RAIZ / "tests"))
 
 from core.conftest import rejeitar_conflitos
-from playwright.sync_api import Browser, Page
+from playwright.sync_api import Browser, Locator, Page
 from verificar_telas import TEMPO_TAREFA_MS, enviar
-from web.telas import SAMPLES, U, edge, servidor
+from web.telas import SAMPLES, Servidor, U, edge, servidor
 from web.telas import _configurar_instalacao as configurar_instalacao
 
 from estudio.domain.models import StatusPergunta, StatusRequisito
 from estudio.pipeline.questionamento import ConflitoAberto
 
 PAPEL = {"": "sem login", "ana": "área", "bruno": "área", "carla": "aprovadora", "admin": "admin"}
-# A 1920x1080, o clique forçado no rádio escondido sob o cartão da opção não o marca ("Clicking the checkbox did not
-# change its state"). Marcar pelo DOM dispara o mesmo `change` que o clique.
-MARCAR = "e => { e.checked = true; e.dispatchEvent(new Event('change', {bubbles: true})); }"
-FOLGA_TOPO = 76  # altura do topo fixo (3,75rem) mais uma margem
+REMOTO_PORTA_FECHADA = "http://127.0.0.1:9/{projeto}.git"
 
 
 @dataclass
@@ -52,14 +40,40 @@ class Album:
         self.base = base
         self.fotos: list[Foto] = []
         self.secao = ""
+        self.logins: dict[Page, str] = {}
+
+    def entrar(self, nav: Browser, login: str, *, tema: str = "light", celular: bool = False) -> Page:
+        if celular:
+            ctx = nav.new_context(
+                viewport={"width": 390, "height": 844},
+                device_scale_factor=3,
+                is_mobile=True,
+                has_touch=True,
+                locale="pt-BR",
+                color_scheme=tema,
+            )
+        else:
+            ctx = nav.new_context(
+                viewport={"width": 1920, "height": 1080},
+                device_scale_factor=2,
+                locale="pt-BR",
+                color_scheme=tema,
+            )
+        pagina = ctx.new_page()
+        self.logins[pagina] = login
+        pagina.goto(f"{self.base}/entrar")
+        if login:
+            pagina.check(f"#login-{login}", force=True)
+            pagina.click("form[action='/entrar'] button[type=submit]")
+            pagina.wait_for_load_state()
+        return pagina
 
     def foto(
         self, pagina: Page, nome: str, descricao: str, *, alvo: str | None = None, avisos: bool = False
     ) -> None:
-        """Rola até `alvo` (o topo do elemento logo abaixo do topo fixo) e fotografa a janela visível."""
         if alvo:
             pagina.locator(alvo).first.evaluate(
-                "(e, f) => window.scrollTo(0, e.getBoundingClientRect().top + window.scrollY - f)", FOLGA_TOPO
+                "e => e.scrollIntoView({block: 'start', behavior: 'instant'})"
             )
         else:
             pagina.evaluate("window.scrollTo(0, 0)")
@@ -70,7 +84,7 @@ class Album:
         arquivo = f"{len(self.fotos) + 1:02d}-{nome}.png"
         pagina.screenshot(path=str(self.saida / arquivo))
         rota = pagina.url.removeprefix(self.base)
-        self.fotos.append(Foto(arquivo, descricao, rota, pagina.login, self.secao))  # type: ignore[attr-defined]
+        self.fotos.append(Foto(arquivo, descricao, rota, self.logins[pagina], self.secao))
         print(f"  {arquivo}: {rota}")
 
     def indice(self) -> str:
@@ -114,30 +128,6 @@ class Album:
         return "\n".join(linhas) + "\n"
 
 
-def entrar(nav: Browser, base: str, login: str, *, tema: str = "light", celular: bool = False) -> Page:
-    if celular:
-        ctx = nav.new_context(
-            viewport={"width": 390, "height": 844},
-            device_scale_factor=3,
-            is_mobile=True,
-            has_touch=True,
-            locale="pt-BR",
-            color_scheme=tema,
-        )
-    else:
-        ctx = nav.new_context(
-            viewport={"width": 1920, "height": 1080}, device_scale_factor=2, locale="pt-BR", color_scheme=tema
-        )
-    pagina = ctx.new_page()
-    pagina.login = login  # type: ignore[attr-defined]
-    pagina.goto(f"{base}/entrar")
-    if login:
-        pagina.check(f"#login-{login}", force=True)
-        pagina.click("form[action='/entrar'] button[type=submit]")
-        pagina.wait_for_load_state()
-    return pagina
-
-
 def terminar_tarefa(pagina: Page) -> None:
     pagina.wait_for_url(re.compile(r".*/tarefas/[0-9a-f]{32}$"))
     pagina.wait_for_selector(
@@ -162,16 +152,22 @@ def com_dialogo(album: Album, pagina: Page, seletor: str, nome: str, descricao: 
     pagina.click("[data-dialogo-confirmar]")
 
 
-def lento(s, pagina: Page, seletor: str) -> None:
-    """Envia com o LLM fake lento, para a tela mostrar a tarefa em andamento, e volta ao normal."""
+def marcar_pelo_dom(opcao: Locator) -> None:
+    opcao.evaluate("e => { e.checked = true; e.dispatchEvent(new Event('change', {bubbles: true})); }")
+
+
+@contextmanager
+def llm_lento(s: Servidor) -> Iterator[None]:
     s.estudio.llm.atraso_s = 2.5
-    enviar(pagina, seletor)
+    try:
+        yield
+    finally:
+        s.estudio.llm.atraso_s = 0.0
+
+
+def esperar_etapa_rodando(pagina: Page) -> None:
     pagina.wait_for_selector("[data-tarefa-etapas] .etapa-rodando", timeout=TEMPO_TAREFA_MS)
     pagina.wait_for_timeout(1200)
-
-
-def rapido(s) -> None:
-    s.estudio.llm.atraso_s = 0.0
 
 
 def responder_rodada(pagina: Page) -> bool:
@@ -179,21 +175,21 @@ def responder_rodada(pagina: Page) -> bool:
     if not radios.count():
         return False
     for k in range(radios.count()):
-        radios.nth(k).evaluate(MARCAR)
+        marcar_pelo_dom(radios.nth(k))
     enviar(pagina, "form[data-rascunhos] button[type=submit]")
     terminar_tarefa(pagina)
     return True
 
 
-def percurso(s, nav: Browser, a: Album) -> None:
+def percurso(s: Servidor, nav: Browser, a: Album) -> None:
     base = s.base
     est = s.estudio
 
     a.secao = "Tutorial, passo 1"
-    anon = entrar(nav, base, "")
+    anon = a.entrar(nav, "")
     a.foto(anon, "entrar", "Tela Entrar com os quatro usuários de desenvolvimento e o papel de cada um.")
     anon.context.close()
-    ana = entrar(nav, base, "ana")
+    ana = a.entrar(nav, "ana")
     a.foto(
         ana,
         "painel",
@@ -271,9 +267,10 @@ def percurso(s, nav: Browser, a: Album) -> None:
 
     a.secao = "Tutorial, passo 5"
     ana.goto(ent)
-    lento(s, ana, "form[action$='/analisar'] button[type=submit]")
-    a.foto(ana, "analise-andamento", "Página da tarefa de análise, com a barra de progresso e as etapas.")
-    rapido(s)
+    with llm_lento(s):
+        enviar(ana, "form[action$='/analisar'] button[type=submit]")
+        esperar_etapa_rodando(ana)
+        a.foto(ana, "analise-andamento", "Página da tarefa de análise, com a barra de progresso e as etapas.")
     terminar_tarefa(ana)
     a.foto(ana, "analise-concluida", "Análise concluída, com o resumo e o botão Ver o resultado.")
     seguir_resultado(ana)
@@ -322,7 +319,7 @@ def percurso(s, nav: Browser, a: Album) -> None:
             a.foto(ana, "evidencia", "Documento da fonte de demonstração que respondeu à pergunta de fato.")
 
     a.secao = "Tutorial, passo 8"
-    bruno = entrar(nav, base, "bruno")
+    bruno = a.entrar(nav, "bruno")
     bruno.goto(f"{ent}/questionamento")
     a.foto(bruno, "questionamento", "Aba Questionamento com o andamento das perguntas e a rodada 1.")
     a.foto(
@@ -335,7 +332,7 @@ def percurso(s, nav: Browser, a: Album) -> None:
     a.secao = "Pausar e retomar o questionário"
     primeira = bruno.locator("form[data-rascunhos] fieldset[data-rascunho]").first
     pid = primeira.locator("input[type=radio][value=sim]").get_attribute("name").removeprefix("escolha-")
-    bruno.locator(f"#{pid}-outra").evaluate(MARCAR)
+    marcar_pelo_dom(bruno.locator(f"#{pid}-outra"))
     bruno.fill(f"#{pid}-texto", "Prazo de 3 dias úteis, com exceção aprovada pelo comitê de crédito.")
     bruno.wait_for_function(
         f"() => /Rascunho salvo/.test(document.querySelector('#{pid}').innerText)", timeout=15_000
@@ -366,16 +363,17 @@ def percurso(s, nav: Browser, a: Album) -> None:
     radios = bruno.locator("form[data-rascunhos] input[type=radio][value=sim]")
     for k in range(radios.count()):
         if radios.nth(k).get_attribute("name") != f"escolha-{pid}":
-            radios.nth(k).evaluate(MARCAR)
+            marcar_pelo_dom(radios.nth(k))
     a.foto(
         bruno,
         "registrar",
         "Barra de envio com o total de perguntas abertas, o custo até agora e Registrar respostas.",
         alvo=".barra-envio",
     )
-    lento(s, bruno, "form[data-rascunhos] button[type=submit]")
-    a.foto(bruno, "rodada-andamento", "Tarefa Registrar respostas em andamento, com as etapas.")
-    rapido(s)
+    with llm_lento(s):
+        enviar(bruno, "form[data-rascunhos] button[type=submit]")
+        esperar_etapa_rodando(bruno)
+        a.foto(bruno, "rodada-andamento", "Tarefa Registrar respostas em andamento, com as etapas.")
     terminar_tarefa(bruno)
 
     rnf_visto = False
@@ -439,29 +437,27 @@ def percurso(s, nav: Browser, a: Album) -> None:
     )
 
     a.secao = "Tutorial, passo 10"
-    carla = entrar(nav, base, "carla")
+    carla = a.entrar(nav, "carla")
     carla.goto(ent)
     a.foto(
         carla, "entrevista-para-aceite", "Entrevista vista pela aprovadora, com o passo Aceitar entrevista."
     )
     carla.goto(f"{ent}/aceitar")
     a.foto(carla, "aceitar", "Tela de aceite com o Desfecho, Aceitar e Devolver à área.", alvo="#t-desfecho")
-    com_dialogo(
-        a,
-        carla,
-        "form[action$='/aceitar'] button[type=submit]",
-        "aceitar-dialogo",
-        "Diálogo de confirmação do aceite.",
-    )
-    s.estudio.llm.atraso_s = 2.5
-    carla.wait_for_selector("[data-tarefa-etapas] .etapa-rodando", timeout=TEMPO_TAREFA_MS)
-    carla.wait_for_timeout(1200)
-    a.foto(
-        carla,
-        "aceite-andamento",
-        "Tarefa de aceite em andamento, com as etapas dos diagramas definitivos e a gravação.",
-    )
-    rapido(s)
+    with llm_lento(s):
+        com_dialogo(
+            a,
+            carla,
+            "form[action$='/aceitar'] button[type=submit]",
+            "aceitar-dialogo",
+            "Diálogo de confirmação do aceite.",
+        )
+        esperar_etapa_rodando(carla)
+        a.foto(
+            carla,
+            "aceite-andamento",
+            "Tarefa de aceite em andamento, com as etapas dos diagramas definitivos e a gravação.",
+        )
     terminar_tarefa(carla)
     seguir_resultado(carla)
     carla.goto(f"{ent}/aceitar")
@@ -540,11 +536,10 @@ def percurso(s, nav: Browser, a: Album) -> None:
         "Enquadramento proposto pelo modelo: título, área, produto e segmento para conferir.",
     )
     conversa = ana.url.split("#")[0]
-    s.estudio.llm.atraso_s = 2.5
-    enviar(ana, "form[action$='/conversa/enquadramento'] button[type=submit]")
-    ana.wait_for_selector(".fala-esperando", timeout=TEMPO_TAREFA_MS)
-    a.foto(ana, "conversa-escrevendo", "O entrevistador escreve a primeira pergunta.")
-    rapido(s)
+    with llm_lento(s):
+        enviar(ana, "form[action$='/conversa/enquadramento'] button[type=submit]")
+        ana.wait_for_selector(".fala-esperando", timeout=TEMPO_TAREFA_MS)
+        a.foto(ana, "conversa-escrevendo", "O entrevistador escreve a primeira pergunta.")
     falas = (
         "O gerente PJ abre a renovação, o crédito confere a documentação e roda o rating, e a alçada aprova.",
         "O limite renovado não pode subir mais de 20% sem nova análise do comitê de crédito.",
@@ -608,7 +603,7 @@ def percurso(s, nav: Browser, a: Album) -> None:
     a.foto(ana, "ciclo-entrevista", "Entrevista do novo ciclo, ligada à entrevista aceita de que partiu.")
 
     a.secao = "Descartar uma conversa"
-    admin = entrar(nav, base, "admin")
+    admin = a.entrar(nav, "admin")
     admin.goto(ciclo)
     admin.fill("#motivo-descarte", "A área pediu para recomeçar com outra pessoa.")
     a.foto(
@@ -646,10 +641,8 @@ def percurso(s, nav: Browser, a: Album) -> None:
     )
 
     a.secao = "Reenviar o aceite ao repositório remoto"
-    # O cenário troca o endereço depois do envio que falhou, e o envio volta a pendente. Uma porta local fechada
-    # faz o envio falhar de novo sem rede externa; o endereço do cenário volta depois da foto.
     est.configuracao.salvar_repositorio(
-        U["admin"], provedor="generico", modelo_url="http://127.0.0.1:9/{projeto}.git", push_no_aceite=False
+        U["admin"], provedor="generico", modelo_url=REMOTO_PORTA_FECHADA, push_no_aceite=False
     )
     carla.goto(f"{rb}/entrevistas/{s.ids['entrevista_b']}/aceitar")
     enviar(carla, "form[action$='/enviar'] button[type=submit]")
@@ -796,7 +789,7 @@ def percurso(s, nav: Browser, a: Album) -> None:
         alvo="#painel",
     )
     bruno.goto(f"{eb}/perguntas/{alvo.id}/alterar")
-    bruno.locator("form[action$='/alterar/avaliar'] input[type=radio][value=outra]").evaluate(MARCAR)
+    marcar_pelo_dom(bruno.locator("form[action$='/alterar/avaliar'] input[type=radio][value=outra]"))
     bruno.fill(
         "form[action$='/alterar/avaliar'] textarea[data-escolha]",
         "Prazo de 30 dias corridos para contestar, com exceção aprovada pelo comitê.",
@@ -836,13 +829,13 @@ def percurso(s, nav: Browser, a: Album) -> None:
     )
 
     a.secao = "Tema escuro e celular"
-    escuro = entrar(nav, base, "carla", tema="dark")
+    escuro = a.entrar(nav, "carla", tema="dark")
     escuro.goto(f"{base}/projetos")
     a.foto(escuro, "painel-escuro", "Painel no tema escuro.")
     escuro.goto(conversa)
     a.foto(escuro, "conversa-escuro", "Conversa encerrada no tema escuro.")
     escuro.context.close()
-    cel = entrar(nav, base, "ana", celular=True)
+    cel = a.entrar(nav, "ana", celular=True)
     cel.goto(f"{base}/projetos")
     a.foto(cel, "painel-celular", "Painel no celular, a 390 px.")
     cel.goto(raiz)
@@ -858,8 +851,18 @@ def percurso(s, nav: Browser, a: Album) -> None:
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--saida", type=Path, default=RAIZ / "docs" / "manual" / "img")
+    ap = argparse.ArgumentParser(
+        description=(
+            "Captura as imagens do manual no app real, com o LLM fake e o Edge headless, e reescreve o INDICE.md "
+            "da pasta de saída."
+        )
+    )
+    ap.add_argument(
+        "--saida",
+        type=Path,
+        default=RAIZ / "docs" / "manual" / "img",
+        help="pasta das imagens (padrão: docs/manual/img); os PNG numerados dela são apagados antes da captura",
+    )
     args = ap.parse_args()
     saida: Path = args.saida
     saida.mkdir(parents=True, exist_ok=True)
