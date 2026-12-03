@@ -495,6 +495,26 @@ def test_resposta_que_nao_muda_requisito_aprovado_o_mantem_aprovado(estudio, llm
     assert not estudio.auditoria(projeto).consultar(acao="requisito.revisado")
 
 
+def test_resposta_que_devolve_o_aprovado_sem_mudar_o_conteudo_o_mantem_aprovado_com_a_decisao(
+    estudio, llm, ana, area, aprovador
+):
+    projeto, ent1, ent2, sobre_rid, rid, ws = _ent2_sobre_requisito_aceito(estudio, ana, area, aprovador)
+    aprovado = ws.ler_requisito(rid)
+    llm.trocar["incorporar_resposta"] = lambda dados: {
+        **dados,
+        "requisitos": [
+            {**r, "descricao": r["descricao"].rsplit("\n\nDecisão ", 1)[0]} for r in dados["requisitos"]
+        ],
+    }
+
+    _responder_tudo(estudio, area, projeto, ent2, ws)
+
+    decisao = ws.ler_pergunta(sobre_rid).decisao_id
+    assert ws.ler_requisito(rid) == aprovado.model_copy(update={"decisoes": [*aprovado.decisoes, decisao]})
+    assert ws.ler_entrevista(ent1).status is StatusEntrevista.ACEITA
+    assert not estudio.auditoria(projeto).consultar(acao="requisito.revisado")
+
+
 def test_alteracao_revisa_aprovado_que_cita_a_decisao_substituida_mesmo_sem_o_llm_devolver(
     estudio, llm, ana, area, aprovador
 ):

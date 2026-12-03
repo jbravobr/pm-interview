@@ -1814,7 +1814,11 @@ class Estudio:
         for a in afetados.values():
             r = novos.get(a.id, a)
             revogado = substituida is not None and substituida.id in a.decisoes
-            if isinstance(r, Requisito) and r.status in REVISAR_NA_ALTERACAO and (r != a or revogado):
+            if (
+                isinstance(r, Requisito)
+                and r.status in REVISAR_NA_ALTERACAO
+                and (r.model_copy(update={"decisoes": a.decisoes}) != a or revogado)
+            ):
                 novo = REQUISITO.disparar(r.status, "revisar", usuario.papeis)
                 itens[r.id] = r.model_copy(update={"status": novo})
                 revisados.append(Transicao(r.id, "revisar", r.status, novo, decisao.id))
