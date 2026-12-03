@@ -6,17 +6,17 @@ configuração padrão da máquina, o Claude Code com o Opus; `--fake` troca pel
 custo. A análise, as rodadas, a alteração de resposta e a publicação acontecem durante a gravação.
 
 A imagem vem do screencast do DevTools, a 1920x1080, de uma página com device_scale_factor 2: os quadros saem
-com o texto nítido, e as fotos do manual saem da mesma página a 3840x2160. O cursor e o destaque de clique são o
+com o texto nítido. O cursor e o destaque de clique são o
 cursor.js, injetado só nesta gravação, num contexto com `bypass_csp=True`; a aplicação segue com a CSP intacta.
 
 Cada cena espera a narração terminar antes da próxima. `Ritmo.frase` segura uma ação até a frase que a descreve.
 As esperas longas do modelo entram em `acelerar()`: o montar.py as encolhe e marca "acelerado Nx".
 
 Uso:
-    uv run python scripts/video/gravar.py [--fake] [--limpar] [--manual docs/manual/img]
+    uv run python scripts/video/gravar.py [--fake] [--limpar]
 
-Saída em data/video/gravacao/: quadros/, linha.json (cenas, trechos acelerados, notas e quadros), fotos.json,
-servidor.log e baixados/. As fotos do manual vão para --manual (padrão: data/video/gravacao/manual).
+Saída em data/video/gravacao/: quadros/, linha.json (cenas, trechos acelerados, notas e quadros), servidor.log e
+baixados/. As imagens do manual saem de outro script, o scripts/capturar_manual.py.
 """
 
 from __future__ import annotations
@@ -34,7 +34,6 @@ import sys
 import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager, suppress
-from dataclasses import asdict, dataclass
 from pathlib import Path
 
 import httpx
@@ -56,6 +55,26 @@ PROJETO = "Capital de Giro PJ"
 ENTREVISTA = "ENT-0001"
 RESPOSTA_LIVRE = "Confirmo a recomendação, mas a área de crédito revisa este ponto a cada seis meses."
 MOTIVO = "A área revisou a política com o comitê de crédito e mudou o critério."
+INTENCAO_CICLO = (
+    "A diretoria de crédito mudou o prazo do parecer da renovação: de cinco para três dias úteis."
+)
+# A primeira fala repete, com o prazo novo, a frase da transcrição sobre o acordo de nível de serviço: o LLM de
+# demonstração só liga uma fala a um requisito vigente quando o texto é quase igual ao título dele.
+FALAS_CICLO = (
+    (
+        "O prazo de parecer da renovação que está no acordo de nível de serviço agora é de 3 dias úteis, não 5. "
+        "Vale para toda renovação de capital de giro PJ, de qualquer valor."
+    ),
+    "O prazo conta da chegada da proposta completa ao Crédito, com todos os documentos do regime tributário.",
+    (
+        "Se o prazo estourar, o coordenador de crédito recebe um alerta no segundo dia útil e redistribui a "
+        "proposta para outro analista."
+    ),
+    "O gerente PJ vê a data limite do parecer na tela da proposta. O cliente não vê o prazo interno.",
+    "É só isso. O resto da renovação continua como combinamos na entrevista anterior; pode encerrar.",
+)
+FALA_FINAL = "Não tenho mais nada a acrescentar; pode encerrar."
+MOTIVO_DEVOLUCAO = "Revisar o desfecho com o prazo do parecer que o novo ciclo mudou"
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -68,7 +87,7 @@ def preparar(dados: Path) -> None:
     from estudio.diagrams import renderizar
     from estudio.domain.models import Entrevistado, Segmento, StatusPergunta
     from estudio.llm import ConfiguracaoLLM
-    from estudio.pipeline.questionamento import fronteira
+    from estudio.pipeline.questionamento import ConflitoAberto, fronteira
     from estudio.servicos import Arquivo, Estudio
     from estudio.web.config import USUARIOS_DEV_PADRAO, usuarios_dev
 
@@ -84,6 +103,14 @@ def preparar(dados: Path) -> None:
     def abertas(projeto: str, ent: str):
         perguntas = fronteira(est.workspace(projeto).listar_perguntas(ent))
         return [p for p in perguntas if p.status is StatusPergunta.ABERTA]
+
+    def rejeitar_conflitos(projeto: str, ent: str) -> None:
+        """Como a área faz antes de confirmar: rejeita o lado de id maior de cada conflito em aberto."""
+        ws = est.workspace(projeto)
+        while conflito := next(
+            (b for b in est.bloqueios(ws, ws.ler_entrevista(ent)) if isinstance(b, ConflitoAberto)), None
+        ):
+            est.transicionar_requisito(u["bruno"], projeto, max(conflito.requisito, conflito.com), "rejeitar")
 
     def arquivo(nome: str) -> list[Arquivo]:
         return [Arquivo(nome, (SAMPLES / nome).read_bytes())]
@@ -116,12 +143,9 @@ def preparar(dados: Path) -> None:
         if not (lista := abertas(cartoes.id, e.id)):
             break
         est.responder_perguntas(u["bruno"], cartoes.id, e.id, {p.id: "sim" for p in lista})
+    rejeitar_conflitos(cartoes.id, e.id)
     est.confirmar_entendimento(u["bruno"], cartoes.id, e.id)
-    ws = est.workspace(cartoes.id)
-    for r in est.requisitos_da_entrevista(ws, ws.ler_entrevista(e.id))[:5]:
-        est.transicionar_requisito(u["ana"], cartoes.id, r.id, "enviar_revisao")
-        est.transicionar_requisito(u["bruno"], cartoes.id, r.id, "validar")
-        est.transicionar_requisito(u["carla"], cartoes.id, r.id, "aprovar")
+    est.aceitar(u["carla"], cartoes.id, e.id)
     est.publicar(u["carla"], cartoes.id, e.id, chave_rastreador="CART")
 
     invest = est.criar_projeto(
@@ -220,34 +244,21 @@ def encerrar(proc: subprocess.Popen) -> None:
 
 
 # ---------------------------------------------------------------------------------------------------------------
-# Gravador: screencast, quadros, linha do tempo e fotos do manual.
+# Gravador: screencast, quadros e linha do tempo.
 # ---------------------------------------------------------------------------------------------------------------
 
 
-@dataclass
-class Foto:
-    arquivo: str
-    mostra: str
-    tela: str
-    papel: str
-    passo: str
-
-
 class Gravador:
-    def __init__(self, saida: Path, manual: Path):
+    def __init__(self, saida: Path):
         self.saida = saida
-        self.manual = manual
         self.quadros_dir = saida / "quadros"
         self.quadros_dir.mkdir(parents=True, exist_ok=True)
-        manual.mkdir(parents=True, exist_ok=True)
         self.linha = Linha()
-        self.fotos: list[Foto] = []
         self.pausado = False
         self.acelerando = False
         self._ultimo = 0.0
         self._cdp = None
         self._fonte = ""
-        self.passo = ""
         self.no_ritmo = True  # False: ensaio rápido, sem esperar a narração
 
     # --- screencast ---
@@ -306,33 +317,8 @@ class Gravador:
     def nota(self, texto: str, duracao: float = 4.5) -> None:
         self.linha.notas.append(Nota(time.time(), texto, duracao))
 
-    # --- fotos do manual ---
-
-    def foto(self, pagina: Page, slug: str, mostra: str, papel: str, *, avisos: bool = False) -> None:
-        """Foto do viewport, sem o cursor e, por padrão, sem as notificações. Os quadros param durante a foto."""
-        numero = len(self.fotos) + 1
-        arquivo = f"{numero:02d}-{slug}.png"
-        self.pausado = True
-        try:
-            pagina.evaluate("([a]) => window.__demo && window.__demo.ocultar(true, a)", [avisos])
-            pagina.wait_for_timeout(120)
-            pagina.screenshot(path=str(self.manual / arquivo))
-            pagina.evaluate("() => window.__demo && window.__demo.ocultar(false, false)")
-            pagina.wait_for_timeout(120)
-        finally:
-            self.pausado = False
-        tela = pagina.url.split("://", 1)[-1].split("/", 1)[-1]
-        self.fotos.append(Foto(arquivo, mostra, "/" + tela, papel, self.passo))
-        print(f"    foto {arquivo}")
-
     def salvar(self) -> None:
         self.linha.salvar(self.saida / "linha.json")
-        self.salvar_fotos()
-
-    def salvar_fotos(self) -> None:
-        (self.saida / "fotos.json").write_text(
-            json.dumps([asdict(f) for f in self.fotos], ensure_ascii=False, indent=1), encoding="utf-8"
-        )
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -515,7 +501,9 @@ class Tour:
         self.tarefa_questionamento = ""
         self.alterada = ""
         self.cel: Page | None = None
-        self.aprovados: list[str] = []
+        self.publicados: list[str] = []
+        self.ciclo = ""
+        self.revisado = ""
 
     # --- caminhos e estado do workspace (só leitura) ---
 
@@ -525,15 +513,25 @@ class Tour:
 
     @property
     def ent(self) -> str:
-        return f"{self.raiz}/entrevistas/{ENTREVISTA}"
+        return self.url_entrevista(ENTREVISTA)
+
+    def url_entrevista(self, entrevista: str) -> str:
+        return f"{self.raiz}/entrevistas/{entrevista}"
 
     def ws(self):
         from estudio.store.workspace import Workspace
 
         return Workspace(self.dados / "workspaces", self.projeto)
 
-    def perguntas(self):
-        return self.ws().listar_perguntas(ENTREVISTA)
+    def perguntas(self, entrevista: str = ENTREVISTA):
+        return self.ws().listar_perguntas(entrevista)
+
+    def so_sugeridas(self, entrevista: str) -> bool:
+        """A rodada atual só tem RNF sugeridos: é a última, que a cena rnf-sugerido mostra."""
+        from estudio.pipeline.questionamento import fronteira
+
+        abertas = [p for p in fronteira(self.perguntas(entrevista)) if p.status.value == "aberta"]
+        return bool(abertas) and all(p.rnf_sugerido for p in abertas)
 
     # --- navegação ---
 
@@ -589,9 +587,6 @@ class Tour:
         self.g.nota(f"Arquivo baixado: {d.suggested_filename}")
         return d.suggested_filename
 
-    def foto(self, slug: str, mostra: str, *, avisos: bool = False, pagina: Page | None = None) -> None:
-        self.g.foto(pagina or self.p, slug, mostra, self.usuario, avisos=avisos)
-
     # --- tarefas em segundo plano ---
 
     def estado_tarefa(self, url: str) -> str:
@@ -630,9 +625,18 @@ class Tour:
         """Escolhe uma opção de resposta clicando no cartão (o rádio fica escondido sob ele)."""
         self.a.clicar(pergunta.locator(f"label.opcao-cartao:has(input[value='{valor}'])"), 0.35)
 
-    def responder_rodada(self, rapido: bool = True) -> bool:
-        """Aceita a recomendação de cada pergunta aberta e registra. Devolve False se não havia o que responder."""
+    def responder_rodada(
+        self, entrevista: str = ENTREVISTA, parar_no_rnf: bool = False, rapido: bool = True
+    ) -> bool:
+        """Aceita a recomendação de cada pergunta aberta e registra. Devolve False se não havia o que responder ou,
+        com `parar_no_rnf`, se só sobrou a rodada dos RNF sugeridos."""
+        if parar_no_rnf and self.so_sugeridas(entrevista):
+            return False
         self.aba("Questionamento")
+        return self.responder_aqui(rapido)
+
+    def responder_aqui(self, rapido: bool = True) -> bool:
+        """Na rodada aberta na tela, aceita a recomendação das perguntas ainda sem escolha e registra."""
         fieldsets = self.p.locator("form[data-rascunhos] fieldset[data-rascunho]")
         if not fieldsets.count():
             return False
@@ -646,6 +650,20 @@ class Tour:
                 self.marcar_cartao(fs, "sim")
         self.registrar()
         return True
+
+    def rodada_atual(self, entrevista: str):
+        from estudio.pipeline.questionamento import fronteira
+
+        return [p for p in fronteira(self.perguntas(entrevista)) if p.status.value == "aberta"]
+
+    def pergunta_sobre_vigente(self, entrevista: str) -> tuple[str, str]:
+        """A pergunta aberta do ciclo que afeta um requisito já aprovado, e esse requisito."""
+        aprovados = {q.id for q in self.ws().listar_requisitos() if q.status.value == "aprovado"}
+        for p in self.perguntas(entrevista):
+            ligados = [i for i in p.afeta if i in aprovados]
+            if p.status.value == "aberta" and ligados:
+                return p.id, ligados[0]
+        raise RuntimeError(f"a análise de {entrevista} não perguntou sobre nenhum requisito aceito")
 
     def registrar(self) -> None:
         self.a.rolar_ate(self.p.locator(".barra-envio"))
@@ -663,12 +681,119 @@ class Tour:
         except Esgotado:
             self.depois_de_navegar()
 
-    def ate_fronteira_vazia(self) -> None:
+    def ate_fronteira_vazia(self, entrevista: str = ENTREVISTA, parar_no_rnf: bool = False) -> None:
         for _ in range(12):
-            if not self.responder_rodada():
+            if not self.responder_rodada(entrevista, parar_no_rnf):
                 return
             self.esperar_tarefa(tempo_real=4.0)
             self.ver_resultado()
+
+    # --- chat ---
+
+    def esperar_entrevistador(self, conversa: str) -> None:
+        """Espera, acelerada, a resposta do entrevistador. O conversa.js recarrega a página quando ela chega; se o
+        turno falhou, pede a resposta de novo, até duas vezes."""
+        for _ in range(3):
+            if self.p.request.get(f"{self.base}{conversa}?formato=json").json()["esperando"]:
+                with self.g.acelerar():
+                    while self.p.request.get(f"{self.base}{conversa}?formato=json").json()["esperando"]:
+                        self.p.wait_for_timeout(1000)
+            try:
+                self.p.wait_for_selector("[data-conversa]:not([data-esperando])", timeout=8000)
+            except Esgotado:
+                self.p.reload()
+            self.depois_de_navegar()
+            de_novo = self.p.locator(f"form[action='{conversa}/responder'] button")
+            if not de_novo.count():
+                return
+            self.clicar_e_navegar(de_novo)
+        raise RuntimeError("o entrevistador não respondeu depois de três tentativas")
+
+    def falar(self, conversa: str, texto: str) -> None:
+        campo = self.p.locator("#texto")
+        self.a.rolar_ate(campo, "center")
+        self.a.digitar(campo, texto, intervalo_ms=14)
+        self.clicar_e_navegar(self.p.locator(f"form[action='{conversa}/falas'] button[type=submit]"))
+        self.esperar_entrevistador(conversa)
+
+    def ilustrar(self, conversa: str) -> bool:
+        """Pede um diagrama do que foi dito e o abre no visor. Devolve False se o pedido não estava disponível ou
+        se o diagrama não chegou."""
+        botao = self.p.locator(f"form[action='{conversa}/ilustrar'] button")
+        if not botao.count():
+            return False
+        self.a.rolar_ate(botao, "center")
+        self.clicar_e_navegar(botao)
+        self.esperar_entrevistador(conversa)
+        link = self.p.locator("ol.falas a", has_text="Ver o diagrama").last
+        if not link.count():
+            return False
+        self.a.rolar_ate(link, "center")
+        self.clicar_e_navegar(link)
+        self.p.wait_for_selector("#visor svg", timeout=60_000)
+        self.a.rolar_ate(self.p.locator("#ilustracao"), "start")
+        self.a.esperar(0.8)
+        return True
+
+    # --- portão, confirmação e aceite ---
+
+    def resolver_bloqueios(self, entrevista: str) -> list[str]:
+        """Como a área faz antes de confirmar: em cada conflito do portão, rejeita o lado em rascunho de id maior;
+        um requisito funcional sem critério de aceite também é rejeitado."""
+        rejeitados = []
+        for _ in range(20):
+            self.ir(f"{self.url_entrevista(entrevista)}/questionamento")
+            bloqueio = (
+                self.p.locator("ul.bloqueios li")
+                .filter(has_text=re.compile("Requisitos em conflito|Requisito funcional sem critério"))
+                .first
+            )
+            if not bloqueio.count():
+                return rejeitados
+            ids = [i.strip() for i in bloqueio.locator("a").all_inner_texts()]
+            rascunho = [i for i in ids if self.ws().ler_requisito(i).status.value == "rascunho"]
+            if not rascunho:
+                raise RuntimeError(f"bloqueio sem requisito em rascunho para rejeitar: {ids}")
+            alvo = max(rascunho)
+            print(f"    rejeitando {alvo} ({' '.join(ids)})")
+            self.a.rolar_ate(bloqueio, "center")
+            self.a.apontar(bloqueio, 0.5)
+            self.clicar_e_navegar(bloqueio.locator("a", has_text=alvo))
+            botao = self.p.locator(
+                "form[action$='/transicoes']:has(input[name=evento][value=rejeitar]) button"
+            )
+            self.a.rolar_ate(botao, "center")
+            self.a.clicar(botao, 0.3)
+            self.p.locator("#dialogo-confirmar[open]").wait_for(timeout=3000)
+            self.a.esperar(0.8)
+            self.clicar_e_navegar(self.p.locator("[data-dialogo-confirmar]"))
+            rejeitados.append(alvo)
+        raise RuntimeError("conflitos demais no portão")
+
+    def confirmar(self, entrevista: str) -> None:
+        """Do portão do questionamento, abre o desfecho e confirma o entendimento."""
+        base = self.url_entrevista(entrevista)
+        self.ir(f"{base}/questionamento")
+        portao = self.p.locator("section.portao")
+        self.a.rolar_ate(portao, "center")
+        self.clicar_e_navegar(portao.locator(f"a[href='{base}/confirmar']"))
+        botao = self.p.locator(f"form[action='{base}/confirmar'] button[type=submit]")
+        self.a.rolar_ate(botao, "center")
+        self.clicar_e_navegar(botao)
+
+    def aceitar(self, entrevista: str) -> None:
+        """Na tela de aceite, aceita, confirma o diálogo e espera os diagramas definitivos."""
+        base = self.url_entrevista(entrevista)
+        if not self.p.url.endswith(f"{base}/aceitar"):
+            self.ir(f"{base}/aceitar")
+        botao = self.p.locator(f"form[action='{base}/aceitar'] button[type=submit]")
+        self.a.rolar_ate(botao, "center")
+        self.a.clicar(botao, 0.4)
+        self.p.locator("#dialogo-confirmar[open]").wait_for(timeout=3000)
+        self.a.esperar(0.8)
+        self.clicar_e_navegar(self.p.locator("[data-dialogo-confirmar]"))
+        self.esperar_tarefa(tempo_real=3.0)
+        self.ver_resultado()
 
     def alvo_da_alteracao(self):
         """A pergunta respondida pela área com mais dependentes e com uma opção diferente da resposta atual."""
@@ -694,7 +819,6 @@ class Tour:
         for id_ in ids:
             narr = self.narracao[id_]
             print(f"[{time.strftime('%H:%M:%S')}] cena {id_} ({narr['duracao']:.1f} s de fala)")
-            self.g.passo = narr["titulo"]
             marca = Marca(id_, time.time())
             self.g.linha.cenas.append(marca)
             ritmo = Ritmo(
@@ -717,19 +841,18 @@ def _abertura(t: Tour, r: Ritmo) -> None:
     t.a.apontar(t.p.locator(".entrada-marca"), 1.0)
     r.frase("Cada requisito")
     t.a.apontar(t.p.locator(".entrada-cartao h1"), 0.5)
-    t.foto("entrar", "Tela Entrar do modo de desenvolvimento, com os quatro usuários e os papéis.")
 
 
 @cena("login")
 def _login(t: Tour, r: Ritmo) -> None:
-    for trecho, login in (
-        ("Ana é", "ana"),
-        ("Bruno", "bruno"),
-        ("Carla", "carla"),
-        ("Administração", "admin"),
+    for trecho, logins in (
+        ("Ana e Bruno", ("ana", "bruno")),
+        ("Carla é", ("carla",)),
+        ("E a Administração", ("admin",)),
     ):
         r.frase(trecho)
-        t.a.apontar(t.p.locator(f"label[for=login-{login}]"), 0.3)
+        for login in logins:
+            t.a.apontar(t.p.locator(f"label[for=login-{login}]"), 0.5)
     r.frase("No banco")
     t.a.apontar(t.p.locator(".entrada-cartao > p.nota"), 0.5)
     r.frase("Vamos entrar")
@@ -738,14 +861,12 @@ def _login(t: Tour, r: Ritmo) -> None:
 
 @cena("painel")
 def _painel(t: Tour, r: Ritmo) -> None:
-    t.foto("painel", "Painel com os indicadores, as entrevistas por etapa e os requisitos por situação.")
     r.frase("Os indicadores")
     for kpi in t.p.locator(".kpis .kpi").all()[:5]:
         t.a.apontar(kpi, 0.45)
     r.frase("Os dois projetos")
     t.a.rolar_ate(t.p.locator("#projetos"), "start")
     t.a.apontar(t.p.locator(".cartao-projeto").first, 0.6)
-    t.foto("painel-projetos", "Cartões dos projetos no painel, com entrevistas, requisitos e custo do mês.")
     r.frase("Os gráficos")
     t.a.rolar_ate(t.p.locator("#t-etapas"), "start")
     t.a.apontar(t.p.locator("#t-etapas"), 0.5)
@@ -758,9 +879,6 @@ def _painel(t: Tour, r: Ritmo) -> None:
 @cena("config-llm")
 def _config_llm(t: Tour, r: Ritmo) -> None:
     t.menu("Configurações")
-    t.foto(
-        "config-llm", "Configurações, aba Modelo de linguagem: o provedor em uso e de onde vem cada valor."
-    )
     r.frase("Há um cartão")
     cartoes = t.p.locator(".config-lista article.config-cartao")
     for k in range(cartoes.count()):
@@ -773,15 +891,11 @@ def _config_llm(t: Tour, r: Ritmo) -> None:
         t.a.clicar(ativo.locator("form[data-testar] button"), 0.3)
         ativo.locator(".config-resultado .resultado-teste").wait_for(timeout=180_000)
     t.a.apontar(ativo.locator(".config-resultado"), 0.8)
-    t.foto("config-llm-teste", "Teste de conexão do provedor em uso: latência, tokens e custo da chamada.")
 
 
 @cena("config-fontes")
 def _config_fontes(t: Tour, r: Ritmo) -> None:
     t.aba("Fontes e publicação")
-    t.foto(
-        "config-fontes", "Aba Fontes e publicação: fontes de fatos, o Estúdio e os destinos da publicação."
-    )
     r.frase("Confluence")
     cartoes = t.p.locator(".config-lista article.config-cartao")
     for k in range(cartoes.count()):
@@ -794,12 +908,13 @@ def _config_fontes(t: Tour, r: Ritmo) -> None:
     t.a.clicar(demo.locator("form[data-testar] button"), 0.3)
     demo.locator(".config-resultado .resultado-teste").wait_for(timeout=60_000)
     t.a.apontar(demo.locator(".config-resultado"), 0.8)
-    t.foto("config-fontes-teste", "Teste de conexão da fonte de demonstração, com o resultado no cartão.")
     t.a.rolar_ate(t.p.locator("#publicacao"), "center")
-    t.foto(
-        "config-publicacao",
-        "Destino da publicação: rastreador e wiki escolhidos entre os conectores habilitados.",
-    )
+    r.frase("A aba Repositório")
+    t.aba("Repositório Git")
+    t.a.apontar(t.p.locator("h2#t-configurar"), 0.6)
+    r.frase("E a aba Permissões")
+    t.aba("Permissões")
+    t.a.apontar(t.p.locator("h2#t-tela"), 0.6)
 
 
 @cena("config-precos")
@@ -807,20 +922,14 @@ def _config_precos(t: Tour, r: Ritmo) -> None:
     t.aba("Preços e câmbio")
     t.a.rolar_ate(t.p.locator("#precos"), "start")
     t.a.apontar(t.p.locator("#precos table"), 0.6)
-    t.foto("config-precos", "Tabela de preços por milhão de tokens de cada modelo.")
     r.frase("Aqui também")
     t.a.rolar_ate(t.p.locator("#cambio"), "center")
     r.frase("Vamos definir")
     t.a.digitar(t.p.locator("#cambio-usd_brl"), "5,35", intervalo_ms=160, limpar=True)
     t.clicar_e_navegar(t.p.locator("form[action='/configuracoes/custos/taxa'] button[type=submit]"))
     t.a.rolar_ate(t.p.locator("#cambio"), "center")
-    t.foto("config-cambio", "Câmbio USD para BRL salvo: a partir dele, os custos aparecem também em reais.")
     r.frase("A aba Auditoria global")
     t.aba("Auditoria global")
-    t.foto(
-        "auditoria-global",
-        "Auditoria global: entradas, saídas, mudanças de configuração e testes de conexão.",
-    )
     r.frase("Uma última nota")
     t.g.nota("ESTUDIO_AUTH=entra liga o login pelo Microsoft Entra ID", 7.0)
     t.a.apontar(t.p.locator("h1"), 0.5)
@@ -840,19 +949,17 @@ def _projeto(t: Tour, r: Ritmo) -> None:
         intervalo_ms=22,
     )
     t.a.digitar(t.p.locator("#np-produtos"), "capital de giro, renovação de limite", intervalo_ms=30)
-    t.foto("novo-projeto", "Formulário Novo projeto preenchido: nome, segmento, descrição e produtos.")
     r.frase("Ao criar")
     t.clicar_e_navegar(t.p.locator("form[action='/projetos'] button[type=submit]"))
     t.projeto = t.p.url.rstrip("/").rsplit("/", 1)[-1]
-    t.foto(
-        "projeto-criado",
-        "Visão geral do projeto recém-criado, com o id do repositório no cabeçalho.",
-        avisos=True,
-    )
 
 
 @cena("entrevista")
 def _entrevista(t: Tour, r: Ritmo) -> None:
+    r.frase("Entrevistar por chat")
+    t.a.apontar(t.p.locator(".cabecalho-acoes a[href='#nova-conversa']"), 0.8)
+    r.frase("Nova entrevista registra")
+    t.a.apontar(t.p.locator(".cabecalho-acoes a[href='#nova-entrevista']"), 0.4)
     form = t.p.locator(f"form[action='{t.raiz}/entrevistas']")
     t.a.rolar_ate(form, "start")
     t.a.digitar(form.locator("[name=titulo]"), "Renovação de capital de giro")
@@ -875,12 +982,7 @@ def _entrevista(t: Tour, r: Ritmo) -> None:
             if valor:
                 t.a.digitar(form.locator(f"[name='entrevistados-{n}-{campo}']"), valor, intervalo_ms=32)
     t.a.rolar_ate(form.locator("[data-entrevistados]"), "center")
-    t.foto("nova-entrevista", "Formulário Nova entrevista com três entrevistados estruturados.")
     t.clicar_e_navegar(form.locator("button[type=submit]"))
-    t.foto(
-        "entrevista-criada",
-        "Entrevista criada: próximos passos, entrevistados e a área de carregar transcrições.",
-    )
 
 
 @cena("upload")
@@ -907,13 +1009,10 @@ def _upload(t: Tour, r: Ritmo) -> None:
     t.p.evaluate(disparar, ["drop", conteudos])
     t.p.evaluate("() => window.__demo.arrastando(null)")
     t.a.apontar(t.p.locator("[data-arquivos-lista]"), 0.6)
-    t.foto("upload-escolhidos", "Área de envio com os dois arquivos soltos, conferidos antes do envio.")
     r.frase("O Estúdio aceita")
     t.a.apontar(t.p.locator("#arquivos-ajuda"), 0.5)
     r.frase("Ao carregar")
     t.clicar_e_navegar(t.p.locator("button[data-upload-enviar]"))
-    t.foto("transcricoes-carregadas", "Entrevista com as transcrições carregadas e o total de dados pessoais removidos.",
-           avisos=True)  # fmt: skip
     t.a.apontar(t.p.locator(".kpis-entrevista .kpi").nth(1), 0.8)
     r.frase("Só o texto redigido")
     resumo = t.p.locator("details#TRN-0001 > summary")
@@ -922,10 +1021,6 @@ def _upload(t: Tour, r: Ritmo) -> None:
     pii = t.p.locator("details#TRN-0001 ol.segmentos li", has_text=re.compile(r"\[(CPF|CNPJ)\]")).first
     t.a.rolar_ate(pii, "center")
     t.a.apontar(pii.locator(".fala"), 0.8)
-    t.foto(
-        "transcricao-redigida",
-        "Transcrição redigida: CPF, CNPJ, telefone, e-mail e conta viraram marcadores.",
-    )
     r.frase("Cada trecho")
     t.a.apontar(pii.locator("a.ancora"), 0.8)
 
@@ -939,33 +1034,20 @@ def _analise(t: Tour, r: Ritmo) -> None:
     custo = passo.locator(".aviso-custo")
     if custo.count():
         t.a.apontar(custo, 0.8)
-    t.foto("analisar", "Passo Analisar transcrições, com o aviso de custo do provedor em uso.")
     r.frase("A análise roda")
     t.clicar_e_navegar_ou_dialogo(t.p.locator(f"form[action='{t.ent}/analisar'] button"))
     t.a.apontar(t.p.locator("[data-tarefa-etapas]"), 0.5)
     t.p.wait_for_timeout(2500)
-    t.foto(
-        "analise-andamento",
-        "Tarefa de análise em segundo plano: barra de progresso e uma etapa por tarefa do modelo.",
-    )
     t.a.apontar(t.p.locator("[data-tarefa-barra]"), 0.3)
     t.esperar_tarefa(tempo_real=6.0)
     r.frase("Dá para sair")
     t.a.apontar(t.p.locator("[data-tarefa-resultado]"), 0.8)
-    t.foto(
-        "analise-concluida",
-        "Análise concluída: resultado, etapas feitas e a notificação de término.",
-        avisos=True,
-    )
 
 
 @cena("relatorio")
 def _relatorio(t: Tour, r: Ritmo) -> None:
     t.ver_resultado()
     t.a.rolar_ate(t.p.locator("#relatorio"), "start")
-    t.foto(
-        "relatorio", "Relatório da análise: requisitos, diagramas, perguntas, descartes e falhas do modelo."
-    )
     for kpi in t.p.locator(".kpis-analise .kpi").all():
         t.a.apontar(kpi, 0.35)
     r.frase("O Estúdio confere")
@@ -973,47 +1055,36 @@ def _relatorio(t: Tour, r: Ritmo) -> None:
     t.a.rolar_ate(completo, "center")
     t.a.clicar(completo, 0.6)
     t.a.rolar(420)
-    t.foto("relatorio-completo", "Relatório completo, como está no repositório, com os descartes e o motivo.")
     r.frase("Em seguida")
     t.a.topo()
     t.clicar_e_navegar_ou_dialogo(t.p.locator(f"form[action='{t.ent}/questionamento/iniciar'] button"))
     t.tarefa_questionamento = t.p.url.removeprefix(t.base)
     t.a.apontar(t.p.locator("[data-tarefa-etapas]"), 0.6)
-    t.foto(
-        "iniciar-questionamento",
-        "Tarefa Iniciar questionamento: busca dos fatos nas fontes antes da rodada 1.",
-    )
 
 
 @cena("requisitos")
 def _requisitos(t: Tour, r: Ritmo) -> None:
     t.menu("Requisitos")
-    t.foto("requisitos", "Lista de requisitos com a situação de todos e os filtros.")
     t.a.apontar(t.p.locator("section:has(#t-situacao)"), 0.4)
     t.a.selecionar(t.p.locator("#f-tipo"), "funcional")
     t.clicar_e_navegar(t.p.locator("form.filtros-requisitos button[type=submit]"))
-    t.foto("requisitos-filtro", "Requisitos filtrados por tipo funcional.")
     r.frase("No detalhe")
     alvo = escolher_requisito(t)
     t.clicar_e_navegar(t.p.locator(f"a.requisito-link[href$='/requisitos/{alvo}']"))
-    t.foto("requisito", "Detalhe do requisito: descrição, dados, situação e ações do papel logado.")
     t.a.rolar_ate(t.p.locator("#criterios"), "start")
     t.a.apontar(t.p.locator("#criterios .lista-ancorada li").first, 0.6)
-    t.foto("requisito-gherkin", "Critérios de aceite em Gherkin: dado, quando, então.")
     r.frase("Em Fontes")
     link = t.p.locator("#fontes figcaption a").first
     t.a.rolar_ate(t.p.locator("#fontes"), "start")
     t.a.apontar(t.p.locator("#fontes blockquote").first, 0.5)
     t.clicar_e_navegar(link)
     t.a.esperar(0.8)
-    t.foto("fonte-no-trecho", "O link da fonte abre a transcrição no trecho citado, destacado.")
     t.a.mover_para(LARGURA * 0.55, ALTURA * 0.5)
     t.p.go_back()
     t.depois_de_navegar()
     r.frase("Mais abaixo")
     t.a.rolar_ate(t.p.locator("#decisoes"), "start")
     t.a.apontar(t.p.locator("#conflitos"), 0.8)
-    t.foto("requisito-conflitos", "Decisões ligadas e possíveis conflitos do requisito.")
 
 
 def escolher_requisito(t: Tour) -> str:
@@ -1026,7 +1097,6 @@ def escolher_requisito(t: Tour) -> str:
 @cena("nao-funcionais")
 def _nao_funcionais(t: Tour, r: Ritmo) -> None:
     t.menu("Não funcionais")
-    t.foto("nao-funcionais", "Requisitos não funcionais agrupados por categoria, com e sem métrica.")
     for kpi in t.p.locator(".kpis .kpi").all()[:3]:
         t.a.apontar(kpi, 0.3)
     r.frase("Cada um")
@@ -1044,17 +1114,14 @@ def _nao_funcionais(t: Tour, r: Ritmo) -> None:
 @cena("diagramas")
 def _diagramas(t: Tour, r: Ritmo) -> None:
     t.menu("Diagramas")
-    t.foto("diagramas", "Diagramas do projeto por tipo: processo, sequência, workflow e jornada.")
     for item in t.p.locator(".resumo-tipos li").all():
         t.a.apontar(item, 0.3)
     abrir_diagrama(t, "PRC-")
-    t.foto("diagrama-bpmn", "Processo em BPMN no visor, com zoom e a explicação numerada.")
     r.frase("O visor")
     for botao in ("mais", "mais", "menos", "ajustar"):
         t.a.clicar(t.p.locator(f"[data-zoom={botao}]"), 0.5)
     t.a.rolar_ate(t.p.locator("#explicacao"), "start")
     t.a.apontar(t.p.locator("#explicacao li").first, 0.5)
-    t.foto("diagrama-explicacao", "Explicação numerada do diagrama, com a mesma numeração do desenho.")
     t.a.topo()
     t.baixar(t.p.locator(".barra-baixar a[download]").first)
     r.frase("Uma sequência longa")
@@ -1063,26 +1130,17 @@ def _diagramas(t: Tour, r: Ritmo) -> None:
     if not abrir_diagrama(t, sequencia):
         return
     t.a.clicar(t.p.locator("[data-zoom=ajustar]"), 0.4)
-    t.foto("diagrama-sequencia", "Diagrama de sequência desenhado no navegador.")
     menu = t.p.locator("details.menu-baixar > summary")
     if menu.count():
         t.a.clicar(menu, 0.6)
-        t.foto(
-            "sequencia-partes",
-            "Menu Baixar fonte de uma sequência longa: arquivo completo, cada parte ou o zip.",
-        )
         r.frase("E o botão Baixar fonte")
         t.baixar(t.p.locator(".menu-baixar-lista a[href*='formato=zip']"))
     else:
         r.frase("E o botão Baixar fonte")
         t.baixar(t.p.locator(".barra-baixar a[download]").first)
-    for prefixo, slug, mostra in (
-        ("WFL-", "diagrama-workflow", "Workflow de estados do processo."),
-        ("JOR-", "diagrama-jornada", "Jornada do cliente."),
-    ):
+    for prefixo in ("WFL-", "JOR-"):
         t.menu("Diagramas")
-        if abrir_diagrama(t, prefixo):
-            t.foto(slug, mostra)
+        abrir_diagrama(t, prefixo)
 
 
 def abrir_diagrama(t: Tour, prefixo: str) -> bool:
@@ -1114,7 +1172,6 @@ def _questionamento(t: Tour, r: Ritmo) -> None:
     r.frase("Na aba Questionamento")
     t.aba("Questionamento")
     t.a.rolar_ate(t.p.locator("#t-rodada"), "start")
-    t.foto("questionamento", "Questionamento: andamento das perguntas e a rodada atual.")
     r.frase("Cada pergunta")
     primeira = t.p.locator("form[data-rascunhos] li.pergunta-cartao").first
     t.a.rolar_ate(primeira, "start")
@@ -1122,7 +1179,6 @@ def _questionamento(t: Tour, r: Ritmo) -> None:
     if primeira.locator(".afeta").count():
         t.a.apontar(primeira.locator(".afeta"), 0.4)
     t.a.apontar(primeira.locator(".recomendacao"), 0.6)
-    t.foto("pergunta", "Uma pergunta da rodada: contexto, itens afetados, recomendação e opções de resposta.")
     r.frase("Bruno pode")
     t.marcar_cartao(primeira, "sim")
     segunda = t.p.locator("form[data-rascunhos] li.pergunta-cartao").nth(1)
@@ -1142,21 +1198,18 @@ def _rascunho(t: Tour, r: Ritmo) -> None:
     estado = terceira.locator("[data-rascunho-estado]")
     estado.filter(has_text=re.compile("salvo", re.IGNORECASE)).wait_for(timeout=20_000)
     t.a.apontar(estado, 0.8)
-    t.foto("rascunho-salvo", "Resposta em texto livre salva como rascunho, sem registrar.")
     r.frase("Ele pode sair")
     t.menu("Painel")
     continuar = t.p.locator("section:has(#t-continuar)")
     t.a.rolar_ate(continuar, "center")
     r.frase("No painel")
     t.a.apontar(continuar.locator(".retomada-destaque"), 0.8)
-    t.foto("continuar", "Painel: Continuar de onde parou, com o último rascunho da pessoa logada.")
     r.frase("Um clique")
     t.clicar_e_navegar(continuar.locator(".retomada-destaque a"))
     t.a.esperar(0.6)
     alvo = t.p.locator("form[data-rascunhos] textarea", has_text=RESPOSTA_LIVRE)
     t.a.rolar_ate(alvo, "center")
     t.a.apontar(alvo, 0.8)
-    t.foto("rascunho-retomado", "De volta ao questionamento: as escolhas e o texto do rascunho voltaram.")
 
 
 @cena("fatos-exportar")
@@ -1165,17 +1218,9 @@ def _fatos(t: Tour, r: Ritmo) -> None:
     t.a.rolar_ate(fatos, "start")
     link = fatos.locator(".fato-evidencia a[href*='/evidencias']").first
     if link.count():
-        t.foto("fatos", "Fatos resolvidos pelas fontes, com a evidência de cada um.")
-    else:
-        t.foto(
-            "fatos",
-            "Seção Fatos resolvidos pelas fontes vazia: nenhuma fonte respondeu às perguntas de fato.",
-        )
-    if link.count():
         t.a.apontar(fatos.locator("blockquote").first, 0.6)
         r.frase("Quando uma fonte responde")
         t.clicar_e_navegar(link)
-        t.foto("evidencia", "Evidência de um fato: o documento da fonte que respondeu à pergunta.")
         t.a.apontar(t.p.locator("main h1"), 0.6)
         t.p.go_back()
         t.depois_de_navegar()
@@ -1198,14 +1243,10 @@ def _registrar(t: Tour, r: Ritmo) -> None:
     t.a.rolar_ate(barra, "center")
     r.frase("O aviso mostra")
     t.a.apontar(barra.locator(".aviso-custo, .nota").last, 0.8)
-    t.foto("registrar", "Envio das respostas, com o aviso de quanto a entrevista custou até agora.")
     r.frase("Cada resposta vira")
     t.clicar_e_navegar_ou_dialogo(barra.locator("button[type=submit]"))
     tarefa = t.p.url.removeprefix(t.base)
     t.a.apontar(t.p.locator("[data-tarefa-etapas]"), 0.5)
-    t.foto(
-        "rodada-andamento", "Tarefa Registrar respostas: cada resposta vira decisão e nova versão dos itens."
-    )
     r.frase("Bruno não precisa")
     if t.estado_tarefa(tarefa) in ("na_fila", "rodando"):
         t.menu("Painel")
@@ -1213,9 +1254,6 @@ def _registrar(t: Tour, r: Ritmo) -> None:
         try:
             selo.wait_for(timeout=6000)
             t.a.apontar(selo, 0.8)
-            t.foto(
-                "tarefa-no-topo", "Selo no topo: a tarefa em andamento acompanha a pessoa em outras telas."
-            )
         except Esgotado:
             pass
         toast = t.p.locator("#toasts .toast", has_text="concluída")
@@ -1224,13 +1262,12 @@ def _registrar(t: Tour, r: Ritmo) -> None:
         if t.estado_tarefa(tarefa) != "concluida":
             raise RuntimeError(f"rodada terminou {t.estado_tarefa(tarefa)}")
         t.a.apontar(toast, 0.8)
-        t.foto("notificacao", "Notificação de término da tarefa, com o link para o resultado.", avisos=True)
         t.clicar_e_navegar(toast.locator("a"))
     else:
         t.esperar_tarefa(tempo_real=2.0)
         t.ver_resultado()
     r.frase("As rodadas seguintes")
-    t.ate_fronteira_vazia()
+    t.ate_fronteira_vazia(parar_no_rnf=True)
 
 
 @cena("arvore")
@@ -1238,13 +1275,11 @@ def _arvore(t: Tour, r: Ritmo) -> None:
     alvo, _ = t.alvo_da_alteracao()
     t.alterada = alvo.id
     t.aba("Árvore de decisão")
-    t.foto("arvore", "Árvore de decisão: cada pergunta abaixo da pergunta de que depende, por rodada.")
     for no in t.p.locator("li.no .no-cartao").all()[:4]:
         t.a.apontar(no, 0.3)
     r.frase("Ao selecionar")
     t.clicar_e_navegar(t.p.locator(f"#no-{alvo.id} > .no-cartao a").first)
     t.a.rolar_ate(t.p.locator("#painel"), "start")
-    t.foto("arvore-no", "Nó selecionado: resposta vigente, histórico, decisões e itens afetados.")
     for titulo in ("Resposta vigente", "Histórico de respostas", "Decisões", "Itens afetados"):
         h = t.p.locator("#painel h3", has_text=titulo)
         if h.count():
@@ -1265,7 +1300,6 @@ def _alterar(t: Tour, r: Ritmo) -> None:
         t.marcar_cartao(form, "outra")
         t.a.digitar(form.locator("textarea[name^=texto]"), "A área decidiu pelo critério mais conservador.")
     t.a.digitar(form.locator("#motivo"), MOTIVO, intervalo_ms=30)
-    t.foto("alterar", "Alterar uma resposta: nova resposta e motivo, antes de avaliar o impacto.")
     r.frase("Antes de gravar")
     t.clicar_e_navegar(form.locator("button[type=submit]"))
     t.esperar_tarefa(tempo_real=5.0)
@@ -1273,10 +1307,6 @@ def _alterar(t: Tour, r: Ritmo) -> None:
     previa = t.p.locator("section.impacto")
     t.a.rolar_ate(previa, "start")
     r.frase("A prévia mostra")
-    t.foto(
-        "alterar-previa",
-        "Prévia do impacto avaliada pelo modelo: reabertas, mantidas, suspensas e requisitos.",
-    )
     for kpi in previa.locator(".kpi").all():
         t.a.apontar(kpi, 0.35)
     t.a.rolar_ate(previa.locator(".impacto-listas"), "start")
@@ -1287,7 +1317,6 @@ def _alterar(t: Tour, r: Ritmo) -> None:
     t.a.clicar(botao, 0.4)
     t.p.locator("#dialogo-confirmar[open]").wait_for(timeout=3000)
     t.a.esperar(1.0)
-    t.foto("alterar-confirmar", "Diálogo de confirmação da alteração, com o que muda.")
     t.clicar_e_navegar(t.p.locator("[data-dialogo-confirmar]"))
     t.esperar_tarefa(tempo_real=5.0)
     t.ver_resultado()
@@ -1300,16 +1329,48 @@ def _rodadas_anteriores(t: Tour, r: Ritmo) -> None:
     if reaberta.count():
         t.a.rolar_ate(reaberta, "start")
         t.a.apontar(reaberta.locator(".aviso-alerta"), 0.8)
-        t.foto("pergunta-reaberta", "Pergunta reaberta pela alteração, com a resposta anterior e o motivo.")
     r.frase("e Bruno responde")
-    t.ate_fronteira_vazia()
+    t.ate_fronteira_vazia(parar_no_rnf=True)
     r.frase("A aba Rodadas anteriores")
     t.aba("Questionamento")
     t.clicar_e_navegar(t.p.locator("nav.abas-secundarias a", has_text="Rodadas anteriores"))
-    t.foto("rodadas-anteriores", "Rodadas anteriores: cada rodada fechada com a resposta vigente e o autor.")
     t.a.apontar(t.p.locator("table.tabela-cartoes tbody tr").first, 0.6)
     r.frase("Dali também")
     t.a.apontar(t.p.locator("table a", has_text="alterar").first, 0.8)
+
+
+@cena("rnf-sugerido")
+def _rnf_sugerido(t: Tour, r: Ritmo) -> None:
+    if not t.so_sugeridas(ENTREVISTA):
+        raise RuntimeError("a rodada atual não é a dos RNF sugeridos: o modelo não sugeriu nenhum")
+    t.aba("Questionamento")
+    sugeridas = t.p.locator("form[data-rascunhos] li.pergunta-cartao").filter(
+        has=t.p.locator(".selo", has_text="Sugerido pelo modelo")
+    )
+    primeira = sugeridas.first
+    t.a.rolar_ate(primeira, "start")
+    t.a.apontar(primeira.locator(".pergunta-titulo"), 0.6)
+    r.frase("Cada sugestão")
+    t.a.apontar(primeira.locator(".pergunta-corpo"), 0.8)
+    t.a.rolar_ate(primeira.locator(".recomendacao"), "center")
+    t.a.apontar(primeira.locator(".recomendacao"), 0.6)
+    r.frase("Bruno adota")
+    n = sugeridas.count()
+    for k in range(n):
+        cartao = sugeridas.nth(k)
+        t.a.rolar_ate(cartao.locator(".opcoes"), "center")
+        t.marcar_cartao(cartao, "2" if n > 1 and k == n - 1 else "sim")
+    t.registrar()
+    t.esperar_tarefa(tempo_real=3.0)
+    t.ver_resultado()
+    r.frase("O requisito adotado")
+    t.menu("Não funcionais")
+    adotado = (
+        t.p.locator(".cartao-rnf").filter(has=t.p.locator(".selo", has_text="Sugerido pelo modelo")).first
+    )
+    t.a.rolar_ate(adotado, "center")
+    t.a.apontar(adotado.locator(".cartao-rnf-topo"), 0.6)
+    t.a.apontar(adotado.locator("p.nota").last, 0.8)
 
 
 @cena("glossario-decisoes")
@@ -1319,17 +1380,14 @@ def _glossario(t: Tour, r: Ritmo) -> None:
     t.a.rolar_ate(t.p.locator("#glossario"), "start")
     r.frase("Cada resposta")
     t.a.rolar_ate(t.p.locator("#decisoes"), "start")
-    t.foto("decisoes", "Lista de decisões do projeto, com as substituídas marcadas.")
     link = t.p.locator(f"#decisoes a[href$='/decisoes/{decisao}']").first if decisao else None
     if link is None or not link.count():
         link = t.p.locator("#decisoes .lista-decisoes a").first
     t.clicar_e_navegar(link)
-    t.foto("decisao", "Uma decisão no formato ADR: contexto, decisão, consequências e itens afetados.")
     r.frase("A visão geral")
     t.menu("Glossário e decisões")
     t.a.rolar_ate(t.p.locator("#glossario"), "start")
     t.a.apontar(t.p.locator("#glossario .termo").first, 0.6)
-    t.foto("glossario", "Glossário do projeto: termos preferidos, definições e sinônimos a evitar.")
     r.frase("No requisito")
     req = requisito_com_decisao(t)
     if req:
@@ -1341,7 +1399,6 @@ def _glossario(t: Tour, r: Ritmo) -> None:
         if diff.count():
             t.clicar_e_navegar(diff)
             t.a.rolar_ate(t.p.locator("#versoes"), "start")
-        t.foto("requisito-versoes", "Requisito com as decisões ligadas e a diferença entre duas versões.")
 
 
 def requisito_com_decisao(t: Tour) -> str | None:
@@ -1358,64 +1415,53 @@ def requisito_com_decisao(t: Tour) -> str | None:
 @cena("confirmar")
 def _confirmar(t: Tour, r: Ritmo) -> None:
     t.ir(f"{t.ent}/questionamento")
-    portao = t.p.locator("section.portao")
-    t.a.rolar_ate(portao, "center")
     vazia = t.p.locator(".aviso-sucesso", has_text="Fronteira vazia")
     if vazia.count():
+        t.a.rolar_ate(vazia, "center")
         t.a.apontar(vazia, 0.6)
-    t.foto("portao", "Portão de confirmação liberado: fronteira vazia, sem pergunta aberta nem suspensa.")
-    r.frase("Bruno confirma")
-    t.clicar_e_navegar(portao.locator("button[type=submit]"))
+    r.frase("O portão de confirmação")
+    portao = t.p.locator("section.portao")
+    t.a.rolar_ate(portao, "center")
+    t.a.apontar(portao.locator("h2"), 0.6)
+    r.frase("Se dois requisitos")
+    t.resolver_bloqueios(ENTREVISTA)
+    r.frase("Bruno então lê")
+    t.confirmar(ENTREVISTA)
     t.a.topo()
-    t.foto(
-        "entendimento-confirmado",
-        "Entrevista com o entendimento confirmado: segue para aprovação.",
-        avisos=True,
-    )
 
 
-def requisitos_para_aprovar(t: Tour, n: int = 3) -> list[str]:
-    reqs = [q for q in t.ws().listar_requisitos() if q.status.value == "rascunho" and q.fontes]
-    reqs.sort(key=lambda q: (q.tipo.value != "funcional", q.id))
-    return [q.id for q in reqs[:n]]
-
-
-def transicionar(t: Tour, rid: str, evento: str, primeiro: bool) -> None:
-    if primeiro:
-        t.menu("Requisitos")
-        t.clicar_e_navegar(t.p.locator(f"a.requisito-link[href$='/requisitos/{rid}']"))
-    else:
-        t.ir(f"{t.raiz}/requisitos/{rid}")
-    botao = t.p.locator(f"form[action$='/transicoes']:has(input[name=evento][value={evento}]) button")
-    t.a.apontar(t.p.locator("#t-acoes"), 0.3)
-    t.clicar_e_navegar(botao)
-
-
-@cena("aprovacao")
-def _aprovacao(t: Tour, r: Ritmo) -> None:
-    alvos = requisitos_para_aprovar(t)
-    t.aprovados = alvos
-    for login, evento, trecho, slug, mostra in (
-        ("ana", "enviar_revisao", "Ana, a analista", "requisito-em-revisao", "Requisito enviado para revisão pela analista."),
-        ("bruno", "validar", "Bruno, da área", "requisito-validado", "Requisito validado pela área de negócio."),
-        ("carla", "aprovar", "Carla, a aprovadora", "requisito-aprovado", "Requisito aprovado pela aprovadora."),
-    ):  # fmt: skip
-        r.frase(trecho)
-        t.entrar(login)
-        t.no_projeto()
-        for k, rid in enumerate(alvos):
-            transicionar(t, rid, evento, k == 0)
-            if k == 0:
-                t.foto(slug, mostra, avisos=True)
+@cena("aceite")
+def _aceite(t: Tour, r: Ritmo) -> None:
+    t.entrar("carla")
+    t.no_projeto()
+    t.clicar_e_navegar(t.p.locator(f".cartoes-entrevista h3 a[href='{t.ent}']"))
+    passo = t.p.locator(".passo-principal")
+    t.a.apontar(passo.locator("h3"), 0.6)
+    r.frase("Ela não participou")
+    t.clicar_e_navegar(passo.locator(f"a[href='{t.ent}/aceitar']"))
+    r.frase("A tela de aceite")
+    t.a.apontar(t.p.locator("section.desfecho h2"), 0.6)
+    t.a.rolar(520)
+    r.frase("Se algo não estiver certo")
+    devolver = t.p.locator("section[aria-labelledby=t-devolver]")
+    t.a.rolar_ate(devolver, "center")
+    t.a.apontar(devolver.locator("h2"), 0.6)
+    t.a.apontar(devolver.locator("#motivo"), 0.5)
+    r.frase("Aceitar aprova")
+    t.a.apontar(t.p.locator("section[aria-labelledby=t-aceitar] h2"), 0.6)
+    t.aceitar(ENTREVISTA)
+    r.frase("A entrevista fica pronta")
+    if not t.p.url.endswith(f"{t.ent}/aceitar"):
+        t.ir(f"{t.ent}/aceitar")
+    pronto = t.p.locator("section[aria-labelledby=t-pronto]")
+    t.a.rolar_ate(pronto, "start")
+    t.a.apontar(pronto.locator("dd code").first, 0.8)
 
 
 @cena("publicar")
 def _publicar(t: Tour, r: Ritmo) -> None:
-    t.menu("Visão geral")
-    t.clicar_e_navegar(t.p.locator(".cartoes-entrevista h3 a").first)
+    r.frase("Na aba Publicação")
     t.aba("Publicação")
-    t.foto("publicacao", "Aba Publicação: destinos, requisitos aprovados e os que ainda estão em aprovação.")
-    r.frase("Ela vê")
     t.a.apontar(t.p.locator(".destinos"), 0.6)
     t.a.rolar_ate(t.p.locator("#t-publicar"), "start")
     r.frase("A publicação cria")
@@ -1424,63 +1470,181 @@ def _publicar(t: Tour, r: Ritmo) -> None:
     t.a.clicar(t.p.locator(f"form[action='{t.ent}/publicar'] button[type=submit]"), 0.4)
     t.p.locator("#dialogo-confirmar[open]").wait_for(timeout=3000)
     t.a.esperar(1.0)
-    t.foto(
-        "publicar-confirmar", "Confirmação da publicação: o envio não pode ser cancelado depois de começar."
-    )
     t.clicar_e_navegar(t.p.locator("[data-dialogo-confirmar]"))
     t.esperar_tarefa(tempo_real=6.0)
     t.ver_resultado()
     r.frase("Aqui os destinos")
-    publicados = t.p.locator("#t-publicados")
-    if publicados.count():
-        t.a.rolar_ate(publicados, "start")
-        t.a.apontar(t.p.locator("td.link-externo").first, 0.6)
-    t.foto("publicados", "Requisitos publicados, com os links do rastreador e da wiki.")
+    if not t.p.url.endswith(f"{t.ent}/publicar"):
+        t.ir(f"{t.ent}/publicar")
+    t.a.rolar_ate(t.p.locator("#t-publicados"), "start")
+    t.a.apontar(t.p.locator("td.link-externo").first, 0.6)
     r.frase("Cada requisito publicado")
-    t.ir(f"{t.raiz}/requisitos/{t.aprovados[0]}")
+    t.publicados = sorted(q.id for q in t.ws().listar_requisitos() if q.publicacoes)
+    t.ir(f"{t.raiz}/requisitos/{t.publicados[0]}")
     t.a.apontar(t.p.locator("#publicacoes"), 0.8)
-    t.foto("requisito-publicado", "Requisito publicado com os links guardados em Publicações.")
+
+
+@cena("chat")
+def _chat(t: Tour, r: Ritmo) -> None:
+    t.entrar("bruno")
+    t.no_projeto()
+    t.clicar_e_navegar(t.p.locator(f".cartoes-entrevista h3 a[href='{t.ent}']"))
+    r.frase("Bruno abre um novo ciclo")
+    ciclo = t.p.locator("details#novo-ciclo")
+    t.a.rolar_ate(ciclo, "center")
+    t.a.clicar(ciclo.locator("summary"), 0.5)
+    t.a.digitar(ciclo.locator("#ciclo-intencao"), INTENCAO_CICLO, intervalo_ms=22)
+    t.clicar_e_navegar(ciclo.locator("button[type=submit]"))
+    achado = re.search(r"/entrevistas/(ENT-\d{4})/conversa", t.p.url)
+    if achado is None:
+        raise RuntimeError(f"o novo ciclo não abriu a conversa: {t.p.url}")
+    t.ciclo = achado.group(1)
+    conversa = f"{t.url_entrevista(t.ciclo)}/conversa"
+    r.frase("O entrevistador, conduzido")
+    t.esperar_entrevistador(conversa)
+    form = t.p.locator(f"form[action='{conversa}/enquadramento']")
+    t.a.rolar_ate(form, "center")
+    for campo in ("#eq-titulo", "#eq-area", "#eq-produto", "#eq-segmento"):
+        t.a.apontar(form.locator(campo), 0.3)
+    t.clicar_e_navegar(form.locator("button[type=submit]"))
+    t.esperar_entrevistador(conversa)
+    r.frase("Depois, ele pergunta")
+    falas = iter([*FALAS_CICLO, FALA_FINAL, FALA_FINAL, FALA_FINAL])
+    t.falar(conversa, next(falas))
+    r.frase("Ao lado")
+    t.a.apontar(t.p.locator("section[aria-labelledby=t-levantado] h2"), 0.5)
+    t.a.apontar(t.p.locator("ul.levantado li").first, 0.8)
+    r.frase("Bruno pede um diagrama")
+    t.ilustrar(conversa)
+    encerrar = t.p.locator(".conversa-encerrar")
+    while not encerrar.count():
+        texto = next(falas, None)
+        if texto is None:
+            raise RuntimeError("o entrevistador não propôs encerrar a conversa")
+        t.falar(conversa, texto)
+    r.frase("Quando o entrevistador")
+    t.a.rolar_ate(encerrar, "center")
+    t.a.apontar(encerrar.locator("strong"), 0.8)
+    t.clicar_e_navegar(encerrar.locator("button[type=submit]"))
+    t.esperar_tarefa(tempo_real=4.0)
+    r.frase("O mesmo chat")
+    t.menu("Visão geral")
+    t.a.apontar(t.p.locator(".cabecalho-acoes a[href='#nova-conversa']"), 0.8)
+
+
+@cena("ciclo")
+def _ciclo(t: Tour, r: Ritmo) -> None:
+    base = t.url_entrevista(t.ciclo)
+    t.ir(base)
+    t.a.apontar(t.p.locator(".meta-linha a", has_text="Ciclo de"), 0.8)
+    t.clicar_e_navegar_ou_dialogo(t.p.locator(f"form[action='{base}/questionamento/iniciar'] button"))
+    t.esperar_tarefa(tempo_real=2.0)
+    t.ver_resultado()
+    r.frase("Em vez de criar")
+    pergunta, vigente = t.pergunta_sobre_vigente(t.ciclo)
+    for _ in range(6):
+        if any(p.id == pergunta for p in t.rodada_atual(t.ciclo)):
+            break
+        t.responder_rodada(t.ciclo)
+        t.esperar_tarefa(tempo_real=3.0)
+        t.ver_resultado()
+    else:
+        raise RuntimeError(f"{pergunta} não chegou à rodada atual do ciclo")
+    t.aba("Questionamento")
+    cartao = t.p.locator(f"li.pergunta-cartao[id='{pergunta}']")
+    t.a.rolar_ate(cartao, "start")
+    t.a.apontar(cartao.locator(".pergunta-titulo"), 0.6)
+    r.frase("A pergunta aponta")
+    t.a.apontar(cartao.locator(".afeta"), 0.8)
+    t.a.rolar_ate(cartao.locator(".recomendacao"), "center")
+    t.a.apontar(cartao.locator(".recomendacao"), 0.8)
+    r.frase("Bruno aceita")
+    t.a.rolar_ate(cartao.locator(".opcoes"), "center")
+    t.marcar_cartao(cartao, "sim")
+    t.responder_aqui()
+    t.esperar_tarefa(tempo_real=3.0)
+    t.ver_resultado()
+    r.frase("O requisito aceito volta")
+    t.revisado = vigente
+    t.ir(f"{t.raiz}/requisitos/{vigente}")
+    t.a.apontar(t.p.locator(".titulo-linha .selo").last, 0.6)
+    t.a.rolar_ate(t.p.locator("#decisoes"), "start")
+    t.a.apontar(t.p.locator("#decisoes li").last, 0.6)
+    t.ir(t.ent)
+    t.a.apontar(t.p.locator(".titulo-linha .selo").first, 0.8)
+
+
+@cena("novo-aceite")
+def _novo_aceite(t: Tour, r: Ritmo) -> None:
+    t.ir(f"{t.url_entrevista(t.ciclo)}/questionamento")
+    t.ate_fronteira_vazia(t.ciclo)
+    t.resolver_bloqueios(t.ciclo)
+    t.confirmar(t.ciclo)
+    t.entrar("carla")
+    t.no_projeto()
+    t.aceitar(t.ciclo)
+    r.frase("Na entrevista de origem")
+    t.ir(f"{t.ent}/aceitar")
+    aviso = t.p.locator(".aviso-erro", has_text="O desfecho mudou")
+    t.a.apontar(aviso, 0.8)
+    mudancas = t.p.locator("section[aria-labelledby=t-divergencia]")
+    t.a.rolar_ate(mudancas, "start")
+    t.a.apontar(mudancas.locator("li").first, 0.8)
+    r.frase("Carla devolve")
+    devolver = t.p.locator("section[aria-labelledby=t-devolver]")
+    t.a.rolar_ate(devolver, "center")
+    t.a.digitar(devolver.locator("#motivo"), MOTIVO_DEVOLUCAO, intervalo_ms=24)
+    t.clicar_e_navegar(devolver.locator("button[type=submit]"))
+    r.frase("A devolução vira")
+    t.entrar("bruno")
+    t.no_projeto()
+    t.ir(f"{t.ent}/questionamento")
+    devolucao = t.p.locator("li.pergunta-cartao", has_text="Devolução da engenharia").first
+    t.a.rolar_ate(devolucao, "start")
+    t.a.apontar(devolucao.locator(".pergunta-titulo"), 0.8)
+    t.ate_fronteira_vazia()
+    t.resolver_bloqueios(ENTREVISTA)
+    t.confirmar(ENTREVISTA)
+    r.frase("Então Carla aceita")
+    t.entrar("carla")
+    t.no_projeto()
+    t.aceitar(ENTREVISTA)
+    t.ir(f"{t.raiz}/requisitos/{t.revisado}")
+    t.a.apontar(t.p.locator(".titulo-linha .selo").last, 0.8)
 
 
 @cena("auditoria")
 def _auditoria(t: Tour, r: Ritmo) -> None:
     t.menu("Auditoria")
-    t.foto("auditoria", "Auditoria do projeto: selo de integridade da cadeia, indicadores e linha do tempo.")
     r.frase("Os eventos formam")
     t.a.apontar(t.p.locator("#t-integridade"), 0.8)
     r.frase("Os filtros")
     t.a.selecionar(t.p.locator("#f-usuario"), "bruno")
     t.clicar_e_navegar(t.p.locator("form.aud-filtros button[type=submit]"))
     t.a.rolar_ate(t.p.locator("#t-linha"), "start")
-    t.foto("auditoria-filtro", "Auditoria filtrada por pessoa, com a linha do tempo dos eventos.")
     t.a.topo()
     t.baixar(t.p.locator("a[href*='auditoria.csv']").first)
     r.frase("Na entrevista")
     t.ir(t.ent)
     t.aba("Perguntas e respostas")
-    t.foto("perguntas-e-respostas", "Aba Perguntas e respostas: cada resposta como a auditoria guardou.")
     t.a.rolar(400)
 
 
 @cena("custo")
 def _custo(t: Tour, r: Ritmo) -> None:
     t.aba("Custo")
-    t.foto("custo-entrevista", "Custo da entrevista: total informado pelo provedor, por tarefa e por modelo.")
     r.frase("Ela separa")
     for h in ("#t-tokens", "#t-tarefas", "#t-modelos"):
         if t.p.locator(h).count():
             t.a.rolar_ate(t.p.locator(h), "start")
             t.a.apontar(t.p.locator(h), 0.5)
-    t.foto("custo-tarefas", "Custo da entrevista por tarefa e por modelo, em dólar e em reais.")
     r.frase("A tela do projeto")
     t.menu("Custo")
-    t.foto("custo-projeto", "Custo do projeto: a soma de todas as entrevistas.")
 
 
 @cena("historico")
 def _historico(t: Tour, r: Ritmo) -> None:
     t.menu("Histórico")
-    t.foto("historico", "Histórico Git do projeto: commits por dia, com autor e operação.")
     r.frase("Ao abrir")
     commit = t.p.locator(
         ".linha-commits a", has_text=re.compile("alterar|responder|requisito", re.IGNORECASE)
@@ -1488,26 +1652,23 @@ def _historico(t: Tour, r: Ritmo) -> None:
     if not commit.count():
         commit = t.p.locator(".linha-commits a").first
     t.clicar_e_navegar(commit)
-    t.foto("commit", "Um commit: arquivos criados, alterados e removidos.")
     diff = t.p.locator(".links-arquivo a", has_text="Diferença").first
     if diff.count():
         t.clicar_e_navegar(diff)
-        t.foto("diff", "Diferença linha a linha de um arquivo entre duas versões.")
 
 
 @cena("agentes")
 def _agentes(t: Tour, r: Ritmo) -> None:
     t.ir(f"{t.raiz}/arquivo?caminho=AGENTS.md")
-    t.foto("agents-md", "AGENTS.md do workspace: estrutura, convenções e índice para agentes.")
-    r.frase("ele explica")
-    t.a.apontar(t.p.locator("pre.arquivo"), 0.3)
+    r.frase("Ele abre com")
+    t.a.apontar(t.p.locator("pre.arquivo"), 0.6)
+    r.frase("Depois explica")
     for _ in range(3):
         t.a.rolar(520)
         t.a.esperar(0.6)
     r.frase("O CLAUDE.md")
     t.ir(f"{t.raiz}/arquivo?caminho=CLAUDE.md")
     t.a.apontar(t.p.locator("pre.arquivo"), 0.6)
-    t.foto("claude-md", "CLAUDE.md: uma linha, @AGENTS.md, que o Claude Code importa.")
     r.frase("Assim, basta")
     t.g.nota(f"No terminal: cd data/workspaces/{t.projeto} && claude", 7.0)
 
@@ -1517,17 +1678,12 @@ def _tema_escuro(t: Tour, r: Ritmo) -> None:
     t.p.emulate_media(color_scheme="dark")
     t.g.nota("Sistema operacional no tema escuro", 4.0)
     t.menu("Visão geral")
-    t.foto("projeto-escuro", "Visão geral do projeto no tema escuro.")
     r.frase("Com o sistema")
     t.menu("Requisitos")
-    t.foto("requisitos-escuro", "Requisitos no tema escuro.")
     t.menu("Diagramas")
     abrir_diagrama(t, "PRC-")
-    t.foto("diagrama-escuro", "Diagrama BPMN no tema escuro.")
     t.ir(f"{t.ent}/arvore?no={t.alterada}#painel")
-    t.foto("arvore-escuro", "Árvore de decisão no tema escuro.")
     t.menu("Painel")
-    t.foto("painel-escuro", "Painel no tema escuro.")
 
 
 @cena("celular")
@@ -1541,7 +1697,6 @@ def _celular(t: Tour, r: Ritmo) -> None:
     cel.wait_for_load_state("networkidle")
     t.g.ligar(cel, "celular")
     cel.wait_for_timeout(600)
-    t.g.foto(cel, "painel-celular", "Painel no celular, a 390 px.", "ana")
     a.p.evaluate("() => window.scrollBy({top: 700, behavior: 'smooth'})")
     a.esperar(1.2)
     with cel.expect_navigation():
@@ -1550,7 +1705,6 @@ def _celular(t: Tour, r: Ritmo) -> None:
     a.esperar(0.6)
     r.frase("O menu lateral")
     a.tocar(cel.locator("[data-gaveta]"), 0.9)
-    t.g.foto(cel, "gaveta-celular", "Gaveta de navegação aberta no celular.", "ana")
     with cel.expect_navigation():
         a.tocar(cel.locator("nav.trilho li a").filter(has_text=exato("Requisitos")), 0.2)
     cel.wait_for_load_state("networkidle")
@@ -1559,20 +1713,16 @@ def _celular(t: Tour, r: Ritmo) -> None:
     for _ in range(2):
         a.p.evaluate("() => window.scrollBy({top: 600, behavior: 'smooth'})")
         a.esperar(1.0)
-    t.g.foto(cel, "requisitos-celular", "Requisitos no celular: a tabela vira cartões.", "ana")
     cel.goto(f"{t.base}{t.ent}/questionamento?aba=anteriores")
     cel.wait_for_load_state("networkidle")
     a.esperar(0.6)
-    t.g.foto(cel, "questionamento-celular", "Rodadas anteriores do questionamento no celular.", "ana")
     cel.goto(f"{t.base}{t.ent}/arvore?no={t.alterada}#painel")
     cel.wait_for_load_state("networkidle")
     a.esperar(1.0)
-    t.g.foto(cel, "arvore-celular", "Árvore de decisão no celular.", "ana")
     cel.emulate_media(color_scheme="dark")
     cel.goto(f"{t.base}/projetos")
     cel.wait_for_load_state("networkidle")
     a.esperar(1.0)
-    t.g.foto(cel, "painel-celular-escuro", "Painel no celular, no tema escuro.", "ana")
     t.p.emulate_media(color_scheme="light")
     t.g.ligar(t.p, "tela")
 
@@ -1582,31 +1732,9 @@ def _encerramento(t: Tour, r: Ritmo) -> None:
     t.ir("/projetos")
     t.a.rolar_ate(t.p.locator("#custo-mes"), "center")
     t.a.apontar(t.p.locator("#custo-mes .custo-valor"), 0.8)
-    t.foto("painel-final", "Painel ao fim do percurso: o custo do mês em dólar e em reais.")
     r.frase("Tudo fica")
     t.a.topo()
     t.a.apontar(t.p.locator(".kpis .kpi").nth(2), 0.8)
-
-
-def fotos_extras(t: Tour) -> None:
-    """Fotos do manual fora do vídeo. Se nenhuma fonte respondeu às perguntas de fato da entrevista gravada, o
-    manual ainda precisa mostrar um fato resolvido: as fotos saem do projeto Investimentos PF, preparado antes com
-    o LLM de demonstração. O screencast está desligado, então nada disso entra no vídeo."""
-    if any(p.status.value == "resolvida_por_fonte" for p in t.perguntas()):
-        return
-    t.g.passo = (
-        "Fatos das fontes e exportação (projeto Investimentos PF, preparado com o LLM de demonstração)"
-    )
-    t.usuario = "ana"
-    t.ir("/projetos/investimentos-pf/entrevistas/ENT-0001/questionamento")
-    fatos = t.p.locator("section:has(#t-fatos)")
-    t.p.evaluate("() => document.querySelector('#t-fatos').scrollIntoView({block: 'start'})")
-    t.p.wait_for_timeout(500)
-    t.foto("fatos-resolvidos", "Fatos resolvidos pelas fontes, com a evidência, no projeto de exemplo.")
-    link = fatos.locator(".fato-evidencia a[href*='/evidencias']").first
-    if link.count():
-        t.ir(link.get_attribute("href"))
-        t.foto("evidencia", "Evidência de um fato: o documento da fonte que respondeu à pergunta.")
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -1617,7 +1745,6 @@ def main() -> int:
     args = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     args.add_argument("--dados", type=Path, default=RAIZ / "data" / "demo-video")
     args.add_argument("--saida", type=Path, default=RAIZ / "data" / "video" / "gravacao")
-    args.add_argument("--manual", type=Path, help="pasta das fotos do manual (padrão: <saida>/manual)")
     args.add_argument("--narracao", type=Path, help="narracao.json (padrão: o da voz do roteiro)")
     args.add_argument("--porta", type=int, default=8010)
     args.add_argument("--fake", action="store_true", help="LLM de demonstração, sem custo, para ensaiar")
@@ -1626,9 +1753,6 @@ def main() -> int:
     )
     args.add_argument("--cenas", help="só estas cenas, separadas por vírgula (para depurar)")
     args.add_argument("--sem-ritmo", action="store_true", help="não espera a narração (ensaio rápido)")
-    args.add_argument(
-        "--so-extras", action="store_true", help="só as fotos extras, sobre uma gravação pronta"
-    )
     o = args.parse_args()
 
     import yaml
@@ -1642,24 +1766,17 @@ def main() -> int:
     if o.cenas:
         ids = [i for i in ids if i in o.cenas.split(",")]
 
-    manual = o.manual or o.saida / "manual"
-    if not o.so_extras:
-        for pasta in (o.dados, o.saida):
-            if pasta.exists():
-                if not o.limpar:
-                    raise SystemExit(f"{pasta} já existe; use --limpar para recomeçar do zero")
-                apagar(pasta)
-        if manual.exists():
-            for f in manual.glob("*.png"):
-                f.unlink()
-        o.saida.mkdir(parents=True)
-        print("Preparando os projetos de exemplo com o LLM de demonstração...")
-        preparar(o.dados)
+    for pasta in (o.dados, o.saida):
+        if pasta.exists():
+            if not o.limpar:
+                raise SystemExit(f"{pasta} já existe; use --limpar para recomeçar do zero")
+            apagar(pasta)
+    o.saida.mkdir(parents=True)
+    print("Preparando os projetos de exemplo com o LLM de demonstração...")
+    preparar(o.dados)
     partes = transcricoes_em_partes(o.saida / "arquivos")
 
-    g = Gravador(o.saida, manual)
-    if o.so_extras:
-        g.fotos = [Foto(**f) for f in json.loads((o.saida / "fotos.json").read_text(encoding="utf-8"))]
+    g = Gravador(o.saida)
     g.no_ritmo = not o.sem_ritmo
     with servidor(o.dados, o.porta, o.fake, o.saida / "servidor.log") as base, sync_playwright() as pw:
         # --lang: os textos do próprio navegador, como o botão do campo de arquivo, saem em português.
@@ -1692,21 +1809,11 @@ def main() -> int:
         t.cel.click("form[action='/entrar'] button[type=submit]")
         t.cel.wait_for_load_state("networkidle")
         inicio = time.time()
-        if o.so_extras:
-            t.projeto = "capital-de-giro-pj"
-            t.p.goto(f"{base}/entrar")
-            t.entrar("ana")
-            fotos_extras(t)
-            g.salvar_fotos()
-            nav.close()
-            return 0
         try:
             t.rodar(ids)
-            fotos_extras(t)
         finally:
             g.salvar()
-            print(f"Gravação: {(time.time() - inicio) / 60:.1f} min reais, {len(g.linha.quadros)} quadros, "
-                  f"{len(g.fotos)} fotos")  # fmt: skip
+            print(f"Gravação: {(time.time() - inicio) / 60:.1f} min reais, {len(g.linha.quadros)} quadros")
             nav.close()
     return 0
 

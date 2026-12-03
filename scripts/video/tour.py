@@ -8,8 +8,8 @@ Uso:
     uv run python scripts/video/tour.py --fake     # ensaio com o LLM de demonstração, sem custo
     uv run python scripts/video/tour.py --de montar  # recomeça de um passo: narrar, asr, gravar, montar, conferir
 
-A gravação real grava o vídeo em docs/video/ e as imagens do manual em docs/manual/img/, com o INDICE.md. O ensaio
-grava tudo em data/video/ensaio/ e não toca em docs/.
+A gravação real grava o vídeo em docs/video/. O ensaio grava tudo em data/video/ensaio/ e não toca em docs/. As
+imagens do manual saem de outro script, o scripts/capturar_manual.py.
 """
 
 from __future__ import annotations
@@ -30,7 +30,6 @@ EXTRAS = {
     "narrar": ["piper-tts", "pyyaml"],
     "asr": ["faster-whisper", "numpy", "pyyaml"],
     "montar": ["numpy", "pillow", "pyyaml"],
-    "png": ["pyoxipng"],
 }
 
 
@@ -56,41 +55,6 @@ def quadros_por_cena(mp4: Path, cenas_json: Path, destino: Path) -> None:
     print(f"Quadros por cena em {destino}")
 
 
-def indice(fotos_json: Path, pasta: Path) -> None:
-    """INDICE.md das imagens do manual, para quem escreve o manual achar a tela certa."""
-    fotos = json.loads(fotos_json.read_text(encoding="utf-8"))
-    papeis = {"ana": "ana (analista)", "bruno": "bruno (área de negócio)", "carla": "carla (aprovadora)",
-              "admin": "admin", "": "sem login"}  # fmt: skip
-    linhas = [
-        "# Índice das imagens do manual",
-        "",
-        (
-            "O `scripts/video/gravar.py` captura estas imagens no mesmo percurso que grava o vídeo "
-            "`docs/video/estudio-de-requisitos-tour.mp4`. O percurso usa a aplicação real e o Claude Opus."
-        ),
-        "",
-        "As imagens seguem estas convenções:",
-        "",
-        "- Desktop: 3840x2160 pixels. O viewport é de 1920x1080, com escala 2.",
-        "- Celular: 1170x2532 pixels. O viewport é de 390x844, com escala 3. O nome termina em `-celular`.",
-        "- Tema escuro: o nome termina em `-escuro`.",
-        "- Cursor: nunca aparece.",
-        "- Notificações passageiras: ficam fora, salvo nas imagens que as mostram de propósito.",
-        "- Armazenamento: os PNG ficam no Git LFS. Se um PNG abrir como texto, rode `git lfs pull`.",
-        "",
-        "| Arquivo | O que mostra | Tela ou rota | Papel logado | Passo do fluxo |",
-        "| --- | --- | --- | --- | --- |",
-    ]
-    for f in fotos:
-        rota = f["tela"].replace("|", "%7C")
-        linhas.append(
-            f"| [`{f['arquivo']}`]({f['arquivo']}) | {f['mostra']} | `{rota}` | {papeis.get(f['papel'], f['papel'])} "
-            f"| {f['passo']} |"
-        )
-    (pasta / "INDICE.md").write_text("\n".join(linhas) + "\n", encoding="utf-8")
-    print(f"INDICE.md com {len(fotos)} imagens em {pasta}")
-
-
 def main() -> int:
     args = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     args.add_argument("--fake", action="store_true", help="ensaio com o LLM de demonstração, sem custo")
@@ -102,14 +66,10 @@ def main() -> int:
         gravacao, montagem, docs = (
             RAIZ / "data" / "video" / "ensaio" / p for p in ("gravacao", "montagem", "docs")
         )
-        manual, dados = gravacao / "manual", RAIZ / "data" / "ensaio-video"
+        dados = RAIZ / "data" / "ensaio-video"
     else:
         gravacao, montagem = RAIZ / "data" / "video" / "gravacao", RAIZ / "data" / "video" / "montagem"
-        docs, manual, dados = (
-            RAIZ / "docs" / "video",
-            RAIZ / "docs" / "manual" / "img",
-            RAIZ / "data" / "demo-video",
-        )
+        docs, dados = RAIZ / "docs" / "video", RAIZ / "data" / "demo-video"
     passos = PASSOS[PASSOS.index(o.de) :]
 
     if "narrar" in passos:
@@ -118,23 +78,7 @@ def main() -> int:
         uv("asr.py", "cenas", str(narracao), extras=EXTRAS["asr"])
     if "gravar" in passos:
         extra = ["--fake"] if o.fake else []
-        uv(
-            "gravar.py",
-            "--limpar",
-            "--dados",
-            str(dados),
-            "--saida",
-            str(gravacao),
-            "--manual",
-            str(manual),
-            *extra,
-        )
-        if not o.fake:
-            pngs = [str(p) for p in sorted(manual.glob("*.png"))]
-            codigo = "import sys, oxipng\nfor p in sys.argv[1:]: oxipng.optimize(p, level=4, strip=oxipng.StripChunks.safe())"
-            subprocess.run(["uv", "run", "--no-project", "--with", "pyoxipng", "python", "-c", codigo, *pngs],
-                           cwd=RAIZ, check=True)  # fmt: skip
-        indice(gravacao / "fotos.json", manual)
+        uv("gravar.py", "--limpar", "--dados", str(dados), "--saida", str(gravacao), *extra)
     if "montar" in passos:
         uv("montar.py", "--gravacao", str(gravacao), "--saida", str(montagem), "--docs", str(docs),
            extras=EXTRAS["montar"])  # fmt: skip
