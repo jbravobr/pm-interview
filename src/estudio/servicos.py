@@ -1801,6 +1801,8 @@ class Estudio:
         ]
         for rid in ignorados:
             del afetados[rid]
+        if not afetados:
+            return [], [], ignorados
         inc = incorporar(
             decisao,
             list(afetados.values()),

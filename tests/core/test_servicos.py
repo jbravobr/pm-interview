@@ -467,6 +467,17 @@ def test_aprovador_que_devolveu_aceita_depois_que_a_area_responde_e_confirma(est
     assert ws.ler_entrevista(ent.id).status is StatusEntrevista.ACEITA
 
 
+def test_resposta_a_devolucao_sem_item_afetado_nao_chama_o_llm(estudio, ana, area, aprovador):
+    projeto, ent, ws = _ate_confirmar(estudio, ana, area, *CASOS[0])
+    p = estudio.devolver(aprovador, projeto.id, ent.id, "Detalhar o critério de renovação.")
+    chamadas = len(estudio.llm.chamadas)
+
+    estudio.responder_perguntas(area, projeto.id, ent.id, {p.id: "sim"})
+
+    assert estudio.llm.chamadas[chamadas:] == []
+    assert ws.ler_pergunta(p.id).status is StatusPergunta.RESPONDIDA
+
+
 def test_area_nao_devolve(estudio, ana, area):
     projeto, ent, ws = _ate_confirmar(estudio, ana, area, *CASOS[0])
     head = ws.head()
