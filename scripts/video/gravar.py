@@ -15,8 +15,8 @@ As esperas longas do modelo entram em `acelerar()`: o montar.py as encolhe e mar
 Uso:
     uv run python scripts/video/gravar.py [--fake] [--limpar]
 
-Saída em data/video/gravacao/: quadros/, linha.json (cenas, trechos acelerados, notas e quadros), servidor.log e
-baixados/. As imagens do manual saem de outro script, o scripts/capturar_manual.py.
+Saída em data/video/gravacao/: quadros/, linha.json (cenas, trechos acelerados, notas e quadros), custo.json (o
+custo do LLM somado das auditorias), servidor.log e baixados/. As imagens do manual saem de outro script, o scripts/capturar_manual.py.
 """
 
 from __future__ import annotations
@@ -177,6 +177,16 @@ def preparar(dados: Path) -> None:
     lista = abertas(invest.id, e2.id)
     if len(lista) > 1:
         est.responder_perguntas(u["bruno"], invest.id, e2.id, {lista[0].id: "sim"})
+
+
+def custo_llm(dados: Path) -> float:
+    """O custo do LLM em US$, somado das auditorias da pasta de dados: a global e a de cada projeto."""
+    total = 0.0
+    for arquivo in dados.glob("**/auditoria/*.jsonl"):
+        for linha in arquivo.read_text(encoding="utf-8").splitlines():
+            if linha.strip() and (uso := json.loads(linha).get("uso_llm")):
+                total += uso["custo_usd"]
+    return round(total, 2)
 
 
 def apagar(pasta: Path) -> None:
@@ -1816,7 +1826,10 @@ def main() -> int:
             t.rodar(ids)
         finally:
             g.salvar()
+            custo = custo_llm(o.dados)
+            (o.saida / "custo.json").write_text(json.dumps({"custo_usd": custo}), encoding="utf-8")
             print(f"Gravação: {(time.time() - inicio) / 60:.1f} min reais, {len(g.linha.quadros)} quadros")
+            print(f"Custo do LLM: US$ {custo:.2f}")
             nav.close()
     return 0
 

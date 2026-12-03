@@ -331,7 +331,8 @@ def montar(gravacao: Path, narr_dir: Path, saida: Path, docs: Path) -> int:
            "-c:s", "mov_text", "-metadata:s:a:0", "language=por", "-metadata:s:s:0", "language=por",
            "-metadata:s:s:0", "title=Português (Brasil)", "-t", f"{fim_video:.3f}", "-movflags", "+faststart", str(final)])  # fmt: skip
     (docs / f"{NOME}.srt").write_text(arquivo_srt.read_text(encoding="utf-8"), encoding="utf-8")
-    readme(docs, cenas, fim_video, roteiro["voz"])
+    custo = json.loads((gravacao / "custo.json").read_text(encoding="utf-8"))["custo_usd"]
+    readme(docs, cenas, fim_video, roteiro["voz"], custo)
     print(f"Vídeo: {final} ({fim_video / 60:.1f} min, {len(cenas)} capítulos)")
     return 0
 
@@ -340,14 +341,16 @@ def rodar(cmd: list[str]) -> None:
     subprocess.run(cmd, check=True)
 
 
-def readme(docs: Path, cenas: list[dict], duracao: float, voz: str) -> None:
+def readme(docs: Path, cenas: list[dict], duracao: float, voz: str, custo: float) -> None:
+    usd = f"{custo:.2f}".replace(".", ",")
     linhas = [
         "# Vídeo do tour do Estúdio de Requisitos",
         "",
         (
-            f"O arquivo [`{NOME}.mp4`]({NOME}.mp4) mostra um percurso pela aplicação real, do login à "
-            "publicação, com narração em português do Brasil. A análise, as rodadas de respostas e a "
-            "alteração de uma resposta chamam o Claude Opus durante a gravação. As esperas longas aparecem "
+            f"O arquivo [`{NOME}.mp4`]({NOME}.mp4) mostra um percurso pela aplicação real, com narração em "
+            "português do Brasil. O percurso vai do login ao aceite da entrevista e segue para um novo ciclo "
+            "por chat, que revisa um requisito aceito. A análise, as rodadas de respostas, a alteração de uma "
+            "resposta, o aceite e o chat chamam o Claude Opus durante a gravação. As esperas longas aparecem "
             'aceleradas. O rótulo "acelerado Nx" na tela indica o fator N.'
         ),
         "",
@@ -382,9 +385,9 @@ def readme(docs: Path, cenas: list[dict], duracao: float, voz: str) -> None:
         "O roteiro, com o texto de cada cena, está em `scripts/video/roteiro.yaml`.",
         "",
         (
-            "A gravação usa o LLM padrão da máquina, o Claude Code, e custa de US$ 3 a 6. Ela também "
-            "substitui as imagens e o `INDICE.md` de `docs/manual/img/`. Para gravar, rode na raiz do "
-            "repositório:"
+            "A gravação usa o LLM padrão da máquina, o Claude Code. A desta versão custou "
+            f"US$ {usd}, somado das auditorias da gravação. Para gravar, rode na "
+            "raiz do repositório:"
         ),
         "",
         "```",
@@ -400,11 +403,14 @@ def readme(docs: Path, cenas: list[dict], duracao: float, voz: str) -> None:
         "",
         "1. `narrar.py` gera a narração de cada cena com o Piper.",
         "2. `asr.py` confere a narração de cada cena por reconhecimento de fala, com o faster-whisper.",
-        "3. `gravar.py` grava o percurso no Edge e as imagens do manual.",
+        "3. `gravar.py` grava o percurso no Edge.",
         "4. `montar.py` monta o vídeo, a legenda e os capítulos.",
         "5. `asr.py` confere a fala do vídeo final, cena a cena.",
         "",
-        "Cada passo também roda sozinho. O cabeçalho de cada script explica a entrada e a saída.",
+        (
+            "Cada passo também roda sozinho. O cabeçalho de cada script explica a entrada e a saída. As "
+            "imagens do manual saem de outro script, o `scripts/capturar_manual.py`."
+        ),
         "",
     ]
     (docs / "README.md").write_text("\n".join(linhas), encoding="utf-8")
