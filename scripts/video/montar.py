@@ -1,9 +1,10 @@
 """Monta o vídeo do tour: quadros da gravação, narração por cena, legenda pt-BR e capítulos.
 
 Lê a linha do tempo do gravar.py e a narração do narrar.py. Os trechos acelerados encolhem pelo `Relogio` da
-linha.py e ganham o rótulo "acelerado Nx". Cada cena ganha o título no começo, e a fala de cada cena entra no
-instante real em que a cena começou na gravação, sem invadir a cena seguinte. As cenas do celular entram numa
-moldura de aparelho, no centro do quadro.
+linha.py e ganham o rótulo "acelerado Nx". Cada cena ganha o título no começo. Cada frase da narração entra no
+instante da ação que ela descreve, que o linha.json guarda; numa cena interrompida, as frases seguem o tempo da
+própria narração. Se a fala passa do fim da cena, o montar avisa. As cenas do celular entram numa moldura de
+aparelho, no centro do quadro.
 
 Uso:
     uv run --no-project --with numpy --with pillow --with pyyaml python scripts/video/montar.py
