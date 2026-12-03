@@ -23,7 +23,9 @@ custo do LLM somado das auditorias), servidor.log e baixados/. As imagens do man
 from __future__ import annotations
 
 import argparse
+import ast
 import base64
+import inspect
 import json
 import math
 import os
@@ -508,6 +510,67 @@ def cena(id_: str):
         return f
 
     return registrar
+
+
+def ancoras(funcao: Callable) -> list[str]:
+    """Os trechos de cada r.frase(...) da cena, na ordem do código. Um trecho vindo de um for sobre uma tupla
+    literal conta um por item."""
+    trechos: list[str] = []
+
+    def ligados_pelo_for(no: ast.For) -> dict[str, list]:
+        try:
+            itens = ast.literal_eval(no.iter)
+        except ValueError:
+            return {}
+        if isinstance(no.target, ast.Name):
+            return {no.target.id: list(itens)}
+        if not isinstance(no.target, ast.Tuple):
+            return {}
+        return {
+            n.id: [item[i] for item in itens] for i, n in enumerate(no.target.elts) if isinstance(n, ast.Name)
+        }
+
+    def visitar(no: ast.AST, ligados: dict[str, list]) -> None:
+        if isinstance(no, ast.For):
+            ligados = ligados | ligados_pelo_for(no)
+        if (
+            isinstance(no, ast.Call)
+            and isinstance(no.func, ast.Attribute)
+            and no.func.attr == "frase"
+            and isinstance(no.func.value, ast.Name)
+            and no.func.value.id == "r"
+        ):
+            arg = no.args[0]
+            if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
+                trechos.append(arg.value)
+            elif isinstance(arg, ast.Name) and arg.id in ligados:
+                trechos.extend(ligados[arg.id])
+            else:
+                raise SystemExit(f"{funcao.__name__}: âncora que a checagem não sabe ler: {ast.unparse(arg)}")
+        for filho in ast.iter_child_nodes(no):
+            visitar(filho, ligados)
+
+    visitar(ast.parse(inspect.getsource(funcao)), {})
+    return trechos
+
+
+def ancoras_sem_frase(narracao: dict, ids: list[str]) -> list[str]:
+    """As âncoras que o Ritmo.frase não acharia: cada uma casa com a primeira frase da cena, da âncora anterior em
+    diante, que a contém."""
+    frases = {c["id"]: [f["texto"] for f in c["frases"]] for c in narracao["cenas"]}
+    erros = []
+    for id_ in ids:
+        if id_ not in CENAS:
+            continue
+        textos = frases[id_]
+        k = 0
+        for trecho in ancoras(CENAS[id_]):
+            achou = next((j for j in range(k, len(textos)) if trecho in textos[j]), None)
+            if achou is None:
+                erros.append(f"cena {id_}: nenhuma frase com {trecho!r} a partir da frase {k}")
+            else:
+                k = achou
+    return erros
 
 
 class Tour:
@@ -1802,6 +1865,8 @@ def main() -> int:
         raise SystemExit(f"{narr_json} não corresponde ao roteiro.yaml: rode o narrar.py de novo")
     if o.cenas:
         ids = [i for i in ids if i in o.cenas.split(",")]
+    if erros := ancoras_sem_frase(narracao, ids):
+        raise SystemExit("Âncoras r.frase(...) sem frase na narração:\n  " + "\n  ".join(erros))
 
     for pasta in (o.dados, o.saida):
         if pasta.exists():
