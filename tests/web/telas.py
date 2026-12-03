@@ -12,7 +12,6 @@ tokens do fake pela tabela do claude-opus-5-5: o custo das telas é uma **estima
 from __future__ import annotations
 
 import dataclasses
-import subprocess
 import tempfile
 import threading
 import time
@@ -116,7 +115,7 @@ def _configurar_instalacao(est: Estudio) -> None:
 
 def montar_cenario(est: Estudio) -> dict[str, str]:
     """Crédito PJ com ENT-0001 em questionamento (rascunho pendente) e ENT-0002 analisada; Cartões PF com ENT-0001
-    devolvida uma vez, aceita e publicada, com o envio ao remoto que falhou; ENT-0002 confirmada à espera do aceite;
+    devolvida uma vez, aceita e publicada, com o envio ao remoto pendente; ENT-0002 confirmada à espera do aceite;
     e ENT-0003 confirmada, com um requisito que mudou depois da confirmação: o desfecho diverge. No fim, o
     repositório Git e as permissões das Configurações (`_configurar_instalacao`)."""
     ana, bruno, carla = U["ana"], U["bruno"], U["carla"]
@@ -255,12 +254,6 @@ def montar_cenario(est: Estudio) -> dict[str, str]:
             mudou.model_copy(update={"titulo": "Limite emergencial só com rating B ou melhor"})
         )
 
-    # Remote que não existe: o envio falha, e a tela de aceite oferece o reenvio.
-    subprocess.run(
-        ["git", "-C", str(wb.dir), "remote", "add", "origin", str(wb.dir.parent / "nao-existe.git")],
-        check=True,
-    )
-    est.enviar(carla, b.id, eb.id)
     _configurar_instalacao(est)
     requisito = est.workspace(a.id).listar_requisitos()[0].id
     diagrama = est.workspace(a.id).listar_diagramas()[0].id

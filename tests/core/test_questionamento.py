@@ -350,3 +350,4 @@ def test_questionario_no_formato_to_questionnaire():
     assert "### 1. Qual a regra PRG-0001? (`PRG-0001`)" in md and "### 3. Qual a regra PRG-0003?" in md
     assert md.count("\n> ") == 4 and "1. 2 dias\n2. 5 dias" in md
     assert "- **De:** Ana Souza" in md and "rodada 01" in md
+    assert "antes de confirmar o entendimento." in md and "publicar" not in md, "publicar é opcional"

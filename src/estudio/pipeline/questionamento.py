@@ -597,7 +597,7 @@ def questionario_md(rodada: Rodada, entrevista: Entrevista, *, de: str, para: st
         "",
         (
             f"Fechar as dúvidas que restaram da entrevista {entrevista.id} ({entrevista.area}, {entrevista.produto}) "
-            "antes de confirmar o entendimento e publicar os requisitos."
+            "antes de confirmar o entendimento."
         ),
         "",
         "## De / Para",

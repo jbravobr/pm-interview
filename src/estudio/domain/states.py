@@ -60,7 +60,7 @@ ENTREVISTA = Maquina[StatusEntrevista](
         (E.ANALISADA, "iniciar_questionamento"): (E.EM_QUESTIONAMENTO, frozenset({A})),
         (E.EM_QUESTIONAMENTO, "confirmar_entendimento"): (E.ENTENDIMENTO_CONFIRMADO, frozenset({A})),
         (E.ENTENDIMENTO_CONFIRMADO, "reabrir"): (E.EM_QUESTIONAMENTO, frozenset({A})),
-        # o aceite também exige que o login não tenha participado da entrevista (`servicos.participantes`)
+        # o aceite também exige que o login não tenha participado da entrevista (`servicos.onde_participou`)
         (E.ENTENDIMENTO_CONFIRMADO, "aceitar"): (E.ACEITA, frozenset({P})),
         (E.ENTENDIMENTO_CONFIRMADO, "devolver"): (E.EM_QUESTIONAMENTO, frozenset({P})),
         # publicar é opcional e repetível: não muda o estado
