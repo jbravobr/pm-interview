@@ -307,7 +307,7 @@ cenas:
       Bruno confirma o ciclo, e Carla o aceita. Na entrevista de origem, a tela de aceite avisa que o desfecho
       mudou depois da confirmação e mostra a diferença. O aceite fica bloqueado. Carla devolve à área, com o
       motivo. A devolução vira uma pergunta para Bruno, que responde e confirma de novo. Então Carla aceita outra
-      vez, e o requisito revisado volta a aprovado.
+      vez, com uma tag nova, e o requisito revisado volta a aprovado.
 
   - id: auditoria
     titulo: Auditoria

@@ -795,10 +795,12 @@ class Tour:
         self.clicar_e_navegar(botao)
 
     def aceitar(self, entrevista: str) -> None:
-        """Na tela de aceite, aceita, confirma o diálogo e espera os diagramas definitivos."""
+        """Na tela de aceite, mostra a tag que o aceite vai criar, aceita, confirma o diálogo e espera os diagramas
+        definitivos."""
         base = self.url_entrevista(entrevista)
         if not self.p.url.endswith(f"{base}/aceitar"):
             self.ir(f"{base}/aceitar")
+        self.a.apontar(self.p.locator("section[aria-labelledby=t-aceitar] p.nota code").first, 0.8)
         botao = self.p.locator(f"form[action='{base}/aceitar'] button[type=submit]")
         self.a.rolar_ate(botao, "center")
         self.a.clicar(botao, 0.4)
