@@ -1,4 +1,4 @@
-Fase atual: F1
+Fase atual: R0
 
 # Retomada: plano de melhoria, F0 e F1
 
@@ -30,7 +30,7 @@ Nas palavras do usuário: a entrevista deve extrair da intenção ou ideia do en
 
 | Fase | Entrega | Estado |
 | --- | --- | --- |
-| R0 | Rastreabilidade na estrutura: transação sem evento de auditoria é recusada; cabeça da cadeia de hash no aceite | falta, transversal |
+| R0 | Commit sem evento de auditoria é recusado (transação e criação); aceite guarda o hash do evento | feita, commits f51dea2 e b8658ca |
 | L0 | Setup do LLM na jornada: gateway OpenAI com `bearer` ou `basic`, ou Claude headless; criar projeto só com provedor escolhido | feita, commits b61e18b e aa5f9ea |
 | `F0` | Régua de construibilidade (`scripts/regua/`) | feita, commit 30d1665; endurecimento de segurança em andamento |
 | `F1` | Revogação por decisão, recomendação na decisão, diagramas superados no índice. Visão consolidada adiada | feita, commits a691cdd e ef04e97 |
@@ -63,11 +63,10 @@ A fase `plano-melhoria` do log registra a avaliação e o PoC.
 
 ## Próximo passo
 
-1. Endurecer a régua (sem Bash, leitura só no clone) e fazer o commit.
-2. R0: `Workspace.transacao` recusa commit sem evento de auditoria, e o aceite grava a cabeça da cadeia de hash no `aceite.yaml`.
-3. F2: perguntas do entrevistador na transcrição e nos documentos.
-4. Pendências da L0: refazer a captura `60-config-llm.png` e a do cartão de setup; atualizar `docs/video/README.md` linha 57.
-5. Push e PR quando o usuário pedir.
+1. F2: perguntas do entrevistador na transcrição e nos documentos.
+2. Pendências da L0: refazer a captura `60-config-llm.png` e a do cartão de setup; atualizar `docs/video/README.md` linha 57.
+3. Trava entre processos no log de auditoria: adiada para depois da F2.
+4. Push e PR quando o usuário pedir.
 
 ## Log
 
