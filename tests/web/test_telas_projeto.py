@@ -9,6 +9,8 @@ import threading
 import zipfile
 from html import unescape
 
+from core.apoio_auditoria import ajuste
+
 from estudio.diagrams import renderizar
 from estudio.domain.models import (
     DiagramaSequencia,
@@ -218,7 +220,7 @@ def _sequencia_longa(app, pid: str) -> list[str]:
         requisitos=["RF-0001"],
     )
     ws = app.state.estudio.workspace(pid)
-    with ws.transacao(ANA, "analisar(ENT-0001): sequência longa") as w:
+    with ajuste(ws, ANA, "analisar(ENT-0001): sequência longa") as w:
         w.salvar_diagrama(d, renderizar(d))
     return partes_mermaid(ws.ler_texto("sequencias/SEQ-0001.mmd"))
 

@@ -7,6 +7,7 @@ from datetime import UTC, datetime, timedelta
 from itertools import count, pairwise
 
 import pytest
+from core.apoio_auditoria import criar_auditado
 
 from estudio.domain.models import Papel, Projeto, UsoLLM, Usuario
 from estudio.store import Workspace
@@ -188,7 +189,7 @@ def ws(tmp_path):
         criado_em=T0,
     )
     w = Workspace(tmp_path, projeto.id)
-    w.criar(projeto, ANA)
+    criar_auditado(w, projeto, ANA)
     return w
 
 
@@ -199,7 +200,7 @@ def test_log_do_projeto_entra_no_commit_seguinte(ws):
         aud.registrar("ana", "teste.operacao")
         w.salvar_glossario([])
     assert "auditoria/eventos.jsonl" in ws.arquivos()
-    assert len(ws.ler_em("auditoria/eventos.jsonl", "HEAD").splitlines()) == 2
+    assert len(ws.ler_em("auditoria/eventos.jsonl", "HEAD").splitlines()) == 3, "criação, LLM e operação"
 
 
 def test_transacao_desfeita_preserva_as_linhas_de_antes_e_tira_as_de_dentro(ws):
@@ -209,9 +210,9 @@ def test_transacao_desfeita_preserva_as_linhas_de_antes_e_tira_as_de_dentro(ws):
         w.salvar_glossario([])
         aud.registrar("ana", "operacao.que.falhou")
         raise RuntimeError("falhou")
-    assert [e.acao for e in aud.eventos()] == ["llm.chamada"]
+    assert [e.acao for e in aud.eventos()] == ["projeto.criar", "llm.chamada"]
     aud.registrar("sistema", "llm.chamada", uso_llm=_uso(tarefa="glossario"))
-    assert aud.verificar_integridade().ok and len(aud.eventos()) == 2
+    assert aud.verificar_integridade().ok and len(aud.eventos()) == 3
 
 
 @pytest.mark.parametrize("separador", [" ", " ", "\x85", "\r\n", "\x0b\x0c\x1c\x1d\x1e"])

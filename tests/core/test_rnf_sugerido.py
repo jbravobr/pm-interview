@@ -24,6 +24,7 @@ from estudio.pipeline.tarefas import SaidaSugerirRNF
 from estudio.prompts import carregar, ler_usuario, montar_usuario
 from estudio.servicos import Arquivo, ConfirmacaoBloqueada, Estudio
 
+from .apoio_auditoria import ajuste
 from .conftest import rejeitar_conflitos, renderizar_falso
 from .test_alteracao import Relogio, _ent2
 from .test_analisar import _entrevista_e_transcricao
@@ -447,7 +448,7 @@ def test_decisao_de_outra_entrevista_sobre_o_rnf_adotado_devolve_a_dona_aceita(e
     ent2 = _ent2(estudio, ana, projeto)
     estudio.analisar_entrevista(ana, projeto, ent2)
     sobre, *resto = ws.listar_perguntas(ent2)
-    with ws.transacao(ana, "teste: pergunta da ENT-2 sobre o RNF adotado na ENT-1") as w:
+    with ajuste(ws, ana, "teste: pergunta da ENT-2 sobre o RNF adotado na ENT-1") as w:
         for p in resto:
             w.salvar_pergunta(p.model_copy(update={"status": StatusPergunta.DESCARTADA}))
         w.salvar_pergunta(
@@ -620,7 +621,7 @@ def test_previa_de_adotar_como_esta_mostra_o_rnf_aprovado_voltando_a_rascunho(es
 
 def test_previa_com_a_descendente_reaberta_mostra_o_rnf_aprovado_uma_vez_so(estudio, ana, area, aprovador):
     projeto, ent, ws, (s1, _), rnf, dev = _devolvida_com_ajuste_no_adotado(estudio, ana, area, aprovador)
-    with ws.transacao(ana, "teste: a pergunta da devolução depende da sugerida") as w:
+    with ajuste(ws, ana, "teste: a pergunta da devolução depende da sugerida") as w:
         w.salvar_pergunta(w.ler_pergunta(dev).model_copy(update={"depende_de": [s1]}))
     estudio.responder_perguntas(area, projeto, ent, {dev: "Guardar o registro por 5 anos."})
     rejeitar_conflitos(estudio, area, projeto, ent)
@@ -714,14 +715,14 @@ def test_rnf_sem_decisao_pega_rnf_vivo_sem_adocao_vigente(estudio, ana, area):
     outra = next(d.id for d in ws.listar_decisoes() if d.id not in (adotou, recusou))
     assert rnf_sem_decisao(ws) == []
 
-    with ws.transacao(ana, "teste: RNF sem adoção que o sustente") as w:
+    with ajuste(ws, ana, "teste: RNF sem adoção que o sustente") as w:
         w.salvar_requisito(rnf.model_copy(update={"id": "RNF-0901", "decisoes": [recusou]}))
         w.salvar_requisito(rnf.model_copy(update={"id": "RNF-0902", "decisoes": [outra]}))
         rejeitado = {"id": "RNF-0903", "decisoes": [recusou], "status": StatusRequisito.REJEITADO}
         w.salvar_requisito(rnf.model_copy(update=rejeitado))
     assert sorted(rnf_sem_decisao(ws)) == ["RNF-0901", "RNF-0902"]
 
-    with ws.transacao(ana, "teste: a adoção deixa de valer") as w:
+    with ajuste(ws, ana, "teste: a adoção deixa de valer") as w:
         w.salvar_decisao(ws.ler_decisao(adotou).model_copy(update={"vigente": False}))
     assert sorted(rnf_sem_decisao(ws)) == [rnf.id, "RNF-0901", "RNF-0902"]
 

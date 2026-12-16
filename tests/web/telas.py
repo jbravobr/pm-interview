@@ -21,6 +21,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import uvicorn
+from core.apoio_auditoria import ajuste
 from core.conftest import rejeitar_conflitos
 from fastapi import FastAPI
 from playwright.sync_api import Browser, Error, Page, sync_playwright
@@ -249,7 +250,7 @@ def montar_cenario(est: Estudio) -> dict[str, str]:
         for r in est.requisitos_da_entrevista(wb, wb.ler_entrevista(ed.id))
         if r.status is StatusRequisito.RASCUNHO
     )
-    with wb.transacao(ana, f"cenário: decisão de outra entrevista muda o título de {mudou.id}") as w:
+    with ajuste(wb, ana, f"cenário: decisão de outra entrevista muda o título de {mudou.id}") as w:
         w.salvar_requisito(
             mudou.model_copy(update={"titulo": "Limite emergencial só com rating B ou melhor"})
         )

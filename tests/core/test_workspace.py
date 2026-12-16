@@ -21,6 +21,7 @@ from estudio.domain.models import (
 from estudio.store import CaminhoInvalido, ErroWorkspace, Workspace, workspace
 from estudio.store.workspace import DIAGRAMAS, FalhaRemota, linha, sem_credencial
 
+from .apoio_auditoria import ajuste, criar_auditado
 from .conftest import renderizar_falso
 
 AGORA = datetime(2026, 11, 29, 12, 0, tzinfo=UTC)
@@ -29,7 +30,7 @@ AGORA = datetime(2026, 11, 29, 12, 0, tzinfo=UTC)
 @pytest.fixture
 def ws(tmp_path, projeto, ana):
     w = Workspace(tmp_path, projeto.id)
-    w.criar(projeto, ana)
+    criar_auditado(w, projeto, ana)
     return w
 
 
@@ -101,7 +102,7 @@ def test_criar_inicia_repo_com_agents_e_claude(ws, projeto):
     (c,) = ws.historico()
     assert (c.autor, c.email, c.mensagem) == ("Ana Souza", "ana@estudio.local", "projeto: cria Crédito PJ")
     with pytest.raises(ErroWorkspace, match="já existe"):
-        ws.criar(projeto, None)
+        criar_auditado(ws, projeto, None)
 
 
 def test_cada_transacao_e_um_commit_e_ida_e_volta_dos_modelos(ws, ana, area):
@@ -125,14 +126,14 @@ def test_cada_transacao_e_um_commit_e_ida_e_volta_dos_modelos(ws, ana, area):
         decidido_em=AGORA,
         afeta=["RF-0001"],
     )
-    with ws.transacao(ana, "analisar(ENT-0001): 1 requisito") as w:
+    with ajuste(ws, ana, "analisar(ENT-0001): 1 requisito") as w:
         w.salvar_entrevista(entrevista())
         w.salvar_transcricao(transcricao())
         w.salvar_requisito(requisito())
         w.salvar_diagrama(workflow(), renderizar_falso(workflow()))
         w.salvar_pergunta(pergunta)
         w.atualizar_glossario([TermoGlossario(termo="Alçada", definicao="v1")])
-    with ws.transacao(area, "responder(ENT-0001): PRG-0001") as w:
+    with ajuste(ws, area, "responder(ENT-0001): PRG-0001") as w:
         w.salvar_decisao(decisao)
         w.salvar_requisito(requisito(titulo="Avisar o gerente 60 dias antes", decisoes=["DEC-0001"]))
         w.atualizar_glossario(
@@ -167,7 +168,10 @@ def test_cada_transacao_e_um_commit_e_ida_e_volta_dos_modelos(ws, ana, area):
     assert ("M", "requisitos/RF-0001.md") in ws.alteracoes(hist[0].sha)
     assert ("A", "decisoes/DEC-0001.md") in ws.alteracoes(hist[0].sha)
     primeiro = ws.alteracoes(ws.historico()[-1].sha)
-    assert sorted(primeiro) == [("A", f) for f in ("AGENTS.md", "CLAUDE.md", "GLOSSARY.md", "projeto.yaml")]
+    arquivos = ("AGENTS.md", "CLAUDE.md", "GLOSSARY.md", "auditoria/eventos.jsonl", "projeto.yaml")
+    assert sorted(primeiro) == [("A", f) for f in arquivos], (
+        "R0: o evento de criação entra no primeiro commit"
+    )
     assert "decisoes/DEC-0001.md" in ws.arquivos() and "decisoes/DEC-0001.md" not in ws.arquivos(hist[1].sha)
     with pytest.raises(CaminhoInvalido):
         ws.arquivos("--output=x")
@@ -178,9 +182,55 @@ def test_cada_transacao_e_um_commit_e_ida_e_volta_dos_modelos(ws, ana, area):
 
 
 def test_excecao_desfaz_a_transacao_e_nao_commita(ws, ana):
-    with pytest.raises(RuntimeError), ws.transacao(ana, "falha") as w:
+    with pytest.raises(RuntimeError), ajuste(ws, ana, "falha") as w:
         w.salvar_requisito(requisito())
         raise RuntimeError("boom")
+    assert ws.listar_requisitos() == [] and len(ws.historico()) == 1
+
+
+def test_transacao_sem_evento_de_auditoria_nao_commita(ws, ana):
+    """R0: rastreabilidade é estrutura. Toda mudança no repositório do projeto tem um evento na trilha de
+    auditoria, e a chamada ao LLM não conta como evento da operação."""
+    from estudio.store.auditoria import ACAO_LLM, log_do_projeto
+    from estudio.store.workspace import SemAuditoria
+
+    with pytest.raises(SemAuditoria, match="evento de auditoria"), ws.transacao(ana, "sem trilha") as w:
+        w.salvar_requisito(requisito())
+        log_do_projeto(ws).registrar(ana.login, ACAO_LLM, projeto=ws.slug)
+
+    assert ws.listar_requisitos() == [] and len(ws.historico()) == 1
+    assert [e.acao for e in log_do_projeto(ws).eventos()] == ["projeto.criar"]
+
+    with ws.transacao(ana, "com trilha") as w:
+        w.salvar_requisito(requisito())
+        log_do_projeto(ws).registrar(ana.login, "requisito.criar", projeto=ws.slug)
+    assert len(ws.historico()) == 2
+
+
+def test_criacao_sem_evento_de_auditoria_nao_deixa_repositorio(tmp_path, projeto, ana):
+    from estudio.store.workspace import SemAuditoria
+
+    w = Workspace(tmp_path, projeto.id)
+    with pytest.raises(SemAuditoria):
+        w.criar(projeto, ana, lambda _: None)
+    assert not w.existe() and not w.dir.exists(), "a criação que falha pode ser tentada de novo"
+
+    criar_auditado(w, projeto, ana)
+    assert len(w.historico()) == 1
+    assert '"acao":"projeto.criar"' in w.ler_em("auditoria/eventos.jsonl", "HEAD")
+
+
+def test_transacao_com_linha_corrompida_no_log_nao_commita(ws, ana):
+    """R0, revisão de risco: um evento válido não esconde uma linha corrompida gravada na mesma transação."""
+    from estudio.store.auditoria import log_do_projeto
+    from estudio.store.workspace import SemAuditoria
+
+    with pytest.raises(SemAuditoria), ws.transacao(ana, "linha ruim") as w:
+        w.salvar_requisito(requisito())
+        log_do_projeto(ws).registrar(ana.login, "requisito.criar", projeto=ws.slug)
+        with ws.arquivo_auditoria.open("ab") as f:
+            f.write(b"{lixo\n")
+
     assert ws.listar_requisitos() == [] and len(ws.historico()) == 1
 
 
@@ -215,7 +265,7 @@ def test_ids_slug_e_revisao_invalidos(ws, tmp_path):
 
 def test_proximo_id_considera_o_que_existe(ws, ana):
     assert ws.proximo_id("RF") == "RF-0001"
-    with ws.transacao(ana, "x") as w:
+    with ajuste(ws, ana, "x") as w:
         w.salvar_requisito(requisito())
         w.salvar_entrevista(entrevista())
         assert w.proximo_id("RF") == "RF-0002"
@@ -225,13 +275,13 @@ def test_proximo_id_considera_o_que_existe(ws, ana):
 
 
 def test_trava_serializa_transacoes_concorrentes(tmp_path, projeto, ana):
-    Workspace(tmp_path, projeto.id).criar(projeto, ana)
+    criar_auditado(Workspace(tmp_path, projeto.id), projeto, ana)
     erros = []
 
     def gravar(i):
         try:
             w = Workspace(tmp_path, projeto.id)
-            with w.transacao(ana, f"t{i}") as tx:
+            with ajuste(w, ana, f"t{i}") as tx:
                 tx.salvar_entrevista(entrevista(id=f"ENT-{i:04d}"))
         except Exception as e:  # noqa: BLE001
             erros.append(e)
@@ -248,7 +298,7 @@ def test_trava_serializa_transacoes_concorrentes(tmp_path, projeto, ana):
 @pytest.mark.parametrize("fabrica", exemplos.TODOS)
 def test_md_do_diagrama_nao_repete_objetivo_nem_requisitos(ws, ana, fabrica):
     modelo = fabrica()
-    with ws.transacao(ana, f"diagrama({modelo.id})") as w:
+    with ajuste(ws, ana, f"diagrama({modelo.id})") as w:
         w.salvar_diagrama(modelo, renderizar(modelo))
     md = ws.ler_texto(f"{DIAGRAMAS[modelo.id[:3]][0]}/{modelo.id}.md")
     assert md.count("**Objetivo:**") == 1 and md.count(modelo.objetivo[:40]) == 1
@@ -276,7 +326,7 @@ def test_sequencia_em_partes_vira_uma_cerca_mermaid_por_parte(ws, ana):
         ],
     )
     artefatos = renderizar(d)
-    with ws.transacao(ana, "analisar(ENT-0001): sequência longa") as w:
+    with ajuste(ws, ana, "analisar(ENT-0001): sequência longa") as w:
         w.salvar_diagrama(d, artefatos)
 
     md = ws.ler_texto("sequencias/SEQ-0001.md")
@@ -302,7 +352,7 @@ def test_agents_lista_perguntas_suspensas(ws, ana):
         resposta="60 dias",
         reaberta_por="PRG-0001",
     )
-    with ws.transacao(ana, "alterar(PRG-0001): suspende PRG-0002") as w:
+    with ajuste(ws, ana, "alterar(PRG-0001): suspende PRG-0002") as w:
         w.salvar_pergunta(suspensa)
 
     agents = ws.ler_texto("AGENTS.md")
@@ -315,14 +365,14 @@ def test_agents_lista_perguntas_suspensas(ws, ana):
 
 def test_id_removido_nunca_volta(ws, ana):
     """URL estável: um id removido não é reusado, senão o link antigo abriria outro artefato."""
-    with ws.transacao(ana, "analisar(ENT-0001): dois workflows") as w:
+    with ajuste(ws, ana, "analisar(ENT-0001): dois workflows") as w:
         w.salvar_diagrama(workflow(), renderizar(workflow()))
         w.salvar_diagrama(workflow().model_copy(update={"id": "WFL-0002"}), renderizar(workflow()))
     assert ws.proximo_id("WFL") == "WFL-0003"
-    with ws.transacao(ana, "analisar(ENT-0001): substitui WFL-0002") as w:
+    with ajuste(ws, ana, "analisar(ENT-0001): substitui WFL-0002") as w:
         w.remover_diagrama("WFL-0002")
         assert w.proximo_id("WFL") == "WFL-0003", "remoção ainda sem commit"
-    with ws.transacao(ana, "analisar(ENT-0001): substitui WFL-0001") as w:
+    with ajuste(ws, ana, "analisar(ENT-0001): substitui WFL-0001") as w:
         w.remover_diagrama("WFL-0001")
     assert ws.proximo_id("WFL") == "WFL-0003"
 
@@ -335,7 +385,7 @@ def _git(diretorio, *args: str) -> str:
 def test_tag_anotada_do_aprovador_marca_o_commit_da_transacao(ws, aprovador):
     assert ws.tags_de_aceite("ENT-0001") == [] and ws.proxima_tag_aceite("ENT-0001") == "aceite/ENT-0001"
 
-    with ws.transacao(aprovador, "aceitar(ENT-0001): 1 requisito", tag="aceite/ENT-0001") as w:
+    with ajuste(ws, aprovador, "aceitar(ENT-0001): 1 requisito", tag="aceite/ENT-0001") as w:
         w.salvar_requisito(requisito())
 
     assert _git(ws.dir, "rev-parse", "aceite/ENT-0001^{commit}") == ws.head()
@@ -349,7 +399,7 @@ def test_tag_anotada_do_aprovador_marca_o_commit_da_transacao(ws, aprovador):
 
 
 def test_proxima_tag_de_aceite_nunca_reusa_numero(ws, aprovador):
-    with ws.transacao(aprovador, "x", tag="aceite/ENT-0001") as w:
+    with ajuste(ws, aprovador, "x", tag="aceite/ENT-0001") as w:
         w.salvar_requisito(requisito())
     _git(ws.dir, "tag", "aceite/ENT-0001-3")
     _git(ws.dir, "tag", "aceite/ENT-00010")
@@ -361,7 +411,7 @@ def test_proxima_tag_de_aceite_nunca_reusa_numero(ws, aprovador):
     "estranha", ["aceite/ENT-0001-rc1", "aceite/ENT-0001-02", "aceite/ENT-0001-1", "aceite/ENT-0001-"]
 )
 def test_tag_fora_do_padrao_nao_conta_para_a_proxima(ws, aprovador, estranha):
-    with ws.transacao(aprovador, "x", tag="aceite/ENT-0001") as w:
+    with ajuste(ws, aprovador, "x", tag="aceite/ENT-0001") as w:
         w.salvar_requisito(requisito())
     _git(ws.dir, "tag", estranha)
     _git(ws.dir, "tag", "aceite/ENT-0001-9x")
@@ -385,18 +435,18 @@ def test_tag_fora_do_padrao_nao_conta_para_a_proxima(ws, aprovador, estranha):
     ],
 )
 def test_tag_fora_do_padrao_e_recusada_antes_de_gravar(ws, aprovador, tag):
-    with pytest.raises(CaminhoInvalido, match="tag inválida"), ws.transacao(aprovador, "x", tag=tag) as w:
+    with pytest.raises(CaminhoInvalido, match="tag inválida"), ajuste(ws, aprovador, "x", tag=tag) as w:
         w.salvar_requisito(requisito())
     assert ws.listar_requisitos() == [] and len(ws.historico()) == 1
     assert _git(ws.dir, "tag", "--list") == ""
 
 
 def test_tag_existente_nunca_se_move_e_a_falha_desfaz_o_commit(ws, aprovador):
-    with ws.transacao(aprovador, "primeiro aceite", tag="aceite/ENT-0001") as w:
+    with ajuste(ws, aprovador, "primeiro aceite", tag="aceite/ENT-0001") as w:
         w.salvar_requisito(requisito())
     marcado = ws.head()
 
-    with pytest.raises(ErroWorkspace), ws.transacao(aprovador, "segundo", tag="aceite/ENT-0001") as w:
+    with pytest.raises(ErroWorkspace), ajuste(ws, aprovador, "segundo", tag="aceite/ENT-0001") as w:
         w.salvar_requisito(requisito(titulo="Avisar o gerente 60 dias antes"))
 
     assert ws.head() == marcado and len(ws.historico()) == 2
@@ -410,7 +460,7 @@ def test_push_leva_o_head_e_as_tags_ao_origin(ws, aprovador, tmp_path):
     remoto = tmp_path / "remoto.git"
     _git(tmp_path, "init", "-q", "--bare", str(remoto))
     _git(ws.dir, "remote", "add", "origin", str(remoto))
-    with ws.transacao(aprovador, "aceitar(ENT-0001)", tag="aceite/ENT-0001") as w:
+    with ajuste(ws, aprovador, "aceitar(ENT-0001)", tag="aceite/ENT-0001") as w:
         w.salvar_requisito(requisito())
 
     assert ws.tem_remote() is True and ws.push() is True
@@ -444,7 +494,7 @@ def test_push_roda_fora_da_trava_sem_prompt_de_ssh_e_leva_o_commit_lido_sob_ela(
     remoto = tmp_path / "remoto.git"
     _git(tmp_path, "init", "-q", "--bare", str(remoto))
     _git(ws.dir, "remote", "add", "origin", str(remoto))
-    with ws.transacao(aprovador, "aceitar(ENT-0001)", tag="aceite/ENT-0001") as w:
+    with ajuste(ws, aprovador, "aceitar(ENT-0001)", tag="aceite/ENT-0001") as w:
         w.salvar_requisito(requisito())
     original = subprocess.Popen
     vistos = []
@@ -541,7 +591,7 @@ def test_texto_livre_nao_abre_secao_nem_bloco_no_agents(ws, projeto, ana, aprova
         requisitos=["RF-0001"],
         diagramas=[],
     )
-    with ws.transacao(aprovador, "teste: texto livre com Markdown") as w:
+    with ajuste(ws, aprovador, "teste: texto livre com Markdown") as w:
         w.salvar_projeto(
             projeto.model_copy(
                 update={
@@ -573,7 +623,7 @@ def test_texto_livre_nao_abre_secao_nem_bloco_no_agents(ws, projeto, ana, aprova
 
 
 def test_agents_diz_de_qual_entrevista_o_ciclo_aceito_veio(ws, aprovador):
-    with ws.transacao(aprovador, "teste: ciclo aceito") as w:
+    with ajuste(ws, aprovador, "teste: ciclo aceito") as w:
         for e in (
             entrevista(status="aceita"),
             entrevista(id="ENT-0002", status="aceita", ciclo_de="ENT-0001"),
@@ -614,7 +664,7 @@ def test_linha_deixa_texto_livre_numa_linha_sem_marcacao_ativa(texto, saneado):
 
 
 def test_links_que_o_estudio_monta_continuam_links_no_agents(ws, ana):
-    with ws.transacao(ana, "x") as w:
+    with ajuste(ws, ana, "x") as w:
         w.salvar_requisito(requisito(titulo="[Avisar](javascript:x) o gerente"))
     agents = ws.ler_texto("AGENTS.md")
     assert (

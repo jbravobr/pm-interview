@@ -45,6 +45,7 @@ from estudio.servicos import (
     ParticipouDaEntrevista,
 )
 
+from .apoio_auditoria import ajuste
 from .conftest import rejeitar_conflitos, renderizar_falso
 from .test_servicos import SAMPLES, FonteDocs, Rastreador, WikiFalsa
 
@@ -138,7 +139,7 @@ def _arvore(estudio, ana):
     estudio.analisar_entrevista(ana, projeto.id, ent.id)
     ws = estudio.workspace(projeto.id)
     requisitos = [r.id for r in ws.listar_requisitos()]
-    with ws.transacao(ana, "teste: árvore de perguntas") as w:
+    with ajuste(ws, ana, "teste: árvore de perguntas") as w:
         for p in w.listar_perguntas(ent.id):
             w.salvar_pergunta(p.model_copy(update={"status": StatusPergunta.DESCARTADA}))
         for n, (pid, deps) in enumerate(ARVORE.items()):
@@ -370,7 +371,7 @@ def test_possivel_que_cita_a_decisao_de_uma_reaberta_tambem_volta_quando_ela_e_r
     estudio.confirmar_entendimento(area, projeto, ent)
     estudio.aceitar(aprovador, projeto, ent)
     r2, r4 = (ws.ler_pergunta(p).afeta[0] for p in (P2, P4))
-    with ws.transacao(ana, "teste: P1 também afeta o requisito de P2") as w:
+    with ajuste(ws, ana, "teste: P1 também afeta o requisito de P2") as w:
         p1 = w.ler_pergunta(P1)
         w.salvar_pergunta(p1.model_copy(update={"afeta": [*p1.afeta, r2]}))
     llm.trocar["incorporar_resposta"] = lambda dados: {**dados, "requisitos": []}
@@ -414,7 +415,7 @@ def test_aprovado_da_pergunta_suspensa_volta_a_rascunho_se_ela_for_reaberta_e_re
 
 
 def _afeta_tambem_um_diagrama(ws, ana, pid):
-    with ws.transacao(ana, "teste: a pergunta afeta também um diagrama") as w:
+    with ajuste(ws, ana, "teste: a pergunta afeta também um diagrama") as w:
         p = w.ler_pergunta(pid)
         w.salvar_pergunta(p.model_copy(update={"afeta": [*p.afeta, ws.listar_diagramas()[0].id]}))
 
@@ -469,7 +470,7 @@ def _ent2_sobre_requisito_aceito(estudio, ana, area, aprovador):
     ent2 = _ent2(estudio, ana, projeto)
     estudio.analisar_entrevista(ana, projeto, ent2)
     sobre_rid, *resto = ws.listar_perguntas(ent2)
-    with ws.transacao(ana, "teste: pergunta da ENT-2 sobre requisito da ENT-1") as w:
+    with ajuste(ws, ana, "teste: pergunta da ENT-2 sobre requisito da ENT-1") as w:
         for p in resto:
             w.salvar_pergunta(p.model_copy(update={"status": StatusPergunta.DESCARTADA}))
         w.salvar_pergunta(
@@ -701,7 +702,7 @@ def test_confirmacao_recusa_previa_se_muda_o_status_de_requisito_ou_da_entrevist
     projeto, ent, ws = _arvore(estudio, ana)
     _responder_tudo(estudio, area, projeto, ent, ws)
     av = estudio.avaliar_alteracao(area, projeto, P6, "2", "Mudou.")
-    with ws.transacao(ana, f"teste: muda o status do {muda}") as w:
+    with ajuste(ws, ana, f"teste: muda o status do {muda}") as w:
         if muda == "requisito":
             r = w.ler_requisito(w.ler_pergunta(P1).afeta[0])
             w.salvar_requisito(r.model_copy(update={"status": StatusRequisito.REJEITADO}))
@@ -727,7 +728,7 @@ def test_alteracao_recusa_pergunta_sem_resposta_resposta_igual_e_motivo_vazio(es
 
 def test_pergunta_resolvida_por_fonte_alterada_vira_decisao_humana(estudio, ana, area):
     projeto, _ent, ws = _arvore(estudio, ana)
-    with ws.transacao(ana, "teste: fato resolvido") as w:
+    with ajuste(ws, ana, "teste: fato resolvido") as w:
         p = w.ler_pergunta(P6)
         w.salvar_pergunta(
             p.model_copy(
@@ -814,6 +815,11 @@ def test_rascunho_agrupado_retomado_por_outro_login_e_progresso(estudio, relogio
     assert p.resposta == "Opção B, decidido" and p.rascunho is None
     fases = [e.detalhes["fase"] for e in estudio.auditoria(projeto).consultar(acao="pergunta.rascunho")]
     assert fases == ["primeiro", "enviado"]
+    gravados = estudio.auditoria(projeto).consultar(acao="pergunta.rascunho_gravado")
+    assert [e.detalhes for e in gravados] == [
+        {"acao": "salvo", "caracteres": len("Opção B, pensando melhor")},
+        {"acao": "salvo", "caracteres": len("Opção B, decidido")},
+    ], "R0: o commit do rascunho do mesmo autor também deixa trilha, sem o texto"
     with pytest.raises(PerguntaFechada):
         estudio.salvar_rascunho(ana, projeto, P1, "tarde demais")
     with pytest.raises(AcessoNegado):
@@ -890,7 +896,7 @@ def test_rascunho_pendente_de_a_nao_entra_no_commit_de_b(estudio, ana, area):
 def test_falha_na_transacao_de_b_nao_apaga_o_rascunho_pendente_de_a(estudio, ana, area):
     projeto, _, ws = _arvore(estudio, ana)
     _pendente_de_ana(estudio, ana, projeto)
-    with pytest.raises(RuntimeError), ws.transacao(area, "operação que falha"):
+    with pytest.raises(RuntimeError), ajuste(ws, area, "operação que falha"):
         ws.salvar_pergunta(ws.ler_pergunta(P2).model_copy(update={"titulo": "vai ser desfeito"}))
         raise RuntimeError("falha de B")
     assert estudio.pendentes.ler(projeto, P1).texto == "pendente de ana"
@@ -1005,7 +1011,7 @@ def test_decisao_que_revoga_requisito_aprovado_o_rejeita_e_devolve_a_dona_aceita
 def test_decisao_que_confirma_a_recomendacao_guarda_o_texto_dela(estudio, ana, area, aprovador):
     """Achado do PoC da régua: DEC-0003 disse só "Confirmo a recomendação", e o valor recomendado se perdeu."""
     projeto, _, ent2, sobre_rid, _, ws = _ent2_sobre_requisito_aceito(estudio, ana, area, aprovador)
-    with ws.transacao(ana, "teste: recomendação da pergunta") as w:
+    with ajuste(ws, ana, "teste: recomendação da pergunta") as w:
         w.salvar_pergunta(ws.ler_pergunta(sobre_rid).model_copy(update={"recomendacao": "Adotar a Opção B."}))
 
     estudio.responder_perguntas(area, projeto, ent2, {sobre_rid: "Confirmo a recomendação."})
@@ -1075,7 +1081,7 @@ def test_revogado_que_o_llm_inventa_fica_fora_e_nao_muda_nada(estudio, llm, ana,
 def test_quem_revogou_requisito_de_outra_entrevista_nao_aceita_a_dona(estudio, llm, ana, area, aprovador):
     """Com a dona já à espera de novo aceite, a revogação não gera evento nela: a participação vem da decisão."""
     projeto, ent1, ent2, sobre_rid, rid, ws = _ent2_sobre_requisito_aceito(estudio, ana, area, aprovador)
-    with ws.transacao(ana, "teste: a dona já espera um novo aceite") as w:
+    with ajuste(ws, ana, "teste: a dona já espera um novo aceite") as w:
         w.salvar_entrevista(
             w.ler_entrevista(ent1).model_copy(update={"status": StatusEntrevista.ENTENDIMENTO_CONFIRMADO})
         )
@@ -1098,7 +1104,7 @@ def test_revogar_requisito_ja_rejeitado_nao_o_registra_nem_o_restaura_depois(
     projeto, _, ent2, sobre_rid, _, ws = _ent2_sobre_requisito_aceito(estudio, ana, area, aprovador)
     rejeitado = next(r for r in ws.listar_requisitos() if r.status is StatusRequisito.RASCUNHO).id
     estudio.transicionar_requisito(area, projeto, rejeitado, "rejeitar")
-    with ws.transacao(ana, "teste: a pergunta afeta o requisito rejeitado à mão") as w:
+    with ajuste(ws, ana, "teste: a pergunta afeta o requisito rejeitado à mão") as w:
         w.salvar_pergunta(ws.ler_pergunta(sobre_rid).model_copy(update={"afeta": [rejeitado]}))
     llm.trocar["incorporar_resposta"] = lambda dados: {**dados, "requisitos": [], "revogados": [rejeitado]}
 
@@ -1121,7 +1127,7 @@ def test_revogar_requisito_de_dona_confirmada_barra_o_aceite_da_dona(estudio, ll
     ent2 = _ent2(estudio, ana, projeto)
     estudio.analisar_entrevista(ana, projeto, ent2)
     sobre_rid, *resto = ws.listar_perguntas(ent2)
-    with ws.transacao(ana, "teste: pergunta da ENT-2 sobre requisito da ENT-1 confirmada") as w:
+    with ajuste(ws, ana, "teste: pergunta da ENT-2 sobre requisito da ENT-1 confirmada") as w:
         for p in resto:
             w.salvar_pergunta(p.model_copy(update={"status": StatusPergunta.DESCARTADA}))
         w.salvar_pergunta(
@@ -1154,7 +1160,7 @@ def _duas_perguntas_sobre_requisito_aceito(estudio, ana, area, aprovador):
     ent2 = _ent2(estudio, ana, projeto)
     estudio.analisar_entrevista(ana, projeto, ent2)
     p1, p2, *resto = ws.listar_perguntas(ent2)
-    with ws.transacao(ana, "teste: duas perguntas da ENT-2 sobre o mesmo requisito da ENT-1") as w:
+    with ajuste(ws, ana, "teste: duas perguntas da ENT-2 sobre o mesmo requisito da ENT-1") as w:
         for p in resto:
             w.salvar_pergunta(p.model_copy(update={"status": StatusPergunta.DESCARTADA}))
         for p in (p1, p2):
@@ -1225,7 +1231,7 @@ def test_decisao_que_substitui_a_co_revogacao_ainda_ve_o_requisito(estudio, llm,
     llm.trocar["incorporar_resposta"] = _revoga
     estudio.responder_perguntas(area, projeto, ent2, {p1: "Opção A"})
     estudio.responder_perguntas(area, projeto, ent2, {p2: "Opção A"})
-    with ws.transacao(ana, "teste: a pergunta deixa de listar o requisito") as w:
+    with ajuste(ws, ana, "teste: a pergunta deixa de listar o requisito") as w:
         w.salvar_pergunta(ws.ler_pergunta(p2).model_copy(update={"afeta": []}))
 
     r = estudio.alterar_resposta(area, projeto, p2, "Opção B", "Continua fora do escopo.")

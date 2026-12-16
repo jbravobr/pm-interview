@@ -6,6 +6,8 @@ import re
 import threading
 import time
 
+from core.apoio_auditoria import ajuste
+
 from estudio import progresso
 from estudio.domain.models import Papel, Pergunta, Usuario
 from estudio.tarefas import Resultado
@@ -106,7 +108,7 @@ def test_autosave_com_tarefa_no_projeto_nao_grava_e_explica(nav: Navegador, app)
         etapas=[("gravar", "Gravar")], trabalho=lambda: (liberar.wait(5), Resultado("ok"))[1],
     )  # fmt: skip
     try:
-        with app.state.estudio.workspace(projeto).transacao(_ANA, "teste: pergunta") as w:
+        with ajuste(app.state.estudio.workspace(projeto), _ANA, "teste: pergunta") as w:
             w.salvar_pergunta(_PERGUNTA)
         r = nav.c.post(
             f"{base}/perguntas/PRG-0001/rascunho",

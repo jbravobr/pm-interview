@@ -6,6 +6,7 @@ import re
 import subprocess
 from html import unescape
 
+from core.apoio_auditoria import ajuste
 from core.conftest import rejeitar_conflitos
 from fastapi.testclient import TestClient
 
@@ -411,7 +412,7 @@ def test_aprovador_ve_aviso_de_requisito_sem_dona_e_o_aceite_nao_o_aprova(tmp_pa
     ws = estudio.workspace(projeto.id)
     r = ws.listar_requisitos()[0]
     fonte = r.fontes[0].model_copy(update={"transcricao_id": da_outra.id})
-    with ws.transacao(ana, "teste: fonte também na outra entrevista") as w:
+    with ajuste(ws, ana, "teste: fonte também na outra entrevista") as w:
         w.salvar_requisito(r.model_copy(update={"fontes": [*r.fontes, fonte]}))
     rejeitar_conflitos(estudio, ana, projeto.id, ent.id)
     estudio.confirmar_entendimento(ana, projeto.id, ent.id)

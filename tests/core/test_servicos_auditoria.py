@@ -263,3 +263,14 @@ def test_texto_longo_no_evento_e_truncado(estudio, ana, area):
     (evento,) = estudio.auditoria(projeto.id).consultar(acao="pergunta.responder")
     texto = evento.detalhes["resposta_digitada"]
     assert len(texto) < 4100 and texto.startswith("detalhe detalhe") and "[truncado" in texto
+
+
+def test_commit_inicial_do_projeto_traz_o_evento_de_criacao(estudio, ana):
+    """R0, revisão de risco: o primeiro commit também tem a trilha. Antes, `projeto.criar` só entrava no seguinte."""
+    projeto = estudio.criar_projeto(
+        ana, nome="Crédito PJ", descricao="Entrevistas.", segmento="PJ", produtos=["capital de giro"]
+    )
+    ws = estudio.workspace(projeto.id)
+
+    assert len(ws.historico()) == 1
+    assert '"acao":"projeto.criar"' in ws.ler_em("auditoria/eventos.jsonl", "HEAD")

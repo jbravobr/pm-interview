@@ -21,6 +21,7 @@ from estudio.store.workspace import (
     listar_remoto,
 )
 
+from .apoio_auditoria import criar_auditado
 from .servidor_git import servidor_git
 
 TOKEN = "pat-do-cofre-9f8e7d"
@@ -30,7 +31,7 @@ BASIC_AZURE = "Basic " + base64.b64encode(f":{TOKEN}".encode()).decode()
 @pytest.fixture
 def ws(tmp_path, projeto, ana):
     w = Workspace(tmp_path / "workspaces", projeto.id)
-    w.criar(projeto, ana)
+    criar_auditado(w, projeto, ana)
     return w
 
 

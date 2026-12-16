@@ -46,6 +46,7 @@ from estudio.servicos import (
 from estudio.store import workspace
 from estudio.store.workspace import Origin, Workspace
 
+from .apoio_auditoria import ajuste
 from .conftest import renderizar_falso
 from .servidor_git import servidor_git
 from .test_servicos import CASOS, FonteDocs, Rastreador, WikiFalsa, _ate_confirmar
@@ -153,6 +154,8 @@ def test_aceite_gera_os_diagramas_do_desfecho_e_marca_a_tag_no_mesmo_commit(
         assert set(ws.ler_diagrama(did).requisitos) <= set(aceite.requisitos)
     assert aceite.desfecho_sha256 == hashlib.sha256(desfecho.encode()).hexdigest()
     assert ws.ler_aceite(ent.id) == aceite
+    (evento,) = estudio.auditoria(projeto.id).consultar(acao="entrevista.aceitar")
+    assert aceite.auditoria_hash == evento.hash, "o aceite ancora a trilha: o evento dele está na cadeia"
 
     head = ws.head()
     assert _git(ws.dir, "rev-parse", f"{aceite.tag}^{{commit}}") == head
@@ -269,7 +272,7 @@ def test_requisito_que_muda_durante_a_geracao_impede_o_aceite(
     alvo = _vivos(estudio, ws, ent.id)[0]
 
     def outra_pessoa_muda_o_requisito():
-        with ws.transacao(ana, "teste: requisito muda durante o aceite") as w:
+        with ajuste(ws, ana, "teste: requisito muda durante o aceite") as w:
             w.salvar_requisito(alvo.model_copy(update=mudanca))
 
     llm.durante = outra_pessoa_muda_o_requisito
@@ -406,7 +409,7 @@ def test_requisito_que_muda_depois_da_confirmacao_bloqueia_o_aceite_antes_do_mod
 ):
     projeto, ent, ws = confirmada
     alvo = _rascunho_com_criterio(estudio, ws, ent.id)
-    with ws.transacao(ana, f"teste: decisão de outra entrevista muda {campo}") as w:
+    with ajuste(ws, ana, f"teste: decisão de outra entrevista muda {campo}") as w:
         w.salvar_requisito(alvo.model_copy(update=MUDANCA_NO_REQUISITO[campo](alvo)))
     head, antes = ws.head(), len(llm.chamadas)
 
@@ -424,7 +427,7 @@ def test_requisito_rnf_que_muda_de_categoria_bloqueia_o_aceite(estudio, confirma
     projeto, ent, ws = confirmada
     alvo = next(r for r in _vivos(estudio, ws, ent.id) if r.categoria_rnf is not None)
     outra = next(c for c in CategoriaRNF if c is not alvo.categoria_rnf)
-    with ws.transacao(ana, "teste: categoria do RNF muda") as w:
+    with ajuste(ws, ana, "teste: categoria do RNF muda") as w:
         w.salvar_requisito(alvo.model_copy(update={"categoria_rnf": outra}))
 
     with pytest.raises(DesfechoDivergente, match=f"{alvo.id} mudou"):
@@ -438,7 +441,7 @@ def test_decisao_e_requisito_novos_ou_que_saem_bloqueiam_o_aceite(estudio, confi
     alvo = _rascunho_com_criterio(estudio, ws, ent.id)
     novo = alvo.model_copy(update={"id": ws.proximo_id("RF"), "titulo": "Requisito que a área nunca viu"})
     fora = next(r for r in _vivos(estudio, ws, ent.id) if r.id != alvo.id)
-    with ws.transacao(ana, "teste: outra entrevista mexe na decisão e nos requisitos") as w:
+    with ajuste(ws, ana, "teste: outra entrevista mexe na decisão e nos requisitos") as w:
         w.salvar_decisao(
             decisao.model_copy(update={"consequencias": "Outra consequência, que a área não viu."})
         )
@@ -456,7 +459,7 @@ def test_decisao_e_requisito_novos_ou_que_saem_bloqueiam_o_aceite(estudio, confi
 def test_publicacao_do_requisito_nao_bloqueia_o_aceite(estudio, confirmada, aprovador, ana):
     projeto, ent, ws = confirmada
     alvo = _rascunho_com_criterio(estudio, ws, ent.id)
-    with ws.transacao(ana, "teste: só a publicação muda") as w:
+    with ajuste(ws, ana, "teste: só a publicação muda") as w:
         w.salvar_requisito(alvo.model_copy(update={"publicacoes": {"wiki": "https://wiki/x"}}))
 
     assert alvo.id in estudio.aceitar(aprovador, projeto.id, ent.id).aprovados
@@ -466,7 +469,7 @@ def test_glossario_que_outra_entrevista_regrava_nao_bloqueia_o_aceite(estudio, c
     projeto, ent, ws = confirmada
     termos = ws.ler_glossario()
     assert any(t.fonte == ent.id for t in termos)
-    with ws.transacao(ana, "teste: a análise de outra entrevista regrava o glossário") as w:
+    with ajuste(ws, ana, "teste: a análise de outra entrevista regrava o glossário") as w:
         w.salvar_glossario(
             [t.model_copy(update={"fonte": "ENT-0002", "definicao": "Outra definição."}) for t in termos]
             + [TermoGlossario(termo="Termo novo", definicao="Definição nova.", fonte=ent.id)]
@@ -495,7 +498,7 @@ def test_confirmada_sem_impressao_compara_o_texto_do_desfecho(estudio, confirmad
         ws, area, "entrevista.confirmar", entrevista_id=ent.id, alvo=ent.id, detalhes={"perguntas": 1}
     )
     alvo = _vivos(estudio, ws, ent.id)[0]
-    with ws.transacao(ana, "teste: título muda depois da confirmação") as w:
+    with ajuste(ws, ana, "teste: título muda depois da confirmação") as w:
         w.salvar_requisito(alvo.model_copy(update={"titulo": "Renovar o limite só com rating B ou melhor"}))
 
     with pytest.raises(DesfechoDivergente, match="devolva à área") as bloqueio:
@@ -512,7 +515,7 @@ def test_confirmada_antes_do_desfecho_gravado_aceita_com_o_desfecho_de_agora(
 ):
     projeto, ent, ws = confirmada
     (ws.dir / f"entrevistas/{ent.id}/desfecho.md").unlink()
-    with ws.transacao(ana, "teste: confirmada antes de o Estúdio gravar o desfecho") as w:
+    with ajuste(ws, ana, "teste: confirmada antes de o Estúdio gravar o desfecho") as w:
         w.salvar_entrevista(ws.ler_entrevista(ent.id))
     atual = estudio.desfecho(ws, ws.ler_entrevista(ent.id))
     assert estudio.desfecho_do_aceite(ws, ws.ler_entrevista(ent.id)) == DesfechoMontado(atual)

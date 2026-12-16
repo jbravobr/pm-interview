@@ -8,6 +8,8 @@ from estudio.pipeline.questionamento import ConflitoAberto
 from estudio.store.conversas import Conversas
 from estudio.store.workspace import Workspace
 
+from .apoio_auditoria import criar_auditado
+
 AGORA = datetime(2026, 12, 1, 10, 0, tzinfo=UTC)
 
 
@@ -72,7 +74,7 @@ def projeto() -> Projeto:
 @pytest.fixture
 def ws(tmp_path, projeto, ana) -> Workspace:
     w = Workspace(tmp_path / "workspaces", projeto.id)
-    w.criar(projeto, ana)
+    criar_auditado(w, projeto, ana)
     return w
 
 
