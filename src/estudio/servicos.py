@@ -1809,7 +1809,14 @@ class Estudio:
             ids += [r.id for r in ws.listar_requisitos() if substituida.id in r.decisoes and r.id not in ids]
         afetados = {a.id: a for a in (itens.get(i) or self.ler_item(ws, i) for i in ids) if a is not None}
         origens = self._origens(ws)
-        devolver = frozenset(substituida.revoga if substituida else ())
+        # Só volta o que a decisão substituída revogou e nenhuma outra decisão vigente revoga.
+        outras = {
+            r
+            for d in ws.listar_decisoes()
+            if d.vigente and substituida and d.id != substituida.id
+            for r in d.revoga
+        }
+        devolver = frozenset(substituida.revoga if substituida else ()) - outras
         ignorados = [
             a.id
             for a in afetados.values()
@@ -1832,6 +1839,7 @@ class Estudio:
         itens.update({i.id: i for i in [*inc.requisitos, *inc.diagramas]})
         novos = {r.id: r for r in inc.requisitos}
         revogados = frozenset(inc.revogados)
+        revoga: list[str] = []  # o que esta decisão de fato tira do escopo, ou herda e continua tirando
         transicoes = []
         for a in afetados.values():
             if not isinstance(a, Requisito):
@@ -1846,12 +1854,14 @@ class Estudio:
             status = r.status
             for evento in eventos:
                 status = REQUISITO.disparar(status, evento, usuario.papeis)
-            if a.id in revogados or "restaurar" in eventos:
+            if a.id in revogados and ("rejeitar" in eventos or a.id in devolver):
+                revoga.append(a.id)
+            if a.id in revoga or "restaurar" in eventos:
                 r = r.model_copy(update={"decisoes": list(dict.fromkeys([*r.decisoes, decisao.id]))})
             itens[r.id] = r.model_copy(update={"status": status})
             if eventos:
                 transicoes.append(Transicao(r.id, eventos[-1], r.status, status, decisao.id))
-        return decisao.model_copy(update={"revoga": inc.revogados}), inc.glossario, transicoes, ignorados
+        return decisao.model_copy(update={"revoga": revoga}), inc.glossario, transicoes, ignorados
 
     def _materializar(
         self,
