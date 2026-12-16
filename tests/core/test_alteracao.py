@@ -985,3 +985,31 @@ def test_avaliar_impacto_limita_novas_e_fixa_dependencia():
     n = imp.novas[0]
     assert (n.id, n.entrevista_id, n.depende_de, n.afeta) == ("NOVA-0001", "ENT-0001", [P1], ["RF-0001"])
     assert (n.status, n.resposta) == (StatusPergunta.ABERTA, None)
+
+
+def test_decisao_que_revoga_requisito_aprovado_o_rejeita_e_devolve_a_dona_aceita(
+    estudio, llm, ana, area, aprovador
+):
+    """Achado do PoC da régua: DEC-0016 revogou RN-0004, e RN-0004 seguiu aprovado nas tags de aceite."""
+    projeto, ent1, ent2, sobre_rid, rid, ws = _ent2_sobre_requisito_aceito(estudio, ana, area, aprovador)
+    llm.trocar["incorporar_resposta"] = lambda dados: {**dados, "requisitos": [], "revogados": [rid]}
+
+    estudio.responder_perguntas(area, projeto, ent2, {sobre_rid: "Opção A"})
+
+    revogado = ws.ler_requisito(rid)
+    assert revogado.status is StatusRequisito.REJEITADO
+    assert ws.ler_pergunta(sobre_rid).decisao_id in revogado.decisoes
+    assert ws.ler_entrevista(ent1).status is StatusEntrevista.ENTENDIMENTO_CONFIRMADO
+
+
+def test_decisao_que_confirma_a_recomendacao_guarda_o_texto_dela(estudio, ana, area, aprovador):
+    """Achado do PoC da régua: DEC-0003 disse só "Confirmo a recomendação", e o valor recomendado se perdeu."""
+    projeto, _, ent2, sobre_rid, _, ws = _ent2_sobre_requisito_aceito(estudio, ana, area, aprovador)
+    with ws.transacao(ana, "teste: recomendação da pergunta") as w:
+        w.salvar_pergunta(ws.ler_pergunta(sobre_rid).model_copy(update={"recomendacao": "Adotar a Opção B."}))
+
+    estudio.responder_perguntas(area, projeto, ent2, {sobre_rid: "Confirmo a recomendação."})
+
+    decisao = ws.ler_decisao(ws.ler_pergunta(sobre_rid).decisao_id)
+    assert decisao.recomendacao == "Adotar a Opção B."
+    assert "Adotar a Opção B." in (ws.dir / "decisoes" / f"{decisao.id}.md").read_text(encoding="utf-8")

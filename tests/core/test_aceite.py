@@ -589,6 +589,24 @@ def test_agents_lista_so_a_entrevista_aceita_com_a_tag_e_os_artefatos(
     )
 
 
+def test_indice_de_diagramas_marca_o_definitivo_e_o_que_nao_e_insumo(estudio, confirmada, aprovador):
+    """Achado da régua: o índice listava os diagramas da análise e os definitivos com o mesmo título, sem dizer qual
+    é insumo."""
+    projeto, ent, ws = confirmada
+
+    aceite = estudio.aceitar(aprovador, projeto.id, ent.id).aceite
+
+    indice = ws.ler_texto("AGENTS.md").split("### Diagramas\n", 1)[1].split("\n### ", 1)[0]
+    linhas = {ln.split("]", 1)[0].lstrip("| ["): ln for ln in indice.splitlines() if ln.startswith("| [")}
+    definitivos = set(aceite.diagramas)
+    assert definitivos and set(linhas) - definitivos, "o cenário precisa dos dois tipos de diagrama"
+    for did, linha in linhas.items():
+        if did in definitivos:
+            assert f"definitivo, `{aceite.tag}`" in linha
+        else:
+            assert "não é insumo" in linha
+
+
 def test_aceite_sem_remote_fica_so_no_repositorio_local(estudio, confirmada, aprovador):
     projeto, ent, _ = confirmada
 
