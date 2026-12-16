@@ -27,6 +27,7 @@ class OpenAICompatLLM:
         *,
         base_url: str,
         auth: Auth = "bearer",
+        usuario: str = "",
         timeout: float = 600.0,
         tentativas: int = 3,
         transport: httpx.BaseTransport | None = None,
@@ -34,7 +35,7 @@ class OpenAICompatLLM:
     ):
         self.info = LLMInfo("openai_compat", modelo)
         self._url = base_url.rstrip("/") + "/chat/completions"
-        self._cabecalhos = cabecalho_auth(auth, api_key)
+        self._cabecalhos = cabecalho_auth(auth, api_key, usuario)
         self._cliente = httpx.Client(timeout=timeout, transport=transport)
         self._tentativas = tentativas
         self._espera = espera

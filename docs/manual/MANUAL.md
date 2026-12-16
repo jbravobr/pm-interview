@@ -62,10 +62,11 @@ Neste tutorial, você leva a reunião de exemplo sobre a renovação do limite d
 ### O que você precisa
 
 - O Estúdio rodando, com os usuários de desenvolvimento. O README explica como [rodar localmente](../../README.md#rodar-localmente).
+- O modelo de linguagem escolhido. Sem essa escolha, o Estúdio não cria projeto. O passo 1 mostra como a falta dela aparece na tela.
 - O arquivo `samples/transcricoes/a-capital-giro-pj.txt`.
 - Tempo para as tarefas do modelo. Na [medição do README](../../README.md#custo-com-o-llm-real), com o Claude Code e o `claude-opus-5-5`, a análise, o início do questionamento e duas rodadas de respostas levaram cerca de 11 minutos e custaram US$ 2,89. Um aceite custou cerca de US$ 1,00.
 
-Para seguir sem custo, suba o Estúdio com `ESTUDIO_LLM_PROVEDOR=fake`. É o modelo de demonstração das imagens.
+Para seguir sem custo, suba o Estúdio com `ESTUDIO_LLM_PROVEDOR=fake`. A variável conta como a escolha do modelo, e o fake é o modelo de demonstração das imagens. Para usar um modelo real, siga o guia [Configurar o modelo de linguagem](#configurar-o-modelo-de-linguagem) antes do passo 2.
 
 ### 1. Entre como área de negócio
 
@@ -75,7 +76,9 @@ Para seguir sem custo, suba o Estúdio com `ESTUDIO_LLM_PROVEDOR=fake`. É o mod
 	![Tela Entrar com os quatro usuários de desenvolvimento, cada um com o papel](img/01-entrar.png)
 
 2. Escolha **Ana Souza** e clique em **Entrar**.
-	O **Painel** abre. Numa instalação nova, ele mostra só "Nenhum projeto ainda" e o formulário **Novo projeto**. Com projetos, ele mostra os indicadores de todos os projetos, as entrevistas por etapa, os requisitos por situação e o custo do modelo no mês. A imagem vem do cenário de demonstração, que já tem dois projetos.
+	O **Painel** abre. O que ele mostra depende de o modelo de linguagem já estar escolhido.
+	- Sem modelo escolhido, como no primeiro acesso a uma instalação nova, o **Painel** mostra o cartão **Conecte o modelo de linguagem**. O cartão oferece dois caminhos: uma API compatível com OpenAI, ou o Claude Code da máquina. O formulário **Novo projeto** não aparece. Quem tem o papel admin clica em **Configurar o modelo de linguagem** e segue o guia [Configurar o modelo de linguagem](#configurar-o-modelo-de-linguagem). Os outros papéis veem o pedido para falar com quem administra o Estúdio.
+	- Com o modelo escolhido, uma instalação nova mostra só "Nenhum projeto ainda" e o formulário **Novo projeto**. Com projetos, o **Painel** mostra os indicadores de todos os projetos, as entrevistas por etapa, os requisitos por situação e o custo do modelo no mês. A imagem vem do cenário de demonstração, que já tem o modelo escolhido e dois projetos.
 
 	![Painel com os indicadores de todos os projetos, as entrevistas por etapa e o custo do mês](img/02-painel.png)
 
@@ -562,15 +565,25 @@ Na imagem, o endereço aponta para um servidor local de demonstração que não 
 
 Só o papel admin abre **Configurações**. Uma mudança vale sem reiniciar o servidor. As tarefas que já rodam terminam com o provedor anterior.
 
-1. Entre como admin. No menu lateral, clique em **Configurações**.
-	A aba **Modelo de linguagem** abre. **Provedor em uso** mostra o provedor, o modelo em execução e quem fez a escolha. **De onde vem cada valor** explica a ordem: variável de ambiente, valor salvo na tela e padrão do Estúdio.
+Este é o primeiro passo depois de entrar numa instalação nova. Enquanto ninguém escolhe o provedor, o **Painel** mostra o cartão **Conecte o modelo de linguagem** no lugar do formulário **Novo projeto**, e o Estúdio recusa criar projeto com o aviso "Conecte o modelo de linguagem primeiro". Dois gestos contam como a escolha: o botão **Usar este provedor**, no passo 6, e a variável `ESTUDIO_LLM_PROVEDOR`. Salvar um cartão não conta.
+
+1. Entre como admin. No primeiro acesso, clique em **Configurar o modelo de linguagem**, no cartão do **Painel**. Nas outras vezes, clique em **Configurações**, no menu lateral.
+	A aba **Modelo de linguagem** abre. **Provedor em uso** mostra o provedor, o modelo em execução e quem fez a escolha. Sem escolha, o selo da origem diz **Padrão do Estúdio**. **De onde vem cada valor** explica a ordem: variável de ambiente, valor salvo na tela e padrão do Estúdio.
 
 	![Aba Modelo de linguagem com o provedor em uso, os provedores e a origem dos valores](img/60-config-llm.png)
 
 2. Em **Provedores**, ache o cartão do provedor.
-	A tela lista sete provedores: Claude Code (local), Claude API (Anthropic), Claude no Microsoft Foundry, Modelos OpenAI no Microsoft Foundry, Azure OpenAI, Compatível com OpenAI (OpenAI, Ollama) e Demonstração (offline).
+	A tela lista sete provedores: Claude Code (local), Claude API (Anthropic), Claude no Microsoft Foundry, Modelos OpenAI no Microsoft Foundry, Azure OpenAI, Compatível com OpenAI (OpenAI, Ollama) e Demonstração (offline). Os dois caminhos do cartão de setup são o **Compatível com OpenAI (OpenAI, Ollama)**, para um gateway com API REST no padrão OpenAI, e o **Claude Code (local)**.
 3. Abra **Configurar** e preencha os campos.
 	Um segredo salvo nunca volta à tela. O campo mostra só se ele está definido. Um campo que vem de variável de ambiente fica só para leitura e mostra o nome da variável. Para usar um modelo diferente numa tarefa, abra **Modelo por tarefa** e escreva o modelo na linha da tarefa.
+	- No cartão **Compatível com OpenAI (OpenAI, Ollama)**, preencha **URL base** e **Modelo**. Depois, escolha a autenticação em **Autenticação**: `bearer`, o padrão, ou `basic`. As duas seguem abaixo.
+	- No cartão **Claude Code (local)**, o **Modelo** é opcional, e o cartão não pede chave. O Estúdio roda o `claude` da máquina em modo headless e presume que ele está instalado e logado. Ele não confere a conta. Cada chamada tem custo.
+
+	Com `bearer`, preencha **Chave de API ou senha** com a chave de API. O Estúdio a envia no cabeçalho `Authorization: Bearer`. Deixe o campo vazio num servidor que não pede chave, como um Ollama local.
+
+	Com `basic`, preencha **Usuário** com o usuário do gateway e **Chave de API ou senha** com a senha dele. O Estúdio envia os dois no cabeçalho `Authorization: Basic`. A senha fica cifrada, como qualquer segredo salvo. Sem usuário ou sem senha, **Testar conexão** falha com "com autenticação basic, informe o usuário e a senha do gateway".
+
+	As variáveis equivalentes são `ESTUDIO_LLM_AUTH=basic`, `ESTUDIO_LLM_USUARIO` e `ESTUDIO_LLM_API_KEY`, que guarda a senha.
 4. Clique em **Salvar**.
 	Salvar não troca o provedor em uso.
 5. Clique em **Testar conexão**.
@@ -579,9 +592,11 @@ Só o papel admin abre **Configurações**. Uma mudança vale sem reiniciar o se
 	![Resultado do teste de conexão do provedor, com a latência, os tokens e o custo](img/61-config-llm-teste.png)
 
 6. Clique em **Usar este provedor**.
-	O selo no pé do menu lateral passa a mostrar o novo provedor. Com um provedor pago, o selo termina em "pago", como "Claude Code · pago". Com o modelo de demonstração, o selo diz **Demonstração offline**.
+	O selo no pé do menu lateral passa a mostrar o novo provedor. Com um provedor pago, o selo termina em "pago", como "Claude Code · pago". Com o modelo de demonstração, o selo diz **Demonstração offline**. Se este era o primeiro acesso, o **Painel** deixa de mostrar o cartão **Conecte o modelo de linguagem** e passa a mostrar o formulário **Novo projeto**.
 
 Se `ESTUDIO_LLM_PROVEDOR` está definida, **Usar este provedor** não aparece, e a tela não troca o provedor. Para trocar pela tela, retire a variável do ambiente. A seção [LLM do README](../../README.md#llm) lista as variáveis.
+
+Sem escolha, o cartão do provedor padrão já aparece como **Em uso**, com a origem **Padrão do Estúdio**, mas a jornada só segue depois de **Usar este provedor**. O provedor padrão é o **Claude Code (local)**, se o executável `claude` está no `PATH`, e o **Demonstração (offline)**, se não está. Para escolhê-lo, clique em **Usar este provedor** no cartão dele.
 
 ### Configurar as fontes de fatos e o destino da publicação
 
@@ -764,6 +779,8 @@ Todo usuário logado vê todas as telas dos projetos. As ações dependem do pap
 | Ver o resultado de uma tarefa | Só a própria | Só a própria | Qualquer uma |
 | Abrir **Configurações** e a **Auditoria global** | Não | Não | Sim |
 
+Criar projeto exige também que o provedor do modelo de linguagem esteja escolhido. Sem a escolha, o Estúdio recusa a criação com o erro 409 "Conecte o modelo de linguagem primeiro". O guia [Configurar o modelo de linguagem](#configurar-o-modelo-de-linguagem) mostra como escolher.
+
 Participar de uma entrevista é ter qualquer evento nela, como carregar, conversar, responder ou confirmar. Rejeitar um requisito conta como participação na entrevista dona dele. Aceitar, devolver, publicar e enviar ao remoto não contam. A regra do aceite vale também entre entrevistas: quem participou da entrevista de onde vem uma decisão de um requisito do desfecho também não aceita.
 
 No modo de desenvolvimento, os usuários vêm de `ESTUDIO_USUARIOS_DEV`. A lista padrão é `ana` e `bruno` como área de negócio, `carla` como aprovadora e `admin` como admin. Veja [Usuários de desenvolvimento e papéis](../../README.md#usuários-de-desenvolvimento-e-papéis). No login pelo Microsoft Entra ID, os papéis vêm dos app roles, dos grupos ou da pessoa. Veja [Dar os papéis do Estúdio](../entra-id.md#dar-os-papéis-do-estúdio). Nos dois casos, a tela **Permissões** soma papéis. Veja [Dar papéis pela tela de permissões](#dar-papéis-pela-tela-de-permissões).
@@ -926,7 +943,7 @@ As rotas usam `<projeto>` para o id do projeto e `<ENT>` para o id da entrevista
 | Tela | Rota | O que mostra | Imagens |
 | --- | --- | --- | --- |
 | Entrar | `/entrar` | Os usuários de desenvolvimento e os papéis. No login pelo Entra ID, leva à Microsoft. | [01](img/01-entrar.png) |
-| Painel | `/projetos` | Indicadores de todos os projetos, **Continuar de onde parou**, entrevistas por etapa, requisitos por situação, custo do mês, cartões dos projetos e **Novo projeto**. | [02](img/02-painel.png), [22](img/22-continuar.png) |
+| Painel | `/projetos` | O cartão **Conecte o modelo de linguagem**, enquanto ninguém escolhe o provedor. Indicadores de todos os projetos, **Continuar de onde parou**, entrevistas por etapa, requisitos por situação, custo do mês, cartões dos projetos e **Novo projeto**. O formulário **Novo projeto** só aparece depois da escolha do provedor. | [02](img/02-painel.png), [22](img/22-continuar.png) |
 | Visão geral do projeto | `/projetos/<projeto>` | Indicadores, entrevistas, conversas em andamento, **Entrevistar por chat**, **Nova entrevista**, requisitos, diagramas, glossário, decisões e histórico recente. | [04](img/04-projeto-criado.png), [44](img/44-nova-conversa.png) |
 | Entrevista, aba **Visão geral** | `/projetos/<projeto>/entrevistas/<ENT>` | Ciclo da entrevista, **Próximos passos**, entrevistados, envio de transcrições, **Abrir novo ciclo**, **Relatório da análise** e **Transcrições redigidas**. | [06](img/06-entrevista-criada.png), [08](img/08-transcricao-carregada.png), [12](img/12-relatorio.png), [37](img/37-entrevista-aceita.png), [52](img/52-novo-ciclo.png) |
 | Conversa | `/projetos/<projeto>/entrevistas/<ENT>/conversa` | Enquadramento, falas, **O que já foi levantado**, o diagrama da conversa e, para o admin, **Descartar a conversa**. | [45](img/45-conversa-enquadramento.png), [47](img/47-conversa-elicitando.png), [48](img/48-conversa-ilustracao.png), [49](img/49-conversa-encerrar.png), [55](img/55-descartar-conversa.png) |
@@ -951,7 +968,7 @@ As rotas usam `<projeto>` para o id do projeto e `<ENT>` para o id da entrevista
 | Histórico | `/projetos/<projeto>/historico` | Commits por dia, com autor e operação. | [73](img/73-historico.png) |
 | Commit | `/projetos/<projeto>/historico/<sha>` | Arquivos criados, alterados e removidos. | [74](img/74-commit.png) |
 | Arquivo | `/projetos/<projeto>/arquivo?caminho=<caminho>` | Conteúdo de um arquivo do repositório, as versões e a diferença entre duas versões. | [76](img/76-agents-md.png), [77](img/77-desfecho-md.png), [78](img/78-aceite-yaml.png) |
-| Configurações, aba **Modelo de linguagem** | `/configuracoes/llm` | Provedor em uso, provedores, teste de conexão e modelo por tarefa. | [60](img/60-config-llm.png), [61](img/61-config-llm-teste.png) |
+| Configurações, aba **Modelo de linguagem** | `/configuracoes/llm` | Provedor em uso, provedores, autenticação do `openai_compat` por chave de API ou por usuário e senha, teste de conexão e modelo por tarefa. | [60](img/60-config-llm.png), [61](img/61-config-llm-teste.png) |
 | Configurações, aba **Fontes e publicação** | `/configuracoes/conexoes` | Conectores, teste de conexão e **Destino da publicação**. | [62](img/62-config-fontes.png), [63](img/63-config-publicacao.png) |
 | Configurações, aba **Repositório Git** | `/configuracoes/repositorio` | Provedor, endereço dos repositórios, credencial, envio automático e teste de acesso. | [64](img/64-config-repositorio.png) |
 | Configurações, aba **Permissões** | `/configuracoes/permissoes` | Os papéis, as permissões da instalação e as desta tela. | [65](img/65-config-permissoes.png) |

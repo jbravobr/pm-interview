@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import json
 import logging
 import re
@@ -16,14 +17,17 @@ from estudio.llm.porta import ErroProvedor, RespostaMalformada
 
 log = logging.getLogger(__name__)
 
-Auth = Literal["x-api-key", "api-key", "bearer"]
-_TOKEN = re.compile(r"(sk-|Bearer\s+)[A-Za-z0-9*._-]+")
+Auth = Literal["x-api-key", "api-key", "bearer", "basic"]
+_TOKEN = re.compile(r"(sk-|Bearer\s+|Basic\s+)[A-Za-z0-9*._+/=-]+")
 
 
-def cabecalho_auth(modo: Auth, chave: SecretStr | None) -> dict[str, str]:
+def cabecalho_auth(modo: Auth, chave: SecretStr | None, usuario: str = "") -> dict[str, str]:
+    """`basic`: a chave é a senha, e vai com o usuário em `Authorization: Basic base64(usuário:senha)`."""
     if chave is None:
         return {}
     valor = chave.get_secret_value()
+    if modo == "basic":
+        return {"Authorization": "Basic " + base64.b64encode(f"{usuario}:{valor}".encode()).decode()}
     return {
         "x-api-key": {"x-api-key": valor},
         "api-key": {"api-key": valor},

@@ -8,7 +8,7 @@ O Estúdio de Requisitos transforma entrevistas com as áreas de negócio do ban
 
 Todo requisito cita o trecho da transcrição que o sustenta ou a decisão que o mudou. Cada projeto é um repositório Git. Quando o aprovador aceita uma entrevista, o Estúdio aprova os requisitos dela e marca o commit com a tag `aceite/ENT-NNNN`. Claude Code e outros agentes desenvolvem a partir desse repositório.
 
-Este repositório é o sandbox. Ele roda na sua máquina, sem Azure, com conectores fake por padrão. O LLM padrão é o Claude Code da máquina, se o executável `claude` existe, e o LLM fake, se não existe. O Claude Code tem custo. Leia [Rodar localmente](#rodar-localmente) antes de subir o servidor.
+Este repositório é o sandbox. Ele roda na sua máquina, sem Azure, com conectores fake por padrão. O Estúdio não escolhe o modelo de linguagem por você. Depois de entrar, o primeiro passo é configurar o modelo, e sem essa escolha o Estúdio não cria projeto. O modelo chega por uma API compatível com OpenAI, com chave de API ou com usuário e senha do gateway, ou pelo Claude Code da máquina em modo headless. Para rodar sem custo, `ESTUDIO_LLM_PROVEDOR=fake` no `.env` conta como a escolha. O Claude Code tem custo. Leia [Rodar localmente](#rodar-localmente) antes de subir o servidor.
 
 ## O que o Estúdio faz
 
@@ -40,19 +40,18 @@ Você precisa de:
 - Python 3.11 ou mais novo.
 - [uv](https://docs.astral.sh/uv/).
 - `git` no `PATH`. O Estúdio chama o `git` a cada gravação.
-- O [Claude Code](https://code.claude.com/docs/en/headless) instalado e logado, se você quer o LLM real. Sem ele, o Estúdio usa o LLM fake.
+- Um modelo de linguagem, se você quer o LLM real: a URL e a credencial de uma API compatível com OpenAI, ou o [Claude Code](https://code.claude.com/docs/en/headless) instalado e logado. O Estúdio não confere a conta do Claude Code. Sem modelo real, use o LLM fake no passo 1.
 - O Microsoft Edge, se você quer rodar a [verificação visual](#verificação-visual).
 
 Rode cada comando na raiz do repositório. O Estúdio procura a pasta `data/` e o arquivo `.env` na pasta em que o processo começa.
 
-1. Escolha o LLM.
-	Se o executável `claude` está no `PATH`, o Estúdio usa o Claude Code com a conta logada. Cada chamada tem custo, e o Estúdio não tem teto de gasto. A seção [Custo com o LLM real](#custo-com-o-llm-real) traz o custo medido. Para rodar sem custo e sem rede, ponha esta linha no arquivo `.env`:
+1. Para rodar sem custo e sem rede, ponha esta linha no arquivo `.env`. Com um modelo real, pule este passo.
 
 	```
 	ESTUDIO_LLM_PROVEDOR=fake
 	```
 
-	Com ela, o Estúdio usa o LLM fake, que devolve sempre a mesma saída para a mesma entrada. A variável vence o provedor salvo na tela **Configurações**, e a tela não a troca.
+	A linha conta como a escolha do modelo, e o painel não mostra o cartão de setup. O Estúdio usa o LLM fake, que devolve sempre a mesma saída para a mesma entrada. A variável vence o provedor salvo na tela **Configurações**, e a tela não a troca.
 2. Instale as dependências:
 
 	```
@@ -66,7 +65,15 @@ Rode cada comando na raiz do repositório. O Estúdio procura a pasta `data/` e 
 	```
 
 	No modo dev, o log mostra `ESTUDIO_SECRET_KEY ausente: chave de sessão aleatória; as sessões caem ao reiniciar`. O aviso é esperado. Depois de reiniciar o servidor, você entra de novo.
-4. Abra <http://127.0.0.1:8000> e entre com um dos [usuários de desenvolvimento](#usuários-de-desenvolvimento-e-papéis).
+4. Abra <http://127.0.0.1:8000> e entre com um dos [usuários de desenvolvimento](#usuários-de-desenvolvimento-e-papéis). Para o passo 5, entre como `admin`.
+5. Configure o modelo de linguagem. Pule este passo se você definiu `ESTUDIO_LLM_PROVEDOR`.
+	Sem provedor escolhido, o **Painel** mostra o cartão **Conecte o modelo de linguagem** e esconde o formulário **Novo projeto**. O Estúdio também recusa criar projeto, com o erro 409 "Conecte o modelo de linguagem primeiro". Clique em **Configurar o modelo de linguagem** e escolha um dos dois caminhos na aba **Modelo de linguagem**:
+	- **Compatível com OpenAI (OpenAI, Ollama):** preencha **URL base** e **Modelo**. Em **Autenticação**, `bearer` é o padrão e usa a chave de API no campo **Chave de API ou senha**. Com `basic`, preencha **Usuário** e **Chave de API ou senha** com o usuário e a senha do gateway. O Estúdio os envia no cabeçalho `Authorization: Basic`.
+	- **Claude Code (local):** o Estúdio roda o `claude` da máquina em modo headless e presume que ele está instalado e logado. Ele não confere a conta. Cada chamada tem custo, e o Estúdio não tem teto de gasto. A seção [Custo com o LLM real](#custo-com-o-llm-real) traz o custo medido.
+
+	Salve o cartão, clique em **Testar conexão** e depois em **Usar este provedor**. O **Painel** passa a mostrar o formulário **Novo projeto**.
+
+	Se o executável `claude` está no `PATH`, o cartão do Claude Code já aparece como **Em uso**, com a origem **Padrão do Estúdio**. Para escolhê-lo, clique em **Usar este provedor** no próprio cartão. O guia [Configurar o modelo de linguagem](docs/manual/MANUAL.md#configurar-o-modelo-de-linguagem) traz o passo a passo.
 
 ### Custo com o LLM real
 
@@ -173,7 +180,7 @@ Quem participou de uma entrevista não a aceita. Participar é ter qualquer even
 
 Neste roteiro, você leva uma entrevista da transcrição até o aceite e a publicação, com a transcrição de exemplo `samples/transcricoes/a-capital-giro-pj.txt`. O LLM fake e os conectores fake dispensam rede e chave de API. O [manual](docs/manual/MANUAL.md) traz o mesmo percurso com as telas.
 
-Se o executável `claude` existe na máquina, o LLM padrão é o Claude Code, que chama o modelo real e tem custo. Para seguir o roteiro com o LLM fake, defina `ESTUDIO_LLM_PROVEDOR=fake` antes de subir o servidor.
+O roteiro presume que o modelo de linguagem já foi escolhido. Sem escolha, o **Painel** do passo 2 mostra o cartão **Conecte o modelo de linguagem** no lugar do formulário **Novo projeto**, e o Estúdio não cria o projeto. Para seguir o roteiro com o LLM fake, defina `ESTUDIO_LLM_PROVEDOR=fake` antes de subir o servidor. O Claude Code e uma API compatível com OpenAI chamam o modelo real e têm custo. Para configurá-los, siga o passo 5 de [Rodar localmente](#rodar-localmente).
 
 Para trocar de usuário no meio do roteiro, clique em **Sair** no topo da página e entre com outro.
 
@@ -438,12 +445,13 @@ As variáveis do LLM usam o prefixo `ESTUDIO_LLM_` e valem para o perfil ativo. 
 
 | Variável | Padrão | Descrição |
 | --- | --- | --- |
-| `ESTUDIO_LLM_PROVEDOR` | O perfil ativo em **Configurações**. Sem configuração salva, `claude_code` quando o executável `claude` existe, e `fake` quando não existe. | `claude_code`, `anthropic`, `foundry_claude`, `foundry_openai`, `azure_openai`, `openai_compat` ou `fake`. O `claude_code` roda o CLI local do Claude Code em modo headless (`claude -p`) com a conta já logada e devolve o custo de cada chamada. O `fake` roda offline e devolve sempre a mesma saída para a mesma entrada. `foundry_claude` usa o adaptador `anthropic`. `foundry_openai` e `azure_openai` usam o adaptador `openai_compat`. Com a variável definida, a tela não troca o provedor. |
+| `ESTUDIO_LLM_PROVEDOR` | O provedor que o `admin` escolheu em **Configurações**. Sem escolha, o provedor em uso é `claude_code` quando o executável `claude` existe, e `fake` quando não existe, mas o Estúdio recusa criar projeto. | `claude_code`, `anthropic`, `foundry_claude`, `foundry_openai`, `azure_openai`, `openai_compat` ou `fake`. O `claude_code` roda o CLI local do Claude Code em modo headless (`claude -p`) com a conta já logada e devolve o custo de cada chamada. O `fake` roda offline e devolve sempre a mesma saída para a mesma entrada. `foundry_claude` usa o adaptador `anthropic`. `foundry_openai` e `azure_openai` usam o adaptador `openai_compat`. Com a variável definida, a tela não troca o provedor, e o Estúdio conta a variável como a escolha do provedor. |
 | `ESTUDIO_LLM_MODELO` | vazio | Nome do modelo ou do deployment. No `anthropic` e no `claude_code`, vazio usa `claude-opus-5-5`. No `openai_compat`, é obrigatório. |
 | `ESTUDIO_LLM_MODELOS_POR_TAREFA` | vazio | JSON que troca o modelo de tarefas do LLM, como `{"glossario": "claude-haiku-5-5"}`. As tarefas são `requisitos`, `processos`, `sequencias`, `workflows`, `jornadas`, `perguntas`, `sugerir_rnf`, `materializar_rnf`, `glossario`, `incorporar_resposta`, `resolver_fato`, `avaliar_impacto`, `enquadrar`, `entrevistar`, `ilustrar`, `aceite_processos`, `aceite_sequencias`, `aceite_workflows`, `aceite_jornadas` e `teste_conexao`. Uma tarefa fora da lista impede a app de subir. |
 | `ESTUDIO_LLM_BASE_URL` | vazio | URL base da API. No `anthropic`, vazio usa `https://api.anthropic.com`. No `openai_compat`, é obrigatória. |
-| `ESTUDIO_LLM_API_KEY` | vazio | Chave ou token da API. No `anthropic`, é obrigatória. |
-| `ESTUDIO_LLM_AUTH` | vazio | Cabeçalho de autenticação: `x-api-key`, `api-key` ou `bearer`. Vazio usa `x-api-key` no `anthropic` e `bearer` no `openai_compat`. |
+| `ESTUDIO_LLM_API_KEY` | vazio | Chave ou token da API. No `anthropic`, é obrigatória. No `openai_compat` com `ESTUDIO_LLM_AUTH=basic`, é a senha do gateway. |
+| `ESTUDIO_LLM_AUTH` | vazio | Modo de autenticação: `x-api-key`, `api-key`, `bearer` ou `basic`. Vazio usa `x-api-key` no `anthropic` e `bearer` no `openai_compat`. No `openai_compat`, `bearer` envia a chave em `Authorization: Bearer`, e `basic` envia `ESTUDIO_LLM_USUARIO` e a senha em `Authorization: Basic`. Com `basic` e sem usuário ou sem senha, montar o provedor falha com "com autenticação basic, informe o usuário e a senha do gateway". |
+| `ESTUDIO_LLM_USUARIO` | vazio | Usuário do gateway. Só vale no `openai_compat` com `ESTUDIO_LLM_AUTH=basic`. |
 | `ESTUDIO_LLM_TIMEOUT` | `600` | Timeout de cada chamada, em segundos. |
 | `ESTUDIO_LLM_TENTATIVAS` | `3` | Total de tentativas por chamada, contando a primeira. O Estúdio repete a chamada em HTTP 429, em HTTP 5xx e em falha de rede. O `claude_code` não usa este valor e não repete a chamada. |
 | `ESTUDIO_LLM_MAX_TOKENS` | `16000` | Limite de tokens da resposta. Só o `anthropic` usa este valor. |

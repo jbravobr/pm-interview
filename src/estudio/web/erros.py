@@ -22,6 +22,7 @@ from estudio.servicos import (
     ConfirmacaoBloqueada,
     DesfechoDesatualizado,
     DesfechoDivergente,
+    LLMNaoEscolhido,
     ProjetoMudou,
 )
 from estudio.store.auditoria import CadeiaQuebrada
@@ -38,6 +39,7 @@ log = logging.getLogger("estudio.web")
 _MAPA: dict[type[BaseException], tuple[int, str, str | None]] = {
     CsrfInvalido: (403, "Formulário expirado", "Recarregue a página e envie de novo."),
     AcessoNegado: (403, "Acesso negado", ""),
+    LLMNaoEscolhido: (409, "Conecte o modelo de linguagem primeiro", ""),
     ConfiguracaoNegada: (
         403,
         "Configuração restrita à administração",

@@ -7,7 +7,7 @@ from fastapi import APIRouter, Query, Request
 from fastapi.responses import Response
 
 from estudio.connectors.fake import SEMENTES
-from estudio.domain.models import Segmento
+from estudio.domain.models import Papel, Segmento
 from estudio.servicos import CRIAR, Estudio, permitido, slug
 from estudio.store.auditoria import ACAO_LLM, ErroAuditoria
 from estudio.store.custos import resumir
@@ -75,7 +75,9 @@ def projetos(request: Request, usuario: UsuarioDep, estudio: EstudioDep) -> Resp
             "painel": resumo,
             "grafico": painel.colunas(resumo.custo.dias),
             "retomadas": estudio.retomadas(usuario),
-            "pode_criar": permitido(usuario, CRIAR),
+            "pode_criar": permitido(usuario, CRIAR) and estudio.llm_escolhido,
+            "setup_llm": not estudio.llm_escolhido,
+            "pode_configurar": Papel.ADMIN in usuario.papeis,
             "segmentos": list(Segmento),
             "secao": "painel",
         },

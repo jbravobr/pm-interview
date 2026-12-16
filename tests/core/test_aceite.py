@@ -768,6 +768,7 @@ ADMIN = Usuario(login="admin", nome="Administração", papeis=frozenset({Papel.A
 def _configurar(estudio, tmp_path, modelo: str, *, push: bool = True, provedor: str = "azure_repos") -> None:
     if estudio.configuracao is None:
         estudio.configuracao = ConfiguracaoStore(tmp_path, env_file=None)
+        estudio.configuracao.ativar_llm(ADMIN, "fake")  # o setup da jornada já foi feito
     estudio.configuracao.salvar_repositorio(
         ADMIN,
         provedor=provedor,

@@ -6,13 +6,15 @@ A revisão da arquitetura acrescentou dois itens achados no código. O texto de 
 
 ## Custo do LLM
 
-### O provedor padrão tem custo e não tem teto
+### O provedor real tem custo e não tem teto
 
-Com o executável `claude` no `PATH` e sem configuração salva, `provedor_padrao` escolhe o `claude_code`. Cada chamada roda `claude -p` com a conta logada no Claude Code e tem custo. O Estúdio não limita o gasto por chamada, por entrevista nem por mês. A falta de teto é decisão do usuário. As telas **Custo** mostram o gasto depois de cada chamada. O [README](../README.md#custo-com-o-llm-real) traz o custo medido numa entrevista de exemplo.
+O Estúdio recusa criar projeto até alguém escolher o provedor, na tela **Configurações › Modelo de linguagem** ou em `ESTUDIO_LLM_PROVEDOR`. A recusa vale só para criar projeto. Sem escolha, `provedor_padrao` ainda indica o `claude_code`, se o executável `claude` está no `PATH`, e o `fake`, se não está. Um projeto que já existe roda as tarefas com esse provedor, e o Claude Code gera custo sem que ninguém o tenha escolhido.
+
+Escolhido o `claude_code`, cada chamada roda `claude -p` com a conta logada no Claude Code e tem custo. O Estúdio presume o Claude Code instalado e logado e não confere a conta. Ele não limita o gasto por chamada, por entrevista nem por mês. A falta de teto é decisão do usuário. As telas **Custo** mostram o gasto depois de cada chamada. O [README](../README.md#custo-com-o-llm-real) traz o custo medido numa entrevista de exemplo.
 
 A interface avisa, mas não bloqueia. Um selo no menu lateral mostra o LLM em execução e marca "pago". Os avisos aparecem antes da análise, no encerramento da conversa por chat, no envio das respostas e no aceite. Iniciar o questionamento, o início da conversa por chat, cada fala do chat, o pedido de diagrama da conversa, avaliar o impacto de uma alteração e confirmar a alteração também chamam o LLM e não mostram aviso. Na rodada A9, cada diagrama da conversa custou cerca de US$ 0,13. O `openai_compat` conta sempre como pago, porque a tela não sabe se ele aponta para um Ollama local.
 
-- **Origem:** `src/estudio/llm/fabrica.py` (`provedor_padrao`), `src/estudio/web/apresentacao.py` (`PROVEDORES_LLM`) e `decisions.tsv`, linha `auditoria` de `2026-11-30T02:41:51Z`.
+- **Origem:** `src/estudio/llm/fabrica.py` (`provedor_padrao`), `src/estudio/config/store.py` (`llm_escolhido`), `src/estudio/servicos.py` (`criar_projeto`), `src/estudio/web/apresentacao.py` (`PROVEDORES_LLM`) e `decisions.tsv`, linha `auditoria` de `2026-11-30T02:41:51Z`.
 
 ## Segurança e dados pessoais
 
@@ -141,9 +143,11 @@ A tela manda a versão da conversa em cada fala, encerramento e descarte, para q
 
 O `claude_code`, com o `claude-opus-5-5`, rodou a análise, o início do questionamento, duas rodadas de resposta e uma avaliação de impacto sobre a amostra `a-capital-giro-pj.txt`. Em 2026-12-03, a rodada A9 da F7 rodou os prompts novos: `enquadrar`, `entrevistar`, `ilustrar`, `sugerir_rnf`, `materializar_rnf` e as quatro tarefas do aceite, em 60 chamadas e US$ 7,47. Cada prompt rodou poucas vezes, numa amostra só.
 
-Os adaptadores `anthropic` e `openai_compat` só rodaram nos testes, contra `httpx.MockTransport`. Nenhuma chamada real passou pela API da Anthropic, pelo Claude no Microsoft Foundry, pelo Azure OpenAI, pela OpenAI nem pelo Ollama. No primeiro uso de cada serviço, confira a URL base, o cabeçalho de autenticação e a saída estruturada.
+Os adaptadores `anthropic` e `openai_compat` só rodaram nos testes, contra `httpx.MockTransport`. Nenhuma chamada real passou pela API da Anthropic, pelo Claude no Microsoft Foundry, pelo Azure OpenAI, pela OpenAI nem pelo Ollama.
 
-- **Origem:** `src/estudio/llm/anthropic.py`, `src/estudio/llm/openai_compat.py` e `tests/core/test_llm.py`. As rodadas reais estão em `.audit/rodada2-backend.tsv`, linha `fluxo-real` de `2026-11-29T23:31:43Z`, em `.audit/arvore-decisao.tsv`, linha `rodada-real` de `2026-11-30T00:15:09Z`, e em `decisions.tsv`, linha `F7-A9` de `2026-12-03T01:05:15Z`.
+O `openai_compat` aceita dois modos de autenticação: `bearer`, com chave de API, e `basic`, com usuário e senha do gateway no cabeçalho `Authorization: Basic`. Nenhum dos dois modos falou com um gateway real. No primeiro uso de cada serviço, confira a URL base, o cabeçalho de autenticação e a saída estruturada.
+
+- **Origem:** `src/estudio/llm/anthropic.py`, `src/estudio/llm/openai_compat.py`, `src/estudio/llm/_http.py` (`cabecalho_auth`) e `tests/core/test_llm.py`. As rodadas reais estão em `.audit/rodada2-backend.tsv`, linha `fluxo-real` de `2026-11-29T23:31:43Z`, em `.audit/arvore-decisao.tsv`, linha `rodada-real` de `2026-11-30T00:15:09Z`, e em `decisions.tsv`, linha `F7-A9` de `2026-12-03T01:05:15Z`.
 
 ### O prazo do claude_code pode deixar um processo filho vivo
 

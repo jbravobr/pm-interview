@@ -34,6 +34,8 @@ def llm():
 
 @pytest.fixture
 def estudio(tmp_path, llm):
+    store = ConfiguracaoStore(tmp_path, env_file=None)
+    store.ativar_llm(ADMIN, "fake")  # o setup da jornada: sem provedor escolhido, nada de projeto
     return Estudio(
         tmp_path,
         llm,
@@ -41,7 +43,7 @@ def estudio(tmp_path, llm):
         Conectores([FonteDocs()], Rastreador(), WikiFalsa()),
         dominio="bancario",
         relogio=_relogio(),
-        configuracao=ConfiguracaoStore(tmp_path, env_file=None),
+        configuracao=store,
     )
 
 

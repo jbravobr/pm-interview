@@ -45,7 +45,7 @@
       {{ csrf_input(csrf) }}
       <button class="botao secundario" type="submit">{{ ic("plug") }}Testar conexão<span class="sr"> com {{ d.rotulo }}</span></button>
     </form>
-    {% if not v.ativo and visao.llm_ativo_origem != "ambiente" %}
+    {% if (not v.ativo or visao.llm_ativo_origem == "padrao") and visao.llm_ativo_origem != "ambiente" %}
     <form method="post" action="/configuracoes/llm/{{ d.tipo }}/ativar">
       {{ csrf_input(csrf) }}
       <button class="botao{% if v.faltando %} secundario{% endif %}" type="submit"{% if v.faltando %} data-confirmar="Falta preencher {{ v.faltando|join(', ') }}. O Estúdio tenta montar o provedor e, se não conseguir, segue com o atual até você corrigir." data-confirmar-titulo="Usar {{ d.rotulo }} mesmo assim?" data-confirmar-acao="Usar mesmo assim"{% endif %}>{{ ic("circle-play") }}Usar este provedor<span class="sr">: {{ d.rotulo }}</span></button>

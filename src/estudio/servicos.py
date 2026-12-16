@@ -178,6 +178,10 @@ class AcessoNegado(PermissionError):
     pass
 
 
+class LLMNaoEscolhido(RuntimeError):
+    """A jornada começa pela conexão com o modelo de linguagem: sem provedor escolhido, nada de projeto."""
+
+
 class ParticipouDaEntrevista(AcessoNegado):
     """Separação de funções: quem participou da entrevista não dá o aceite dela, nem com o papel admin."""
 
@@ -634,12 +638,18 @@ class Estudio:
     relogio: Callable[[], datetime] = field(default_factory=lambda: _agora)
     limite_upload: int = LIMITE_BYTES
     configuracao: ConfiguracaoStore | None = None
+    llm_fixo: bool = False  # o LLM veio de quem montou o Estúdio, não da tela nem do ambiente
     prazo_conversa: timedelta = PRAZO_CONVERSA
     # Estado de processo, como a trava do workspace: some ao reiniciar, e a avaliação é refeita.
     _avaliacoes: dict[str, AvaliacaoAlteracao] = field(default_factory=dict, init=False, repr=False)
     _rascunhos: dict[tuple[str, str], datetime] = field(default_factory=dict, init=False, repr=False)
     _forcados: dict[tuple[str, str, str], datetime] = field(default_factory=dict, init=False, repr=False)
     _memoria: threading.Lock = field(default_factory=threading.Lock, init=False, repr=False)
+
+    @property
+    def llm_escolhido(self) -> bool:
+        """Quem montou o Estúdio com um LLM, ou sem `ConfiguracaoStore`, já o escolheu."""
+        return self.llm_fixo or self.configuracao is None or self.configuracao.llm_escolhido()
 
     def __post_init__(self) -> None:
         """Domínio sem perfil, ou com perfil inválido, falha aqui, e não na primeira chamada ao LLM."""
@@ -670,6 +680,7 @@ class Estudio:
             montar_conectores(conectores) if conectores else store.montar_conectores(),
             dominio,
             configuracao=store,
+            llm_fixo=llm is not None,
             prazo_conversa=prazo_conversa,
         )
 
@@ -978,6 +989,8 @@ class Estudio:
         self, usuario: Usuario, *, nome: str, descricao: str, segmento: Segmento, produtos: list[str]
     ) -> Projeto:
         _exigir(usuario, CRIAR)
+        if not self.llm_escolhido:
+            raise LLMNaoEscolhido("conecte o modelo de linguagem em Configurações antes de criar o projeto")
         projeto = Projeto(
             id=slug(nome),
             nome=nome,
