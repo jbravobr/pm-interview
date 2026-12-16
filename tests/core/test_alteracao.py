@@ -1216,3 +1216,21 @@ def test_segunda_revogacao_nao_reescreve_o_requisito_da_dona_reaceita(estudio, l
     assert ws.ler_decisao(ws.ler_pergunta(p2).decisao_id).revoga == [rid]
     assert ws.ler_requisito(rid) == antes
     assert ws.ler_entrevista(ent1).status is StatusEntrevista.ACEITA
+
+
+def test_decisao_que_substitui_a_co_revogacao_ainda_ve_o_requisito(estudio, llm, ana, area, aprovador):
+    """Revisão de segurança: a co-revogação não grava o id da decisão no requisito. A decisão que a substitui acha o
+    requisito pelo `revoga` dela, e não só pelo `afeta` da pergunta."""
+    projeto, _, ent2, p1, p2, rid, ws = _duas_perguntas_sobre_requisito_aceito(estudio, ana, area, aprovador)
+    llm.trocar["incorporar_resposta"] = _revoga
+    estudio.responder_perguntas(area, projeto, ent2, {p1: "Opção A"})
+    estudio.responder_perguntas(area, projeto, ent2, {p2: "Opção A"})
+    with ws.transacao(ana, "teste: a pergunta deixa de listar o requisito") as w:
+        w.salvar_pergunta(ws.ler_pergunta(p2).model_copy(update={"afeta": []}))
+
+    r = estudio.alterar_resposta(area, projeto, p2, "Opção B", "Continua fora do escopo.")
+
+    assert r.decisao.revoga == [rid]
+    llm.trocar["incorporar_resposta"] = lambda dados: {**dados, "requisitos": []}
+    estudio.alterar_resposta(area, projeto, p1, "Opção B", "A primeira regra continua valendo.")
+    assert ws.ler_requisito(rid).status is StatusRequisito.REJEITADO
