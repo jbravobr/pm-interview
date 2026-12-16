@@ -1810,6 +1810,8 @@ class Estudio:
         ids = list(decisao.afeta)
         if substituida is not None:
             ids += [r.id for r in ws.listar_requisitos() if substituida.id in r.decisoes and r.id not in ids]
+            # A co-revogação não grava a decisão no requisito: ele só aparece no `revoga` dela.
+            ids += [i for i in substituida.revoga if i not in ids]
         afetados = {a.id: a for a in (itens.get(i) or self.ler_item(ws, i) for i in ids) if a is not None}
         origens = self._origens(ws)
         # O que outra decisão vigente revoga: não volta quando esta muda, e esta também o registra se o revogar.
