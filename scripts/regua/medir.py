@@ -1,0 +1,199 @@
+"""Régua de construibilidade: um agente planeja a construção a partir de um workspace aceito, e o script conta as
+lacunas que ele achou.
+
+O agente recebe só um clone do workspace e o prompt fixo `prompt.md`, sem ferramenta de escrita. Ele devolve um
+relatório em Markdown com a tabela de lacunas. O script grava o relatório e conta a tabela por classe e por
+efeito. A soma é do script, porque o agente erra a própria conta.
+
+Uso:
+    uv run python scripts/regua/medir.py --repo PASTA_DO_WORKSPACE --saida PASTA [--modelo claude-opus-5-5]
+    uv run python scripts/regua/medir.py --contar RELATORIO.md
+
+A primeira forma chama o Claude Code e tem custo: uma rodada custou cerca de 5 minutos de agente. A segunda só
+conta um relatório que já existe. Grava `relatorio.md`, `contagem.json` e `uso.json` na pasta de saída.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+from typing import Literal, get_args
+
+Classe = Literal["negocio", "negocio-vago", "tecnico", "achavel"]
+Efeito = Literal["bloqueia", "supoe"]
+CLASSES: tuple[Classe, ...] = get_args(Classe)
+EFEITOS: tuple[Efeito, ...] = get_args(Efeito)
+CABECALHO = ("fatia", "lacuna", "classe", "bloqueia/supoe", "artefato")
+PROMPT = Path(__file__).with_name("prompt.md")
+FERRAMENTAS = "Read,Grep,Glob,Bash"
+PERMITIDAS = (
+    "Read",
+    "Grep",
+    "Glob",
+    "Bash(git show:*)",
+    "Bash(git log:*)",
+    "Bash(git tag:*)",
+    "Bash(git diff:*)",
+)
+
+
+class RelatorioInvalido(ValueError):
+    pass
+
+
+@dataclass(frozen=True)
+class Lacuna:
+    fatia: str
+    lacuna: str
+    classe: Classe
+    efeito: Efeito
+    artefato: str
+
+
+@dataclass
+class Contagem:
+    total: int = 0
+    bloqueia: int = 0
+    por_classe: dict[str, dict[str, int]] = field(
+        default_factory=lambda: {c: dict.fromkeys(EFEITOS, 0) for c in CLASSES}
+    )
+
+
+def _celulas(linha: str) -> list[str]:
+    corpo = linha.strip()
+    corpo = corpo.removeprefix("|")
+    corpo = corpo[:-1] if corpo.endswith("|") and not corpo.endswith("\\|") else corpo
+    return [c.replace("\\|", "|").strip() for c in re.split(r"(?<!\\)\|", corpo)]
+
+
+def _valor(celula: str) -> str:
+    return celula.strip("`*_ ").lower()
+
+
+def _primeira_palavra(celula: str) -> str:
+    """O agente às vezes anota a célula, como `achavel (PRG-0005)`: vale a primeira palavra."""
+    palavra = re.match(r"[\w-]+", _valor(celula))
+    return palavra.group(0) if palavra else ""
+
+
+def ler_lacunas(relatorio: str) -> list[Lacuna]:
+    """Lê a tabela da seção `## Lacunas`. Texto do agente é entrada não confiável: fora do contrato, é erro."""
+    secao = re.search(r"^## Lacunas[^\n]*\n(.*?)(?=^## |\Z)", relatorio, re.MULTILINE | re.DOTALL)
+    if not secao:
+        raise RelatorioInvalido("relatório sem a seção ## Lacunas")
+    linhas = [ln for ln in secao.group(1).splitlines() if ln.strip().startswith("|")]
+    if not linhas or tuple(_valor(c) for c in _celulas(linhas[0])) != CABECALHO:
+        raise RelatorioInvalido(
+            f"cabeçalho da tabela de lacunas fora do contrato: esperado {' | '.join(CABECALHO)}"
+        )
+    lacunas = []
+    for linha in linhas[2:]:
+        celulas = _celulas(linha)
+        if len(celulas) != len(CABECALHO):
+            raise RelatorioInvalido(f"linha com {len(celulas)} células, esperadas {len(CABECALHO)}: {linha}")
+        fatia, lacuna, classe, efeito, artefato = celulas
+        classe, efeito = _primeira_palavra(classe) or classe, _primeira_palavra(efeito) or efeito
+        if _valor(classe) not in CLASSES:
+            raise RelatorioInvalido(f"classe {classe!r} fora de {', '.join(CLASSES)}: {linha}")
+        if _valor(efeito) not in EFEITOS:
+            raise RelatorioInvalido(f"efeito {efeito!r} fora de {', '.join(EFEITOS)}: {linha}")
+        lacunas.append(Lacuna(fatia, lacuna, _valor(classe), _valor(efeito), artefato.strip("` ")))  # type: ignore[arg-type]
+    return lacunas
+
+
+def contar(lacunas: list[Lacuna]) -> Contagem:
+    contagem = Contagem()
+    for lacuna in lacunas:
+        contagem.total += 1
+        contagem.bloqueia += lacuna.efeito == "bloqueia"
+        contagem.por_classe[lacuna.classe][lacuna.efeito] += 1
+    return contagem
+
+
+def tabela(contagem: Contagem) -> str:
+    linhas = ["| classe | total | bloqueia | supoe |", "|---|---:|---:|---:|"]
+    for classe, efeitos in contagem.por_classe.items():
+        linhas.append(f"| {classe} | {sum(efeitos.values())} | {efeitos['bloqueia']} | {efeitos['supoe']} |")
+    linhas.append(
+        f"| **total** | **{contagem.total}** | **{contagem.bloqueia}** | **{contagem.total - contagem.bloqueia}** |"
+    )
+    return "\n".join(linhas)
+
+
+def _rodar_agente(repo: Path, saida: Path, modelo: str) -> str:
+    from estudio.llm.claude_code import _AMBIENTE_PERMITIDO, comando_base, localizar_executavel
+
+    executavel = localizar_executavel()
+    if executavel is None:
+        raise SystemExit("claude não encontrado no PATH")
+    clone = saida / "ws"
+    if clone.exists():
+        raise SystemExit(f"{clone} já existe: escolha uma pasta de saída nova")
+    subprocess.run(["git", "clone", "-q", str(repo), str(clone)], check=True)
+    prompt = PROMPT.read_text(encoding="utf-8").split("---", 2)[2].strip()
+    args = [
+        *comando_base(executavel),
+        "-p", prompt,
+        "--model", modelo,
+        "--output-format", "json",
+        "--tools", FERRAMENTAS,
+        "--allowedTools", *PERMITIDAS,
+        "--no-session-persistence",
+        "--setting-sources", "",
+        "--strict-mcp-config",
+    ]  # fmt: skip
+    ambiente = {k: v for k, v in os.environ.items() if k in _AMBIENTE_PERMITIDO}
+    feito = subprocess.run(
+        args,
+        cwd=clone,
+        env=ambiente,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        timeout=3600,
+        check=False,
+    )
+    if feito.returncode != 0:
+        raise SystemExit(f"claude saiu com {feito.returncode}: {feito.stderr[-2000:]}")
+    resposta = json.loads(feito.stdout)
+    uso = {k: resposta.get(k) for k in ("total_cost_usd", "duration_ms", "num_turns", "is_error")}
+    uso["modelo"] = modelo
+    uso["prompt"] = PROMPT.read_text(encoding="utf-8").split("\n", 2)[1]
+    (saida / "uso.json").write_text(json.dumps(uso, indent=2), encoding="utf-8")
+    return str(resposta["result"])
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    parser.add_argument(
+        "--repo", type=Path, help="workspace do projeto, um repositório Git com tags aceite/*"
+    )
+    parser.add_argument("--saida", type=Path, help="pasta nova para o clone, o relatório e a contagem")
+    parser.add_argument("--modelo", default="claude-opus-5-5")
+    parser.add_argument("--contar", type=Path, help="só conta um relatório que já existe")
+    a = parser.parse_args()
+    if a.contar:
+        relatorio = a.contar.read_text(encoding="utf-8")
+    elif a.repo and a.saida:
+        a.saida.mkdir(parents=True, exist_ok=True)
+        relatorio = _rodar_agente(a.repo.resolve(), a.saida.resolve(), a.modelo)
+        (a.saida / "relatorio.md").write_text(relatorio, encoding="utf-8")
+    else:
+        parser.error("use --repo e --saida, ou --contar")
+    sys.stdout.reconfigure(encoding="utf-8")  # type: ignore[attr-defined]
+    contagem = contar(ler_lacunas(relatorio))
+    if a.saida:
+        (a.saida / "contagem.json").write_text(json.dumps(asdict(contagem), indent=2), encoding="utf-8")
+    sys.stdout.write(tabela(contagem) + "\n")
+
+
+if __name__ == "__main__":
+    main()
