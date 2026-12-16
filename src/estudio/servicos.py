@@ -1840,13 +1840,23 @@ class Estudio:
             dominio=self.dominio,
             substituida=substituida,
         )
-        itens.update({i.id: i for i in [*inc.requisitos, *inc.diagramas]})
-        novos = {r.id: r for r in inc.requisitos}
+        # Rejeitado que outra decisão revoga só vai à incorporação para esta dizer se também o revoga: nada o reescreve.
+        so_registra = {
+            i
+            for i, a in afetados.items()
+            if i in outras and i not in devolver and a.status is StatusRequisito.REJEITADO
+        }
+        itens.update({i.id: i for i in [*inc.requisitos, *inc.diagramas] if i.id not in so_registra})
+        novos = {r.id: r for r in inc.requisitos if r.id not in so_registra}
         revogados = frozenset(inc.revogados)
         revoga: list[str] = []  # o que esta decisão de fato tira do escopo, ou herda e continua tirando
         transicoes = []
         for a in afetados.values():
             if not isinstance(a, Requisito):
+                continue
+            if a.id in so_registra:
+                if a.id in revogados:
+                    revoga.append(a.id)
                 continue
             r = novos.get(a.id, a)
             sustentado = substituida is not None and substituida.id in a.decisoes
@@ -1858,7 +1868,7 @@ class Estudio:
             status = r.status
             for evento in eventos:
                 status = REQUISITO.disparar(status, evento, usuario.papeis)
-            if a.id in revogados and ("rejeitar" in eventos or a.id in devolver or a.id in outras):
+            if a.id in revogados and ("rejeitar" in eventos or a.id in devolver):
                 revoga.append(a.id)
             if a.id in revoga or "restaurar" in eventos:
                 r = r.model_copy(update={"decisoes": list(dict.fromkeys([*r.decisoes, decisao.id]))})
