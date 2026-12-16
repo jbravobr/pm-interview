@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import subprocess
 import sys
 from pathlib import Path
 
@@ -81,3 +82,41 @@ def test_cabecalho_fora_do_contrato_e_erro() -> None:
 
 def test_classe_vale_pela_primeira_palavra_da_celula() -> None:
     assert regua.ler_lacunas(RELATORIO)[4].classe == "achavel"
+
+
+def test_agente_so_le_o_clone_e_nao_roda_comando():
+    """Revisão de segurança: o agente lê transcrições, que são texto de terceiros. Com `Bash(git diff:*)`, uma
+    instrução plantada roda `git diff --output=<caminho>` e grava onde quiser."""
+    args = regua.argumentos("prompt", "claude-opus-5-5")
+
+    assert args[args.index("--tools") + 1] == "Read"
+    assert args[args.index("--allowedTools") + 1] == "Read(./**)"
+    assert not [a for a in args if "Bash" in a or "Grep" in a or "Glob" in a]
+
+
+def _git(repo, *args):
+    subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True)
+
+
+def test_exporta_cada_tag_de_aceite_com_o_conteudo_da_tag(tmp_path):
+    repo = tmp_path / "ws"
+    repo.mkdir()
+    _git(repo, "init", "-q")
+    _git(repo, "config", "user.email", "t@t")
+    _git(repo, "config", "user.name", "t")
+    (repo / "requisitos").mkdir()
+    (repo / "requisitos" / "RF-0001.md").write_text("na tag", encoding="utf-8")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-q", "-m", "um")
+    _git(repo, "tag", "aceite/ENT-0001")
+    (repo / "requisitos" / "RF-0001.md").write_text("depois da tag", encoding="utf-8")
+    _git(repo, "commit", "-q", "-am", "dois")
+
+    tags = regua.exportar_tags(repo)
+
+    assert tags == ["aceite/ENT-0001"]
+    exportado = repo / "tags" / "aceite-ENT-0001" / "requisitos" / "RF-0001.md"
+    assert exportado.read_text(encoding="utf-8") == "na tag"
+    assert "aceite-ENT-0001/requisitos/RF-0001.md" in (repo / "tags" / "INDICE.md").read_text(
+        encoding="utf-8"
+    )
