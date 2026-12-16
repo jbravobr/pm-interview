@@ -1707,7 +1707,7 @@ class Estudio:
                 perguntas[pid] = pergunta
                 substituida = ws.ler_decisao(decisao.substitui) if decisao.substitui else None
                 decisao, t, r, ignorados[decisao.id] = self._incorporar(
-                    ws, usuario, llm, pergunta, decisao, substituida, itens, numerar
+                    ws, usuario, llm, pergunta, decisao, substituida, itens, numerar, decisoes
                 )
                 decisoes.append(decisao)
                 termos += t
@@ -1796,8 +1796,11 @@ class Estudio:
         substituida: Decisao | None,
         itens: dict[str, Requisito | Diagrama],
         numerar: Numerador,
+        anteriores: Sequence[Decisao] = (),
     ) -> tuple[Decisao, list[TermoGlossario], list[Transicao], list[str]]:
-        """Aplica a decisão aos itens que ela afeta. Devolve a decisão com os requisitos que revogou em `revoga`."""
+        """Aplica a decisão aos itens que ela afeta. Devolve a decisão com os requisitos que revogou em `revoga`.
+
+        `anteriores`: as decisões do mesmo envio, ainda sem commit."""
         if (sugestao := pergunta.rnf_sugerido) is not None:
             entrevista = ws.ler_entrevista(pergunta.entrevista_id)
             transicoes = self._materializar(
@@ -1809,11 +1812,11 @@ class Estudio:
             ids += [r.id for r in ws.listar_requisitos() if substituida.id in r.decisoes and r.id not in ids]
         afetados = {a.id: a for a in (itens.get(i) or self.ler_item(ws, i) for i in ids) if a is not None}
         origens = self._origens(ws)
-        # Só volta o que a decisão substituída revogou e nenhuma outra decisão vigente revoga.
+        # O que outra decisão vigente revoga: não volta quando esta muda, e esta também o registra se o revogar.
         outras = {
             r
-            for d in ws.listar_decisoes()
-            if d.vigente and substituida and d.id != substituida.id
+            for d in [*ws.listar_decisoes(), *anteriores]
+            if d.vigente and (substituida is None or d.id != substituida.id)
             for r in d.revoga
         }
         devolver = frozenset(substituida.revoga if substituida else ()) - outras
@@ -1823,6 +1826,7 @@ class Estudio:
             if isinstance(a, Requisito)
             and a.status is StatusRequisito.REJEITADO
             and a.id not in devolver
+            and a.id not in outras
             and entrevista_dona(a, *origens) != pergunta.entrevista_id
         ]
         for rid in ignorados:
@@ -1854,7 +1858,7 @@ class Estudio:
             status = r.status
             for evento in eventos:
                 status = REQUISITO.disparar(status, evento, usuario.papeis)
-            if a.id in revogados and ("rejeitar" in eventos or a.id in devolver):
+            if a.id in revogados and ("rejeitar" in eventos or a.id in devolver or a.id in outras):
                 revoga.append(a.id)
             if a.id in revoga or "restaurar" in eventos:
                 r = r.model_copy(update={"decisoes": list(dict.fromkeys([*r.decisoes, decisao.id]))})
