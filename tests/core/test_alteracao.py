@@ -1169,7 +1169,7 @@ def _duas_perguntas_sobre_requisito_aceito(estudio, ana, area, aprovador):
                 )
             )
     estudio.iniciar_questionamento(ana, projeto, ent2)
-    return projeto, ent2, p1.id, p2.id, rid, ws
+    return projeto, ent1, ent2, p1.id, p2.id, rid, ws
 
 
 @pytest.mark.parametrize("no_mesmo_envio", [False, True])
@@ -1178,7 +1178,7 @@ def test_requisito_que_duas_decisoes_revogam_segue_rejeitado_quando_uma_muda(
 ):
     """Revisão de segurança: a segunda decisão que revoga um requisito já revogado também o registra em `revoga`.
     Senão, trocar a primeira restaura o requisito que a segunda ainda tira do escopo."""
-    projeto, ent2, p1, p2, rid, ws = _duas_perguntas_sobre_requisito_aceito(estudio, ana, area, aprovador)
+    projeto, _, ent2, p1, p2, rid, ws = _duas_perguntas_sobre_requisito_aceito(estudio, ana, area, aprovador)
     llm.trocar["incorporar_resposta"] = _revoga
     if no_mesmo_envio:
         estudio.responder_perguntas(area, projeto, ent2, {p1: "Opção A", p2: "Opção A"})
@@ -1192,3 +1192,27 @@ def test_requisito_que_duas_decisoes_revogam_segue_rejeitado_quando_uma_muda(
 
     assert ws.ler_requisito(rid).status is StatusRequisito.REJEITADO
     assert not estudio.auditoria(projeto).consultar(acao="requisito.restaurado")
+
+
+def test_segunda_revogacao_nao_reescreve_o_requisito_da_dona_reaceita(estudio, llm, ana, area, aprovador):
+    """Revisão de segurança: o requisito rejeitado de outra entrevista vai à incorporação só para a decisão nova
+    registrar que também o revoga. O texto e as decisões dele não mudam, e a dona reaceita continua aceita."""
+    projeto, ent1, ent2, p1, p2, rid, ws = _duas_perguntas_sobre_requisito_aceito(
+        estudio, ana, area, aprovador
+    )
+    llm.trocar["incorporar_resposta"] = _revoga
+    estudio.responder_perguntas(area, projeto, ent2, {p1: "Opção A"})
+    llm.trocar.pop("incorporar_resposta")
+    _reaceitar(estudio, aprovador, area, projeto, ent1, ws)
+    antes = ws.ler_requisito(rid)
+    llm.trocar["incorporar_resposta"] = lambda dados: {
+        **dados,
+        "requisitos": [{**r, "titulo": "Reescrito pela outra entrevista"} for r in dados["requisitos"]],
+        "revogados": [r["id"] for r in dados["requisitos"]],
+    }
+
+    estudio.responder_perguntas(area, projeto, ent2, {p2: "Opção A"})
+
+    assert ws.ler_decisao(ws.ler_pergunta(p2).decisao_id).revoga == [rid]
+    assert ws.ler_requisito(rid) == antes
+    assert ws.ler_entrevista(ent1).status is StatusEntrevista.ACEITA
