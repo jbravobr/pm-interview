@@ -27,16 +27,16 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, ValidationError
 
 from estudio.domain.models import EventoAuditoria, UsoLLM
-from estudio.store.workspace import Workspace, trava_de
+from estudio.store.workspace import ACAO_LLM, Workspace, trava_de  # noqa: F401 (ACAO_LLM: reexportada; a fonte é o workspace)
 
 GENESE = "0" * 64
-ACAO_LLM = "llm.chamada"
 ACAO_RESPONDER = "pergunta.responder"
 ACAO_RESOLVER_FONTE = "pergunta.resolver_fonte"
 ACAO_ALTERAR = "pergunta.alterar"
 ACAO_REABERTA = "pergunta.reaberta"
 ACAO_IMPACTO = "pergunta.impacto_avaliado"
 ACAO_RASCUNHO = "pergunta.rascunho"
+ACAO_RASCUNHO_GRAVADO = "pergunta.rascunho_gravado"  # o commit do mesmo autor: não conta como participação
 ARQUIVO_GLOBAL = Path("auditoria") / "app.jsonl"
 _BLOCO = 64 * 1024
 LIMITE_TEXTO = 4000  # caracteres por campo de texto nos detalhes

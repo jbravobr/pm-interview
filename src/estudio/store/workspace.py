@@ -8,13 +8,16 @@ O git roda por subprocess com argumentos em lista, sem shell e sem a configuraç
 from __future__ import annotations
 
 import base64
+import json
 import logging
 import os
 import re
+import shutil
+import stat
 import subprocess
 import tempfile
 import threading
-from collections.abc import Iterable, Iterator, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
@@ -79,8 +82,33 @@ _TRAVAS: dict[Path, threading.RLock] = {}
 _TRAVAS_GUARDA = threading.Lock()
 
 
+ACAO_LLM = "llm.chamada"  # a chamada ao modelo: registrada fora da operação, não conta como o evento dela
+
+
+def _apagar(pasta: Path) -> None:
+    """Apaga a pasta, com os objetos do git que o Windows marca como só leitura."""
+    for arquivo in pasta.rglob("*"):
+        if arquivo.is_file():
+            arquivo.chmod(arquivo.stat().st_mode | stat.S_IWRITE)
+    shutil.rmtree(pasta)
+
+
+def _tem_evento_da_operacao(novas: bytes) -> bool:
+    """R0: cada commit do projeto tem na trilha ao menos um evento que não é chamada ao LLM, e nenhuma linha
+    corrompida."""
+    try:
+        acoes = [json.loads(linha)["acao"] for linha in novas.split(b"\n") if linha.strip()]
+    except (json.JSONDecodeError, KeyError, TypeError, UnicodeDecodeError):
+        return False
+    return any(a != ACAO_LLM for a in acoes)
+
+
 class ErroWorkspace(Exception):
     pass
+
+
+class SemAuditoria(ErroWorkspace):
+    """A transação mudou o repositório sem registrar o evento de auditoria da operação."""
 
 
 class CaminhoInvalido(ErroWorkspace):
@@ -461,12 +489,14 @@ class Workspace:
     def proxima_tag_aceite(self, entrevista_id: str) -> str:
         return tag_aceite(entrevista_id, max(self._numeros_de_aceite(entrevista_id).values(), default=0) + 1)
 
-    def criar(self, projeto: Projeto, usuario: Usuario) -> str:
+    def criar(self, projeto: Projeto, usuario: Usuario, registrar: Callable[[Workspace], object]) -> str:
+        """Cria o repositório num commit só, com o evento de criação que `registrar` grava na trilha (R0)."""
         if projeto.id != self.slug:
             raise ErroWorkspace(f"projeto {projeto.id!r} não corresponde ao workspace {self.slug!r}")
         with self._trava:
             if self.existe():
                 raise ErroWorkspace(f"workspace já existe: {self.slug}")
+            novo = not self.dir.exists()
             self.dir.mkdir(parents=True, exist_ok=True)
             self._git("init", "-q", "-b", "main")
             self._git("config", "core.autocrlf", "false")
@@ -475,8 +505,16 @@ class Workspace:
                 self.salvar_projeto(projeto)
                 self._escrever("CLAUDE.md", "@AGENTS.md\n")
                 self.salvar_glossario([])
+                registrar(self)
+                log = self.arquivo_auditoria
+                if not _tem_evento_da_operacao(log.read_bytes() if log.is_file() else b""):
+                    raise SemAuditoria(f"projeto {projeto.id}: a criação não registrou evento de auditoria")
                 self._escrever("AGENTS.md", self._agents_md())
                 return self._commit(usuario, f"projeto: cria {projeto.nome}") or self.head()
+            except BaseException:
+                if novo:  # sem commit, a criação pode ser tentada de novo
+                    _apagar(self.dir)
+                raise
             finally:
                 self._dono = None
 
@@ -500,6 +538,8 @@ class Workspace:
             antes = self.head()
             try:
                 yield self
+                if not _tem_evento_da_operacao(log.read_bytes()[tamanho:] if log.is_file() else b""):
+                    raise SemAuditoria(f"{mensagem}: a transação não registrou evento de auditoria")
                 self._escrever("AGENTS.md", self._agents_md())
                 self._commit(usuario, mensagem)
                 if tag is not None:

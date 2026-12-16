@@ -132,6 +132,9 @@ class Aceite(Modelo):
     desfecho_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
     requisitos: list[Id]  # os aprovados da entrevista: o insumo de desenvolvimento
     diagramas: list[Id]  # os definitivos, gerados do desfecho no aceite
+    # O hash do evento `entrevista.aceitar` na trilha de auditoria do projeto: ancora o aceite na cadeia de hash.
+    # Ausente nos aceites gravados antes da R0.
+    auditoria_hash: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
 
 
 class SegmentoTranscricao(Modelo):

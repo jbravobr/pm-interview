@@ -75,6 +75,7 @@ ACOES: dict[str, str] = {
     "pergunta.nova": "Pergunta nova",
     "pergunta.impacto_avaliado": "Impacto da resposta avaliado",
     "pergunta.rascunho": "Rascunho de resposta",
+    "pergunta.rascunho_gravado": "Rascunho gravado",
     "decisao.substituida": "Decisão substituída",
     "requisito.transicionar": "Requisito mudou de situação",
     "requisito.revisado": "Requisito voltou para revisão",

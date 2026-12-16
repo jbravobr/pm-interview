@@ -134,6 +134,7 @@ from estudio.store.auditoria import (
     ACAO_IMPACTO,
     ACAO_LLM,
     ACAO_RASCUNHO,
+    ACAO_RASCUNHO_GRAVADO,
     ACAO_REABERTA,
     ACAO_RESOLVER_FONTE,
     ACAO_RESPONDER,
@@ -730,8 +731,8 @@ class Estudio:
         entrevista_id: str | None = None,
         alvo: str | None = None,
         detalhes: dict[str, object] | None = None,
-    ) -> None:
-        log_do_projeto(ws, self.relogio).registrar(
+    ) -> EventoAuditoria:
+        return log_do_projeto(ws, self.relogio).registrar(
             usuario.login, acao, projeto=ws.slug, entrevista_id=entrevista_id, alvo=alvo, detalhes=detalhes
         )
 
@@ -1001,13 +1002,16 @@ class Estudio:
             criado_em=self.relogio(),
         )
         ws = Workspace(self.raiz / "workspaces", projeto.id)
-        ws.criar(projeto, usuario)
-        self._registrar(
-            ws,
+        ws.criar(
+            projeto,
             usuario,
-            "projeto.criar",
-            alvo=projeto.id,
-            detalhes={"nome": nome, "segmento": projeto.segmento.value, "produtos": produtos},
+            lambda w: self._registrar(
+                w,
+                usuario,
+                "projeto.criar",
+                alvo=projeto.id,
+                detalhes={"nome": nome, "segmento": projeto.segmento.value, "produtos": produtos},
+            ),
         )
         self._alinhar(ws, self.repositorio(), usuario)
         return projeto
@@ -2216,6 +2220,15 @@ class Estudio:
                 if texto and p.rascunho_por != usuario.login:
                     fase = "primeiro" if p.rascunho is None else "editado"
                     self._registrar_rascunho(w, usuario, novo, fase, len(texto))
+                else:  # R0: todo commit tem evento; o texto digitado não vai ao log
+                    self._registrar(
+                        w,
+                        usuario,
+                        ACAO_RASCUNHO_GRAVADO,
+                        entrevista_id=p.entrevista_id,
+                        alvo=p.id,
+                        detalhes={"acao": acao, "caracteres": len(texto)},
+                    )
             self.pendentes.apagar(projeto_id, p.id)
             self._rascunhos[chave] = agora
             if forcar:
@@ -2533,9 +2546,8 @@ class Estudio:
                     w.salvar_diagrama(d, artefatos[d.id])
                 if isinstance(desfecho_aceito, DesfechoMontado):
                     w.salvar_desfecho(entrevista_id, desfecho_aceito.texto)
-                w.salvar_aceite(aceite)
                 w.salvar_entrevista(entrevista.model_copy(update={"status": novo}))
-                self._registrar(
+                evento = self._registrar(
                     w,
                     usuario,
                     "entrevista.aceitar",
@@ -2549,6 +2561,8 @@ class Estudio:
                         "tag": aceite.tag,
                     },
                 )
+                aceite = aceite.model_copy(update={"auditoria_hash": evento.hash})
+                w.salvar_aceite(aceite)
         return ResultadoAceite(
             aceite, ids, self._enviar(ws, usuario, entrevista_id, aceite.tag, automatico=True)
         )
