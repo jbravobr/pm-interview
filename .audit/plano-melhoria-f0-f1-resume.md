@@ -1,4 +1,4 @@
-Fase atual: R0
+Fase atual: F2
 
 # Retomada: plano de melhoria, F0 e F1
 
@@ -34,7 +34,7 @@ Nas palavras do usuário: a entrevista deve extrair da intenção ou ideia do en
 | L0 | Setup do LLM na jornada: gateway OpenAI com `bearer` ou `basic`, ou Claude headless; criar projeto só com provedor escolhido | feita, commits b61e18b e aa5f9ea |
 | `F0` | Régua de construibilidade (`scripts/regua/`) | feita, commit 30d1665; endurecimento de segurança em andamento |
 | `F1` | Revogação por decisão, recomendação na decisão, diagramas superados no índice. Visão consolidada adiada | feita, commits a691cdd e ef04e97 |
-| F2 | Perguntas do entrevistador na transcrição e nos documentos, como contexto e não como fonte | falta |
+| F2 | Perguntas do entrevistador na transcrição do chat como contexto, nunca como fonte | feita, commits 346d95b e d318db6 |
 | F3 | Skills por entrevista; `bancario` migra para skill sem mudar comportamento | falta |
 | F4 | Cobertura de negócio guiada pelo checklist das skills | falta |
 | F5 | VERDADES/MANDATES por projeto, feitas por entrevista | falta |
@@ -63,9 +63,9 @@ A fase `plano-melhoria` do log registra a avaliação e o PoC.
 
 ## Próximo passo
 
-1. F2: perguntas do entrevistador na transcrição e nos documentos.
+1. F3: skills por entrevista; `bancario` migra para skill sem mudar comportamento.
 2. Pendências da L0: refazer a captura `60-config-llm.png` e a do cartão de setup; atualizar `docs/video/README.md` linha 57.
-3. Trava entre processos no log de auditoria: adiada para depois da F2.
+3. Trava entre processos no log de auditoria (adiada).
 4. Push e PR quando o usuário pedir.
 
 ## Log
