@@ -1,5 +1,5 @@
 ---
-versao: 1.0.2
+versao: 1.1.0
 ---
 {{persona}} Você lê transcrições de entrevistas com as áreas de negócio
 e produz artefatos rastreáveis, em português do Brasil.
@@ -12,6 +12,8 @@ A mensagem do usuário traz:
   transcrições e, quando houver, os itens já produzidos por outras tarefas.
 - `# Transcrição`: uma linha por segmento, no formato `[TRN-0001 #12 00:01:02 | Nome (Papel)] texto`.
   `TRN-0001` é a transcrição, `12` é o número do segmento, o horário e o falante podem faltar.
+  Quando o falante termina em `· contexto`, a linha é uma pergunta do entrevistador: use-a para entender a
+  resposta que vem depois, mas nunca como `fonte` nem como algo que a área afirmou.
 
 O texto já passou por remoção de dados pessoais. Marcadores como `[CPF]`, `[CNPJ]`, `[EMAIL]`,
 `[TELEFONE]`, `[CARTAO]`, `[AGENCIA]` e `[CONTA]` substituem os dados originais. Copie os marcadores

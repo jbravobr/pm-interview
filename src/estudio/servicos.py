@@ -1495,8 +1495,10 @@ class Estudio:
     ) -> Entrevista:
         nomes = {e.nome for e in entrevista.entrevistados}
         falantes = [
-            f for f in dict.fromkeys(s.falante for t in novas for s in t.segmentos) if f and f not in nomes
-        ]
+            f
+            for f in dict.fromkeys(s.falante for t in novas for s in t.segmentos if not s.contexto)
+            if f and f not in nomes
+        ]  # o entrevistador do chat não é entrevistado
         for t in novas:
             if w.proximo_id("TRN") != t.id:
                 raise ProjetoMudou(f"{t.id} foi usado por outra operação durante a análise; nada foi gravado")

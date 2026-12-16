@@ -137,11 +137,27 @@ class Aceite(Modelo):
     auditoria_hash: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
 
 
+FALANTE_ENTREVISTADOR = "Entrevistador"
+MARCA_CONTEXTO = " · contexto"
+
+
 class SegmentoTranscricao(Modelo):
     n: int = Field(ge=1)
     falante: str | None
     inicio: Timestamp | None
     texto: str
+    contexto: bool = False  # pergunta do entrevistador: explica a resposta seguinte, nunca é fonte de requisito
+
+    @property
+    def rotulo(self) -> str | None:
+        """O falante como o LLM e o repositório o leem: a marca separa contexto de fonte."""
+        return f"{self.falante}{MARCA_CONTEXTO}" if self.contexto else self.falante
+
+    @staticmethod
+    def do_rotulo(rotulo: str | None) -> tuple[str | None, bool]:
+        if rotulo is not None and rotulo.endswith(MARCA_CONTEXTO):
+            return rotulo.removesuffix(MARCA_CONTEXTO), True
+        return rotulo, False
 
 
 class Transcricao(Modelo):

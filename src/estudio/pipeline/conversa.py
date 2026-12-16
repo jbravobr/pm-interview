@@ -7,6 +7,7 @@ from datetime import datetime
 from functools import reduce
 
 from estudio.domain.models import (
+    FALANTE_ENTREVISTADOR,
     Enquadramento,
     Entrevista,
     Papel,
@@ -247,15 +248,23 @@ def ilustrar(
 def transcricao_da_conversa(
     c: Conversa, transcricao_id: str, entrevista_id: str, carregada_por: str, carregada_em: datetime
 ) -> Transcricao:
+    """As falas da pessoa e, como contexto, as perguntas do entrevistador, na ordem da conversa (F2)."""
     falas = c.falas_da_pessoa
+    turnos = [t for t in c.turnos if isinstance(t, TurnoPergunta) or t in falas]
     return Transcricao(
         id=transcricao_id,
         entrevista_id=entrevista_id,
         nome_arquivo="conversa por chat",
         formato="chat",
         segmentos=[
-            SegmentoTranscricao(n=n, falante=t.nome, inicio=None, texto=" ".join(t.texto.split()))
-            for n, t in enumerate(falas, start=1)
+            SegmentoTranscricao(
+                n=n,
+                falante=FALANTE_ENTREVISTADOR if isinstance(t, TurnoPergunta) else t.nome,
+                inicio=None,
+                texto=" ".join(t.texto.split()),
+                contexto=isinstance(t, TurnoPergunta),
+            )
+            for n, t in enumerate(turnos, start=1)
         ],
         pii_removidas=sum(t.pii_removidas for t in falas),
         carregada_por=carregada_por,

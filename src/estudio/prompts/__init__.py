@@ -166,7 +166,7 @@ def montar_usuario(contexto: dict, transcricoes: Iterable[Transcricao] = ()) -> 
 
 def _formatar(trn: str, s: SegmentoTranscricao) -> str:
     inicio = f" {s.inicio}" if s.inicio else ""
-    falante = f" | {s.falante}" if s.falante else ""
+    falante = f" | {s.rotulo}" if s.rotulo else ""
     return f"[{trn} #{s.n}{inicio}{falante}] {s.texto}"
 
 
@@ -177,8 +177,9 @@ def ler_usuario(texto: str) -> tuple[dict, list[Linha]]:
     for bruta in texto.splitlines():
         lm = _LINHA.match(bruta)
         if lm:
+            falante, so_contexto = SegmentoTranscricao.do_rotulo(lm["falante"])
             seg = SegmentoTranscricao(
-                n=int(lm["n"]), falante=lm["falante"], inicio=lm["inicio"], texto=lm["texto"]
+                n=int(lm["n"]), falante=falante, inicio=lm["inicio"], texto=lm["texto"], contexto=so_contexto
             )
             linhas.append(Linha(lm["trn"], seg))
     return contexto, linhas

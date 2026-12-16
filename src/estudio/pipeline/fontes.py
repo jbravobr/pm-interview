@@ -37,7 +37,7 @@ class Verificacao:
 class IndiceTranscricoes:
     def __init__(self, transcricoes: Iterable[Transcricao]):
         self._segmentos: dict[str, dict[int, tuple[SegmentoTranscricao, str]]] = {
-            t.id: {s.n: (s, normalizar(s.texto)) for s in t.segmentos} for t in transcricoes
+            t.id: {s.n: (s, normalizar(s.texto)) for s in t.segmentos if not s.contexto} for t in transcricoes
         }
 
     def localizar(self, fonte: Fonte) -> Fonte | None:

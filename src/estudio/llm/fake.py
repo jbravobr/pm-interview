@@ -69,6 +69,8 @@ class LLMFake:
         inicio = time.monotonic()
         self.chamadas.append(tarefa)
         contexto, linhas = ler_usuario(usuario)
+        # A pergunta do entrevistador é contexto: o fake não a cita como fonte.
+        linhas = [linha for linha in linhas if not linha.segmento.contexto]
         dados = _TAREFAS[tarefa](contexto, linhas)
         uso = UsoLLM(
             provedor=self.info.provedor,

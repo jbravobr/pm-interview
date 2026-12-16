@@ -28,6 +28,7 @@ import yaml
 from pydantic import BaseModel, SecretStr
 
 from estudio.domain.models import (
+    MARCA_CONTEXTO,
     TAG_ACEITE,
     Aceite,
     Decisao,
@@ -661,10 +662,12 @@ class Workspace:
     def salvar_transcricao(self, t: Transcricao) -> None:
         frente = t.model_dump(mode="json", exclude={"segmentos"})
         linhas = [
-            f"{s.n}. [{s.inicio or '--:--:--'}] **{s.falante or _SEM_FALANTE}:** {s.texto}"
+            f"{s.n}. [{s.inicio or '--:--:--'}] **{s.rotulo or _SEM_FALANTE}:** {s.texto}"
             for s in t.segmentos
         ]
         corpo = f"# {t.id} — {t.nome_arquivo}\n\nEntrevista {t.entrevista_id}. Segmentos numerados; PII removida.\n\n"
+        if any(s.contexto for s in t.segmentos):
+            corpo += f"Falante com «{MARCA_CONTEXTO.strip()}»: pergunta do entrevistador, contexto e não fonte.\n\n"
         self._salvar_md(f"entrevistas/{t.entrevista_id}/{t.id}.md", frente, corpo + "\n".join(linhas))
 
     def _caminho_transcricao(self, transcricao_id: str) -> str:
@@ -679,13 +682,15 @@ class Workspace:
         for linha in corpo.splitlines():
             m = _LINHA_TRN.match(linha)
             if m:
-                n, inicio, falante, texto = m.groups()
+                n, inicio, rotulo, texto = m.groups()
+                falante, contexto = SegmentoTranscricao.do_rotulo(None if rotulo == _SEM_FALANTE else rotulo)
                 segmentos.append(
                     SegmentoTranscricao(
                         n=int(n),
                         inicio=None if inicio == "--:--:--" else inicio,
-                        falante=None if falante == _SEM_FALANTE else falante,
+                        falante=falante,
                         texto=texto,
+                        contexto=contexto,
                     )
                 )
         return Transcricao.model_validate({**frente, "segmentos": segmentos})
