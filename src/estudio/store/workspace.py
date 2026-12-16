@@ -783,6 +783,7 @@ class Workspace:
             "",
             d.contexto,
             "",
+            *(["## Recomendação", "", d.recomendacao, ""] if d.recomendacao else []),
             "## Decisão",
             "",
             d.decisao,
@@ -797,6 +798,8 @@ class Workspace:
         ]
         if d.afeta:
             corpo += ["", "## Itens afetados", "", *(f"- {a}" for a in d.afeta)]
+        if d.revoga:
+            corpo += ["", "## Requisitos revogados", "", *(f"- {r}" for r in d.revoga)]
         self._salvar_md(f"decisoes/{d.id}.md", d.model_dump(mode="json"), "\n".join(corpo))
 
     def ler_decisao(self, decisao_id: str) -> Decisao:
@@ -882,6 +885,10 @@ class Workspace:
         perguntas = self.listar_perguntas()
         abertas = [p for p in perguntas if p.status is StatusPergunta.ABERTA]
         suspensas = [p for p in perguntas if p.status is StatusPergunta.SUSPENSA]
+        aceitas = {e.id for e in entrevistas if e.status is StatusEntrevista.ACEITA}
+        definitivos = {
+            d: a.tag for a in self.listar_aceites() if a.entrevista_id in aceitas for d in a.diagramas
+        }
         return "\n".join(
             [
                 f"# AGENTS.md — {linha(projeto.nome)}",
@@ -985,12 +992,17 @@ class Workspace:
                 "### Diagramas",
                 "",
                 tabela(
-                    ["Id", "Tipo", "Título"],
+                    ["Id", "Tipo", "Título", "Situação"],
                     [
                         [
                             Markdown(f"[{d.id}]({DIAGRAMAS[d.id[:3]][0]}/{d.id}.md)"),
                             DIAGRAMAS[d.id[:3]][0],
                             d.titulo,
+                            Markdown(
+                                f"definitivo, `{definitivos[d.id]}`"
+                                if d.id in definitivos
+                                else "não é insumo: da análise ou de um aceite anterior"
+                            ),
                         ]
                         for d in self.listar_diagramas()
                     ],

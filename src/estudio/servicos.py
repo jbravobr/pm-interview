@@ -113,6 +113,7 @@ from estudio.pipeline.questionamento import (
     alterar,
     base_da_adocao,
     bloqueios,
+    eventos_da_decisao,
     fronteira,
     incorporar,
     materializar_rnf,
@@ -154,6 +155,7 @@ A = Papel.AREA
 SO_NO_CASO_DE_USO = {
     "aprovar": "um requisito só é aprovado pelo aceite da entrevista",
     "revisar": "um requisito aprovado só volta a rascunho quando uma resposta o muda ou revoga a decisão que o sustenta",
+    "restaurar": "um requisito rejeitado só volta quando a decisão que o revogou é substituída por outra que não o revoga",
 }
 EVENTO_ALTERAR = "alterar_resposta"  # na entrevista: quem pode alterar, e de qual estado
 VALIDADE_AVALIACAO = timedelta(minutes=30)
@@ -165,7 +167,11 @@ SISTEMA = Usuario(login="sistema", nome="Estúdio", papeis=frozenset({Papel.ADMI
 REVISAR_NA_ALTERACAO = frozenset({StatusRequisito.APROVADO})
 APROVADOS = frozenset({StatusRequisito.APROVADO})
 NAO_REJEITADOS = frozenset({StatusRequisito.RASCUNHO, StatusRequisito.APROVADO})
-ACAO_DA_TRANSICAO = {"revisar": "requisito.revisado", "rejeitar": "requisito.transicionar"}
+ACAO_DA_TRANSICAO = {
+    "revisar": "requisito.revisado",
+    "rejeitar": "requisito.transicionar",
+    "restaurar": "requisito.restaurado",
+}
 
 
 class AcessoNegado(PermissionError):
@@ -538,7 +544,7 @@ def recusadas_da_cadeia(
 
 
 def voltaram_a_rascunho(transicoes: Iterable[Transicao]) -> list[str]:
-    return [t.requisito for t in transicoes if t.evento == "revisar"]
+    return [t.requisito for t in transicoes if t.evento in ("revisar", "restaurar")]
 
 
 @dataclass(frozen=True)
@@ -832,15 +838,16 @@ class Estudio:
             )
 
     def _devolver_donas_aceitas(
-        self, w: Workspace, usuario: Usuario, origem: str, revisados: Sequence[str]
+        self, w: Workspace, usuario: Usuario, origem: str, mudaram: Sequence[str]
     ) -> None:
-        """Entrevista aceita só tem requisitos aprovados ou rejeitados: a dona aceita de um requisito revisado volta a
-        `entendimento_confirmado`, para um novo aceite. A própria `origem` segue o evento `alterar_resposta`."""
-        if not revisados:
+        """O aceite vale para a situação de cada requisito: a dona aceita de um requisito que uma decisão revisou,
+        revogou ou restaurou volta a `entendimento_confirmado`, para um novo aceite. A própria `origem` segue o evento
+        `alterar_resposta`."""
+        if not mudaram:
             return
         origens = self._origens(w)
         por_dona: dict[str, list[str]] = {}
-        for rid in revisados:
+        for rid in mudaram:
             dona = entrevista_dona(w.ler_requisito(rid), *origens)
             if dona is not None and dona != origem:
                 por_dona.setdefault(dona, []).append(rid)
@@ -1685,11 +1692,11 @@ class Estudio:
                     perguntas[pid], texto, usuario, decisao_id=numerar("DEC"), agora=self.relogio()
                 )
                 perguntas[pid] = pergunta
-                decisoes.append(decisao)
                 substituida = ws.ler_decisao(decisao.substitui) if decisao.substitui else None
-                t, r, ignorados[decisao.id] = self._incorporar(
+                decisao, t, r, ignorados[decisao.id] = self._incorporar(
                     ws, usuario, llm, pergunta, decisao, substituida, itens, numerar
                 )
+                decisoes.append(decisao)
                 termos += t
                 transicoes += r
 
@@ -1753,7 +1760,7 @@ class Estudio:
                         self._registrar_substituida(w, usuario, entrevista_id, d)
                     self._registrar_ignorados(w, usuario, entrevista_id, d, ignorados[d.id])
                 self._registrar_transicoes(w, usuario, entrevista_id, transicoes)
-                self._devolver_donas_aceitas(w, usuario, entrevista_id, voltaram_a_rascunho(transicoes))
+                self._devolver_donas_aceitas(w, usuario, entrevista_id, [t.requisito for t in transicoes])
                 for origem, impacto in impactos:
                     self._registrar_impacto(w, usuario, entrevista_id, origem, impacto, "resposta")
                 self._registrar_cascata(w, usuario, entrevista_id, cascata, novas)
@@ -1776,29 +1783,32 @@ class Estudio:
         substituida: Decisao | None,
         itens: dict[str, Requisito | Diagrama],
         numerar: Numerador,
-    ) -> tuple[list[TermoGlossario], list[Transicao], list[str]]:
+    ) -> tuple[Decisao, list[TermoGlossario], list[Transicao], list[str]]:
+        """Aplica a decisão aos itens que ela afeta. Devolve a decisão com os requisitos que revogou em `revoga`."""
         if (sugestao := pergunta.rnf_sugerido) is not None:
             entrevista = ws.ler_entrevista(pergunta.entrevista_id)
             transicoes = self._materializar(
                 ws, usuario, llm, sugestao, entrevista, decisao, substituida, itens, numerar
             )
-            return [], transicoes, []
+            return decisao, [], transicoes, []
         ids = list(decisao.afeta)
         if substituida is not None:
             ids += [r.id for r in ws.listar_requisitos() if substituida.id in r.decisoes and r.id not in ids]
         afetados = {a.id: a for a in (itens.get(i) or self.ler_item(ws, i) for i in ids) if a is not None}
         origens = self._origens(ws)
+        devolver = frozenset(substituida.revoga if substituida else ())
         ignorados = [
             a.id
             for a in afetados.values()
             if isinstance(a, Requisito)
             and a.status is StatusRequisito.REJEITADO
+            and a.id not in devolver
             and entrevista_dona(a, *origens) != pergunta.entrevista_id
         ]
         for rid in ignorados:
             del afetados[rid]
         if not afetados and pergunta.resposta in (pergunta.recomendacao, *pergunta.opcoes):
-            return [], [], ignorados
+            return decisao, [], [], ignorados
         inc = incorporar(
             decisao,
             list(afetados.values()),
@@ -1808,17 +1818,27 @@ class Estudio:
         )
         itens.update({i.id: i for i in [*inc.requisitos, *inc.diagramas]})
         novos = {r.id: r for r in inc.requisitos}
-        revisados = []
+        revogados = frozenset(inc.revogados)
+        transicoes = []
         for a in afetados.values():
             if not isinstance(a, Requisito):
                 continue
             r = novos.get(a.id, a)
-            revogado = substituida is not None and substituida.id in a.decisoes
-            if r.status in REVISAR_NA_ALTERACAO and (a.id in novos or revogado):
-                novo = REQUISITO.disparar(r.status, "revisar", usuario.papeis)
-                itens[r.id] = r.model_copy(update={"status": novo})
-                revisados.append(Transicao(r.id, "revisar", r.status, novo, decisao.id))
-        return inc.glossario, revisados, ignorados
+            sustentado = substituida is not None and substituida.id in a.decisoes
+            eventos = eventos_da_decisao(
+                r.status, revoga=a.id in revogados, devolve=a.id in devolver, muda=a.id in novos or sustentado
+            )
+            if not eventos and a.id not in revogados:
+                continue
+            status = r.status
+            for evento in eventos:
+                status = REQUISITO.disparar(status, evento, usuario.papeis)
+            if a.id in revogados or "restaurar" in eventos:
+                r = r.model_copy(update={"decisoes": list(dict.fromkeys([*r.decisoes, decisao.id]))})
+            itens[r.id] = r.model_copy(update={"status": status})
+            if eventos:
+                transicoes.append(Transicao(r.id, eventos[-1], r.status, status, decisao.id))
+        return decisao.model_copy(update={"revoga": inc.revogados}), inc.glossario, transicoes, ignorados
 
     def _materializar(
         self,
@@ -2037,7 +2057,7 @@ class Estudio:
             llm = self._llm_auditado(usuario, ws, av.entrevista_id)
             anterior = ws.ler_decisao(p.decisao_id) if p.decisao_id else None
             itens: dict[str, Requisito | Diagrama] = {}
-            termos, transicoes, ignorados = self._incorporar(
+            decisao, termos, transicoes, ignorados = self._incorporar(
                 ws, usuario, llm, alterada, decisao, anterior, itens, numerar
             )
             rodada: Rodada | None = None
@@ -2093,7 +2113,7 @@ class Estudio:
                     self._registrar_substituida(w, usuario, av.entrevista_id, decisao)
                 self._registrar_ignorados(w, usuario, av.entrevista_id, decisao, ignorados)
                 self._registrar_transicoes(w, usuario, av.entrevista_id, transicoes)
-                self._devolver_donas_aceitas(w, usuario, av.entrevista_id, voltaram_a_rascunho(transicoes))
+                self._devolver_donas_aceitas(w, usuario, av.entrevista_id, [t.requisito for t in transicoes])
                 self._registrar_cascata(w, usuario, av.entrevista_id, cascata, novas)
                 self._registrar_resolvidas(w, usuario, av.entrevista_id, cascata.perguntas, lista)
                 if rodada:
@@ -2354,9 +2374,10 @@ class Estudio:
 
     def onde_participou(self, ws: Workspace, entrevista: Entrevista, login: str) -> list[str]:
         por_decisao = self._origens(ws)[1]
+        desfecho = self._desfecho(ws, entrevista)
         das_decisoes = {
             por_decisao[d]
-            for r in self._desfecho(ws, entrevista).requisitos
+            for r in (*desfecho.requisitos, *desfecho.rejeitados)  # revogar por decisão também é participar
             for d in r.decisoes
             if d in por_decisao
         }

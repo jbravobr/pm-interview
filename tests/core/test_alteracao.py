@@ -1013,3 +1013,78 @@ def test_decisao_que_confirma_a_recomendacao_guarda_o_texto_dela(estudio, ana, a
     decisao = ws.ler_decisao(ws.ler_pergunta(sobre_rid).decisao_id)
     assert decisao.recomendacao == "Adotar a Opção B."
     assert "Adotar a Opção B." in (ws.dir / "decisoes" / f"{decisao.id}.md").read_text(encoding="utf-8")
+
+
+def _revoga(dados):
+    return {**dados, "requisitos": [], "revogados": [r["id"] for r in dados["requisitos"]]}
+
+
+def test_alteracao_que_nao_revoga_mais_restaura_o_requisito_e_devolve_a_dona_aceita(
+    estudio, llm, ana, area, aprovador
+):
+    projeto, ent1, ent2, sobre_rid, rid, ws = _ent2_sobre_requisito_aceito(estudio, ana, area, aprovador)
+    llm.trocar["incorporar_resposta"] = _revoga
+    estudio.responder_perguntas(area, projeto, ent2, {sobre_rid: "Opção A"})
+    revogou = ws.ler_decisao(ws.ler_pergunta(sobre_rid).decisao_id)
+    assert revogou.revoga == [rid]
+    assert f"## Requisitos revogados\n\n- {rid}" in (ws.dir / "decisoes" / f"{revogou.id}.md").read_text(
+        encoding="utf-8"
+    )
+    llm.trocar.pop("incorporar_resposta")
+    _reaceitar(estudio, aprovador, area, projeto, ent1, ws)
+    assert ws.ler_requisito(rid).status is StatusRequisito.REJEITADO
+    assert ws.ler_entrevista(ent1).status is StatusEntrevista.ACEITA
+    llm.trocar["incorporar_resposta"] = lambda dados: {**dados, "requisitos": []}
+
+    r = estudio.alterar_resposta(area, projeto, sobre_rid, "Opção B", "A regra continua valendo.")
+
+    restaurado = ws.ler_requisito(rid)
+    assert restaurado.status is StatusRequisito.RASCUNHO
+    assert restaurado.decisoes[-1] == r.decisao.id
+    assert (r.revisados, r.rejeitados, r.decisao.revoga) == ([rid], [], [])
+    (evento,) = estudio.auditoria(projeto).consultar(acao="requisito.restaurado")
+    assert (evento.alvo, evento.detalhes["de"]) == (rid, "rejeitado")
+    assert evento.detalhes["decisao_id"] == r.decisao.id
+    assert ws.ler_entrevista(ent1).status is StatusEntrevista.ENTENDIMENTO_CONFIRMADO
+
+
+def test_alteracao_que_ainda_revoga_mantem_o_requisito_rejeitado(estudio, llm, ana, area, aprovador):
+    projeto, _, ent2, sobre_rid, rid, ws = _ent2_sobre_requisito_aceito(estudio, ana, area, aprovador)
+    llm.trocar["incorporar_resposta"] = _revoga
+    estudio.responder_perguntas(area, projeto, ent2, {sobre_rid: "Opção A"})
+
+    r = estudio.alterar_resposta(area, projeto, sobre_rid, "Opção B", "Revoga também pela outra opção.")
+
+    assert ws.ler_requisito(rid).status is StatusRequisito.REJEITADO
+    assert r.decisao.revoga == [rid] and ws.ler_decisao(r.decisao.id).revoga == [rid]
+    assert r.decisao.id in ws.ler_requisito(rid).decisoes
+    assert not estudio.auditoria(projeto).consultar(acao="requisito.restaurado")
+
+
+def test_revogado_que_o_llm_inventa_fica_fora_e_nao_muda_nada(estudio, llm, ana, area, aprovador):
+    projeto, ent1, ent2, sobre_rid, rid, ws = _ent2_sobre_requisito_aceito(estudio, ana, area, aprovador)
+    llm.trocar["incorporar_resposta"] = lambda dados: {**dados, "requisitos": [], "revogados": ["RN-9999"]}
+
+    estudio.responder_perguntas(area, projeto, ent2, {sobre_rid: "Opção A"})
+
+    assert ws.ler_requisito(rid).status is StatusRequisito.APROVADO
+    assert ws.ler_decisao(ws.ler_pergunta(sobre_rid).decisao_id).revoga == []
+    assert ws.ler_entrevista(ent1).status is StatusEntrevista.ACEITA
+
+
+def test_quem_revogou_requisito_de_outra_entrevista_nao_aceita_a_dona(estudio, llm, ana, area, aprovador):
+    """Com a dona já à espera de novo aceite, a revogação não gera evento nela: a participação vem da decisão."""
+    projeto, ent1, ent2, sobre_rid, rid, ws = _ent2_sobre_requisito_aceito(estudio, ana, area, aprovador)
+    with ws.transacao(ana, "teste: a dona já espera um novo aceite") as w:
+        w.salvar_entrevista(
+            w.ler_entrevista(ent1).model_copy(update={"status": StatusEntrevista.ENTENDIMENTO_CONFIRMADO})
+        )
+    llm.trocar["incorporar_resposta"] = _revoga
+    dora = Usuario(login="dora", nome="Dora", papeis=frozenset({Papel.AREA}))
+    estudio.responder_perguntas(dora, projeto, ent2, {sobre_rid: "Opção A"})
+    assert ws.ler_requisito(rid).status is StatusRequisito.REJEITADO
+    assert not estudio.auditoria(projeto).consultar(acao="entrevista.requisito_revisado")
+    dora_admin = Usuario(login="dora", nome="Dora", papeis=frozenset({Papel.ADMIN}))
+
+    with pytest.raises(ParticipouDaEntrevista, match=f"dora participou de {ent2}"):
+        estudio.aceitar(dora_admin, projeto, ent1)

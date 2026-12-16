@@ -100,6 +100,7 @@ class SaidaIncorporacao(Modelo):
     workflows: list[Workflow] = Field(default_factory=list)
     jornadas: list[Jornada] = Field(default_factory=list)
     glossario: list[TermoGlossario] = Field(default_factory=list)
+    revogados: list[Id] = Field(default_factory=list)
 
 
 class SaidaAvaliacaoImpacto(Modelo):

@@ -85,6 +85,8 @@ REQUISITO = Maquina[StatusRequisito](
         (R.RASCUNHO, "aprovar"): (R.APROVADO, frozenset({P})),
         # decisão alterada que muda o requisito o devolve a rascunho
         (R.APROVADO, "revisar"): (R.RASCUNHO, frozenset({A})),
+        # a decisão que revogou o requisito foi substituída por outra que não o revoga
+        (R.REJEITADO, "restaurar"): (R.RASCUNHO, frozenset({A})),
     }
 )
 

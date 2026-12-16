@@ -81,6 +81,7 @@ class Incorporacao:
     diagramas: list[Diagrama]
     glossario: list[TermoGlossario]
     ignorados: list[str]
+    revogados: list[str]  # requisitos recebidos que a decisão tira do escopo
 
 
 @dataclass(frozen=True)
@@ -417,6 +418,7 @@ def _decisao(
         titulo=pergunta.titulo,
         contexto=pergunta.corpo,
         decisao=decidido,
+        recomendacao=pergunta.recomendacao,
         alternativas=[o for o in pergunta.opcoes if o != decidido],
         consequencias=origem + afeta,
         pergunta_id=pergunta.id,
@@ -438,8 +440,8 @@ def incorporar(
     """Gera as novas versões dos itens afetados e os termos de glossário que a decisão fixa.
 
     Fronteira: só itens recebidos voltam; id, tipo, fontes, status e publicações ficam os originais; a decisão entra
-    em `decisoes` de cada requisito alterado; conflitos só podem sair, nunca entrar. Com `substituida`, o LLM
-    recebe também a decisão anterior, para desfazer o que ela impôs.
+    em `decisoes` de cada requisito alterado; conflitos só podem sair, nunca entrar; só requisito recebido é revogado.
+    Com `substituida`, o LLM recebe também a decisão anterior, para desfazer o que ela impôs.
     """
     originais = {i.id: i for i in itens_afetados}
     requisitos = [i for i in itens_afetados if isinstance(i, Requisito)]
@@ -493,12 +495,36 @@ def incorporar(
             if novo_diagrama != orig:
                 novos_diagramas.append(novo_diagrama)
     glossario = [t.model_copy(update={"fonte": decisao.id}) for t in saida.glossario]
-    return Incorporacao(novos_requisitos, novos_diagramas, glossario, ignorados)
+    revogados = []
+    for rid in dict.fromkeys(saida.revogados):
+        if isinstance(originais.get(rid), Requisito):
+            revogados.append(rid)
+        else:
+            ignorados.append(f"{rid}: revogado sem estar entre os requisitos afetados")
+    return Incorporacao(novos_requisitos, novos_diagramas, glossario, ignorados, revogados)
+
+
+EventoDaDecisao = Literal["revisar", "rejeitar", "restaurar"]
+
+
+def eventos_da_decisao(
+    status: StatusRequisito, *, revoga: bool, devolve: bool, muda: bool
+) -> list[EventoDaDecisao]:
+    """Os eventos de `REQUISITO` que uma decisão dispara num requisito afetado, em ordem.
+
+    `revoga`: a decisão tira o requisito do escopo. `devolve`: a decisão substituída o revogou e a nova não o revoga.
+    `muda`: a decisão reescreve o requisito ou substitui a decisão que o sustenta."""
+    aprovado = status is StatusRequisito.APROVADO
+    if revoga:
+        return [] if status is StatusRequisito.REJEITADO else [*(["revisar"] if aprovado else []), "rejeitar"]
+    if devolve and status is StatusRequisito.REJEITADO:
+        return ["restaurar"]
+    return ["revisar"] if muda and aprovado else []
 
 
 class Transicao(NamedTuple):
     requisito: str
-    evento: Literal["revisar", "rejeitar"]
+    evento: EventoDaDecisao
     de: StatusRequisito
     para: StatusRequisito
     decisao: str
@@ -564,9 +590,7 @@ def materializar_rnf(
             decisoes=[decisao.id],
         ), None
     conteudo = {} if adotado is None else adotado.model_dump(include=CONTEUDO_RNF)
-    eventos: list[Literal["revisar", "rejeitar"]] = (
-        ["revisar"] if vivo.status is StatusRequisito.APROVADO else []
-    )
+    eventos: list[EventoDaDecisao] = ["revisar"] if vivo.status is StatusRequisito.APROVADO else []
     if adotado is None:
         eventos.append("rejeitar")
     status = vivo.status

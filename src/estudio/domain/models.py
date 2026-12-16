@@ -531,6 +531,7 @@ class Decisao(Modelo):
     titulo: str
     contexto: str
     decisao: str
+    recomendacao: str | None = None  # a da pergunta: "confirmo a recomendação" só vale junto do texto
     alternativas: list[str] = []
     consequencias: str = ""
     pergunta_id: Id
@@ -538,6 +539,7 @@ class Decisao(Modelo):
     decidido_em: datetime
     afeta: list[Id] = []
     substitui: Id | None = None  # DEC anterior da mesma pergunta
+    revoga: list[Id] = []  # requisitos que a decisão tirou do escopo (levou a rejeitado)
     vigente: bool = True  # False quando outra DEC a substituiu (o arquivo nunca é apagado)
 
 
