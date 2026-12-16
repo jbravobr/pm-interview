@@ -1142,3 +1142,53 @@ def test_revogar_requisito_de_dona_confirmada_barra_o_aceite_da_dona(estudio, ll
     assert ws.ler_requisito(rid).status is StatusRequisito.REJEITADO
     with pytest.raises(DesfechoDivergente):
         estudio.aceitar(aprovador, projeto, ent1)
+
+
+def _duas_perguntas_sobre_requisito_aceito(estudio, ana, area, aprovador):
+    """Como `_ent2_sobre_requisito_aceito`, com duas perguntas da ENT-2 que afetam o mesmo requisito aprovado."""
+    projeto, ent1, ws = _arvore(estudio, ana)
+    _responder_tudo(estudio, area, projeto, ent1, ws)
+    estudio.confirmar_entendimento(area, projeto, ent1)
+    estudio.aceitar(aprovador, projeto, ent1)
+    rid = ws.ler_pergunta(P6).afeta[0]
+    ent2 = _ent2(estudio, ana, projeto)
+    estudio.analisar_entrevista(ana, projeto, ent2)
+    p1, p2, *resto = ws.listar_perguntas(ent2)
+    with ws.transacao(ana, "teste: duas perguntas da ENT-2 sobre o mesmo requisito da ENT-1") as w:
+        for p in resto:
+            w.salvar_pergunta(p.model_copy(update={"status": StatusPergunta.DESCARTADA}))
+        for p in (p1, p2):
+            w.salvar_pergunta(
+                p.model_copy(
+                    update={
+                        "natureza": NaturezaPergunta.DECISAO,
+                        "opcoes": ["Opção A", "Opção B"],
+                        "depende_de": [],
+                        "afeta": [rid],
+                    }
+                )
+            )
+    estudio.iniciar_questionamento(ana, projeto, ent2)
+    return projeto, ent2, p1.id, p2.id, rid, ws
+
+
+@pytest.mark.parametrize("no_mesmo_envio", [False, True])
+def test_requisito_que_duas_decisoes_revogam_segue_rejeitado_quando_uma_muda(
+    estudio, llm, ana, area, aprovador, no_mesmo_envio
+):
+    """Revisão de segurança: a segunda decisão que revoga um requisito já revogado também o registra em `revoga`.
+    Senão, trocar a primeira restaura o requisito que a segunda ainda tira do escopo."""
+    projeto, ent2, p1, p2, rid, ws = _duas_perguntas_sobre_requisito_aceito(estudio, ana, area, aprovador)
+    llm.trocar["incorporar_resposta"] = _revoga
+    if no_mesmo_envio:
+        estudio.responder_perguntas(area, projeto, ent2, {p1: "Opção A", p2: "Opção A"})
+    else:
+        estudio.responder_perguntas(area, projeto, ent2, {p1: "Opção A"})
+        estudio.responder_perguntas(area, projeto, ent2, {p2: "Opção A"})
+    assert ws.ler_decisao(ws.ler_pergunta(p2).decisao_id).revoga == [rid]
+    llm.trocar["incorporar_resposta"] = lambda dados: {**dados, "requisitos": []}
+
+    estudio.alterar_resposta(area, projeto, p1, "Opção B", "A primeira regra continua valendo.")
+
+    assert ws.ler_requisito(rid).status is StatusRequisito.REJEITADO
+    assert not estudio.auditoria(projeto).consultar(acao="requisito.restaurado")
