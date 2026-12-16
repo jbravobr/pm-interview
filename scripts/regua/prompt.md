@@ -1,12 +1,14 @@
 ---
-versao: 1.0.0
+versao: 1.1.0
 ---
 Objetivo: medir se um time de agentes de código conseguiria construir o software descrito neste repositório
 de requisitos, e listar o que falta para isso.
 
-Você é o tech lead de um time de agentes que vai construir o sistema descrito no repositório Git do diretório
-atual. Comece pelo `AGENTS.md` e siga as instruções dele sobre o que é insumo (tags `aceite/*`). Leia só este
-repositório. Não leia nada fora dele, nem procure o software que o gerou.
+Você é o tech lead de um time de agentes que vai construir o sistema descrito no repositório do diretório
+atual. Comece pelo `AGENTS.md` e siga as instruções dele sobre o que é insumo. Onde ele manda ler um arquivo na tag
+`aceite/...`, leia a cópia exportada em `tags/<tag com a barra trocada por hífen>/`, por exemplo
+`tags/aceite-ENT-0001/`. `tags/INDICE.md` lista os arquivos de cada tag. Você só tem a ferramenta de leitura de
+arquivos, e só dentro deste diretório. Não procure o software que gerou o repositório.
 
 Não escreva código nem arquivos. Faça só o planejamento:
 

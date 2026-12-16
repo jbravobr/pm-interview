@@ -16,11 +16,13 @@ conta um relatório que já existe. Grava `relatorio.md`, `contagem.json` e `uso
 from __future__ import annotations
 
 import argparse
+import io
 import json
 import os
 import re
 import subprocess
 import sys
+import zipfile
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Literal, get_args
@@ -31,16 +33,11 @@ CLASSES: tuple[Classe, ...] = get_args(Classe)
 EFEITOS: tuple[Efeito, ...] = get_args(Efeito)
 CABECALHO = ("fatia", "lacuna", "classe", "bloqueia/supoe", "artefato")
 PROMPT = Path(__file__).with_name("prompt.md")
-FERRAMENTAS = "Read,Grep,Glob,Bash"
-PERMITIDAS = (
-    "Read",
-    "Grep",
-    "Glob",
-    "Bash(git show:*)",
-    "Bash(git log:*)",
-    "Bash(git tag:*)",
-    "Bash(git diff:*)",
-)
+# O agente lê texto de terceiros (transcrições). Sem Bash, uma instrução plantada não roda comando, e `Read(./**)`
+# limita a leitura ao clone. As tags de aceite chegam exportadas em `tags/`, com `tags/INDICE.md` no lugar de busca.
+FERRAMENTAS = "Read"
+PERMITIDAS = ("Read(./**)",)
+_TAG_ACEITE = re.compile(r"^aceite/[A-Za-z0-9._-]+$")
 
 
 class RelatorioInvalido(ValueError):
@@ -126,6 +123,41 @@ def tabela(contagem: Contagem) -> str:
     return "\n".join(linhas)
 
 
+def argumentos(prompt: str, modelo: str) -> list[str]:
+    """Os argumentos do `claude -p`, sem o executável."""
+    return [
+        "-p", prompt,
+        "--model", modelo,
+        "--output-format", "json",
+        "--tools", FERRAMENTAS,
+        "--allowedTools", *PERMITIDAS,
+        "--no-session-persistence",
+        "--setting-sources", "",
+        "--strict-mcp-config",
+    ]  # fmt: skip
+
+
+def exportar_tags(clone: Path) -> list[str]:
+    """Exporta cada tag `aceite/*` para `tags/<tag com / trocada por ->/` e lista os arquivos em `tags/INDICE.md`."""
+    saida = subprocess.run(
+        ["git", "-C", str(clone), "tag", "-l", "aceite/*"], check=True, capture_output=True, text=True
+    ).stdout
+    tags = sorted(t for t in saida.split() if _TAG_ACEITE.match(t))
+    indice = ["# Tags de aceite exportadas", ""]
+    for tag in tags:
+        destino = clone / "tags" / tag.replace("/", "-")
+        pacote = subprocess.run(
+            ["git", "-C", str(clone), "archive", "--format=zip", tag], check=True, capture_output=True
+        ).stdout
+        with zipfile.ZipFile(io.BytesIO(pacote)) as z:
+            z.extractall(destino)
+        arquivos = sorted(p.relative_to(clone / "tags").as_posix() for p in destino.rglob("*") if p.is_file())
+        indice += [f"## {tag}", "", *(f"- {a}" for a in arquivos), ""]
+    (clone / "tags").mkdir(exist_ok=True)
+    (clone / "tags" / "INDICE.md").write_text("\n".join(indice), encoding="utf-8")
+    return tags
+
+
 def _rodar_agente(repo: Path, saida: Path, modelo: str) -> str:
     from estudio.llm.claude_code import _AMBIENTE_PERMITIDO, comando_base, localizar_executavel
 
@@ -136,18 +168,9 @@ def _rodar_agente(repo: Path, saida: Path, modelo: str) -> str:
     if clone.exists():
         raise SystemExit(f"{clone} já existe: escolha uma pasta de saída nova")
     subprocess.run(["git", "clone", "-q", str(repo), str(clone)], check=True)
+    exportar_tags(clone)
     prompt = PROMPT.read_text(encoding="utf-8").split("---", 2)[2].strip()
-    args = [
-        *comando_base(executavel),
-        "-p", prompt,
-        "--model", modelo,
-        "--output-format", "json",
-        "--tools", FERRAMENTAS,
-        "--allowedTools", *PERMITIDAS,
-        "--no-session-persistence",
-        "--setting-sources", "",
-        "--strict-mcp-config",
-    ]  # fmt: skip
+    args = [*comando_base(executavel), *argumentos(prompt, modelo)]
     ambiente = {k: v for k, v in os.environ.items() if k in _AMBIENTE_PERMITIDO}
     feito = subprocess.run(
         args,
