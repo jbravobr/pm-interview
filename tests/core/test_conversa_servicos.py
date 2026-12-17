@@ -724,3 +724,13 @@ def test_pergunta_do_entrevistador_passa_pelo_redator_antes_da_transcricao(tmp_p
     assert "836.159.274-19" not in pergunta and "ana@banco.com.br" not in pergunta
     assert "[CPF]" in pergunta and "[EMAIL]" in pergunta
     assert not [s for s in t.segmentos if "836.159.274-19" in s.texto]
+
+
+def test_o_turno_gravado_guarda_a_cobertura_somada(estudio, ana, pid):
+    ent = _elicitando(estudio, ana, pid)
+    estudio.falar(ana, pid, ent, "O gerente PJ monta a proposta e o comitê aprova.")
+    primeira = estudio.responder_conversa(ana, pid, ent)
+    estudio.falar(ana, pid, ent, "O limite renovado não pode passar do anterior.")
+    segunda = estudio.responder_conversa(ana, pid, ent)
+    assert primeira.cobertura and set(primeira.cobertura) < set(segunda.cobertura)
+    assert estudio.conversa(pid, ent).cobertura == segunda.cobertura

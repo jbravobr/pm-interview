@@ -901,3 +901,21 @@ def test_so_a_pagina_de_quem_pode_descartar_le_a_versao_na_auditoria(app, monkey
     assert leituras == []
     admin.get(CONVERSA)
     assert leituras == ["ENT-0001"]
+
+
+def test_a_conversa_mostra_os_temas_do_negocio_que_faltam(nav: Navegador, app):
+    """F4: a pessoa vê quantos temas já respondeu e quais faltam, com o texto do checklist das skills."""
+    from estudio.prompts import checklist
+
+    temas = checklist("bancario")
+    nav.entrar("ana")
+    _ate_elicitar(nav, app)
+    cartao = unescape(nav.get(CONVERSA).text).split("Temas do negócio", 1)[1].split("</section>", 1)[0]
+    assert f"0 de {len(temas)}" in cartao and temas[0].texto in cartao
+
+    assert _na_conversa(nav, "falas", {"texto": FALAS[0]}).status_code == 303
+    _esperar(app)
+    cartao = unescape(nav.get(CONVERSA).text).split("Temas do negócio", 1)[1].split("</section>", 1)[0]
+    respondidos = len(app.state.estudio.conversa("credito-pj", "ENT-0001").cobertura)
+    assert respondidos > 0 and f"{respondidos} de {len(temas)}" in cartao
+    assert re.search(r"respondido</span>\s*" + re.escape(temas[0].texto), cartao)

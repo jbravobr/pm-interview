@@ -107,38 +107,38 @@ def _skill(raiz, nome, resto):
 
 # F3: o hash de cada prompt composto com o perfil bancário antes da migração para skill.
 PROMPTS_ANTES_DA_SKILL = {
-    "requisitos": ("requisitos@1.2.2+comum@1.1.0+dominio:bancario@1.1.0", "1c193afbeb107e65"),
-    "processos": ("processos@1.0.1+comum@1.1.0+dominio:bancario@1.1.0", "61b9d3639ed18edd"),
-    "sequencias": ("sequencias@1.0.1+comum@1.1.0+dominio:bancario@1.1.0", "5db9568f3bd8f940"),
-    "workflows": ("workflows@1.0.1+comum@1.1.0+dominio:bancario@1.1.0", "e31e47ac307e7999"),
-    "jornadas": ("jornadas@1.0.1+comum@1.1.0+dominio:bancario@1.1.0", "612af8bdd836bc6c"),
-    "perguntas": ("perguntas@1.1.0+comum@1.1.0+dominio:bancario@1.1.0", "20001ac04ff32ff4"),
-    "sugerir_rnf": ("sugerir_rnf@1.0.2+comum@1.1.0+dominio:bancario@1.1.0", "24dd67096cafdf09"),
-    "materializar_rnf": ("materializar_rnf@1.0.1+comum@1.1.0+dominio:bancario@1.1.0", "6c89df1fc41fd43b"),
-    "glossario": ("glossario@1.0.1+comum@1.1.0+dominio:bancario@1.1.0", "a7ac9b19c7f1dbfa"),
+    "requisitos": ("requisitos@1.2.2+comum@1.1.0+dominio:bancario@1.2.0", "1c193afbeb107e65"),
+    "processos": ("processos@1.0.1+comum@1.1.0+dominio:bancario@1.2.0", "61b9d3639ed18edd"),
+    "sequencias": ("sequencias@1.0.1+comum@1.1.0+dominio:bancario@1.2.0", "5db9568f3bd8f940"),
+    "workflows": ("workflows@1.0.1+comum@1.1.0+dominio:bancario@1.2.0", "e31e47ac307e7999"),
+    "jornadas": ("jornadas@1.0.1+comum@1.1.0+dominio:bancario@1.2.0", "612af8bdd836bc6c"),
+    "perguntas": ("perguntas@1.2.0+comum@1.1.0+dominio:bancario@1.2.0", "61e3fe61a41c7992"),
+    "sugerir_rnf": ("sugerir_rnf@1.0.2+comum@1.1.0+dominio:bancario@1.2.0", "24dd67096cafdf09"),
+    "materializar_rnf": ("materializar_rnf@1.0.1+comum@1.1.0+dominio:bancario@1.2.0", "6c89df1fc41fd43b"),
+    "glossario": ("glossario@1.0.1+comum@1.1.0+dominio:bancario@1.2.0", "a7ac9b19c7f1dbfa"),
     "incorporar_resposta": (
-        "incorporar_resposta@1.2.0+comum@1.1.0+dominio:bancario@1.1.0",
+        "incorporar_resposta@1.2.0+comum@1.1.0+dominio:bancario@1.2.0",
         "08fdcce29e0a2d32",
     ),
-    "resolver_fato": ("resolver_fato@1.0.1+comum@1.1.0+dominio:bancario@1.1.0", "04c60362702a6a6b"),
-    "avaliar_impacto": ("avaliar_impacto@1.0.0+comum@1.1.0+dominio:bancario@1.1.0", "70b735ac77484136"),
-    "enquadrar": ("enquadrar@1.1.0+comum@1.1.0+dominio:bancario@1.1.0", "4599d0f579a9f9a0"),
-    "entrevistar": ("entrevistar@1.1.0+comum@1.1.0+dominio:bancario@1.1.0", "53ff34c4f355631d"),
-    "ilustrar": ("ilustrar@1.0.0+comum@1.1.0+dominio:bancario@1.1.0", "a6d65d8d4b1c9ea2"),
+    "resolver_fato": ("resolver_fato@1.0.1+comum@1.1.0+dominio:bancario@1.2.0", "04c60362702a6a6b"),
+    "avaliar_impacto": ("avaliar_impacto@1.0.0+comum@1.1.0+dominio:bancario@1.2.0", "70b735ac77484136"),
+    "enquadrar": ("enquadrar@1.1.0+comum@1.1.0+dominio:bancario@1.2.0", "4599d0f579a9f9a0"),
+    "entrevistar": ("entrevistar@1.2.0+comum@1.1.0+dominio:bancario@1.2.0", "4d6544ac53c63058"),
+    "ilustrar": ("ilustrar@1.0.0+comum@1.1.0+dominio:bancario@1.2.0", "a6d65d8d4b1c9ea2"),
     "aceite_processos": (
-        "aceite_processos@1.0.0+processos@1.0.1+comum@1.1.0+dominio:bancario@1.1.0",
+        "aceite_processos@1.0.0+processos@1.0.1+comum@1.1.0+dominio:bancario@1.2.0",
         "a0ed82f031211754",
     ),
     "aceite_sequencias": (
-        "aceite_sequencias@1.0.0+sequencias@1.0.1+comum@1.1.0+dominio:bancario@1.1.0",
+        "aceite_sequencias@1.0.0+sequencias@1.0.1+comum@1.1.0+dominio:bancario@1.2.0",
         "d41f4c49cb1e2786",
     ),
     "aceite_workflows": (
-        "aceite_workflows@1.0.0+workflows@1.0.1+comum@1.1.0+dominio:bancario@1.1.0",
+        "aceite_workflows@1.0.0+workflows@1.0.1+comum@1.1.0+dominio:bancario@1.2.0",
         "f098619373e82f41",
     ),
     "aceite_jornadas": (
-        "aceite_jornadas@1.0.0+jornadas@1.0.1+comum@1.1.0+dominio:bancario@1.1.0",
+        "aceite_jornadas@1.0.0+jornadas@1.0.1+comum@1.1.0+dominio:bancario@1.2.0",
         "4497e55befccf2f3",
     ),
 }
@@ -164,7 +164,7 @@ def test_bancario_e_uma_skill_no_formato_padrao():
     bruto = (_SKILLS / "bancario" / "SKILL.md").read_text(encoding="utf-8")
     cabecalho = yaml.safe_load(bruto.split("---\n")[1])
     assert cabecalho["name"] == "bancario" and len(cabecalho["description"]) > 20
-    assert cabecalho["metadata"] == {"versao": "1.1.0", "nome": "Bancário"}
+    assert cabecalho["metadata"] == {"versao": "1.2.0", "nome": "Bancário"}
 
 
 @pytest.fixture
@@ -206,7 +206,7 @@ def test_skill_de_conhecimento_entra_numa_secao_propria_e_na_versao(skills):
     assert p.texto.startswith(base.texto)
     extra = p.texto.removeprefix(base.texto)
     assert extra.startswith("\n\n## Conhecimento das skills desta entrevista\n\n### Cartões\n")
-    assert "Cartão de crédito tem fatura" in extra and "Quem contesta a compra?" in extra
+    assert "Cartão de crédito tem fatura" in extra and "Quem contesta a compra?" not in extra  # F4: vira checklist
     assert p.versao == f"{base.versao}+skills:cartoes@1.0.0"
 
 
