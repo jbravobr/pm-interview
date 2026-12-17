@@ -2821,9 +2821,10 @@ class Estudio:
                 )
         return p
 
-    def aceitar_verdades(self, usuario: Usuario, projeto_id: str, entrevista_id: str) -> Aceite:
+    def aceitar_verdades(self, usuario: Usuario, projeto_id: str, entrevista_id: str) -> ResultadoAceite:
         """As propostas viram verdades vigentes; a trocada deixa de valer, o requisito aprovado que se apoiava nela
-        volta a rascunho e a entrevista aceita dona dele espera um novo aceite."""
+        volta a rascunho e a entrevista aceita dona dele espera um novo aceite. O aceite vai ao remoto como o da
+        entrevista de negócio."""
         ws = self.workspace(projeto_id)
         with ws.exclusivo():
             entrevista = ws.ler_entrevista(entrevista_id)
@@ -2903,7 +2904,9 @@ class Estudio:
                 )
                 aceite = aceite.model_copy(update={"auditoria_hash": evento.hash})
                 w.salvar_aceite(aceite)
-        return aceite
+        return ResultadoAceite(
+            aceite, novas, self._enviar(ws, usuario, entrevista_id, aceite.tag, automatico=True)
+        )
 
     def repositorio(self, *, com_credencial: bool = False) -> Repositorio:
         if self.configuracao is None:

@@ -1,4 +1,17 @@
-{% from "_macros.html" import ic, selo_status, id_artefato, estado_vazio %}
+{% from "_macros.html" import ic, csrf_input, selo_status, id_artefato, estado_vazio %}
+
+{% macro aviso_envio(envio, automatico, pode_enviar, base, csrf, tarefa_ativa) -%}
+{% set tom = {"enviado": ("sucesso", "circle-check"), "falhou": ("erro", "circle-x"), "sem_remote": ("info", "info"), "pendente": ("info", "upload")}[envio.estado.value] %}
+<div class="aviso aviso-{{ tom[0] }}" role="status">{{ ic(tom[1]) }}<div>
+  <p>{{ texto_envio(envio, automatico) }}{% if envio.em %} Última tentativa em {{ envio.em.strftime("%d/%m/%Y %H:%M") }} UTC.{% endif %}</p>
+  {% if pode_enviar and envio.estado.value in ("falhou", "pendente") %}
+  <form method="post" action="{{ base }}/enviar">
+    {{ csrf_input(csrf) }}
+    <button class="botao secundario" type="submit"{% if tarefa_ativa %} disabled aria-describedby="aviso-tarefa"{% endif %}>{{ ic("upload") }}{% if envio.estado.value == "falhou" %}Reenviar ao repositório remoto{% else %}Enviar ao repositório remoto{% endif %}</button>
+  </form>
+  {% endif %}
+</div></div>
+{%- endmacro %}
 
 {% macro vazio(icone, titulo, texto) -%}
 {% call estado_vazio(icone, titulo, texto) %}{% endcall %}

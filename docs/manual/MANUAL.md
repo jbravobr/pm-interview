@@ -423,7 +423,7 @@ Estas regras valem para as verdades:
 - Enquanto o projeto não tem verdades aceitas, a visão geral mostra o aviso "O projeto ainda não tem verdades aceitas. As entrevistas de negócio podem começar, mas a análise não terá as regras que valem para o projeto inteiro."
 - A análise de negócio recebe as verdades vigentes no momento em que roda.
 - Uma verdade só muda pela entrevista de fundação. Quando uma fala de uma entrevista de negócio a contradiz, a análise gera uma pergunta para a área, que escolhe entre corrigir o que foi dito e pedir a mudança da verdade. A pergunta não troca a verdade: só um novo ciclo da fundação a troca.
-- A tag do aceite das verdades, `aceite/ENT-NNNN`, não envia o repositório ao remoto. Ela segue ao remoto no próximo envio do projeto, depois de um aceite ou de uma publicação, ou pelo botão **Enviar ao repositório remoto** de outra entrevista. É a [lacuna aberta do envio das verdades](../ROADMAP.md#o-aceite-das-verdades-não-envia-o-repositório-ao-remoto).
+- O aceite das verdades envia o repositório e a tag `aceite/ENT-NNNN` ao repositório remoto, como o aceite de uma entrevista de negócio. A seção **Verdades aceitas** mostra o estado do envio. Se o envio falhou, ou se o envio automático está desligado, a aprovação clica em **Reenviar ao repositório remoto** ou em **Enviar ao repositório remoto** na mesma seção.
 
 ### Abrir um novo ciclo
 

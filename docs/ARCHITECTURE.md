@@ -157,7 +157,7 @@ criada -> em_entrevista ----------> analisada
 3. `_devolver_donas_aceitas` leva a `entendimento_confirmado` cada entrevista aceita dona de um desses requisitos, com o evento `entrevista.requisito_revisado`. O aceite dela recusa com `DesfechoDivergente` até o aprovador devolver e a área confirmar de novo.
 4. A tag `aceite/<ENT>` marca o commit, e `aceite.yaml` guarda `requisitos` vazio, `desfecho_sha256` igual ao sha256 de `verdades.yaml` e o `auditoria_hash` do evento.
 
-Os eventos de auditoria são `verdade.vigente`, `verdade.encerrada`, `requisito.revisado`, com o `verdade_id` nos detalhes, e `entrevista.aceitar`, com as verdades novas, as encerradas, os requisitos revisados e a tag. O aceite das verdades não envia o repositório ao remoto, e a máquina `FUNDACAO` não tem evento `enviar`. A tag segue no próximo envio de qualquer entrevista do projeto, porque o `push` leva as tags dos commits que envia.
+Os eventos de auditoria são `verdade.vigente`, `verdade.encerrada`, `requisito.revisado`, com o `verdade_id` nos detalhes, e `entrevista.aceitar`, com as verdades novas, as encerradas, os requisitos revisados e a tag. O aceite das verdades envia o repositório e a tag ao remoto como o aceite da entrevista de negócio, pelo mesmo `_enviar`, e respeita o envio automático das Configurações. A máquina `FUNDACAO` tem o evento `enviar` em `aceita`, para o reenvio.
 
 **Como as verdades chegam às análises.** `Workspace.verdades_vigentes` lista as verdades com `vigente` verdadeiro.
 

@@ -101,6 +101,8 @@ ETAPAS["analisar_conversa"] = ETAPAS["analisar"]
 ETAPAS["propor_verdades"] = ("verdades", "gravar")
 # O evento do aceite formal em cada tipo de entrevista.
 EVENTO_ACEITE = {TipoEntrevista.NEGOCIO: "aceitar", TipoEntrevista.FUNDACAO: "aceitar_verdades"}
+# Onde o aceite e o envio dele aparecem: a fundação mostra os dois na própria tela da entrevista.
+_TELA_DO_ACEITE = {TipoEntrevista.NEGOCIO: "/aceitar", TipoEntrevista.FUNDACAO: "#verdades"}
 REENVIAR = "Tentar o envio de novo"
 ESPERA_OCUPADO_S = 15
 
@@ -264,6 +266,11 @@ def entrevista(
             "verdades_aceitas": [v for v in ws.listar_verdades() if v.entrevista_id == ent.id]
             if fundacao
             else [],
+            "envio": estudio.situacao_envio(projeto_id, entrevista_id)
+            if fundacao and _aceite(ws, ent)
+            else None,
+            "envio_automatico": estudio.repositorio().push_no_aceite,
+            "pode_enviar": "enviar" in eventos,
         },
     )
 
@@ -322,9 +329,12 @@ def aceitar_verdades(
     estudio: EstudioDep,
 ) -> Response:
     exigir_projeto_livre(request, projeto_id)
-    aceite = estudio.aceitar_verdades(usuario, projeto_id, entrevista_id)
+    r = estudio.aceitar_verdades(usuario, projeto_id, entrevista_id)
     avisar(
-        request, f"Verdades aceitas, com a tag {aceite.tag}. Elas valem para as próximas análises do projeto."
+        request,
+        f"Verdades aceitas, com a tag {r.aceite.tag}. Elas valem para as próximas análises do projeto. "
+        + texto_envio(r.envio, estudio.repositorio().push_no_aceite),
+        "alerta" if r.envio.estado is EstadoEnvio.FALHOU else "sucesso",
     )
     return ir(_base(projeto_id, entrevista_id))
 
@@ -934,13 +944,14 @@ def enviar(
     estudio: EstudioDep,
 ) -> Response:
     exigir_projeto_livre(request, projeto_id)
-    _exigir_evento(estudio.workspace(projeto_id), entrevista_id, "enviar", usuario)
+    ws = estudio.workspace(projeto_id)
+    _exigir_evento(ws, entrevista_id, "enviar", usuario)
 
     def trabalho() -> Resultado:
         envio = estudio.enviar(usuario, projeto_id, entrevista_id)
         return Resultado(
             texto_envio(envio),
-            _base(projeto_id, entrevista_id) + "/aceitar",
+            _base(projeto_id, entrevista_id) + _TELA_DO_ACEITE[ws.ler_entrevista(entrevista_id).tipo],
             {"ok": envio.estado is not EstadoEnvio.FALHOU, "acao": REENVIAR, "envio": envio.estado.value},
         )
 

@@ -2,7 +2,7 @@
 
 Esta lista reúne o que falta no Estúdio de Requisitos e os riscos que o código aceita hoje. Cada item traz o contexto e a origem. A origem é o arquivo de código onde a lacuna está e, quando existe, a linha do registro de decisões que a anotou. As linhas do registro aparecem pelo carimbo da coluna `ts`. O desenho do sistema está em [Arquitetura do Estúdio de Requisitos](ARCHITECTURE.md).
 
-A revisão da arquitetura acrescentou dois itens achados no código. O texto de cada um diz isso. A revisão de 2026-12-03 trouxe para cá as pendências abertas das fases F4 a F7 da branch `feat/entrevista-por-chat`. A revisão de 2026-12-17 conferiu a lista contra o código da branch `feat/plano-melhoria-f0-f1`. Ela tirou um item que o código resolveu e acrescentou um item achado ao documentar as verdades do projeto. Outros dois itens achados na mesma revisão, o botão de encerrar a conversa de fundação e dois textos de tela sobre a transcrição do chat, foram corrigidos no mesmo dia. O texto de cada um diz isso.
+A revisão da arquitetura acrescentou dois itens achados no código. O texto de cada um diz isso. A revisão de 2026-12-03 trouxe para cá as pendências abertas das fases F4 a F7 da branch `feat/entrevista-por-chat`. A revisão de 2026-12-17 conferiu a lista contra o código da branch `feat/plano-melhoria-f0-f1`. Ela tirou um item que o código resolveu. Os três itens achados na mesma revisão, o envio do aceite das verdades ao remoto, o botão de encerrar a conversa de fundação e dois textos de tela sobre a transcrição do chat, foram resolvidos no mesmo dia.
 
 ## Custo do LLM
 
@@ -96,12 +96,6 @@ Uma transcrição só chega a um ciclo por um caminho indireto. Quando o admin d
 A tela **Repositório Git** configura Azure Repos, GitHub, GitLab ou um servidor genérico, e o aceite e a publicação enviam o repositório ao remoto. Os testes do envio usam repositórios locais. O registro de decisões não tem envio a um provedor real. O Estúdio não cria o repositório no provedor: ele precisa existir antes do primeiro envio. No primeiro uso, confira a credencial, o cabeçalho de autenticação de cada provedor e o envio da tag.
 
 - **Origem:** `src/estudio/store/workspace.py` (`push`), `src/estudio/config/repositorio.py` e `tests/core/test_aceite.py`.
-
-### O aceite das verdades não envia o repositório ao remoto
-
-A revisão de 2026-12-17 achou este item no código. `aceitar` e `publicar` enviam o repositório ao remoto quando o envio automático está ligado, e a tela do aceite mostra o estado do envio e o botão **Reenviar ao repositório remoto**. `aceitar_verdades` grava o commit e a tag `aceite/ENT-NNNN` e não chama o envio. A máquina `FUNDACAO` não tem o evento `enviar`, então a entrevista de fundação aceita não tem reenvio nem tela do envio. O commit e a tag seguem ao remoto no próximo envio de outra entrevista do mesmo projeto, porque o envio leva as tags anotadas com `--follow-tags`. Um projeto que aceita a fundação e não aceita mais nenhuma entrevista deixa as verdades fora do remoto.
-
-- **Origem:** `src/estudio/servicos.py` (`aceitar_verdades` e `_enviar`), `src/estudio/domain/states.py` (`FUNDACAO`) e `src/estudio/store/workspace.py` (`push`).
 
 ### A impressão digital do desfecho inclui os requisitos rejeitados
 

@@ -97,6 +97,7 @@ FUNDACAO = Maquina[StatusEntrevista](
         (E.ANALISADA, "propor_verdades"): (E.ANALISADA, frozenset({A})),
         # o aceite também exige que o login não tenha participado da entrevista (`servicos.onde_participou`)
         (E.ANALISADA, "aceitar_verdades"): (E.ACEITA, frozenset({P})),
+        (E.ACEITA, "enviar"): (E.ACEITA, frozenset({P})),
         (E.ACEITA, "novo_ciclo"): (E.ACEITA, frozenset({A})),
     }
 )

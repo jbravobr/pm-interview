@@ -185,6 +185,7 @@
     <p class="nota">O que toda entrevista do projeto respeita. Cada verdade traz o trecho da transcrição que a sustenta.</p>
   </div>
   {% if verdades_aceitas %}
+  {% if envio %}{{ ent.aviso_envio(envio, envio_automatico, pode_enviar, base, csrf, tarefa_ativa) }}{% endif %}
   <ul class="lista-simples lista-verdades">
     {% for v in verdades_aceitas %}
     <li{% if not v.vigente %} class="substituida"{% endif %}>
