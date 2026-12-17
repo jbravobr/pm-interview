@@ -10,7 +10,7 @@ from estudio.domain.models import StatusEntrevista, TipoEntrevista
 from estudio.web.config import usuarios_dev
 
 from .conftest import Navegador
-from .test_conversa_web import BASE, _esperar, _projeto
+from .test_conversa_web import BASE, _esperar, _projeto, _versao
 from .test_fluxo import concluir
 
 FUNDACAO = f"{BASE}/entrevistas/ENT-0001"
@@ -181,3 +181,35 @@ def test_o_requisito_mostra_as_verdades_que_o_sustentam(nav: Navegador, app):
 
     assert "Verdades do projeto que o sustentam" in tela
     assert f'href="{FUNDACAO}#verdades"' in tela and verdade.texto in tela
+
+
+def test_concordar_em_encerrar_a_conversa_de_fundacao_propoe_as_verdades(nav: Navegador, app):
+    nav.entrar("ana")
+    _projeto(nav)
+    assert _criar_fundacao(nav).status_code == 303
+    nav.post(
+        f"{FUNDACAO}/conversa/iniciar",
+        data={"intencao": "Quero registrar as regras que valem para o projeto inteiro."},
+        follow_redirects=False,
+    )
+    _esperar(app)
+    estudio = app.state.estudio
+    u = usuarios_dev(app.state.cfg_web.usuarios_dev)["ana"]
+    estudio.falar(
+        u,
+        "credito-pj",
+        "ENT-0001",
+        "Toda proposta de capital de giro passa pelo comitê de crédito. É só isso.",
+    )
+    estudio.responder_conversa(u, "credito-pj", "ENT-0001")
+    tela = unescape(nav.get(f"{FUNDACAO}/conversa").text)
+    assert "Concordo: encerrar e propor as verdades" in tela
+    assert "só com as suas falas" not in tela
+
+    concluir(
+        nav,
+        app,
+        nav.post(f"{FUNDACAO}/conversa/encerrar", data={"versao": _versao(tela)}, follow_redirects=False),
+    )
+
+    assert estudio.workspace("credito-pj").ler_entrevista("ENT-0001").status is StatusEntrevista.ANALISADA
