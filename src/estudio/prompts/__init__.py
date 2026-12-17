@@ -77,25 +77,71 @@ class PerfilDominio:
     trechos: Mapping[str, str]
 
 
-def dominios(diretorio: Path = _SKILLS) -> list[str]:
-    """Os perfis instalados: uma skill por pasta `<id>/SKILL.md`."""
-    return sorted(p.parent.name for p in diretorio.glob("*/SKILL.md"))
+TIPOS_SKILL = ("perfil", "conhecimento")
+
+
+@dataclass(frozen=True)
+class Skill:
+    """Uma skill do app no formato padrão. O perfil preenche os marcadores; a de conhecimento vira seção própria."""
+
+    id: str
+    nome: str
+    versao: str
+    tipo: str
+    descricao: str
+    corpo: str
+
+
+@dataclass(frozen=True)
+class SelecaoSkills:
+    """As skills de uma entrevista: exatamente um perfil e as de conhecimento, na ordem escolhida."""
+
+    perfil: str
+    conhecimento: tuple[str, ...] = ()
+
+
+def _raiz(diretorio: Path | None) -> Path:
+    return _SKILLS if diretorio is None else diretorio
+
+
+def _ler_skill(skill_id: str, diretorio: Path | None = None) -> Skill:
+    arquivo = _raiz(diretorio) / skill_id / "SKILL.md"
+    if not arquivo.is_file():
+        raise DominioInvalido(f"sem skill {skill_id!r}")
+    cabecalho, corpo = _ler(arquivo)
+    if cabecalho.get("name") != skill_id or not cabecalho.get("description"):
+        raise DominioInvalido(f"skill {skill_id}: o cabeçalho precisa de name igual à pasta e de description")
+    meta = cabecalho.get("metadata") or {}
+    tipo = meta.get("tipo", "perfil")
+    if tipo not in TIPOS_SKILL:
+        raise DominioInvalido(f"skill {skill_id}: tipo {tipo!r} fora de {TIPOS_SKILL}")
+    return Skill(skill_id, str(meta["nome"]), str(meta["versao"]), tipo, str(cabecalho["description"]), corpo)
+
+
+def skills_disponiveis(diretorio: Path | None = None) -> list[Skill]:
+    """As skills instaladas no app, uma por pasta `<id>/SKILL.md`."""
+    return [_ler_skill(p.parent.name, diretorio) for p in sorted(_raiz(diretorio).glob("*/SKILL.md"))]
+
+
+def dominios(diretorio: Path | None = None) -> list[str]:
+    """Os perfis instalados: as skills de tipo `perfil`."""
+    return [s.id for s in skills_disponiveis(diretorio) if s.tipo == "perfil"]
 
 
 @cache
-def ler_perfil(dominio: str, diretorio: Path = _SKILLS) -> PerfilDominio:
-    if dominio not in dominios(diretorio):
+def ler_perfil(dominio: str, diretorio: Path | None = None) -> PerfilDominio:
+    if not (_raiz(diretorio) / dominio / "SKILL.md").is_file():
         raise DominioInvalido(f"domínio sem perfil: {dominio!r}; perfis: {', '.join(dominios(diretorio))}")
-    cabecalho, corpo = _ler(diretorio / dominio / "SKILL.md")
-    if cabecalho.get("name") != dominio or not cabecalho.get("description"):
-        raise DominioInvalido(f"skill {dominio}: o cabeçalho precisa de name igual à pasta e de description")
-    meta = cabecalho.get("metadata") or {}
+    skill = _ler_skill(dominio, diretorio)
+    if skill.tipo != "perfil":
+        raise DominioInvalido(f"skill {dominio} não é perfil: é de {skill.tipo}")
+    corpo = skill.corpo
     antes, *secoes = _SECAO.split(corpo)
     chaves = secoes[::2]
     if antes.strip() or len(set(chaves)) < len(chaves):
         raise DominioInvalido(f"perfil {dominio}: texto antes da primeira seção ou seção repetida")
     trechos = {chave: trecho.strip("\n") for chave, trecho in zip(chaves, secoes[1::2], strict=True)}
-    return PerfilDominio(dominio, str(meta["nome"]), str(meta["versao"]), MappingProxyType(trechos))
+    return PerfilDominio(dominio, skill.nome, skill.versao, MappingProxyType(trechos))
 
 
 def compor(tarefa: str, perfil: PerfilDominio) -> Prompt:
@@ -128,9 +174,28 @@ def compor(tarefa: str, perfil: PerfilDominio) -> Prompt:
     )
 
 
+_TITULO_MD = re.compile(r"^(#{1,4}) ", re.MULTILINE)
+
+
+def _conhecimento(skill_id: str) -> Skill:
+    skill = _ler_skill(skill_id)
+    if skill.tipo != "conhecimento":
+        raise DominioInvalido(f"skill {skill_id} não é de conhecimento: é {skill.tipo}")
+    return skill
+
+
 @cache
-def carregar(tarefa: str, dominio: str) -> Prompt:
-    return compor(tarefa, ler_perfil(dominio))
+def carregar(tarefa: str, dominio: str | SelecaoSkills) -> Prompt:
+    """O prompt da tarefa com o perfil e, numa seção própria no fim, as skills de conhecimento (F3)."""
+    selecao = dominio if isinstance(dominio, SelecaoSkills) else SelecaoSkills(dominio)
+    prompt = compor(tarefa, ler_perfil(selecao.perfil))
+    if not selecao.conhecimento:
+        return prompt
+    extras = [_conhecimento(i) for i in selecao.conhecimento]
+    secoes = [f"### {s.nome}\n" + _TITULO_MD.sub(r"##\1 ", s.corpo.strip()) for s in extras]
+    texto = f"{prompt.texto}\n\n## Conhecimento das skills desta entrevista\n\n" + "\n\n".join(secoes)
+    versao = f"{prompt.versao}+skills:" + ",".join(f"{s.id}@{s.versao}" for s in extras)
+    return Prompt(tarefa, versao, texto)
 
 
 @cache
