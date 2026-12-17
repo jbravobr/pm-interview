@@ -691,3 +691,36 @@ def test_turno_da_pessoa_com_a_versao_de_outra_conversa_e_recusado_sem_gravar(es
     assert estudio.conversa(pid, ent) == nova
     assert ws.head() == head and estudio.llm.chamadas == chamadas
     estudio.falar(area, pid, ent, FALAS[0], versao=nova.versao)
+
+
+class LLMQueEcoaPII(LLMFake):
+    def gerar_json(self, tarefa, sistema, usuario, schema):
+        r = super().gerar_json(tarefa, sistema, usuario, schema)
+        if tarefa == "entrevistar":
+            r.dados["pergunta"] = (
+                "O titular do CPF 836.159.274-19 aprova sozinho, ou fala com ana@banco.com.br?"
+            )
+        return r
+
+
+def test_pergunta_do_entrevistador_passa_pelo_redator_antes_da_transcricao(tmp_path, ana):
+    """Revisão de segurança da F2: a pergunta vem do LLM e agora vai ao repositório. Ela passa pelo redator."""
+    estudio = Estudio(
+        tmp_path,
+        LLMQueEcoaPII(),
+        renderizar_falso,
+        Conectores([], RastreadorFake(), WikiFake()),
+        dominio="bancario",
+        relogio=lambda: AGORA,
+    )
+    pid = estudio.criar_projeto(
+        ana, nome="Crédito PJ", descricao="Crédito.", segmento=Segmento.PJ, produtos=["capital de giro"]
+    ).id
+    ent = _elicitando(estudio, ana, pid)
+
+    pergunta = estudio.conversa(pid, ent).ultima_pergunta.texto
+    t = transcricao_da_conversa(estudio.conversa(pid, ent), "TRN-0001", ent, "ana", AGORA)
+
+    assert "836.159.274-19" not in pergunta and "ana@banco.com.br" not in pergunta
+    assert "[CPF]" in pergunta and "[EMAIL]" in pergunta
+    assert not [s for s in t.segmentos if "836.159.274-19" in s.texto]
