@@ -9,6 +9,7 @@ from estudio.llm import RespostaLLM
 from estudio.llm.fake import LLMFake
 from estudio.pipeline.questionamento import (
     MARCA_FATO_NAO_ENCONTRADO,
+    MARCA_SEM_FONTE,
     ConflitoAberto,
     PerguntaFechada,
     PerguntaPendente,
@@ -241,6 +242,15 @@ def test_fato_sem_resultado_vira_decisao_marcada():
     (p,) = resolver_fatos([prg("PRG-0001", natureza="fato")], [FonteFalsa([])], LLMFake(), dominio="bancario")
     assert p.natureza is NaturezaPergunta.DECISAO and p.status is StatusPergunta.ABERTA
     assert p.corpo == f"**[{MARCA_FATO_NAO_ENCONTRADO}]** Contexto da dúvida."
+
+
+def test_sem_fonte_configurada_o_fato_vai_a_area_com_a_recomendacao_e_sem_dizer_que_buscou():
+    """Sem fonte de conhecimento a conversa segue: a área confirma ou corrige a recomendação do modelo."""
+    (p,) = resolver_fatos([prg("PRG-0001", natureza="fato")], [], LLMFake(), dominio="bancario")
+    assert p.natureza is NaturezaPergunta.DECISAO and p.status is StatusPergunta.ABERTA
+    assert p.corpo == f"**[{MARCA_SEM_FONTE}]** Contexto da dúvida."
+    assert MARCA_FATO_NAO_ENCONTRADO not in p.corpo
+    assert p.recomendacao == "Adotar a regra recomendada para PRG-0001."
 
 
 def test_fonte_com_falha_vira_nota_visivel_na_pergunta():
