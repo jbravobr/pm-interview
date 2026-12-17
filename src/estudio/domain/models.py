@@ -86,6 +86,13 @@ class Entrevistado(Modelo):
     contato: str = ""  # e-mail ou login corporativo, opcional
 
 
+class SkillsEntrevista(Modelo):
+    """As skills com que a entrevista é conduzida: um perfil e as de conhecimento, na ordem escolhida (F3)."""
+
+    perfil: str = Field(min_length=1)
+    conhecimento: list[str] = []
+
+
 class Entrevista(Modelo):
     id: Id  # ENT-0001
     titulo: str
@@ -100,6 +107,7 @@ class Entrevista(Modelo):
     status: StatusEntrevista
     transcricoes: list[Id]  # TRN-0001
     ciclo_de: Id | None = None
+    skills: SkillsEntrevista | None = None  # None: entrevista de antes da F3, usa o perfil da instalação
 
     @field_validator("entrevistados", mode="before")
     @classmethod

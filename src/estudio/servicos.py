@@ -45,6 +45,7 @@ from estudio.domain.models import (
     Requisito,
     RNFSugerido,
     Segmento,
+    SkillsEntrevista,
     StatusConversa,
     StatusEntrevista,
     StatusPergunta,
@@ -128,7 +129,7 @@ from estudio.pipeline.questionamento import (
 )
 from estudio.pipeline.redact import Redacao, Redator, RedatorRegexBR, redigir_segmentos
 from estudio.progresso import notificar
-from estudio.prompts import ACEITE, TAREFAS, carregar
+from estudio.prompts import ACEITE, TAREFAS, DominioInvalido, SelecaoSkills, carregar, skills_disponiveis
 from estudio.store.auditoria import (
     ACAO_ALTERAR,
     ACAO_IMPACTO,
@@ -177,6 +178,16 @@ ACAO_DA_TRANSICAO = {
 
 class AcessoNegado(PermissionError):
     pass
+
+
+# As skills travam na análise: os artefatos que saem dela dependem do conhecimento com que a entrevista foi lida.
+ANTES_DA_ANALISE = frozenset(
+    {StatusEntrevista.CRIADA, StatusEntrevista.EM_ENTREVISTA, StatusEntrevista.TRANSCRICOES_CARREGADAS}
+)
+
+
+def _rotulo_skills(s: SkillsEntrevista) -> str:
+    return "+".join([s.perfil, *s.conhecimento])
 
 
 class LLMNaoEscolhido(RuntimeError):
@@ -736,6 +747,58 @@ class Estudio:
             usuario.login, acao, projeto=ws.slug, entrevista_id=entrevista_id, alvo=alvo, detalhes=detalhes
         )
 
+    def _dominio(self, ws: Workspace, entrevista_id: str) -> SelecaoSkills:
+        """As skills com que a entrevista é conduzida. Entrevista de antes da F3 usa o perfil da instalação."""
+        try:
+            skills = ws.ler_entrevista(entrevista_id).skills
+        except NaoEncontrado:
+            skills = None
+        if skills is None:
+            return SelecaoSkills(self.dominio)
+        return SelecaoSkills(skills.perfil, tuple(skills.conhecimento))
+
+    def _escolher_skills(self, ids: Sequence[str]) -> SkillsEntrevista:
+        """Valida a escolha: skills que existem, sem repetição, no máximo um perfil (o padrão é o da instalação)."""
+        if len(set(ids)) < len(ids):
+            raise DominioInvalido(f"skill repetida na escolha: {list(ids)}")
+        tipos = {s.id: s.tipo for s in skills_disponiveis()}
+        if faltam := [i for i in ids if i not in tipos]:
+            raise DominioInvalido(f"sem skill {faltam[0]!r}; skills: {', '.join(sorted(tipos))}")
+        perfis = [i for i in ids if tipos[i] == "perfil"]
+        if len(perfis) > 1:
+            raise DominioInvalido(f"escolha só um perfil por entrevista: {perfis}")
+        return SkillsEntrevista(
+            perfil=perfis[0] if perfis else self.dominio,
+            conhecimento=[i for i in ids if tipos[i] == "conhecimento"],
+        )
+
+    def definir_skills(
+        self, usuario: Usuario, projeto_id: str, entrevista_id: str, skills: Sequence[str]
+    ) -> Entrevista:
+        """Troca as skills da entrevista. Depois da análise a escolha trava: os artefatos já saíram dela."""
+        _exigir(usuario, CRIAR)
+        escolha = self._escolher_skills(skills)
+        ws = self.workspace(projeto_id)
+        with ws.exclusivo():
+            entrevista = ws.ler_entrevista(entrevista_id)
+            if entrevista.status not in ANTES_DA_ANALISE:
+                raise TransicaoInvalida(
+                    f"{entrevista_id}: as skills travam depois da análise ({entrevista.status.value})"
+                )
+            antes = entrevista.skills or SkillsEntrevista(perfil=self.dominio)
+            nova = entrevista.model_copy(update={"skills": escolha})
+            with ws.transacao(usuario, f"entrevista({entrevista_id}): skills {_rotulo_skills(escolha)}") as w:
+                w.salvar_entrevista(nova)
+                self._registrar(
+                    w,
+                    usuario,
+                    "entrevista.skills",
+                    entrevista_id=entrevista_id,
+                    alvo=entrevista_id,
+                    detalhes={"antes": antes.model_dump(), "depois": escolha.model_dump()},
+                )
+        return nova
+
     def _fontes(self) -> list[FonteConhecimento]:
         return [FonteRedigida(f, self.redator) for f in self.conectores.fontes]
 
@@ -743,7 +806,8 @@ class Estudio:
         log = log_do_projeto(ws, self.relogio)
 
         def registrar(uso: UsoLLM, detalhes: dict[str, object]) -> None:
-            versao = carregar(uso.tarefa, self.dominio).versao if uso.tarefa in TAREFAS else ""
+            dominio = self._dominio(ws, entrevista_id)
+            versao = carregar(uso.tarefa, dominio).versao if uso.tarefa in TAREFAS else ""
             log.registrar(
                 usuario.login,
                 ACAO_LLM,
@@ -1028,8 +1092,10 @@ class Estudio:
         segmento: Segmento,
         data: str,
         ciclo_de: str | None = None,
+        skills: Sequence[str] = (),
     ) -> Entrevista:
         _exigir(usuario, CRIAR)
+        escolha = self._escolher_skills(skills)
         ws = self.workspace(projeto_id)
         with ws.exclusivo():
             if ciclo_de is not None:
@@ -1047,6 +1113,7 @@ class Estudio:
                 status=StatusEntrevista.CRIADA,
                 transcricoes=[],
                 ciclo_de=ciclo_de,
+                skills=escolha,
             )
             with ws.transacao(usuario, f"entrevista({entrevista.id}): cria '{titulo}' com {area}") as w:
                 w.salvar_entrevista(entrevista)
@@ -1063,6 +1130,7 @@ class Estudio:
                         "segmento": entrevista.segmento.value,
                         "data": data,
                         "entrevistados": len(entrevista.entrevistados),
+                        "skills": escolha.model_dump(),
                         **_ciclo(entrevista),
                     },
                 )
@@ -1186,9 +1254,16 @@ class Estudio:
         return redacao
 
     def iniciar_conversa(
-        self, usuario: Usuario, projeto_id: str, intencao: str, *, ciclo_de: str | None = None
+        self,
+        usuario: Usuario,
+        projeto_id: str,
+        intencao: str,
+        *,
+        ciclo_de: str | None = None,
+        skills: Sequence[str] = (),
     ) -> Entrevista:
         _exigir(usuario, CRIAR)
+        escolha = self._escolher_skills(skills)
         abertura = self._abertura(usuario, intencao)
         ws = self.workspace(projeto_id)
         projeto = ws.ler_projeto()
@@ -1215,6 +1290,7 @@ class Estudio:
                 status=StatusEntrevista.CRIADA,
                 transcricoes=[],
                 ciclo_de=ciclo_de,
+                skills=escolha,
             )
             return self._abrir(ws, usuario, entrevista, abertura, nova=True)
 
@@ -1254,7 +1330,11 @@ class Estudio:
                 "entrevista.conversar",
                 entrevista_id=entrevista.id,
                 alvo=entrevista.id,
-                detalhes={"nova": nova, **_ciclo(entrevista)},
+                detalhes={
+                    "nova": nova,
+                    **({"skills": entrevista.skills.model_dump()} if nova and entrevista.skills else {}),
+                    **_ciclo(entrevista),
+                },
             )
         self._turno(ws, usuario, entrevista.id, abertura)
         return entrevista
@@ -1322,11 +1402,18 @@ class Estudio:
         turno: Turno
         if c.status is StatusConversa.ENQUADRANDO:
             proposta = enquadrar(
-                llm, c, ws.ler_projeto(), entrevista, dominio=self.dominio, vigentes=vigentes
+                llm,
+                c,
+                ws.ler_projeto(),
+                entrevista,
+                dominio=self._dominio(ws, entrevista_id),
+                vigentes=vigentes,
             )
             turno = TurnoProposta(ts=self.relogio(), enquadramento=proposta)
         else:
-            s = entrevistar(llm, c, ws.ler_projeto(), dominio=self.dominio, vigentes=vigentes)
+            s = entrevistar(
+                llm, c, ws.ler_projeto(), dominio=self._dominio(ws, entrevista_id), vigentes=vigentes
+            )
             turno = TurnoPergunta(
                 ts=self.relogio(),
                 texto=self.redator.redigir(s.pergunta).texto,  # vai à transcrição: o LLM pode ecoar PII
@@ -1350,7 +1437,7 @@ class Estudio:
             c,
             ws.ler_projeto(),
             self.renderizar,
-            dominio=self.dominio,
+            dominio=self._dominio(ws, entrevista_id),
         )
         turno = TurnoIlustracao(ts=self.relogio(), legenda=s.legenda, diagrama=s.diagrama)
         self._turno(ws, usuario, entrevista_id, turno, base=c)
@@ -1540,7 +1627,7 @@ class Estudio:
             entrevista,
             [*ws.listar_transcricoes(entrevista_id), *novas],
             self._llm_auditado(usuario, ws, entrevista_id),
-            dominio=self.dominio,
+            dominio=self._dominio(ws, entrevista_id),
             decisoes_validas=frozenset(d.id for d in ws.listar_decisoes() if d.pergunta_id in perguntas),
             requisitos_vigentes=vigentes,
             rnf_vigentes=[
@@ -1641,7 +1728,7 @@ class Estudio:
             antes,
             self._fontes(),
             self._llm_auditado(usuario, ws, entrevista_id),
-            dominio=self.dominio,
+            dominio=self._dominio(ws, entrevista_id),
             agora=self.relogio(),
         )
         rodada, perguntas = nova_rodada(perguntas)
@@ -1727,7 +1814,9 @@ class Estudio:
             rodada_atual = max((p.rodada or 0) for p in lista)
             nova: Rodada | None = None
             if not any(p.status is StatusPergunta.ABERTA and p.rodada == rodada_atual for p in lista):
-                lista = resolver_fatos(lista, self._fontes(), llm, dominio=self.dominio, agora=self.relogio())
+                lista = resolver_fatos(
+                    lista, self._fontes(), llm, dominio=self._dominio(ws, entrevista_id), agora=self.relogio()
+                )
                 proxima, lista = nova_rodada(lista)
                 nova = proxima if proxima.perguntas else None
 
@@ -1845,7 +1934,7 @@ class Estudio:
             decisao,
             list(afetados.values()),
             llm,
-            dominio=self.dominio,
+            dominio=self._dominio(ws, pergunta.entrevista_id),
             substituida=substituida,
         )
         # Rejeitado que outra decisão revoga só vai à incorporação para esta dizer se também o revoga: nada o reescreve.
@@ -1909,7 +1998,12 @@ class Estudio:
         )
         da_pergunta = frozenset(d.id for d in ws.listar_decisoes() if d.pergunta_id == decisao.pergunta_id)
         rnf, transicao = materializar_rnf(
-            rnf_adotado(base_da_adocao(sugestao, vivo, da_pergunta), decisao, llm, dominio=self.dominio),
+            rnf_adotado(
+                base_da_adocao(sugestao, vivo, da_pergunta),
+                decisao,
+                llm,
+                dominio=self._dominio(ws, entrevista.id),
+            ),
             decisao,
             vivo,
             entrevista=entrevista,
@@ -1970,7 +2064,7 @@ class Estudio:
                 [d for d in abaixo if d.status is StatusPergunta.ABERTA],
                 self._requisitos_de(ws, [c, *abaixo]),
                 llm,
-                dominio=self.dominio,
+                dominio=self._dominio(ws, c.entrevista_id),
             )
             veredictos += [(c.id, v) for v in impacto.veredictos]
             novas += [n.model_copy(update={"id": numerar("PRG")}) for n in impacto.novas]
@@ -2000,7 +2094,7 @@ class Estudio:
             [d for d in abaixo if d.status is StatusPergunta.ABERTA],
             self._requisitos_de(ws, [p, *abaixo]),
             self._llm_auditado(usuario, ws, p.entrevista_id),
-            dominio=self.dominio,
+            dominio=self._dominio(ws, p.entrevista_id),
         )
         agora = self.relogio()
         previsao = aplicar_impacto(
@@ -2107,7 +2201,9 @@ class Estudio:
             )
             rodada: Rodada | None = None
             if cascata.reabertas or novas:
-                lista = resolver_fatos(lista, self._fontes(), llm, dominio=self.dominio, agora=agora)
+                lista = resolver_fatos(
+                    lista, self._fontes(), llm, dominio=self._dominio(ws, av.entrevista_id), agora=agora
+                )
                 proxima, lista = nova_rodada(lista)
                 rodada = proxima if proxima.perguntas else None
             alterada = next(q for q in lista if q.id == p.id)
@@ -2498,7 +2594,7 @@ class Estudio:
         desfecho, ilustracoes = base
         llm = self._llm_auditado(usuario, ws, entrevista_id)
         gerados = definitivos.gerar(
-            desfecho, ilustracoes, llm, dominio=self.dominio, renderizar=self.renderizar
+            desfecho, ilustracoes, llm, dominio=self._dominio(ws, entrevista_id), renderizar=self.renderizar
         )
         notificar("gravar")
         with ws.exclusivo():
