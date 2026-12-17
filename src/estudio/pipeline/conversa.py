@@ -27,13 +27,22 @@ from estudio.domain.models import (
     TurnoIlustracao,
     TurnoPergunta,
     TurnoProposta,
+    Verdade,
     anotacao_da_rodada,
 )
 from estudio.domain.states import CONVERSA, TransicaoInvalida
 from estudio.llm import LLM, gerar_validado
 from estudio.pipeline.analisar import Renderizador, contexto_vigentes
 from estudio.pipeline.tarefas import SaidaEntrevistar, SaidaIlustrar
-from estudio.prompts import ItemChecklist, SelecaoSkills, carregar, checklist, montar_usuario
+from estudio.prompts import (
+    ROTEIRO_FUNDACAO,
+    ItemChecklist,
+    SelecaoSkills,
+    carregar,
+    checklist,
+    checklist_do_roteiro,
+    montar_usuario,
+)
 
 C = StatusConversa
 _PEDEM_RESPOSTA = (TurnoAbertura, TurnoEnquadramento, TurnoFala)
@@ -241,9 +250,8 @@ def cobertura_somada(c: Conversa, s: SaidaEntrevistar) -> dict[str, SituacaoTema
 
 
 def _verificar_cobertura(
-    c: Conversa, dominio: str | SelecaoSkills
+    c: Conversa, temas: Sequence[ItemChecklist]
 ) -> Callable[[SaidaEntrevistar], list[str]]:
-    temas = checklist(dominio)
     ids = {t.id for t in temas}
 
     def verificar(s: SaidaEntrevistar) -> list[str]:
@@ -270,24 +278,39 @@ def entrevistar(
     dominio: str | SelecaoSkills,
     vigentes: Sequence[Requisito] = (),
 ) -> SaidaEntrevistar:
-    prompt = carregar("entrevistar", dominio)
-    temas = [
-        {"id": t.id, "tema": t.texto, "situacao": s} for t, s in situacao_dos_temas(c, checklist(dominio))
-    ]
-    usuario = montar_usuario(
-        {
-            **_contexto_da_conversa(c, projeto),
-            "requisitos_vigentes": contexto_vigentes(vigentes),
-            "checklist": temas,
-        }
+    contexto = {"requisitos_vigentes": contexto_vigentes(vigentes)}
+    return _conduzir(llm, "entrevistar", c, projeto, dominio, checklist(dominio), contexto)
+
+
+def entrevistar_fundacao(
+    llm: LLM,
+    c: Conversa,
+    projeto: Projeto,
+    *,
+    dominio: str | SelecaoSkills,
+    verdades: Sequence[Verdade] = (),
+) -> SaidaEntrevistar:
+    """F5b-2: a conversa da entrevista de fundação, pelos temas do roteiro de fundação."""
+    contexto = {"verdades_vigentes": [{"id": v.id, "texto": v.texto} for v in verdades]}
+    return _conduzir(
+        llm, "entrevistar_fundacao", c, projeto, dominio, checklist_do_roteiro(ROTEIRO_FUNDACAO), contexto
     )
+
+
+def _conduzir(
+    llm: LLM,
+    tarefa: str,
+    c: Conversa,
+    projeto: Projeto,
+    dominio: str | SelecaoSkills,
+    temas: Sequence[ItemChecklist],
+    contexto: dict,
+) -> SaidaEntrevistar:
+    prompt = carregar(tarefa, dominio)
+    itens = [{"id": t.id, "tema": t.texto, "situacao": s} for t, s in situacao_dos_temas(c, temas)]
+    usuario = montar_usuario({**_contexto_da_conversa(c, projeto), **contexto, "checklist": itens})
     return gerar_validado(
-        llm,
-        "entrevistar",
-        prompt.texto,
-        usuario,
-        SaidaEntrevistar,
-        verificar=_verificar_cobertura(c, dominio),
+        llm, tarefa, prompt.texto, usuario, SaidaEntrevistar, verificar=_verificar_cobertura(c, temas)
     )
 
 

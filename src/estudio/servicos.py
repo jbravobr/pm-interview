@@ -78,6 +78,7 @@ from estudio.pipeline.conversa import (
     conversa_de,
     enquadrar,
     entrevistar,
+    entrevistar_fundacao,
     exigir_ilustravel,
     exigir_versao,
     ilustrar,
@@ -135,12 +136,14 @@ from estudio.pipeline.redact import Redacao, Redator, RedatorRegexBR, redigir_se
 from estudio.progresso import notificar
 from estudio.prompts import (
     ACEITE,
+    ROTEIRO_FUNDACAO,
     TAREFAS,
     DominioInvalido,
     ItemChecklist,
     SelecaoSkills,
     carregar,
     checklist,
+    checklist_do_roteiro,
     skills_disponiveis,
 )
 from estudio.store.auditoria import (
@@ -772,7 +775,13 @@ class Estudio:
 
     def temas_da_conversa(self, projeto_id: str, entrevista_id: str, c: Conversa) -> list[tuple[ItemChecklist, str]]:
         """F4: cada tema do checklist das skills da entrevista, com a situação dele na conversa."""
-        return situacao_dos_temas(c, checklist(self._dominio(self.workspace(projeto_id), entrevista_id)))
+        ws = self.workspace(projeto_id)
+        return situacao_dos_temas(c, self._temas(ws, ws.ler_entrevista(entrevista_id)))
+
+    def _temas(self, ws: Workspace, entrevista: Entrevista) -> tuple[ItemChecklist, ...]:
+        if entrevista.tipo is TipoEntrevista.FUNDACAO:
+            return checklist_do_roteiro(ROTEIRO_FUNDACAO)
+        return checklist(self._dominio(ws, entrevista.id))
 
     def _dominio(self, ws: Workspace, entrevista_id: str) -> SelecaoSkills:
         try:
@@ -789,8 +798,9 @@ class Estudio:
         tipos = {s.id: s.tipo for s in skills_disponiveis()}
         if faltam := [i for i in ids if i not in tipos]:
             raise DominioInvalido(f"sem skill {faltam[0]!r}; skills: {', '.join(sorted(tipos))}")
-        if metodos := [i for i in ids if tipos[i] == "metodo"]:
-            raise DominioInvalido(f"{metodos[0]} é método de condução: ele entra sozinho, sem escolha")
+        do_app = {"metodo": "método de condução", "roteiro": "roteiro de um tipo de entrevista"}
+        if fixas := [i for i in ids if tipos[i] in do_app]:
+            raise DominioInvalido(f"{fixas[0]} é {do_app[tipos[fixas[0]]]}: entra sozinho, sem escolha")
         perfis = [i for i in ids if tipos[i] == "perfil"]
         if len(perfis) > 1:
             raise DominioInvalido(f"escolha só um perfil por entrevista: {perfis}")
@@ -1372,6 +1382,18 @@ class Estudio:
                 },
             )
         self._turno(ws, usuario, entrevista.id, abertura)
+        if entrevista.tipo is TipoEntrevista.FUNDACAO:
+            # Título, área e produto vêm da fundação: o enquadramento é o da entrevista, sem pedir ao modelo.
+            enquadramento = Enquadramento.model_validate(
+                entrevista.model_dump(include={"titulo", "area", "produto", "segmento"})
+            )
+            self._turno(ws, usuario, entrevista.id, TurnoProposta(ts=self.relogio(), enquadramento=enquadramento))
+            self._turno(
+                ws,
+                usuario,
+                entrevista.id,
+                TurnoEnquadramento(ts=self.relogio(), por=usuario.login, enquadramento=enquadramento),
+            )
         return entrevista
 
     def confirmar_enquadramento(
@@ -1446,9 +1468,13 @@ class Estudio:
             )
             turno = TurnoProposta(ts=self.relogio(), enquadramento=proposta)
         else:
-            s = entrevistar(
-                llm, c, ws.ler_projeto(), dominio=self._dominio(ws, entrevista_id), vigentes=vigentes
+            dominio = self._dominio(ws, entrevista_id)
+            s = (
+                entrevistar_fundacao(llm, c, ws.ler_projeto(), dominio=dominio, verdades=ws.verdades_vigentes())
+                if entrevista.tipo is TipoEntrevista.FUNDACAO
+                else entrevistar(llm, c, ws.ler_projeto(), dominio=dominio, vigentes=vigentes)
             )
+
             def redigir(texto: str) -> str:  # vai à transcrição: o LLM pode ecoar PII
                 return self.redator.redigir(texto).texto
 
@@ -1604,9 +1630,14 @@ class Estudio:
 
     def analisar_conversa(self, usuario: Usuario, projeto_id: str, entrevista_id: str) -> Analise:
         ws = self.workspace(projeto_id)
-        maquina(ws.ler_entrevista(entrevista_id)).disparar(ws.ler_entrevista(entrevista_id).status, "analisar_conversa", usuario.papeis)
+        entrevista = ws.ler_entrevista(entrevista_id)
+        maquina(entrevista).disparar(entrevista.status, "analisar_conversa", usuario.papeis)
+        trn = self._transcricao_da_conversa_encerrada(ws, usuario, entrevista_id)
+        return self._analisar(usuario, ws, entrevista_id, "analisar_conversa", trn)
+
+    def _transcricao_da_conversa_encerrada(self, ws: Workspace, usuario: Usuario, entrevista_id: str) -> Transcricao:
         with ws.exclusivo():
-            integridade = self.auditoria(projeto_id).verificar_integridade()
+            integridade = self.auditoria(ws.slug).verificar_integridade()
             if not integridade.ok:
                 raise CadeiaQuebrada(
                     f"a auditoria do projeto tem a cadeia quebrada na linha {integridade.primeira_quebrada} "
@@ -1617,10 +1648,7 @@ class Estudio:
                 raise TransicaoInvalida(
                     "a conversa ainda não terminou: a análise começa quando você concorda em encerrar"
                 )
-            trn = transcricao_da_conversa(
-                c, ws.proximo_id("TRN"), entrevista_id, usuario.login, self.relogio()
-            )
-        return self._analisar(usuario, ws, entrevista_id, "analisar_conversa", trn)
+            return transcricao_da_conversa(c, ws.proximo_id("TRN"), entrevista_id, usuario.login, self.relogio())
 
     def _com_transcricoes(
         self, w: Workspace, usuario: Usuario, entrevista: Entrevista, novas: Sequence[Transcricao]
@@ -2749,10 +2777,13 @@ class Estudio:
     def propor_verdades(self, usuario: Usuario, projeto_id: str, entrevista_id: str) -> PropostaVerdades:
         ws = self.workspace(projeto_id)
         entrevista = ws.ler_entrevista(entrevista_id)
-        maquina(entrevista).disparar(entrevista.status, "propor_verdades", usuario.papeis)
+        da_conversa = entrevista.status is StatusEntrevista.EM_ENTREVISTA
+        evento = "propor_verdades_da_conversa" if da_conversa else "propor_verdades"
+        maquina(entrevista).disparar(entrevista.status, evento, usuario.papeis)
+        novas = [self._transcricao_da_conversa_encerrada(ws, usuario, entrevista_id)] if da_conversa else []
         r = fundacao.propor(
             entrevista,
-            ws.listar_transcricoes(entrevista_id),
+            [*ws.listar_transcricoes(entrevista_id), *novas],
             self._llm_auditado(usuario, ws, entrevista_id),
             dominio=self._dominio(ws, entrevista_id),
             vigentes=ws.verdades_vigentes(),
@@ -2761,12 +2792,13 @@ class Estudio:
         notificar("gravar")
         with ws.exclusivo():
             entrevista = ws.ler_entrevista(entrevista_id)
-            novo = maquina(entrevista).disparar(entrevista.status, "propor_verdades", usuario.papeis)
+            novo = maquina(entrevista).disparar(entrevista.status, evento, usuario.papeis)
             mensagem = (
                 f"propor_verdades({entrevista_id}): {len(p.verdades)} verdades, {len(p.revogadas)} revogadas, "
                 f"{len(p.descartes)} descartadas"
-            )
+            ) + "".join(f"; a conversa vira {t.id}" for t in novas)
             with ws.transacao(usuario, mensagem) as w:
+                entrevista = self._com_transcricoes(w, usuario, entrevista, novas)
                 w.salvar_proposta_verdades(p)
                 w.salvar_entrevista(entrevista.model_copy(update={"status": novo}))
                 self._registrar(

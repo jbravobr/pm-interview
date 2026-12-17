@@ -42,6 +42,7 @@ _COM_ARQUIVO = (
     "avaliar_impacto",
     "enquadrar",
     "entrevistar",
+    "entrevistar_fundacao",
     "ilustrar",
     "verdades",
 )
@@ -81,9 +82,11 @@ class PerfilDominio:
     trechos: Mapping[str, str]
 
 
-TIPOS_SKILL = ("perfil", "conhecimento", "metodo")
+TIPOS_SKILL = ("perfil", "conhecimento", "metodo", "roteiro")
+# O roteiro de um tipo de entrevista: os temas que ela cobre. Como o método, ninguém o escolhe.
+ROTEIRO_FUNDACAO = "fundacao"
 # O método de condução das tarefas que fazem perguntas. Ninguém o escolhe: ele entra sozinho nessas tarefas.
-METODOS = {"entrevistar": "grilling", "perguntas": "grilling"}
+METODOS = {"entrevistar": "grilling", "entrevistar_fundacao": "grilling", "perguntas": "grilling"}
 
 
 @dataclass(frozen=True)
@@ -161,6 +164,14 @@ def checklist(dominio: str | SelecaoSkills) -> tuple[ItemChecklist, ...]:
     """Os temas de negócio da entrevista: os do perfil, depois os de cada skill de conhecimento, na ordem."""
     selecao = dominio if isinstance(dominio, SelecaoSkills) else SelecaoSkills(dominio)
     return tuple(i for s in (selecao.perfil, *selecao.conhecimento) for i in _ler_skill(s).checklist)
+
+
+def checklist_do_roteiro(roteiro_id: str) -> tuple[ItemChecklist, ...]:
+    """Os temas de um tipo de entrevista, do roteiro na pasta do app (F5b-2)."""
+    skill = _ler_skill(roteiro_id, _METODOS)
+    if skill.tipo != "roteiro":
+        raise DominioInvalido(f"skill {roteiro_id} não é roteiro: é {skill.tipo}")
+    return skill.checklist
 
 
 def skills_disponiveis(diretorio: Path | None = None) -> list[Skill]:
