@@ -275,7 +275,7 @@
       <span class="transcricao-dados nota">{{ t.formato|upper }} · {{ t.segmentos|length }} trechos · {{ falantes|length }} falante(s) · carregada por {{ t.carregada_por }} em {{ t.carregada_em.strftime("%d/%m/%Y") }}</span>
       {{ selo(t.pii_removidas ~ " dado(s) pessoal(is) removido(s)", "sucesso" if t.pii_removidas else "", "shield-check") }}
     </summary>
-    {% if t.formato == "chat" %}<p class="nota">Só as falas da área, na ordem da conversa. As perguntas do entrevistador não valem como fonte. <a href="{{ base }}/conversa">Ver a conversa</a></p>{% endif %}
+    {% if t.formato == "chat" %}<p class="nota">As falas da área, na ordem da conversa, com as perguntas do entrevistador como contexto. As perguntas do entrevistador não valem como fonte. <a href="{{ base }}/conversa">Ver a conversa</a></p>{% endif %}
     <ol class="segmentos">
       {% for s in t.segmentos %}
       <li id="{{ t.id }}-{{ s.n }}" value="{{ s.n }}">

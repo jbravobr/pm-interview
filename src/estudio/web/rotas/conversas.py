@@ -156,6 +156,15 @@ def _analisar(
     return ir(url_tarefa(t.id))
 
 
+def _depois_do_fim(
+    request: Request, usuario: Usuario, estudio: Estudio, projeto_id: str, entrevista_id: str
+) -> Response:
+    """A conversa encerrada vira análise de requisitos na entrevista de negócio e proposta de verdades na fundação."""
+    if estudio.workspace(projeto_id).ler_entrevista(entrevista_id).tipo is TipoEntrevista.FUNDACAO:
+        return propor_verdades_em_segundo_plano(request, usuario, estudio, projeto_id, entrevista_id)
+    return _analisar(request, usuario, estudio, projeto_id, entrevista_id)
+
+
 @router.post("/conversas")
 def nova(request: Request, projeto_id: ProjetoId, usuario: UsuarioDep, estudio: EstudioDep) -> Response:
     exigir_projeto_livre(request, projeto_id)
@@ -390,7 +399,7 @@ def encerrar(
     _exigir_vez(request, projeto_id, entrevista_id)
     f: Versao = campos(request, Versao)
     estudio.encerrar_conversa(usuario, projeto_id, entrevista_id, f.versao)
-    return _analisar(request, usuario, estudio, projeto_id, entrevista_id)
+    return _depois_do_fim(request, usuario, estudio, projeto_id, entrevista_id)
 
 
 @router.post("/entrevistas/{entrevista_id}/conversa/descartar")
@@ -424,6 +433,4 @@ def analisar(
         raise TransicaoInvalida(
             "A conversa ainda não terminou: a análise começa quando você concorda em encerrar."
         )
-    if ent.tipo is TipoEntrevista.FUNDACAO:
-        return propor_verdades_em_segundo_plano(request, usuario, estudio, projeto_id, entrevista_id)
-    return _analisar(request, usuario, estudio, projeto_id, entrevista_id)
+    return _depois_do_fim(request, usuario, estudio, projeto_id, entrevista_id)
