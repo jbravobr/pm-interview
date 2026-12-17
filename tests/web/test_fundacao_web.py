@@ -4,6 +4,7 @@ fundação propõe as verdades e o aprovador as aceita; a conversa de fundação
 from html import unescape
 
 from core.apoio_auditoria import ajuste
+from core.test_aceite import _git
 from core.test_verdades import req_com
 
 from estudio.domain.models import StatusEntrevista, TipoEntrevista
@@ -213,3 +214,24 @@ def test_concordar_em_encerrar_a_conversa_de_fundacao_propoe_as_verdades(nav: Na
     )
 
     assert estudio.workspace("credito-pj").ler_entrevista("ENT-0001").status is StatusEntrevista.ANALISADA
+
+
+def test_a_tela_da_fundacao_aceita_mostra_o_envio_e_reenvia(nav: Navegador, app, tmp_path):
+    nav.entrar("ana")
+    _proposta(nav, app)
+    ws = app.state.estudio.workspace("credito-pj")
+    remoto = tmp_path / "ainda-nao-existe.git"
+    _git(ws.dir, "remote", "add", "origin", str(remoto))
+    nav.entrar("carla")
+    nav.post(f"{FUNDACAO}/verdades/aceitar", follow_redirects=False)
+
+    tela = unescape(nav.get(FUNDACAO).text)
+
+    assert "envio ao repositório remoto falhou" in tela
+    assert f'action="{FUNDACAO}/enviar"' in tela and "Reenviar ao repositório remoto" in tela
+
+    _git(tmp_path, "init", "-q", "--bare", str(remoto))
+    t, tela = concluir(nav, app, nav.post(f"{FUNDACAO}/enviar", follow_redirects=False))
+
+    assert t.link.startswith(FUNDACAO) and "/aceitar" not in t.link
+    assert "Repositório e tag enviados ao repositório remoto." in unescape(tela)

@@ -10,10 +10,11 @@ from estudio.connectors.fake import RastreadorFake, WikiFake
 from estudio.domain.models import StatusEntrevista, StatusRequisito, TipoEntrevista
 from estudio.domain.states import TransicaoInvalida
 from estudio.llm.fake import LLMFake
-from estudio.servicos import Arquivo, Estudio, ParticipouDaEntrevista
+from estudio.servicos import Arquivo, EstadoEnvio, Estudio, ParticipouDaEntrevista
 
 from .apoio_auditoria import ajuste
 from .conftest import renderizar_falso
+from .test_aceite import _git
 from .test_servicos import CASOS, FonteDocs, _ate_confirmar
 
 T0 = datetime(2026, 12, 1, 10, 0, tzinfo=UTC)
@@ -148,7 +149,7 @@ def test_o_aceite_torna_as_verdades_vigentes_com_tag_e_auditoria(estudio, ana, a
     with pytest.raises(ParticipouDaEntrevista):
         estudio.aceitar_verdades(ana.model_copy(update={"papeis": aprovador.papeis}), projeto.id, ent.id)
 
-    aceite = estudio.aceitar_verdades(aprovador, projeto.id, ent.id)
+    aceite = estudio.aceitar_verdades(aprovador, projeto.id, ent.id).aceite
 
     ws = estudio.workspace(projeto.id)
     vigentes = ws.verdades_vigentes()
@@ -235,3 +236,46 @@ def test_a_proposta_nao_troca_verdade_que_nao_esta_vigente(estudio, llm, ana, ap
         estudio.workspace(projeto.id).ler_entrevista(ent.id).status
         is StatusEntrevista.TRANSCRICOES_CARREGADAS
     )
+
+
+def test_o_aceite_das_verdades_envia_o_head_e_a_tag_ao_origin(estudio, ana, aprovador, tmp_path):
+    projeto = _projeto(estudio, ana)
+    ent, _ = _fundacao_analisada(estudio, ana, projeto.id)
+    ws = estudio.workspace(projeto.id)
+    remoto = tmp_path / "remoto.git"
+    _git(tmp_path, "init", "-q", "--bare", str(remoto))
+    _git(ws.dir, "remote", "add", "origin", str(remoto))
+
+    r = estudio.aceitar_verdades(aprovador, projeto.id, ent.id)
+
+    assert r.envio.estado is EstadoEnvio.ENVIADO
+    assert r.aprovados == [v.id for v in ws.verdades_vigentes()]
+    assert (
+        _git(remoto, "rev-parse", f"{r.aceite.tag}^{{commit}}")
+        == ws.head()
+        == _git(remoto, "rev-parse", "main")
+    )
+    assert estudio.situacao_envio(projeto.id, ent.id).estado is EstadoEnvio.ENVIADO
+
+
+def test_a_falha_do_envio_nao_desfaz_o_aceite_das_verdades_e_o_reenvio_completa(
+    estudio, ana, area, aprovador, tmp_path
+):
+    projeto = _projeto(estudio, ana)
+    ent, _ = _fundacao_analisada(estudio, ana, projeto.id)
+    ws = estudio.workspace(projeto.id)
+    remoto = tmp_path / "ainda-nao-existe.git"
+    _git(ws.dir, "remote", "add", "origin", str(remoto))
+
+    r = estudio.aceitar_verdades(aprovador, projeto.id, ent.id)
+
+    assert r.envio.estado is EstadoEnvio.FALHOU
+    assert ws.ler_entrevista(ent.id).status is StatusEntrevista.ACEITA and ws.verdades_vigentes()
+    with pytest.raises(TransicaoInvalida, match="não podem disparar 'enviar'"):
+        estudio.enviar(area, projeto.id, ent.id)
+
+    _git(tmp_path, "init", "-q", "--bare", str(remoto))
+    envio = estudio.enviar(aprovador, projeto.id, ent.id)
+
+    assert envio.estado is EstadoEnvio.ENVIADO
+    assert _git(remoto, "rev-parse", f"{r.aceite.tag}^{{commit}}") == ws.head()
