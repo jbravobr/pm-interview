@@ -41,6 +41,8 @@ from estudio.prompts import carregar, montar_usuario
 
 Diagrama = ProcessoBPMN | DiagramaSequencia | Workflow | Jornada
 MARCA_FATO_NAO_ENCONTRADO = "fato não encontrado nas fontes"
+# Sem fonte configurada não houve busca: a área confirma ou corrige a recomendação com o que sabe.
+MARCA_SEM_FONTE = "nenhuma fonte de conhecimento configurada; confirme ou corrija a recomendação"
 MOTIVO_ALTERACAO = "alterada pelo usuário"
 RESPOSTAS_SIM = frozenset({"sim", "s", "ok", "aceito", "de acordo", "concordo"})
 # Pendente bloqueia os dependentes e o portão de confirmação. A suspensa espera o pré-requisito reaberto.
@@ -254,6 +256,10 @@ def _resolver_fato(
     agora: datetime,
     limite: int,
 ) -> Pergunta:
+    if not fontes:
+        return p.model_copy(
+            update={"natureza": NaturezaPergunta.DECISAO, "corpo": f"**[{MARCA_SEM_FONTE}]** {p.corpo}"}
+        )
     busca = buscar_em_todas(fontes, p.titulo, limite)
     resultados = busca.resultados
     if resultados:
