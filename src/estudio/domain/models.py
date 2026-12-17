@@ -77,6 +77,13 @@ class StatusEntrevista(StrEnum):
     ACEITA = "aceita"
 
 
+class TipoEntrevista(StrEnum):
+    """`negocio` levanta requisitos; `fundacao` levanta as verdades do projeto (F5)."""
+
+    NEGOCIO = "negocio"
+    FUNDACAO = "fundacao"
+
+
 class Entrevistado(Modelo):
     """Quem foi ouvido. `nome` casa com o `falante` dos segmentos da transcrição."""
 
@@ -112,6 +119,7 @@ class Entrevista(Modelo):
     transcricoes: list[Id]  # TRN-0001
     ciclo_de: Id | None = None
     skills: SkillsEntrevista | None = None  # None: entrevista de antes da F3, usa o perfil da instalação
+    tipo: TipoEntrevista = TipoEntrevista.NEGOCIO
 
     @field_validator("entrevistados", mode="before")
     @classmethod
@@ -591,6 +599,23 @@ class Verdade(Modelo):
     entrevista_id: Id  # a entrevista de fundação que a propôs
     substitui: Id | None = None
     vigente: bool = True
+
+
+class VerdadeProposta(Modelo):
+    """Uma verdade que a entrevista de fundação propõe. Ganha id só no aceite."""
+
+    texto: str = Field(min_length=5)
+    fontes: list[Fonte] = []
+    substitui: Id | None = None
+
+
+class PropostaVerdades(Modelo):
+    """A proposta da entrevista de fundação, em `entrevistas/<ENT>/verdades.yaml`, que o aceite aplica."""
+
+    entrevista_id: Id
+    verdades: list[VerdadeProposta] = []
+    revogadas: list[Id] = []
+    descartes: list[str] = []
 
 
 class TermoGlossario(Modelo):

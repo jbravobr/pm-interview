@@ -532,6 +532,26 @@ def _enquadrar(ctx: dict, linhas: list[Linha]) -> dict:
     }
 
 
+_GATILHOS_VERDADE = ("toda ", "todo ", "sempre", "nunca", "obrigatori", "so pode", "proibid")
+
+
+def _verdades(ctx: dict, linhas: list[Linha]) -> dict:
+    """Uma verdade por frase de regra geral; o fake não troca as vigentes."""
+    return {
+        "verdades": [
+            {
+                "texto": frase,
+                "fontes": [
+                    {"transcricao_id": linha.transcricao_id, "segmento": linha.segmento.n, "trecho": frase}
+                ],
+            }
+            for linha, frase in _frases(linhas)
+            if any(g in _norm(frase) for g in _GATILHOS_VERDADE)
+        ],
+        "revogadas": [],
+    }
+
+
 def _ilustrar(ctx: dict, linhas: list[Linha]) -> dict:
     produto = ctx.get("enquadramento", {}).get("produto") or "produto"
     (processo,) = _processos({**ctx, "produto": produto, "requisitos": []}, linhas)["processos"]
@@ -583,5 +603,6 @@ _TAREFAS: dict[str, Callable[[dict, list[Linha]], dict]] = {
     "enquadrar": _enquadrar,
     "entrevistar": _entrevistar,
     "ilustrar": _ilustrar,
+    "verdades": _verdades,
     "teste_conexao": lambda ctx, linhas: {"ok": True},
 }

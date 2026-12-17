@@ -9,7 +9,7 @@ from fastapi import Path as PathParam
 from fastapi.responses import JSONResponse, Response
 
 from estudio.domain.models import Enquadramento, ProcessoBPMN, Segmento, StatusConversa, Usuario
-from estudio.domain.states import CONVERSA, ENTREVISTA, TransicaoInvalida
+from estudio.domain.states import CONVERSA, TransicaoInvalida, maquina
 from estudio.pipeline.conversa import Conversa, exigir_ilustravel, exigir_versao
 from estudio.servicos import CRIAR, AcessoNegado, Estudio, Ocupado, expira_em, permitido
 from estudio.store.conversas import ConversaIlegivel
@@ -194,7 +194,7 @@ def conversa(
     ent = ws.ler_entrevista(entrevista_id)
     chave = _chave(projeto_id, entrevista_id)
     turno = request.app.state.conversas.estado(chave)
-    pode_descartar_agora = "descartar_conversa" in ENTREVISTA.eventos(ent.status, usuario.papeis)
+    pode_descartar_agora = "descartar_conversa" in maquina(ent).eventos(ent.status, usuario.papeis)
     versao_registrada = (
         _versao_registrada(estudio, projeto_id, entrevista_id)
         if formato is None and pode_descartar_agora
@@ -230,7 +230,7 @@ def conversa(
             "conversa": _conversa(projeto_id, entrevista_id),
             "segmentos": list(Segmento),
             "tarefa_ativa": tarefa_ativa,
-            "pode_iniciar": not c.turnos and "conversar" in ENTREVISTA.eventos(ent.status, usuario.papeis),
+            "pode_iniciar": not c.turnos and "conversar" in maquina(ent).eventos(ent.status, usuario.papeis),
             "pode_enquadrar": livre and c.proposta is not None and "confirmar_enquadramento" in eventos,
             "pode_falar": livre and "falar" in eventos,
             "pode_ilustrar": vez.situacao is not Situacao.OCUPADO
@@ -245,7 +245,7 @@ def conversa(
             "versao_registrada": versao_registrada if pode_descartar else "",
             "pode_analisar": c.status is StatusConversa.SUFICIENTE
             and tarefa_ativa is None
-            and "analisar_conversa" in ENTREVISTA.eventos(ent.status, usuario.papeis),
+            and "analisar_conversa" in maquina(ent).eventos(ent.status, usuario.papeis),
         },
     )
 
@@ -388,8 +388,9 @@ def analisar(
     estudio: EstudioDep,
 ) -> Response:
     exigir_projeto_livre(request, projeto_id)
-    ENTREVISTA.disparar(
-        estudio.workspace(projeto_id).ler_entrevista(entrevista_id).status,
+    ent = estudio.workspace(projeto_id).ler_entrevista(entrevista_id)
+    maquina(ent).disparar(
+        ent.status,
         "analisar_conversa",
         usuario.papeis,
     )

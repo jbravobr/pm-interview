@@ -38,6 +38,7 @@ from estudio.domain.models import (
     Pergunta,
     ProcessoBPMN,
     Projeto,
+    PropostaVerdades,
     Requisito,
     SegmentoTranscricao,
     StatusEntrevista,
@@ -642,6 +643,12 @@ class Workspace:
 
     def ler_desfecho(self, entrevista_id: str) -> str:
         return self.ler_texto(f"entrevistas/{self._id(entrevista_id)}/desfecho.md")
+
+    def salvar_proposta_verdades(self, proposta: PropostaVerdades) -> None:
+        self._salvar_yaml(f"entrevistas/{proposta.entrevista_id}/verdades.yaml", proposta)
+
+    def ler_proposta_verdades(self, entrevista_id: str) -> PropostaVerdades:
+        return self._ler_yaml(f"entrevistas/{self._id(entrevista_id)}/verdades.yaml", PropostaVerdades)
 
     def salvar_aceite(self, aceite: Aceite) -> None:
         self._salvar_yaml(f"entrevistas/{aceite.entrevista_id}/aceite.yaml", aceite)

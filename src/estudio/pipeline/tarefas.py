@@ -18,6 +18,7 @@ from estudio.domain.models import (
     RNFSugerido,
     SituacaoTema,
     TermoGlossario,
+    VerdadeProposta,
     VeredictoImpacto,
     Workflow,
 )
@@ -54,6 +55,11 @@ def _sem_rnf_sugerido(perguntas: object) -> object:
 class Ligacao(Modelo):
     pergunta: Id
     vigentes: list[Id] = Field(min_length=1)
+
+
+class SaidaVerdades(Modelo):
+    verdades: list[VerdadeProposta] = Field(default_factory=list)
+    revogadas: list[Id] = Field(default_factory=list)
 
 
 class SaidaPerguntas(Modelo):

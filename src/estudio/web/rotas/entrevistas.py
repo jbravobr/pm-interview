@@ -19,7 +19,7 @@ from estudio.domain.models import (
     StatusRequisito,
     Usuario,
 )
-from estudio.domain.states import ENTREVISTA
+from estudio.domain.states import maquina
 from estudio.pipeline.analisar import Analise
 from estudio.pipeline.desfecho import diferencas, sha256
 from estudio.pipeline.ingest import EXTENSOES
@@ -141,7 +141,7 @@ def _portao(estudio: Estudio, ws: Workspace, ent: Entrevista, usuario: Usuario) 
         "em_questionamento": em_questionamento,
         "bloqueios": itens_bloqueio(bloqueios, ws.slug),
         "pode_confirmar": em_questionamento
-        and "confirmar_entendimento" in ENTREVISTA.eventos(ent.status, usuario.papeis)
+        and "confirmar_entendimento" in maquina(ent).eventos(ent.status, usuario.papeis)
         and not bloqueios,
     }
 
@@ -157,7 +157,7 @@ def _aceite(ws: Workspace, ent: Entrevista) -> Aceite | None:
 
 def _exigir_evento(ws: Workspace, entrevista_id: str, evento: str, usuario: Usuario) -> Entrevista:
     e = ws.ler_entrevista(entrevista_id)
-    ENTREVISTA.disparar(e.status, evento, usuario.papeis)
+    maquina(e).disparar(e.status, evento, usuario.papeis)
     return e
 
 
@@ -195,7 +195,7 @@ def entrevista(
 ) -> Response:
     ws = estudio.workspace(projeto_id)
     ent = ws.ler_entrevista(entrevista_id)
-    eventos = ENTREVISTA.eventos(ent.status, usuario.papeis)
+    eventos = maquina(ent).eventos(ent.status, usuario.papeis)
     perguntas = estudio.com_rascunhos(projeto_id, ws.listar_perguntas(entrevista_id))
     try:
         relatorio = ws.ler_texto(f"entrevistas/{entrevista_id}/analise.md")
@@ -392,7 +392,7 @@ def questionamento(
             "rascunhos": {p.id: escolha_do_rascunho(p) for p in da_rodada},
             "fatos": fatos,
             "respondidas": RESPONDIDAS,
-            "pode_alterar": EVENTO_ALTERAR in ENTREVISTA.eventos(ent.status, usuario.papeis),
+            "pode_alterar": EVENTO_ALTERAR in maquina(ent).eventos(ent.status, usuario.papeis),
             "pode_responder": em_questionamento and permitido(usuario, RESPONDER),
             **_portao(estudio, ws, ent, usuario),
             "fronteira_vazia": em_questionamento and not any(p.status in PENDENTES for p in perguntas),
@@ -529,7 +529,7 @@ def arvore_decisao(
             "painel": painel,
             "progresso": progresso(perguntas),
             "respondidas": RESPONDIDAS,
-            "pode_alterar": EVENTO_ALTERAR in ENTREVISTA.eventos(ent.status, usuario.papeis),
+            "pode_alterar": EVENTO_ALTERAR in maquina(ent).eventos(ent.status, usuario.papeis),
             "tarefa_ativa": request.app.state.tarefas.ativa(projeto_id),
         },
     )
@@ -563,7 +563,7 @@ def alterar_tela(
             "av": av,
             "justificativas": {v.pergunta_id: v.justificativa for v in av.impacto.veredictos} if av else {},
             "titulos": {q.id: q.titulo for q in ws.listar_perguntas(entrevista_id)},
-            "pode_alterar": EVENTO_ALTERAR in ENTREVISTA.eventos(ent.status, usuario.papeis)
+            "pode_alterar": EVENTO_ALTERAR in maquina(ent).eventos(ent.status, usuario.papeis)
             and p.status in RESPONDIDAS,
             "tarefa_ativa": request.app.state.tarefas.ativa(projeto_id),
         },
@@ -740,7 +740,7 @@ def aceitar_tela(
 ) -> Response:
     ws = estudio.workspace(projeto_id)
     ent = ws.ler_entrevista(entrevista_id)
-    eventos = ENTREVISTA.eventos(ent.status, usuario.papeis)
+    eventos = maquina(ent).eventos(ent.status, usuario.papeis)
     participou = "aceitar" in eventos and bool(estudio.onde_participou(ws, ent, usuario.login))
     desfecho = estudio.desfecho_do_aceite(ws, ent)
     mudancas, diff = [], []
@@ -900,7 +900,7 @@ def publicar_tela(
             "secao": "entrevistas",
             "e": ent,
             "base": _base(projeto_id, entrevista_id),
-            "pode_publicar": "publicar" in ENTREVISTA.eventos(ent.status, usuario.papeis),
+            "pode_publicar": "publicar" in maquina(ent).eventos(ent.status, usuario.papeis),
             "aprovados": [r for r in requisitos if r.status is StatusRequisito.APROVADO],
             "publicados": [r for r in requisitos if r.publicacoes],
             "pendentes": [r for r in requisitos if r.status is StatusRequisito.RASCUNHO],

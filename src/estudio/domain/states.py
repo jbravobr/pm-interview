@@ -5,7 +5,14 @@ from __future__ import annotations
 from enum import StrEnum
 from typing import Generic, TypeVar
 
-from estudio.domain.models import Papel, StatusConversa, StatusEntrevista, StatusRequisito
+from estudio.domain.models import (
+    Entrevista,
+    Papel,
+    StatusConversa,
+    StatusEntrevista,
+    StatusRequisito,
+    TipoEntrevista,
+)
 
 S = TypeVar("S", bound=StrEnum)
 
@@ -75,6 +82,31 @@ ENTREVISTA = Maquina[StatusEntrevista](
         (E.ACEITA, "alterar_resposta"): (E.EM_QUESTIONAMENTO, frozenset({A})),
     }
 )
+
+# A entrevista de fundação (F5) não tem questionamento: a análise propõe as verdades e o aprovador as aceita.
+FUNDACAO = Maquina[StatusEntrevista](
+    {
+        (E.CRIADA, "carregar_transcricao"): (E.TRANSCRICOES_CARREGADAS, frozenset({A})),
+        (E.CRIADA, "conversar"): (E.EM_ENTREVISTA, frozenset({A})),
+        (E.EM_ENTREVISTA, "propor_verdades_da_conversa"): (E.ANALISADA, frozenset({A})),
+        (E.EM_ENTREVISTA, "expirar_conversa"): (E.CRIADA, SO_ADMIN),
+        (E.EM_ENTREVISTA, "descartar_conversa"): (E.CRIADA, SO_ADMIN),
+        (E.TRANSCRICOES_CARREGADAS, "carregar_transcricao"): (E.TRANSCRICOES_CARREGADAS, frozenset({A})),
+        (E.TRANSCRICOES_CARREGADAS, "propor_verdades"): (E.ANALISADA, frozenset({A})),
+        (E.ANALISADA, "carregar_transcricao"): (E.TRANSCRICOES_CARREGADAS, frozenset({A})),
+        (E.ANALISADA, "propor_verdades"): (E.ANALISADA, frozenset({A})),
+        # o aceite também exige que o login não tenha participado da entrevista (`servicos.onde_participou`)
+        (E.ANALISADA, "aceitar_verdades"): (E.ACEITA, frozenset({P})),
+        (E.ACEITA, "novo_ciclo"): (E.ACEITA, frozenset({A})),
+    }
+)
+
+MAQUINAS = {TipoEntrevista.NEGOCIO: ENTREVISTA, TipoEntrevista.FUNDACAO: FUNDACAO}
+
+
+def maquina(entrevista: Entrevista) -> Maquina[StatusEntrevista]:
+    return MAQUINAS[entrevista.tipo]
+
 
 # Com o desfecho confirmado à espera do aceite, os requisitos da entrevista não mudam de situação.
 ESPERA_O_ACEITE = frozenset({E.ENTENDIMENTO_CONFIRMADO})
