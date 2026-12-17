@@ -49,6 +49,9 @@ TAREFAS = (*_COM_ARQUIVO, *ACEITE)
 
 _DIR = Path(__file__).parent
 _SKILLS = _DIR.parent / "skills"
+_METODOS = (
+    _SKILLS  # o método é do app, não da instalação: fica nesta pasta mesmo quando as skills mudam de lugar
+)
 _CABECALHO = re.compile(r"\A---\n(.*?)\n---\n", re.DOTALL)
 _MARCADOR = re.compile(r"\{\{([a-z][a-z0-9_]*)\}\}")
 _SECAO = re.compile(r"^## (.*)$", re.MULTILINE)
@@ -78,7 +81,9 @@ class PerfilDominio:
     trechos: Mapping[str, str]
 
 
-TIPOS_SKILL = ("perfil", "conhecimento")
+TIPOS_SKILL = ("perfil", "conhecimento", "metodo")
+# O método de condução das tarefas que fazem perguntas. Ninguém o escolhe: ele entra sozinho nessas tarefas.
+METODOS = {"entrevistar": "grilling", "perguntas": "grilling"}
 
 
 @dataclass(frozen=True)
@@ -209,9 +214,12 @@ def compor(tarefa: str, perfil: PerfilDominio) -> Prompt:
         raise DominioInvalido(
             f"perfil {perfil.id}: o prompt de {tarefa} ainda tem '{{{{' depois da composição"
         )
-    return Prompt(
-        tarefa, f"{tarefa}@{versao}+comum@{versao_comum}+dominio:{perfil.id}@{perfil.versao}", composto
-    )
+    versao = f"{tarefa}@{versao}+comum@{versao_comum}+dominio:{perfil.id}@{perfil.versao}"
+    if metodo_id := METODOS.get(tarefa):
+        metodo = _ler_skill(metodo_id, _METODOS)
+        composto += f"\n\n## Método de condução: {metodo.nome}\n\n{metodo.corpo.strip()}"
+        versao += f"+metodo:{metodo.id}@{metodo.versao}"
+    return Prompt(tarefa, versao, composto)
 
 
 _TITULO_MD = re.compile(r"^(#{1,4}) ", re.MULTILINE)

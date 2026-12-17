@@ -789,6 +789,8 @@ class Estudio:
         tipos = {s.id: s.tipo for s in skills_disponiveis()}
         if faltam := [i for i in ids if i not in tipos]:
             raise DominioInvalido(f"sem skill {faltam[0]!r}; skills: {', '.join(sorted(tipos))}")
+        if metodos := [i for i in ids if tipos[i] == "metodo"]:
+            raise DominioInvalido(f"{metodos[0]} é método de condução: ele entra sozinho, sem escolha")
         perfis = [i for i in ids if tipos[i] == "perfil"]
         if len(perfis) > 1:
             raise DominioInvalido(f"escolha só um perfil por entrevista: {perfis}")
