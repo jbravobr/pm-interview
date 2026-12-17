@@ -81,8 +81,19 @@ TIPOS_SKILL = ("perfil", "conhecimento")
 
 
 @dataclass(frozen=True)
+class ItemChecklist:
+    """Um tema de negócio que a entrevista precisa cobrir (F4). O id é `<skill>#<posição>`."""
+
+    id: str
+    texto: str
+
+
+@dataclass(frozen=True)
 class Skill:
-    """Uma skill do app no formato padrão. O perfil preenche os marcadores; a de conhecimento vira seção própria."""
+    """Uma skill do app no formato padrão. O perfil preenche os marcadores; a de conhecimento vira seção própria.
+
+    A seção `## checklist` sai do corpo e vira `checklist`: ela guia a cobertura, não é texto do prompt.
+    """
 
     id: str
     nome: str
@@ -90,6 +101,7 @@ class Skill:
     tipo: str
     descricao: str
     corpo: str
+    checklist: tuple[ItemChecklist, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -115,7 +127,34 @@ def _ler_skill(skill_id: str, diretorio: Path | None = None) -> Skill:
     tipo = meta.get("tipo", "perfil")
     if tipo not in TIPOS_SKILL:
         raise DominioInvalido(f"skill {skill_id}: tipo {tipo!r} fora de {TIPOS_SKILL}")
-    return Skill(skill_id, str(meta["nome"]), str(meta["versao"]), tipo, str(cabecalho["description"]), corpo)
+    corpo, itens = _separar_checklist(skill_id, corpo)
+    return Skill(
+        skill_id, str(meta["nome"]), str(meta["versao"]), tipo, str(cabecalho["description"]), corpo, itens
+    )
+
+
+_CHECKLIST = re.compile(
+    r"^## checklist[ \t]*\n(?P<itens>.*?)(?=^## |\Z)", re.MULTILINE | re.DOTALL | re.IGNORECASE
+)
+
+
+def _separar_checklist(skill_id: str, corpo: str) -> tuple[str, tuple[ItemChecklist, ...]]:
+    m = _CHECKLIST.search(corpo)
+    if m is None:
+        return corpo, ()
+    linhas = [ln.strip() for ln in m["itens"].splitlines() if ln.strip()]
+    if fora := [ln for ln in linhas if not ln.startswith("- ")]:
+        raise DominioInvalido(
+            f"skill {skill_id}: o checklist aceita só itens '- ...'; fora do formato: {fora[0]!r}"
+        )
+    itens = tuple(ItemChecklist(f"{skill_id}#{n}", ln[2:].strip()) for n, ln in enumerate(linhas, start=1))
+    return corpo[: m.start()] + corpo[m.end() :], itens
+
+
+def checklist(dominio: str | SelecaoSkills) -> tuple[ItemChecklist, ...]:
+    """Os temas de negócio da entrevista: os do perfil, depois os de cada skill de conhecimento, na ordem."""
+    selecao = dominio if isinstance(dominio, SelecaoSkills) else SelecaoSkills(dominio)
+    return tuple(i for s in (selecao.perfil, *selecao.conhecimento) for i in _ler_skill(s).checklist)
 
 
 def skills_disponiveis(diretorio: Path | None = None) -> list[Skill]:

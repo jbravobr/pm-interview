@@ -302,7 +302,7 @@ Cada guia resolve uma tarefa. Os guias presumem que você já conhece o fluxo do
 
 ### Entrevistar por chat
 
-Use este guia para começar uma entrevista só pela intenção, sem transcrição. O entrevistador é o modelo de linguagem. Ele propõe o enquadramento, pergunta um ponto por vez e propõe encerrar quando acha que basta. Só a área de negócio e o admin conversam.
+Use este guia para começar uma entrevista só pela intenção, sem transcrição. O entrevistador é o modelo de linguagem. Ele propõe o enquadramento, pergunta um ponto por vez e propõe encerrar quando acha que basta e os temas de negócio têm resposta. Só a área de negócio e o admin conversam.
 
 1. Na visão geral do projeto, clique em **Entrevistar por chat**.
 2. Em **O que você quer que mude ou passe a existir?**, escreva a intenção. Clique em **Começar a conversa**.
@@ -320,7 +320,9 @@ Use este guia para começar uma entrevista só pela intenção, sem transcriçã
 	![O entrevistador escreve a primeira pergunta](img/46-conversa-escrevendo.png)
 
 5. Responda em **Sua resposta** e clique em **Enviar**. Ctrl+Enter também envia.
-	A coluna **O que já foi levantado** resume o que você já afirmou, a cada resposta.
+	A coluna **O que já foi levantado** resume o que você já afirmou, a cada resposta. O cartão **Temas do negócio** diz quantos temas já têm resposta, no formato "N de M respondidos", e mostra um selo em cada tema: **falta**, **respondido** ou **não sabe**.
+
+	Se você não sabe a resposta de um tema, diga isso. O entrevistador marca o tema como **não sabe**. Esse tema conta como respondido.
 
 	![Conversa em andamento, com a pergunta do entrevistador e O que já foi levantado](img/47-conversa-elicitando.png)
 
@@ -346,6 +348,8 @@ Use este guia para começar uma entrevista só pela intenção, sem transcriçã
 Estas regras valem para a conversa:
 
 - A conversa fica fora do repositório do projeto até a análise.
+- O entrevistador só propõe encerrar quando nenhum tema do cartão **Temas do negócio** está em **falta**. Um tema **não sabe** conta como respondido.
+- O cartão **Temas do negócio** só aparece quando as skills da entrevista têm checklist. O perfil `bancario` tem.
 - Sem atividade, a conversa expira depois do prazo da instalação, de 7 dias por padrão. A conversa expirada é apagada, e a entrevista volta a **Criada**.
 - Na entrevista que voltou a **Criada**, **Próximos passos** oferece **Entrevistar por chat**, para uma conversa nova, e **Carregar transcrições**.
 - Durante a conversa e depois da análise, a entrevista por chat não aceita transcrição carregada.
@@ -914,6 +918,7 @@ Um trecho de transcrição tem o endereço `<TRN>-<número>`, como `#TRN-0001-12
 | Entrevista dona | A entrevista de onde vêm as fontes de um requisito ou, sem fonte, as decisões dele. O aceite e a publicação valem só para os requisitos de que a entrevista é dona. |
 | Ciclo | Uma entrevista por chat ligada a uma aceita, para mudar ou completar o que foi aceito. |
 | RNF sugerido | Um requisito não funcional que o modelo propõe e a área decide se adota. |
+| Tema do negócio | Um item do checklist das skills da entrevista, como quem decide cada aprovação. O entrevistador cobre cada tema antes de propor encerrar. A situação do tema é **falta**, **respondido** ou **não sabe**. |
 | Rascunho da resposta | O que a pessoa marcou ou escreveu numa pergunta sem registrar. Não confunda com a situação **Rascunho** do requisito. |
 | Repositório do projeto | O repositório Git de cada projeto, em `data/workspaces/<projeto>/`. Cada operação na interface grava um commit nele. |
 | Selo do LLM | O selo no pé do menu lateral com o provedor em execução, como "Claude Code · pago" ou **Demonstração offline**. |
@@ -946,7 +951,7 @@ As rotas usam `<projeto>` para o id do projeto e `<ENT>` para o id da entrevista
 | Painel | `/projetos` | O cartão **Conecte o modelo de linguagem**, enquanto ninguém escolhe o provedor. Indicadores de todos os projetos, **Continuar de onde parou**, entrevistas por etapa, requisitos por situação, custo do mês, cartões dos projetos e **Novo projeto**. O formulário **Novo projeto** só aparece depois da escolha do provedor. | [02](img/02-painel.png), [22](img/22-continuar.png) |
 | Visão geral do projeto | `/projetos/<projeto>` | Indicadores, entrevistas, conversas em andamento, **Entrevistar por chat**, **Nova entrevista**, requisitos, diagramas, glossário, decisões e histórico recente. | [04](img/04-projeto-criado.png), [44](img/44-nova-conversa.png) |
 | Entrevista, aba **Visão geral** | `/projetos/<projeto>/entrevistas/<ENT>` | Ciclo da entrevista, **Próximos passos**, entrevistados, envio de transcrições, **Abrir novo ciclo**, **Relatório da análise** e **Transcrições redigidas**. | [06](img/06-entrevista-criada.png), [08](img/08-transcricao-carregada.png), [12](img/12-relatorio.png), [37](img/37-entrevista-aceita.png), [52](img/52-novo-ciclo.png) |
-| Conversa | `/projetos/<projeto>/entrevistas/<ENT>/conversa` | Enquadramento, falas, **O que já foi levantado**, o diagrama da conversa e, para o admin, **Descartar a conversa**. | [45](img/45-conversa-enquadramento.png), [47](img/47-conversa-elicitando.png), [48](img/48-conversa-ilustracao.png), [49](img/49-conversa-encerrar.png), [55](img/55-descartar-conversa.png) |
+| Conversa | `/projetos/<projeto>/entrevistas/<ENT>/conversa` | Enquadramento, falas, **O que já foi levantado**, **Temas do negócio**, o diagrama da conversa e, para o admin, **Descartar a conversa**. | [45](img/45-conversa-enquadramento.png), [47](img/47-conversa-elicitando.png), [48](img/48-conversa-ilustracao.png), [49](img/49-conversa-encerrar.png), [55](img/55-descartar-conversa.png) |
 | Questionamento | `/projetos/<projeto>/entrevistas/<ENT>/questionamento` | **Andamento das perguntas**, **Rodada atual**, **Rodadas anteriores**, suspensas, **Portão de confirmação** e **Fatos resolvidos pelas fontes**. | [19](img/19-questionamento.png), [17](img/17-fatos-resolvidos.png), [27](img/27-portao-bloqueado.png), [89](img/89-rodadas-anteriores.png) |
 | Confirmação | `/projetos/<projeto>/entrevistas/<ENT>/confirmar` | O **Desfecho** e **Concordar com o desfecho**. | [30](img/30-desfecho.png) |
 | Aceite | `/projetos/<projeto>/entrevistas/<ENT>/aceitar` | O **Desfecho**, **O que mudou desde a confirmação**, **Aceitar**, **Devolver à área** e, depois do aceite, **Pronto para desenvolvimento**. | [33](img/33-aceitar.png), [36](img/36-aceite-pronto.png), [56](img/56-devolver.png), [58](img/58-desfecho-divergente.png), [59](img/59-envio-falhou.png) |

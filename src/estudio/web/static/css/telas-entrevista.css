@@ -370,6 +370,8 @@ fieldset.sem-borda { border: 0; padding: 0; margin: 0; background: none; }
 .fala-esperando { display: flex; align-items: center; gap: var(--e-2); margin: 0; color: var(--cor-texto-2); }
 .conversa-form .campo { margin-bottom: var(--e-2); }
 .levantado { margin: 0; padding-left: 1.2rem; display: grid; gap: var(--e-2); overflow-wrap: anywhere; }
+.temas { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--e-2); overflow-wrap: anywhere; }
+.temas .selo { margin-right: var(--e-1); }
 .conversa-lado { display: grid; gap: var(--e-4); align-content: start; }
 .conversa-lado .cartao { margin: 0; }
 .conversa-ilustrar { display: grid; gap: var(--e-2); justify-items: start; }

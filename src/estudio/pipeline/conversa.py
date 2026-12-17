@@ -1,10 +1,11 @@
 from __future__ import annotations
 
 import hashlib
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from functools import reduce
+from typing import Literal
 
 from estudio.domain.models import (
     FALANTE_ENTREVISTADOR,
@@ -14,6 +15,7 @@ from estudio.domain.models import (
     Projeto,
     Requisito,
     SegmentoTranscricao,
+    SituacaoTema,
     StatusConversa,
     Transcricao,
     Turno,
@@ -29,7 +31,7 @@ from estudio.domain.states import CONVERSA, TransicaoInvalida
 from estudio.llm import LLM, gerar_validado
 from estudio.pipeline.analisar import Renderizador, contexto_vigentes
 from estudio.pipeline.tarefas import SaidaEntrevistar, SaidaIlustrar
-from estudio.prompts import carregar, montar_usuario
+from estudio.prompts import ItemChecklist, SelecaoSkills, carregar, checklist, montar_usuario
 
 C = StatusConversa
 _PEDEM_RESPOSTA = (TurnoAbertura, TurnoEnquadramento, TurnoFala)
@@ -74,6 +76,10 @@ class Conversa:
     @property
     def levantado(self) -> list[str]:
         return self.ultima_pergunta.levantado if self.ultima_pergunta else []
+
+    @property
+    def cobertura(self) -> dict[str, SituacaoTema]:
+        return self.ultima_pergunta.cobertura if self.ultima_pergunta else {}
 
     @property
     def propoe_encerrar(self) -> bool:
@@ -220,14 +226,67 @@ def _contexto_da_conversa(c: Conversa, projeto: Projeto) -> dict:
     }
 
 
+def situacao_dos_temas(
+    c: Conversa, temas: Sequence[ItemChecklist]
+) -> list[tuple[ItemChecklist, SituacaoTema | Literal["pendente"]]]:
+    cobertura = c.cobertura
+    return [(t, cobertura.get(t.id, "pendente")) for t in temas]
+
+
+def cobertura_somada(c: Conversa, s: SaidaEntrevistar) -> dict[str, SituacaoTema]:
+    """A cobertura da conversa com a desta resposta por cima: um tema não volta a pendente."""
+    return {**c.cobertura, **{t.item: t.situacao for t in s.cobertura}}
+
+
+def _verificar_cobertura(
+    c: Conversa, dominio: str | SelecaoSkills
+) -> Callable[[SaidaEntrevistar], list[str]]:
+    temas = checklist(dominio)
+    ids = {t.id for t in temas}
+
+    def verificar(s: SaidaEntrevistar) -> list[str]:
+        erros = [
+            f"cobertura: o tema {t.item!r} não está no checklist" for t in s.cobertura if t.item not in ids
+        ]
+        if s.basta:
+            somada = cobertura_somada(c, s)
+            erros += [
+                f"basta: o tema {t.id} ({t.texto}) ainda está pendente; pergunte sobre ele ou marque nao_sabe"
+                for t in temas
+                if t.id not in somada
+            ]
+        return erros
+
+    return verificar
+
+
 def entrevistar(
-    llm: LLM, c: Conversa, projeto: Projeto, *, dominio: str, vigentes: Sequence[Requisito] = ()
+    llm: LLM,
+    c: Conversa,
+    projeto: Projeto,
+    *,
+    dominio: str | SelecaoSkills,
+    vigentes: Sequence[Requisito] = (),
 ) -> SaidaEntrevistar:
     prompt = carregar("entrevistar", dominio)
+    temas = [
+        {"id": t.id, "tema": t.texto, "situacao": s} for t, s in situacao_dos_temas(c, checklist(dominio))
+    ]
     usuario = montar_usuario(
-        {**_contexto_da_conversa(c, projeto), "requisitos_vigentes": contexto_vigentes(vigentes)}
+        {
+            **_contexto_da_conversa(c, projeto),
+            "requisitos_vigentes": contexto_vigentes(vigentes),
+            "checklist": temas,
+        }
     )
-    return gerar_validado(llm, "entrevistar", prompt.texto, usuario, SaidaEntrevistar)
+    return gerar_validado(
+        llm,
+        "entrevistar",
+        prompt.texto,
+        usuario,
+        SaidaEntrevistar,
+        verificar=_verificar_cobertura(c, dominio),
+    )
 
 
 def ilustrar(

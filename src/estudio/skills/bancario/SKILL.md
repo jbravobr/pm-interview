@@ -2,7 +2,7 @@
 name: bancario
 description: Conhecimento de um grande banco brasileiro para o entrevistador de requisitos do Estúdio. Use em entrevistas sobre produtos bancários PF e PJ (contas, cartões, crédito, investimentos, Pix, Open Finance), com a regulação e o vocabulário do setor.
 metadata:
-  versao: 1.1.0
+  versao: 1.2.0
   nome: Bancário
 ---
 ## persona
@@ -118,3 +118,19 @@ do banco
   tamanho ajustável.
 - `manutenibilidade`: parâmetro de negócio (limite, prazo, alçada, taxa) muda sem nova versão do
   sistema, e a mudança fica registrada com quem a fez.
+
+## checklist
+- Quem participa do processo, que perfil de acesso cada um tem e quem concede esse acesso?
+- Quais informações cada pessoa preenche ou consulta em cada etapa, como os campos do pedido, da proposta ou do cadastro?
+- De onde vem cada informação que ninguém digita: outro sistema, uma planilha ou outra área, mesmo que só pelo nome?
+- Quem decide cada aprovação ou exceção e, quando quem decide é um comitê, como a decisão fica registrada?
+- Quais prazos valem, em dias úteis ou corridos, contados a partir de quando, e qual é o horário de corte?
+- Por qual canal cada aviso chega, como e-mail, aplicativo ou tarefa no sistema, e o que ele diz?
+- O que acontece quando um sistema ou uma área de que o processo depende demora ou está fora do ar?
+- Quantos casos acontecem por dia ou por mês, e em que épocas há pico?
+- Em que horários o serviço precisa funcionar e quanto tempo fora do ar a área tolera?
+- O que o cliente vê do andamento, com que nome para cada etapa, e quem na empresa cliente pode ver?
+- Desde quando cada regra vale, com dia, mês e ano, e quem pode mudar os valores dela?
+- O que acontece com os casos que já estão em andamento no dia em que a mudança entrar?
+- Quais situações encerram o caso, e um caso encerrado pode ser reaberto ou reenviado?
+- Quais documentos são exigidos, e alguém confere o conteúdo deles ou basta anexar?

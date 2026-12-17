@@ -16,6 +16,7 @@ from estudio.domain.models import (
     ProcessoBPMN,
     Requisito,
     RNFSugerido,
+    SituacaoTema,
     TermoGlossario,
     VeredictoImpacto,
     Workflow,
@@ -110,6 +111,11 @@ class SaidaAvaliacaoImpacto(Modelo):
     _tira_rnf_sugerido = field_validator("novas_perguntas", mode="before")(_sem_rnf_sugerido)
 
 
+class TemaCoberto(Modelo):
+    item: str = Field(min_length=1, max_length=120)
+    situacao: SituacaoTema
+
+
 class SaidaEntrevistar(Modelo):
     pergunta: str = Field(min_length=3, max_length=2000)
     levantado: list[Annotated[str, Field(min_length=1, max_length=500)]] = Field(
@@ -117,6 +123,7 @@ class SaidaEntrevistar(Modelo):
     )
     basta: bool = False
     ilustrar: bool = False
+    cobertura: list[TemaCoberto] = Field(default_factory=list, max_length=200)
 
 
 class SaidaIlustrar(Modelo):

@@ -15,6 +15,7 @@ Este repositório é o sandbox. Ele roda na sua máquina, sem Azure, com conecto
 Estas são as capacidades que o código desta branch entrega:
 
 - **Entrevista por chat.** A área escreve só a intenção, como "Quero que a empresa renove o capital de giro pelo app". O modelo propõe título, área, produto e segmento, pergunta um ponto por vez e propõe encerrar quando acha que basta. Com a concordância da área, a conversa vira a transcrição da entrevista, só com as falas da área.
+- **Cobertura de negócio.** As skills da entrevista podem trazer um checklist de temas de negócio. No chat, o entrevistador só propõe encerrar quando cada tema tem resposta ou um "não sei", e o cartão **Temas do negócio** mostra o andamento. Na análise, o modelo gera uma pergunta para o tema que a transcrição não responde e cuja resposta muda um requisito ou um fluxo.
 - **Análise.** O LLM lê as transcrições redigidas e gera requisitos, diagramas, perguntas e termos de glossário. O Estúdio confere cada trecho citado contra a transcrição e descarta o requisito que fica sem fonte.
 - **Questionamento por rodadas.** As perguntas formam uma árvore de dependências. Cada rodada traz as perguntas abertas cujas dependências já têm resposta, cada uma com uma recomendação. Uma pergunta de fato passa antes pelas fontes configuradas. Cada resposta vira uma decisão `DEC-NNNN` e uma nova versão dos itens que ela afeta.
 - **Requisitos não funcionais sugeridos.** Na análise, o modelo compara os requisitos com a lista base de requisitos não funcionais do domínio e propõe até 5 que faltam. Cada proposta chega à área como uma pergunta, na última rodada. Nada vira requisito sem a decisão da área.
@@ -27,7 +28,7 @@ Estas são as capacidades que o código desta branch entrega:
 - **Auditoria.** Cada operação vira um commit no repositório do projeto, com a pessoa como autora, e um evento num log encadeado por hash. As telas filtram os eventos e exportam CSV.
 - **Custo por entrevista.** Cada chamada ao LLM guarda os tokens e o custo. As telas somam o custo por tarefa, por modelo, por entrevista, por projeto e por mês. Um selo no menu lateral diz quando o LLM em execução gera custo.
 - **Configurações plug'n'play.** O `admin` troca o LLM, as fontes de fatos, o rastreador, a wiki, o repositório Git e as permissões na tela **Configurações**, sem reiniciar o servidor. Os segredos ficam cifrados.
-- **Domínio plug'n'play.** A persona, as normas, os exemplos e a lista base de requisitos não funcionais dos prompts vêm de um perfil de domínio. O padrão é o bancário. `ESTUDIO_DOMINIO` escolhe outro.
+- **Domínio plug'n'play.** A persona, as normas, os exemplos, a lista base de requisitos não funcionais dos prompts e o checklist de temas de negócio vêm de um perfil de domínio. O padrão é o bancário. `ESTUDIO_DOMINIO` escolhe outro.
 - **Tarefas em segundo plano.** A análise, as rodadas, a alteração de resposta, o aceite e a publicação rodam fora da requisição, com barra de progresso, cancelamento e aviso de término.
 - **Login pelo Entra ID.** `ESTUDIO_AUTH=entra` troca o login de desenvolvimento pelo Microsoft Entra ID, com os papéis vindos de app roles, de grupos ou da tela **Permissões**.
 - **Publicação opcional.** O aprovador envia os requisitos aprovados de uma entrevista aceita ao rastreador e à wiki. O aceite vale sem publicar.
@@ -134,7 +135,7 @@ Estas páginas cobrem o que este README não cobre:
 - [Lacunas abertas](docs/ROADMAP.md): o que falta e os riscos que o código aceita hoje.
 - [Conectores externos](docs/conectores.md): configuração e operação de Jira, Confluence, Azure DevOps e Databricks.
 - [Configurar o login pelo Microsoft Entra ID](docs/entra-id.md): registro do aplicativo, papéis, variáveis e diagnóstico.
-- [Criar um perfil de domínio](docs/dominios.md): a skill que troca persona, normas e exemplos dos prompts, e a variável `ESTUDIO_DOMINIO`.
+- [Criar um perfil de domínio](docs/dominios.md): a skill que troca persona, normas, exemplos e checklist de temas, e a variável `ESTUDIO_DOMINIO`.
 - [ADR 0001: comentários e dúvidas ficam no workspace Git](docs/adr/0001-visao-colaborativa.md): a proposta da visão colaborativa, ainda sem código. A revisão de 2026-12-03 registra os papéis, o aceite e os ciclos.
 - [Mapa de SHAs](docs/auditoria/mapa-sha.tsv): o histórico foi reescrito em 2026-11-30 para trocar o e-mail do autor. As trilhas de decisão anteriores a essa data citam SHAs antigos. Procure o prefixo na primeira coluna para achar o commit atual.
 
@@ -268,7 +269,7 @@ A pasta de dados é `data/` por padrão. A variável `ESTUDIO_DADOS` muda esse c
 | `data/workspaces/<projeto>/` | Um repositório Git por projeto, com os artefatos da tabela abaixo. | Sim, no repositório do projeto. |
 | `data/raw/<projeto>/<ENT>/<TRN>.<extensão>` | O arquivo original de cada transcrição, com os dados pessoais. | Não. |
 | `data/tarefas/<id>.json` | O estado de cada tarefa em segundo plano: etapas, resultado ou falha. Ao subir, o Estúdio marca como falha a tarefa que um reinício interrompeu. | Não. |
-| `data/conversas/<projeto>/<ENT>.jsonl` | Os turnos de uma conversa por chat, já redigidos. O sha256 de cada turno fica no log de auditoria do projeto. O arquivo continua depois da análise, e a tela da conversa o lê. A expiração, o descarte e a abertura de outra conversa sobre um arquivo órfão apagam o arquivo. | Não. |
+| `data/conversas/<projeto>/<ENT>.jsonl` | Os turnos de uma conversa por chat, já redigidos. Cada pergunta do entrevistador guarda a cobertura dos temas do checklist. O sha256 de cada turno fica no log de auditoria do projeto. O arquivo continua depois da análise, e a tela da conversa o lê. A expiração, o descarte e a abertura de outra conversa sobre um arquivo órfão apagam o arquivo. | Não. |
 | `data/rascunhos/<projeto>/<PRG>.json` | O rascunho salvo na saída da página que passou do limite de um commit forçado por pessoa e pergunta a cada 5 s. O texto já vem redigido. O próximo commit de rascunho o leva para a pergunta e apaga o arquivo. | Não. |
 | `data/config/conexoes.json` | A configuração salva pela tela **Configurações**: LLM, conexões, destinos de publicação, repositório Git, permissões, preços e câmbio. Os segredos ficam cifrados. No modo dev, sem `ESTUDIO_CHAVE_CONFIG`, a chave da cifra fica em `data/config/.chave`, na mesma pasta. Quem lê a pasta decifra os segredos. | Não. |
 | `data/auditoria/app.jsonl` | A auditoria global: entrada, saída, login recusado, mudança de configuração e teste de conexão. | Não. |
@@ -293,7 +294,7 @@ Um workspace tem esta estrutura:
 | `sequencias/SEQ-NNNN.json`, `.mmd` e `.md` | Diagrama de sequência: modelo, Mermaid e página. |
 | `workflows/WFL-NNNN.json`, `.mmd` e `.md` | Workflow de estados: modelo, Mermaid e página. |
 | `jornadas/JOR-NNNN.json`, `.mmd` e `.md` | Jornada do cliente: modelo, Mermaid e página. |
-| `perguntas/PRG-NNNN.yaml` | Pergunta do questionamento, com status, rodada e resposta. |
+| `perguntas/PRG-NNNN.yaml` | Pergunta do questionamento, com status, rodada, resposta e, quando um tema do checklist a motivou, o id do tema. |
 | `decisoes/DEC-NNNN.md` | Decisão no formato ADR, ligada à pergunta de origem. |
 | `questionarios/<ENT>-rodada-NN.md` | Rodada exportada para resposta assíncrona. |
 | `auditoria/eventos.jsonl` | Log de auditoria do projeto, só de acréscimo e encadeado por hash, com os eventos de cada operação e de cada chamada ao LLM. |

@@ -166,6 +166,15 @@
       <p class="nota">O entrevistador resume aqui o que você já afirmou, a cada resposta.</p>
       {% endif %}
     </section>
+    {% if temas %}
+    {% set respondidos = temas | rejectattr(1, "equalto", "pendente") | list | length %}
+    <section class="cartao" aria-labelledby="t-temas">
+      <div class="cartao-cabeca"><h2 id="t-temas">{{ ic("circle-check") }}Temas do negócio</h2></div>
+      <p class="nota">{{ respondidos }} de {{ temas | length }} respondidos. O entrevistador pergunta pelos que faltam antes de propor encerrar; "não sei" também conta.</p>
+      {% set selos = {"pendente": ("", "falta"), "coberto": ("selo-sucesso", "respondido"), "nao_sabe": ("selo-alerta", "não sabe")} %}
+      <ul class="temas">{% for tema, situacao in temas %}<li><span class="selo {{ selos[situacao][0] }}">{{ selos[situacao][1] }}</span> {{ tema.texto }}</li>{% endfor %}</ul>
+    </section>
+    {% endif %}
     {% if pode_descartar %}
     <section class="cartao" aria-labelledby="t-descartar">
       <div class="cartao-cabeca"><h2 id="t-descartar">{{ ic("trash-2") }}Descartar a conversa</h2></div>

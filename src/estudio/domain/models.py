@@ -442,11 +442,15 @@ class TurnoEnquadramento(Modelo):
     enquadramento: Enquadramento
 
 
+SituacaoTema = Literal["coberto", "nao_sabe"]
+
+
 class TurnoPergunta(Modelo):
     tipo: Literal["pergunta"] = "pergunta"
     ts: datetime
     texto: str = Field(min_length=1)
     levantado: list[str] = []
+    cobertura: dict[str, SituacaoTema] = {}  # F4: id do tema do checklist -> situação; ausente é pendente
     propoe_encerrar: bool = False
     ilustrar: bool = False
 
@@ -534,6 +538,7 @@ class Pergunta(Modelo):
     natureza: NaturezaPergunta
     depende_de: list[Id] = []
     afeta: list[Id] = []  # requisitos/diagramas impactados
+    tema: str | None = None  # F4: id do tema do checklist que motivou a pergunta
     status: StatusPergunta = StatusPergunta.ABERTA
     rodada: int | None = None
     resposta: str | None = None
@@ -612,7 +617,9 @@ class EventoAuditoria(Modelo):
 
     ts: datetime
     usuario: str  # login, ou "sistema"
-    acao: str  # ex.: entrevista.criar, transcricao.carregar, pergunta.responder, pergunta.alterar, llm.chamada
+    acao: (
+        str  # ex.: entrevista.criar, transcricao.carregar, pergunta.responder, pergunta.alterar, llm.chamada
+    )
     projeto: str | None = None
     entrevista_id: Id | None = None
     alvo: str | None = None  # id do artefato afetado

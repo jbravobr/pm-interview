@@ -223,6 +223,7 @@ def conversa(
             "e": ent,
             "c": c,
             "ilegivel": ilegivel,
+            "temas": estudio.temas_da_conversa(projeto_id, entrevista_id, c),
             "expira_em": expira_em(c, ent, estudio.prazo_conversa),
             "vez": vez,
             "base": _base(projeto_id, entrevista_id),

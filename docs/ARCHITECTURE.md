@@ -84,9 +84,19 @@ enquadrando -> elicitando -> suficiente
 
 1. `iniciar_conversa` cria a entrevista com o título "Entrevista por chat" e o usuário como entrevistado, e a leva a `em_entrevista`. A tarefa `enquadrar` propõe título, área de negócio, produto e segmento.
 2. A área corrige o enquadramento e confirma. A conversa passa a `elicitando`.
-3. A cada fala da área, a tarefa `entrevistar` devolve a próxima pergunta e a lista do que já foi levantado. Quando o modelo acha que a conversa basta, ele propõe encerrar.
+3. A cada fala da área, a tarefa `entrevistar` devolve a próxima pergunta, a lista do que já foi levantado e a cobertura dos temas de negócio do checklist. Quando o modelo acha que a conversa basta e nenhum tema fica pendente, ele propõe encerrar. Veja **Cobertura de temas**, adiante nesta seção.
 4. Durante a conversa, a tarefa `ilustrar` desenha o fluxo como o entrevistador entendeu. Só o clique da área em **Pedir um diagrama do que foi dito** dispara a tarefa. O modelo pode sugerir o diagrama pelo campo `ilustrar` da resposta de `entrevistar`, e a tela mostra a sugestão ao lado do botão. O diagrama é contexto da conversa, não base da análise.
 5. A área concorda em encerrar. A conversa passa a `suficiente`, e a tarefa `analisar_conversa` roda a mesma análise do upload.
+
+**Cobertura de temas.** O entrevistador cobre os temas da seção `## checklist` das skills da entrevista. Veja **Checklist de temas**, em [Perfil de domínio](#perfil-de-domínio). A cobertura segue estas regras:
+
+- O contexto de `entrevistar` leva `checklist`, uma lista com `id`, `tema` e `situacao` de cada item. A situação é `pendente`, `coberto` ou `nao_sabe`. `situacao_dos_temas`, em `src/estudio/pipeline/conversa.py`, calcula a situação pelo último turno de pergunta. A tela da conversa usa a mesma função.
+- A saída `SaidaEntrevistar` tem o campo `cobertura`: uma lista de `{item, situacao}` com os temas que a fala respondeu (`coberto`) e os que a pessoa disse não saber ou não quis responder (`nao_sabe`).
+- `cobertura_somada` junta essa lista à cobertura do turno anterior. O `TurnoPergunta` grava o resultado no campo `cobertura`, um mapa do id do tema para a situação. Um tema fora do mapa é `pendente`. Um tema não volta a `pendente`.
+- A checagem que `entrevistar` passa a `gerar_validado` recusa a saída em dois casos: `cobertura` cita um id que não está no checklist, ou `basta` é verdadeiro e ainda sobra tema pendente depois da soma. A recusa pede uma nova tentativa com a lista de erros. Se a segunda saída também falha, a tarefa levanta `SaidaInvalida`.
+- Sem a seção `## checklist` nas skills da entrevista, a lista de temas fica vazia e nada trava o `basta`.
+
+O código confere que cada tema tem uma situação. Ele não confere que a fala respondeu o tema. Quem julga isso é o modelo.
 
 **Fora do Git até a análise.** Os turnos ficam em `<dados>/conversas/<projeto>/<ENT>.jsonl`, só de acréscimo, com cada fala já redigida. O sha256 de cada turno entra no log de auditoria do projeto, no evento `conversa.turno`. Na análise, o Estúdio confere a cadeia contra o arquivo e transforma a conversa numa `Transcricao` de formato `chat`. Essa transcrição tem só as falas da área. As perguntas do entrevistador não valem como fonte. Uma entrevista por chat recusa upload.
 
@@ -115,6 +125,7 @@ Um ciclo é uma entrevista por chat nova, ligada a uma entrevista aceita pelo ca
 - Só a tarefa `requisitos` é obrigatória. Se ela falha a validação duas vezes, a análise para com `SaidaInvalida`. A falha de validação de qualquer outra tarefa vai para a seção **Falhas de tarefa** do relatório, e a análise segue.
 - Um `ErroProvedor` (rede, HTTP, recusa ou resposta truncada) para a análise em qualquer tarefa.
 - As tarefas de diagrama e de perguntas recebem a lista dos requisitos aceitos, para ligar os itens a eles.
+- A tarefa `perguntas` também recebe o `checklist` das skills da entrevista, com `id` e `tema` de cada item. Para um tema que a transcrição não responde e cuja resposta muda um requisito ou um fluxo, o modelo gera uma pergunta e grava o id do tema no campo `tema` de `Pergunta`. Uma pergunta que não nasce de um tema fica sem `tema`. O Estúdio troca por vazio o `tema` que não está no checklist. O prompt pede de 3 a 10 perguntas.
 - A tarefa `sugerir_rnf` recebe os requisitos aceitos, os RNF vigentes da cadeia de ciclos, as sugestões já recusadas na cadeia e os títulos das perguntas. Ela propõe requisitos não funcionais que a entrevista não citou, a partir da lista base da seção `rnf_base` do perfil de domínio. Nada vira requisito sem uma decisão da área. Veja **RNF sugerido**, em [Questionamento](#questionamento).
 - O Estúdio zera o que o LLM não decide: o status do requisito volta a `rascunho`, `publicacoes` volta vazio, e os campos de resposta das perguntas ficam vazios.
 
@@ -449,7 +460,7 @@ O texto de sistema de cada tarefa do LLM junta `_comum.md` e `<tarefa>.md`, em `
 	- `description`: o que o perfil cobre e quando usá-lo. O Estúdio só confere que o campo não está vazio. O texto não entra em nenhum prompt.
 	- `metadata.versao`: a versão do perfil.
 	- `metadata.nome`: o nome do domínio para leitura. Hoje nenhuma tela mostra o `nome`.
-- Depois do cabeçalho vem uma seção `## <chave>` para cada marcador `{{chave}}`. O trecho é o texto entre a linha `## <chave>` e a próxima linha que começa com `## `.
+- Depois do cabeçalho vem uma seção `## <chave>` para cada marcador `{{chave}}`. O trecho é o texto entre a linha `## <chave>` e a próxima linha que começa com `## `. A seção `## checklist` é a única que não é marcador. Veja **Checklist de temas**.
 - A chave usa letras minúsculas sem acento, dígitos e `_`, e começa por letra.
 - O Estúdio tira só as quebras de linha do começo e do fim do trecho. Os recuos, os espaços e as quebras do meio entram no texto composto.
 
@@ -458,6 +469,14 @@ Hoje os prompts usam 23 chaves. Este comando lista as chaves:
 ```
 grep -oh "{{[a-z0-9_]*}}" src/estudio/prompts/*.md | sort -u
 ```
+
+**Checklist de temas.** Uma skill de perfil ou de conhecimento pode ter a seção `## checklist`. Uma entrevista usa um perfil e as skills de conhecimento que a pessoa escolhe, reunidos em `SelecaoSkills`. Uma skill de conhecimento declara `metadata.tipo: conhecimento` e entra numa seção própria no fim do prompt.
+
+- Cada linha da seção é um item `- <tema>`: um tema de negócio que a entrevista precisa cobrir. As linhas em branco não contam.
+- `_separar_checklist`, em `src/estudio/prompts/__init__.py`, tira a seção do corpo da skill antes de ler os marcadores. Por isso a seção não vira marcador, não conta como seção sem marcador e não entra no texto do prompt.
+- O id do item é `<skill>#<posição>`, com a posição a partir de 1, como `bancario#3`. Inserir ou apagar um item no meio da lista muda o id dos itens seguintes.
+- `checklist(dominio)` devolve os itens como `ItemChecklist`, com `id` e `texto`. Primeiro vêm os do perfil, depois os de cada skill de conhecimento, na ordem da escolha. Uma skill sem a seção não soma item.
+- O checklist chega ao modelo no contexto JSON de duas tarefas: `entrevistar`, na conversa, e `perguntas`, na análise. Ele não muda o texto composto do prompt. Por isso, a `metadata.versao` da skill é o único rastro de uma mudança do checklist na versão composta.
 
 **Falha fechada.** Na dúvida, o Estúdio recusa o perfil, em vez de mandar ao LLM um prompt com marcador sem trecho. `ler_perfil` e `compor` levantam `DominioInvalido` nestes casos:
 
@@ -468,13 +487,14 @@ grep -oh "{{[a-z0-9_]*}}" src/estudio/prompts/*.md | sort -u
 - Uma seção do perfil não tem marcador em nenhum prompt.
 - A mesma seção aparece duas vezes.
 - Há texto entre o cabeçalho e a primeira seção.
+- Uma linha da seção `## checklist` não começa com `- `. Um item que ocupa duas linhas cai neste caso.
 - O texto composto ainda tem `{{`, como quando um trecho contém um marcador.
 
 Um cabeçalho sem `metadata.versao` ou sem `metadata.nome` levanta `KeyError`. Um arquivo sem cabeçalho levanta `ValueError`. Uma linha que começa com `## ` dentro de um trecho abre uma seção nova. Como essa seção não tem marcador, o perfil falha.
 
 `Estudio.__post_init__`, em `src/estudio/servicos.py`, compõe cada tarefa de `TAREFAS` com `Estudio.dominio`. Assim, um domínio desconhecido ou um perfil inválido falha na montagem do `Estudio`, e a app não sobe. O erro aparece na partida, não na primeira chamada ao LLM.
 
-**Versão composta.** `compor` devolve a versão no formato `<tarefa>@<v>+comum@<v>+dominio:<id>@<v>`. Cada `<v>` é a `versao` do cabeçalho do arquivo correspondente. Nos prompts, ela fica no topo do cabeçalho. No perfil de domínio, ela fica em `metadata`. Um exemplo é `requisitos@1.2.2+comum@1.1.0+dominio:bancario@1.1.0`. A versão composta vai para dois lugares:
+**Versão composta.** `compor` devolve a versão no formato `<tarefa>@<v>+comum@<v>+dominio:<id>@<v>`. Cada `<v>` é a `versao` do cabeçalho do arquivo correspondente. Nos prompts, ela fica no topo do cabeçalho. No perfil de domínio, ela fica em `metadata`. Um exemplo é `requisitos@1.2.2+comum@1.1.0+dominio:bancario@1.2.0`. A versão composta vai para dois lugares:
 
 - A linha **Versões de prompt** do `entrevistas/<ENT>/analise.md`.
 - O campo `uso_llm.prompt_versao` de cada evento `llm.chamada` no log do projeto, `auditoria/eventos.jsonl`.
@@ -545,7 +565,7 @@ Dentro de uma entrevista, os caminhos começam em `/projetos/{projeto_id}/entrev
 | `/perguntas/{pergunta_id}/alterar` | `alterar.html` | Formulário da nova resposta e do motivo. Com `avaliacao=<token>`, a prévia do impacto, sem nada gravado, e o botão **Confirmar alteração**. |
 | `/respostas` | `respostas.html` | Perguntas e respostas reconstruídas só pelo log de auditoria: quem respondeu, quando, de onde veio a resposta e a resposta anterior de uma alteração. |
 | `/custo` | `custo.html` | Custo de LLM da entrevista por tarefa e por modelo, com os tokens. |
-| `/conversa` | `conversa.html` | A conversa com o entrevistador: o enquadramento, as falas, **O que já foi levantado**, o diagrama da conversa e, para o `admin`, **Descartar a conversa**. |
+| `/conversa` | `conversa.html` | A conversa com o entrevistador: o enquadramento, as falas, **O que já foi levantado**, **Temas do negócio**, o diagrama da conversa e, para o `admin`, **Descartar a conversa**. O cartão **Temas do negócio** mostra "N de M respondidos" e um selo por tema: **falta**, **respondido** ou **não sabe**. Ele só aparece quando as skills da entrevista têm checklist. |
 | `/confirmar` | `confirmar.html` | O desfecho que a área confirma. |
 | `/aceitar` | `aceitar.html` | O desfecho, **O que mudou desde a confirmação**, **Aceitar**, **Devolver à área** e, depois do aceite, **Pronto para desenvolvimento**, com a tag e o estado do envio. |
 | `/publicar` | `publicar.html` | Requisitos aprovados, em rascunho e já publicados, o rastreador e a wiki em uso e o campo do projeto no rastreador. |

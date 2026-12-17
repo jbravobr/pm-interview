@@ -43,7 +43,7 @@ from estudio.pipeline.tarefas import (
     SaidaRequisitos,
     SaidaSugerirRNF,
 )
-from estudio.prompts import carregar, montar_usuario
+from estudio.prompts import SelecaoSkills, carregar, checklist, montar_usuario
 from estudio.store.workspace import Artefatos
 
 log = logging.getLogger(__name__)
@@ -192,7 +192,7 @@ def executar_tarefas(
     transcricoes: Sequence[Transcricao],
     llm: LLM,
     *,
-    dominio: str,
+    dominio: str | SelecaoSkills,
     decisoes_validas: frozenset[str] = frozenset(),
     requisitos_vigentes: Sequence[Requisito] = (),
     rnf_vigentes: Sequence[Requisito] = (),
@@ -250,11 +250,14 @@ def executar_tarefas(
         if saida_d is not None:
             diagramas += getattr(saida_d, nome)
 
+    temas = checklist(dominio)
     ctx_perguntas = {
         **ctx_itens,
         "diagramas": [{"id": d.id, "titulo": d.titulo} for d in diagramas],
         **vigentes,
+        "checklist": [{"id": t.id, "tema": t.texto} for t in temas],
     }
+    ids_temas = {t.id for t in temas}
     saida_p = tarefa(
         "perguntas",
         SaidaPerguntas,
@@ -272,6 +275,7 @@ def executar_tarefas(
                 "respondida_por": None,
                 "respondida_em": None,
                 "evidencia": None,
+                "tema": p.tema if p.tema in ids_temas else None,
             }
         )
         for p in (saida_p.perguntas if saida_p else [])
@@ -524,7 +528,7 @@ def analisar(
     llm: LLM,
     renderizar: Renderizador,
     *,
-    dominio: str,
+    dominio: str | SelecaoSkills,
     proximo_id: Callable[[str], str],
     existentes: Sequence[Requisito] = (),
     decisoes_validas: frozenset[str] = frozenset(),

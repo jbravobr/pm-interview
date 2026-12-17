@@ -1,5 +1,5 @@
 ---
-versao: 1.1.0
+versao: 1.2.0
 ---
 ## Tarefa: perguntas para a área
 
@@ -7,7 +7,7 @@ Gere as perguntas que faltam para fechar o entendimento com a área. Responda co
 `{"perguntas": [...], "ligacoes": [...]}`. As perguntas formam uma árvore de dependências. O sistema
 mostra a cada rodada só as que têm as dependências resolvidas.
 
-- De 3 a 8 perguntas, priorizando conflitos entre requisitos, ambiguidades ("rápido", "na maioria dos
+- De 3 a 10 perguntas, priorizando conflitos entre requisitos, ambiguidades ("rápido", "na maioria dos
   casos", "o pessoal de risco vê"), métricas que faltam para requisitos não funcionais, regras sem dono
   e exceções não tratadas.
 - `id` provisório `PRG-0001`, `PRG-0002`... `entrevista_id`: o do contexto. `status`: `aberta`.
@@ -24,6 +24,11 @@ mostra a cada rodada só as que têm as dependências resolvidas.
   a área pode escolher. Pergunte o fato antes da decisão que depende dele.
 - `depende_de`: ids provisórios de perguntas desta resposta que precisam de resposta antes desta. Pelo
   menos uma pergunta deve depender de outra quando a dependência existe de verdade. Sem ciclos.
+- **Checklist.** O contexto traz o `checklist`: os temas de negócio que a entrevista precisa cobrir. Para cada tema
+  que a transcrição não responde e cuja resposta muda um requisito ou um fluxo, gere uma pergunta com as palavras
+  do dia a dia da área e ponha o `id` do tema em `tema`. Quando a mesma resposta fecha dois temas, faça uma
+  pergunta só. A área é de negócio: sobre sistemas, pergunte só o nome e quem cuida dele, nunca detalhe técnico.
+  A pergunta que não nasce de um tema fica sem `tema`.
 - `afeta`: ids provisórios de requisitos (`contexto.requisitos`) e de diagramas que mudam conforme a
   resposta.
 - **Requisitos vigentes.** Num ciclo novo de uma entrevista já aceita, o contexto traz `requisitos_vigentes`: os

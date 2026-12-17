@@ -72,12 +72,14 @@ from estudio.pipeline.conversa import (
     Conversa,
     TurnoForaDeOrdem,
     aplicar,
+    cobertura_somada,
     conversa_de,
     enquadrar,
     entrevistar,
     exigir_ilustravel,
     exigir_versao,
     ilustrar,
+    situacao_dos_temas,
     transcricao_da_conversa,
 )
 from estudio.pipeline.desfecho import (
@@ -129,7 +131,16 @@ from estudio.pipeline.questionamento import (
 )
 from estudio.pipeline.redact import Redacao, Redator, RedatorRegexBR, redigir_segmentos
 from estudio.progresso import notificar
-from estudio.prompts import ACEITE, TAREFAS, DominioInvalido, SelecaoSkills, carregar, skills_disponiveis
+from estudio.prompts import (
+    ACEITE,
+    TAREFAS,
+    DominioInvalido,
+    ItemChecklist,
+    SelecaoSkills,
+    carregar,
+    checklist,
+    skills_disponiveis,
+)
 from estudio.store.auditoria import (
     ACAO_ALTERAR,
     ACAO_IMPACTO,
@@ -753,6 +764,10 @@ class Estudio:
         if entrevista is None or entrevista.skills is None:
             return SkillsEntrevista(perfil=self.dominio)
         return entrevista.skills
+
+    def temas_da_conversa(self, projeto_id: str, entrevista_id: str, c: Conversa) -> list[tuple[ItemChecklist, str]]:
+        """F4: cada tema do checklist das skills da entrevista, com a situação dele na conversa."""
+        return situacao_dos_temas(c, checklist(self._dominio(self.workspace(projeto_id), entrevista_id)))
 
     def _dominio(self, ws: Workspace, entrevista_id: str) -> SelecaoSkills:
         try:
@@ -1423,6 +1438,7 @@ class Estudio:
                 ts=self.relogio(),
                 texto=self.redator.redigir(s.pergunta).texto,  # vai à transcrição: o LLM pode ecoar PII
                 levantado=s.levantado,
+                cobertura=cobertura_somada(c, s),
                 propoe_encerrar=s.basta,
                 ilustrar=s.ilustrar,
             )

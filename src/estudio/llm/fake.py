@@ -550,11 +550,16 @@ def _entrevistar(ctx: dict, linhas: list[Linha]) -> dict:
     levantado = list(ctx.get("levantado", []))
     if ultima:
         levantado.append(_FRASE.split(ultima.strip())[0][:160])
+    pendentes = [t["id"] for t in ctx.get("checklist", []) if t["situacao"] == "pendente"]
+    por_resposta = -(-len(ctx.get("checklist", [])) // len(_ROTEIRO))
+    cobertos = pendentes if basta else pendentes[:por_resposta] if ultima else []
+    situacao = "nao_sabe" if basta else "coberto"
     return {
         "pergunta": _PROPOR_ENCERRAR if basta else _ROTEIRO[len(respostas)],
         "levantado": levantado,
         "basta": basta,
         "ilustrar": len(respostas) == 1,
+        "cobertura": [{"item": i, "situacao": situacao} for i in cobertos],
     }
 
 
