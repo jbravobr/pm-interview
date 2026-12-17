@@ -73,13 +73,18 @@ class _Regra:
 
 
 _NUM = r"(?:n[ºo°.]?\s*)?:?\s*"
+# Separador entre blocos de dígitos: ponto, barra ou hífen, ou qualquer quantidade de espaço. Com um espaço só,
+# "836  159  274  19" escapava, e a transcrição do chat, que junta os espaços, gravava o CPF legível.
+_PT, _BR, _HF = r"(?:\.|\s+)?", r"(?:/|\s+)?", r"(?:-|\s+)?"
 REGRAS: tuple[_Regra, ...] = (
     _Regra("EMAIL", re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")),
     _Regra(
-        "CNPJ", re.compile(r"(?<!\d)\d{2}[.\s]?\d{3}[.\s]?\d{3}[/\s]?\d{4}[-\s]?\d{2}(?!\d)"), cnpj_valido
+        "CNPJ",
+        re.compile(rf"(?<!\d)\d{{2}}{_PT}\d{{3}}{_PT}\d{{3}}{_BR}\d{{4}}{_HF}\d{{2}}(?!\d)"),
+        cnpj_valido,
     ),
-    _Regra("CPF", re.compile(r"(?<!\d)\d{3}[.\s]?\d{3}[.\s]?\d{3}[-\s]?\d{2}(?!\d)"), cpf_valido),
-    _Regra("CARTAO", re.compile(r"(?<![\d-])(?:\d[ -]?){12,18}\d(?![\d-])"), luhn_valido),
+    _Regra("CPF", re.compile(rf"(?<!\d)\d{{3}}{_PT}\d{{3}}{_PT}\d{{3}}{_HF}\d{{2}}(?!\d)"), cpf_valido),
+    _Regra("CARTAO", re.compile(r"(?<![\d-])(?:\d(?:-|\s+)?){12,18}\d(?![\d-])"), luhn_valido),
     _Regra(
         "TELEFONE",
         re.compile(
