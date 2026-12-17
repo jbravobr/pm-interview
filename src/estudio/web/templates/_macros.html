@@ -148,3 +148,25 @@
 </section>
 {% endif %}
 {% endmacro %}
+
+{# Escolha das skills da entrevista: um perfil (radio) e as de conhecimento (checkbox), todas no campo `skills`. #}
+{% macro escolha_skills(skills, marcadas, prefixo) %}
+{% set perfis = skills|selectattr("tipo", "equalto", "perfil")|list %}
+{% set conhecimento = skills|selectattr("tipo", "equalto", "conhecimento")|list %}
+<fieldset class="largo skills" aria-describedby="{{ prefixo }}-skills-ajuda">
+  <legend>Skills do entrevistador</legend>
+  <p class="ajuda" id="{{ prefixo }}-skills-ajuda">O perfil diz como o entrevistador pergunta e escreve. O conhecimento dá a ele o vocabulário do seu negócio.</p>
+  <div role="radiogroup" aria-label="Perfil">
+    {% for s in perfis %}
+    <label class="opcao"><input type="radio" name="skills" value="{{ s.id }}" id="{{ prefixo }}-skill-{{ s.id }}"{% if s.id in marcadas %} checked{% endif %}> <strong>{{ s.nome }}</strong> <span class="nota">{{ s.descricao }}</span></label>
+    {% endfor %}
+  </div>
+  {% if conhecimento %}
+  <div role="group" aria-label="Conhecimento">
+    {% for s in conhecimento %}
+    <label class="opcao"><input type="checkbox" name="skills" value="{{ s.id }}" id="{{ prefixo }}-skill-{{ s.id }}"{% if s.id in marcadas %} checked{% endif %}> <strong>{{ s.nome }}</strong> <span class="nota">{{ s.descricao }}</span></label>
+    {% endfor %}
+  </div>
+  {% endif %}
+</fieldset>
+{% endmacro %}

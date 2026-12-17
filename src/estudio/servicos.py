@@ -747,14 +747,19 @@ class Estudio:
             usuario.login, acao, projeto=ws.slug, entrevista_id=entrevista_id, alvo=alvo, detalhes=detalhes
         )
 
+    def skills_da_entrevista(self, entrevista: Entrevista | None) -> SkillsEntrevista:
+        """As skills com que a entrevista é conduzida. Sem entrevista, ou de antes da F3, vale o perfil da
+        instalação."""
+        if entrevista is None or entrevista.skills is None:
+            return SkillsEntrevista(perfil=self.dominio)
+        return entrevista.skills
+
     def _dominio(self, ws: Workspace, entrevista_id: str) -> SelecaoSkills:
-        """As skills com que a entrevista é conduzida. Entrevista de antes da F3 usa o perfil da instalação."""
         try:
-            skills = ws.ler_entrevista(entrevista_id).skills
+            entrevista = ws.ler_entrevista(entrevista_id)
         except NaoEncontrado:
-            skills = None
-        if skills is None:
-            return SelecaoSkills(self.dominio)
+            entrevista = None
+        skills = self.skills_da_entrevista(entrevista)
         return SelecaoSkills(skills.perfil, tuple(skills.conhecimento))
 
     def _escolher_skills(self, ids: Sequence[str]) -> SkillsEntrevista:
@@ -785,7 +790,7 @@ class Estudio:
                 raise TransicaoInvalida(
                     f"{entrevista_id}: as skills travam depois da análise ({entrevista.status.value})"
                 )
-            antes = entrevista.skills or SkillsEntrevista(perfil=self.dominio)
+            antes = self.skills_da_entrevista(entrevista)
             nova = entrevista.model_copy(update={"skills": escolha})
             with ws.transacao(usuario, f"entrevista({entrevista_id}): skills {_rotulo_skills(escolha)}") as w:
                 w.salvar_entrevista(nova)

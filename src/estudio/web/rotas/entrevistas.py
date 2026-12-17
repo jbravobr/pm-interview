@@ -24,8 +24,10 @@ from estudio.pipeline.analisar import Analise
 from estudio.pipeline.desfecho import diferencas, sha256
 from estudio.pipeline.ingest import EXTENSOES
 from estudio.pipeline.questionamento import PENDENTES, RESPONDIDAS, progresso
-from estudio.prompts import ACEITE
+from estudio.prompts import ACEITE, skills_disponiveis
 from estudio.servicos import (
+    ANTES_DA_ANALISE,
+    CRIAR,
     EVENTO_ALTERAR,
     RESPONDER,
     AcessoNegado,
@@ -68,7 +70,7 @@ from estudio.web.base import (
     pagina,
     url_tarefa,
 )
-from estudio.web.formularios import Devolver, Publicar
+from estudio.web.formularios import Devolver, Publicar, skills
 
 router = APIRouter(prefix="/projetos/{projeto_id}/entrevistas/{entrevista_id}")
 _PERGUNTA = re.compile(PERGUNTA)
@@ -244,8 +246,26 @@ def entrevista(
             "rotulos_etapas": ROTULOS_ETAPAS,
             "tarefa_ativa": request.app.state.tarefas.ativa(projeto_id),
             "media_analise": estudio.media_por_analise(),
+            "skills": skills_disponiveis(),
+            "skills_marcadas": estudio.skills_da_entrevista(ent).ids,
+            "skills_travadas": ent.status not in ANTES_DA_ANALISE,
+            "pode_trocar_skills": ent.status in ANTES_DA_ANALISE and permitido(usuario, CRIAR),
         },
     )
+
+
+@router.post("/skills")
+def trocar_skills(
+    request: Request,
+    projeto_id: ProjetoId,
+    entrevista_id: EntrevistaId,
+    usuario: UsuarioDep,
+    estudio: EstudioDep,
+) -> Response:
+    exigir_projeto_livre(request, projeto_id)
+    estudio.definir_skills(usuario, projeto_id, entrevista_id, skills(request.state.form))
+    avisar(request, "Skills da entrevista atualizadas.")
+    return ir(_base(projeto_id, entrevista_id) + "#skills")
 
 
 @router.post("/transcricoes")

@@ -8,6 +8,7 @@ from fastapi.responses import Response
 
 from estudio.connectors.fake import SEMENTES
 from estudio.domain.models import Papel, Segmento
+from estudio.prompts import skills_disponiveis
 from estudio.servicos import CRIAR, Estudio, permitido, slug
 from estudio.store.auditoria import ACAO_LLM, ErroAuditoria
 from estudio.store.custos import resumir
@@ -25,7 +26,7 @@ from estudio.web.base import (
     ir,
     pagina,
 )
-from estudio.web.formularios import NovaEntrevista, NovoProjeto, entrevistados
+from estudio.web.formularios import NovaEntrevista, NovoProjeto, entrevistados, skills
 from estudio.web.rotas.diagramas import TIPOS
 
 router = APIRouter()
@@ -132,6 +133,8 @@ def projeto(request: Request, projeto_id: ProjetoId, usuario: UsuarioDep, estudi
             "commits": ws.historico()[:8],
             "pode_criar": permitido(usuario, CRIAR),
             "segmentos": list(Segmento),
+            "skills": skills_disponiveis(),
+            "skills_padrao": estudio.skills_da_entrevista(None).ids,
         },
     )
 
@@ -151,6 +154,7 @@ def criar_entrevista(
         produto=f.produto,
         segmento=f.segmento,
         data=f.data,
+        skills=skills(request.state.form),
     )
     avisar(request, f"Entrevista {entrevista.id} criada. Carregue as transcrições.")
     return ir(f"/projetos/{projeto_id}/entrevistas/{entrevista.id}")

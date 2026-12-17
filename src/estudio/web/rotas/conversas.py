@@ -27,7 +27,7 @@ from estudio.web.base import (
     pagina,
     url_tarefa,
 )
-from estudio.web.formularios import Descarte, Enquadrar, Fala, NovaConversa, Versao
+from estudio.web.formularios import Descarte, Enquadrar, Fala, NovaConversa, Versao, skills
 from estudio.web.rotas.entrevistas import ETAPAS, resultado_da_analise
 
 router = APIRouter(prefix="/projetos/{projeto_id}")
@@ -142,7 +142,7 @@ def _analisar(
 def nova(request: Request, projeto_id: ProjetoId, usuario: UsuarioDep, estudio: EstudioDep) -> Response:
     exigir_projeto_livre(request, projeto_id)
     f: NovaConversa = campos(request, NovaConversa)
-    entrevista = estudio.iniciar_conversa(usuario, projeto_id, f.intencao)
+    entrevista = estudio.iniciar_conversa(usuario, projeto_id, f.intencao, skills=skills(request.state.form))
     _responder(request, usuario, estudio, projeto_id, entrevista.id)
     return ir(_conversa(projeto_id, entrevista.id) + "#fala")
 
@@ -157,7 +157,9 @@ def ciclo(
 ) -> Response:
     exigir_projeto_livre(request, projeto_id)
     f: NovaConversa = campos(request, NovaConversa)
-    entrevista = estudio.iniciar_conversa(usuario, projeto_id, f.intencao, ciclo_de=entrevista_id)
+    entrevista = estudio.iniciar_conversa(
+        usuario, projeto_id, f.intencao, ciclo_de=entrevista_id, skills=skills(request.state.form)
+    )
     _responder(request, usuario, estudio, projeto_id, entrevista.id)
     return ir(_conversa(projeto_id, entrevista.id) + "#fala")
 

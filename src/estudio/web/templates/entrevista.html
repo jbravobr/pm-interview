@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import ic, csrf_input, selo, id_artefato, estado_vazio, kpi, etapas_entrevista, barra_empilhada, aviso_custo %}
+{% from "_macros.html" import ic, csrf_input, selo, id_artefato, estado_vazio, kpi, etapas_entrevista, barra_empilhada, aviso_custo, escolha_skills %}
 {% from "_abas.html" import abas_entrevista %}
 {% import "_entrevista.html" as ent %}
 {% block titulo %}{{ e.id }} · {{ e.titulo }}{% endblock %}
@@ -134,6 +134,19 @@
 </details>
 {% endif %}
 
+{% if pode_trocar_skills %}
+<details class="cartao form-entrevista" id="skills">
+  <summary>{{ ic("sparkles") }}Skills do entrevistador</summary>
+  <form method="post" action="{{ base }}/skills">
+    {{ csrf_input(csrf) }}
+    {{ escolha_skills(skills, skills_marcadas, "sk") }}
+    <div class="form-rodape"><button class="botao" type="submit"{% if tarefa_ativa %} disabled aria-describedby="aviso-tarefa"{% endif %}>{{ ic("check") }}Salvar as skills</button></div>
+  </form>
+</details>
+{% else %}
+<p class="nota" id="skills">{% if skills_travadas %}{{ ic("lock") }}{% endif %}Skills do entrevistador: {% for s in skills if s.id in skills_marcadas %}{{ s.nome }} {{ s.versao }}{% if not loop.last %}, {% endif %}{% endfor %}.{% if skills_travadas %} As skills ficam travadas depois da análise, porque os artefatos saíram delas.{% endif %}</p>
+{% endif %}
+
 {% if pode_ciclo %}
 <details class="cartao form-entrevista" id="novo-ciclo">
   <summary>{{ ic("refresh-cw") }}Abrir novo ciclo</summary>
@@ -144,6 +157,7 @@
       <textarea id="ciclo-intencao" name="intencao" rows="3" required minlength="10" maxlength="2000" aria-describedby="ciclo-ajuda"></textarea>
       <p class="ajuda" id="ciclo-ajuda">Dados pessoais, como CPF, e-mail e telefone, saem antes de gravar e antes do modelo.</p>
     </div>
+    {{ escolha_skills(skills, skills_marcadas, "ciclo") }}
     <div class="form-rodape"><button class="botao" type="submit"{% if tarefa_ativa %} disabled aria-describedby="aviso-tarefa"{% endif %}>{{ ic("send") }}Começar o ciclo</button></div>
   </form>
 </details>

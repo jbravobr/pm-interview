@@ -92,6 +92,10 @@ class SkillsEntrevista(Modelo):
     perfil: str = Field(min_length=1)
     conhecimento: list[str] = []
 
+    @property
+    def ids(self) -> list[str]:
+        return [self.perfil, *self.conhecimento]
+
 
 class Entrevista(Modelo):
     id: Id  # ENT-0001

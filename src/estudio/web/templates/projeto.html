@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import ic, continuar, csrf_input, selo, selo_status, id_artefato, estado_vazio, kpi, barra_empilhada, barras_h %}
+{% from "_macros.html" import ic, continuar, csrf_input, selo, selo_status, id_artefato, estado_vazio, kpi, barra_empilhada, barras_h, escolha_skills %}
 {% from "_projeto.html" import copiar_link, ciclo_mini, selo_origem, linha_entrevistado, icone_diagrama, data_br %}
 {% block titulo %}{{ projeto.nome }}{% endblock %}
 {% block conteudo %}
@@ -94,6 +94,7 @@
         <textarea id="nc-intencao" name="intencao" rows="3" required minlength="10" maxlength="2000" aria-describedby="nc-ajuda"></textarea>
         <p class="ajuda" id="nc-ajuda">Dados pessoais, como CPF, e-mail e telefone, saem antes de gravar e antes do modelo.</p>
       </div>
+      {{ escolha_skills(skills, skills_padrao, "nc") }}
       <div class="form-rodape"><button class="botao" type="submit">{{ ic("send") }}Começar a conversa</button></div>
     </form>
   </details>
@@ -127,6 +128,7 @@
         <button class="botao secundario pequeno" type="button" data-adicionar-entrevistado hidden>{{ ic("plus") }}Adicionar entrevistado</button>
         <p class="sr" aria-live="polite" data-entrevistados-aviso></p>
       </fieldset>
+      {{ escolha_skills(skills, skills_padrao, "ne") }}
       <div class="form-rodape"><button class="botao" type="submit">{{ ic("plus") }}Criar entrevista</button></div>
     </form>
   </details>
