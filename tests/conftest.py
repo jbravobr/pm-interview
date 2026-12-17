@@ -13,6 +13,7 @@ def skills(tmp_path, monkeypatch):
     raiz = tmp_path / "skills"
     raiz.mkdir()
     shutil.copytree(prompts._SKILLS / "bancario", raiz / "bancario")
+    shutil.copytree(prompts._SKILLS / "grilling", raiz / "grilling")
     seguros = (
         (raiz / "bancario" / "SKILL.md")
         .read_text(encoding="utf-8")

@@ -116,6 +116,7 @@ def test_skills_mudam_antes_da_analise_e_travam_depois(estudio, ana, pid):
         (["inexistente"], "sem skill"),
         (["bancario", "seguros"], "um perfil"),
         (["cartoes", "cartoes"], "repetida"),
+        (["grilling"], "método de condução"),
     ],
 )
 def test_escolha_invalida_de_skills_e_recusada(estudio, ana, pid, escolha, motivo):

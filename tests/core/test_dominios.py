@@ -58,7 +58,7 @@ def test_perfil_em_outro_diretorio_compoe_todas_as_tarefas(tmp_path):
     for tarefa in TAREFAS:
         p = compor(tarefa, perfil)
         assert "{{" not in p.texto
-        assert p.versao.endswith("+dominio:teste@0.1.0")
+        assert p.versao.removesuffix("+metodo:grilling@1.0.0").endswith("+dominio:teste@0.1.0")
     assert compor("requisitos", perfil).texto.startswith("Trecho de persona. Você lê transcrições")
 
 
@@ -112,7 +112,7 @@ PROMPTS_ANTES_DA_SKILL = {
     "sequencias": ("sequencias@1.0.1+comum@1.1.0+dominio:bancario@1.2.0", "5db9568f3bd8f940"),
     "workflows": ("workflows@1.0.1+comum@1.1.0+dominio:bancario@1.2.0", "e31e47ac307e7999"),
     "jornadas": ("jornadas@1.0.1+comum@1.1.0+dominio:bancario@1.2.0", "612af8bdd836bc6c"),
-    "perguntas": ("perguntas@1.3.0+comum@1.1.0+dominio:bancario@1.2.0", "59d8d82fb7180aa6"),
+    "perguntas": ("perguntas@1.3.0+comum@1.1.0+dominio:bancario@1.2.0+metodo:grilling@1.0.0", "f16e1a3b43e94540"),
     "sugerir_rnf": ("sugerir_rnf@1.0.2+comum@1.1.0+dominio:bancario@1.2.0", "24dd67096cafdf09"),
     "materializar_rnf": ("materializar_rnf@1.0.1+comum@1.1.0+dominio:bancario@1.2.0", "6c89df1fc41fd43b"),
     "glossario": ("glossario@1.0.1+comum@1.1.0+dominio:bancario@1.2.0", "a7ac9b19c7f1dbfa"),
@@ -123,7 +123,7 @@ PROMPTS_ANTES_DA_SKILL = {
     "resolver_fato": ("resolver_fato@1.0.1+comum@1.1.0+dominio:bancario@1.2.0", "04c60362702a6a6b"),
     "avaliar_impacto": ("avaliar_impacto@1.0.0+comum@1.1.0+dominio:bancario@1.2.0", "70b735ac77484136"),
     "enquadrar": ("enquadrar@1.1.0+comum@1.1.0+dominio:bancario@1.2.0", "4599d0f579a9f9a0"),
-    "entrevistar": ("entrevistar@1.2.0+comum@1.1.0+dominio:bancario@1.2.0", "4d6544ac53c63058"),
+    "entrevistar": ("entrevistar@1.2.0+comum@1.1.0+dominio:bancario@1.2.0+metodo:grilling@1.0.0", "1346ffecb6eacc0f"),
     "ilustrar": ("ilustrar@1.0.0+comum@1.1.0+dominio:bancario@1.2.0", "a6d65d8d4b1c9ea2"),
     "verdades": ("verdades@1.0.0+comum@1.1.0+dominio:bancario@1.2.0", "29d67c85f5100b34"),
     "aceite_processos": (
