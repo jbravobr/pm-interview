@@ -1,5 +1,5 @@
 ---
-versao: 1.2.0
+versao: 1.3.0
 ---
 ## Tarefa: perguntas para a área
 
@@ -29,6 +29,11 @@ mostra a cada rodada só as que têm as dependências resolvidas.
   do dia a dia da área e ponha o `id` do tema em `tema`. Quando a mesma resposta fecha dois temas, faça uma
   pergunta só. A área é de negócio: sobre sistemas, pergunte só o nome e quem cuida dele, nunca detalhe técnico.
   A pergunta que não nasce de um tema fica sem `tema`.
+- **Verdades do projeto.** O contexto pode trazer `verdades`: as regras e os mandatos que todo o projeto respeita.
+  Quando uma fala contradiz uma verdade, gere uma pergunta de `decisao` e ponha o `id` da verdade em `verdade`. O
+  `corpo` cita a verdade e o segmento da fala. A pergunta deixa a área escolher entre corrigir o que foi dito e
+  pedir a mudança da verdade, que só a entrevista de fundação do projeto faz. A `recomendacao` segue a verdade.
+  A pergunta que não nasce de uma contradição fica sem `verdade`.
 - `afeta`: ids provisórios de requisitos (`contexto.requisitos`) e de diagramas que mudam conforme a
   resposta.
 - **Requisitos vigentes.** Num ciclo novo de uma entrevista já aceita, o contexto traz `requisitos_vigentes`: os

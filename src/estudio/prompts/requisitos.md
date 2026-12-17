@@ -1,5 +1,5 @@
 ---
-versao: 1.2.2
+versao: 1.3.0
 ---
 ## Tarefa: requisitos
 
@@ -43,6 +43,10 @@ Responda com `{"requisitos": [...]}`.
   exigência regulatória); `should` quando é importante mas negociável; `could` para desejos; `wont`
   quando a área exclui do escopo.
 - `status`: sempre `rascunho`. `decisoes`: sempre vazio.
+- **Verdades do projeto.** O contexto pode trazer `verdades`: as regras e os mandatos que todo o projeto respeita.
+  Em `verdades`, liste o `id` de cada verdade em que o requisito se apoia ou que o requisito precisa respeitar.
+  Não cite a verdade que a fala contradiz: a tarefa de perguntas leva a contradição à área. Sem `verdades` no
+  contexto, ou quando nenhuma se aplica, `verdades` fica vazio.
 - `fontes`: pelo menos uma, conforme a regra 2. Quando o requisito junta falas de mais de um segmento,
   inclua uma fonte por segmento.
 - `conflitos`: ids provisórios de outros requisitos desta resposta que contradizem este (valores

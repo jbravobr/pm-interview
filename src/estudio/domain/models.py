@@ -251,6 +251,7 @@ class Requisito(Modelo):
     status: StatusRequisito = StatusRequisito.RASCUNHO
     fontes: list[Fonte] = []
     decisoes: list[Id] = []  # DEC-0001
+    verdades: list[Id] = []  # F5: VRD-0001, as verdades do projeto em que o requisito se apoia
     conflitos: list[Id] = []
     publicacoes: dict[str, str] = {}  # destino (rastreador, wiki) -> URL externa
 
@@ -539,6 +540,7 @@ class Pergunta(Modelo):
     depende_de: list[Id] = []
     afeta: list[Id] = []  # requisitos/diagramas impactados
     tema: str | None = None  # F4: id do tema do checklist que motivou a pergunta
+    verdade: Id | None = None  # F5: a verdade do projeto que a fala contradiz
     status: StatusPergunta = StatusPergunta.ABERTA
     rodada: int | None = None
     resposta: str | None = None
@@ -577,6 +579,18 @@ class Decisao(Modelo):
     substitui: Id | None = None  # DEC anterior da mesma pergunta
     revoga: list[Id] = []  # requisitos que a decisão tirou do escopo (levou a rejeitado)
     vigente: bool = True  # False quando outra DEC a substituiu (o arquivo nunca é apagado)
+
+
+class Verdade(Modelo):
+    """Uma verdade ou um mandato do projeto (F5): o que toda entrevista do projeto respeita. Nasce do aceite da
+    entrevista de fundação; trocada, ganha outro id e a anterior deixa de valer (o arquivo nunca é apagado)."""
+
+    id: Id  # VRD-0001
+    texto: str = Field(min_length=5)
+    fontes: list[Fonte] = []
+    entrevista_id: Id  # a entrevista de fundação que a propôs
+    substitui: Id | None = None
+    vigente: bool = True
 
 
 class TermoGlossario(Modelo):

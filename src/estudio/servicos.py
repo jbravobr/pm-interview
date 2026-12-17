@@ -1651,6 +1651,7 @@ class Estudio:
             dominio=self._dominio(ws, entrevista_id),
             decisoes_validas=frozenset(d.id for d in ws.listar_decisoes() if d.pergunta_id in perguntas),
             requisitos_vigentes=vigentes,
+            verdades=ws.verdades_vigentes(),
             rnf_vigentes=[
                 r
                 for r in self._vigentes(ws, entrevista, NAO_REJEITADOS)

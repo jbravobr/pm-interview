@@ -45,6 +45,7 @@ from estudio.domain.models import (
     TermoGlossario,
     Transcricao,
     Usuario,
+    Verdade,
     Workflow,
     numero_da_tag_aceite,
     tag_aceite,
@@ -736,6 +737,13 @@ class Workspace:
                 linhas.append(f"- [{f.transcricao_id} #{f.segmento}]({alvo}){tempo}: “{f.trecho}”")
         if r.decisoes:
             linhas += ["", "## Decisões", "", *(f"- [{d}](../decisoes/{d}.md)" for d in r.decisoes)]
+        if r.verdades:
+            linhas += [
+                "",
+                "## Verdades do projeto",
+                "",
+                *(f"- [{v}](../verdades/{v}.md)" for v in r.verdades),
+            ]
         if r.conflitos:
             linhas += ["", "## Possíveis conflitos", "", *(f"- [{c}]({c}.md)" for c in r.conflitos)]
         if r.publicacoes:
@@ -846,6 +854,35 @@ class Workspace:
         if d.revoga:
             corpo += ["", "## Requisitos revogados", "", *(f"- {r}" for r in d.revoga)]
         self._salvar_md(f"decisoes/{d.id}.md", d.model_dump(mode="json"), "\n".join(corpo))
+
+    def salvar_verdade(self, v: Verdade) -> None:
+        corpo = [
+            f"# {v.id}",
+            "",
+            f"- **Status:** {'vigente' if v.vigente else 'substituída: não vale mais'}",
+            f"- **Entrevista de fundação:** {v.entrevista_id}",
+            *([f"- **Substitui:** [{v.substitui}]({v.substitui}.md)"] if v.substitui else []),
+            "",
+            v.texto,
+        ]
+        if v.fontes:
+            corpo += [
+                "",
+                "## Fontes",
+                "",
+                *(f"- {f.transcricao_id} #{f.segmento}: “{f.trecho}”" for f in v.fontes),
+            ]
+        self._salvar_md(f"verdades/{v.id}.md", v.model_dump(mode="json"), "\n".join(corpo))
+
+    def ler_verdade(self, verdade_id: str) -> Verdade:
+        frente, _ = self._ler_md(f"verdades/{self._id(verdade_id)}.md")
+        return Verdade.model_validate(frente)
+
+    def listar_verdades(self) -> list[Verdade]:
+        return [self.ler_verdade(p.stem) for p in self._listar("verdades/*.md")]
+
+    def verdades_vigentes(self) -> list[Verdade]:
+        return [v for v in self.listar_verdades() if v.vigente]
 
     def ler_decisao(self, decisao_id: str) -> Decisao:
         frente, _ = self._ler_md(f"decisoes/{self._id(decisao_id)}.md")
@@ -980,6 +1017,10 @@ class Workspace:
                 (
                     "- `perguntas/<id>.yaml` e `decisoes/<id>.md` (ADR): o questionamento com a área. Toda decisão aponta "
                     "para a pergunta de origem; todo requisito alterado por decisão lista o id dela em `decisoes`."
+                ),
+                (
+                    "- `verdades/<VRD>.md`: as verdades e os mandatos do projeto, que todo requisito respeita. Só vale "
+                    "a de status vigente; todo requisito que se apoia numa verdade lista o id dela em `verdades`."
                 ),
                 "- `questionarios/`: rodadas exportadas para resposta assíncrona.",
                 "- `GLOSSARY.md`: use o termo preferido e evite os sinônimos listados.",

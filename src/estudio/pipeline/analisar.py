@@ -30,6 +30,7 @@ from estudio.domain.models import (
     TermoGlossario,
     TipoRequisito,
     Transcricao,
+    Verdade,
     Workflow,
 )
 from estudio.llm import LLM, LLMInfo, SaidaInvalida, gerar_validado
@@ -197,6 +198,7 @@ def executar_tarefas(
     requisitos_vigentes: Sequence[Requisito] = (),
     rnf_vigentes: Sequence[Requisito] = (),
     recusadas: Sequence[RNFSugerido] = (),
+    verdades: Sequence[Verdade] = (),
 ) -> Bruto:
     versoes: dict[str, str] = {}
     falhas: list[Falha] = []
@@ -231,14 +233,16 @@ def executar_tarefas(
     ctx = contexto_entrevista(entrevista, transcricoes)
     vigentes = {"requisitos_vigentes": contexto_vigentes(requisitos_vigentes)}
     ids_vigentes = {r.id for r in requisitos_vigentes}
+    ctx_verdades = {"verdades": [{"id": v.id, "texto": v.texto} for v in verdades]} if verdades else {}
+    ids_verdades = frozenset(v.id for v in verdades)
     saida = renumerar_provisorios(
-        tarefa("requisitos", SaidaRequisitos, {**ctx, **vigentes}, obrigatoria=True),
+        tarefa("requisitos", SaidaRequisitos, {**ctx, **vigentes, **ctx_verdades}, obrigatoria=True),
         ids_vigentes | {r.id for r in rnf_vigentes},
     )
     candidatos = [
         r.model_copy(update={"status": StatusRequisito.RASCUNHO, "publicacoes": {}}) for r in saida.requisitos
     ]
-    verificacao = verificar_requisitos(candidatos, transcricoes, decisoes_validas)
+    verificacao = verificar_requisitos(candidatos, transcricoes, decisoes_validas, ids_verdades)
     ctx_itens = {
         **ctx,
         "requisitos": [{"id": r.id, "tipo": r.tipo.value, "titulo": r.titulo} for r in verificacao.aceitos],
@@ -256,6 +260,7 @@ def executar_tarefas(
         "diagramas": [{"id": d.id, "titulo": d.titulo} for d in diagramas],
         **vigentes,
         "checklist": [{"id": t.id, "tema": t.texto} for t in temas],
+        **ctx_verdades,
     }
     ids_temas = {t.id for t in temas}
     saida_p = tarefa(
@@ -276,6 +281,7 @@ def executar_tarefas(
                 "respondida_em": None,
                 "evidencia": None,
                 "tema": p.tema if p.tema in ids_temas else None,
+                "verdade": p.verdade if p.verdade in ids_verdades else None,
             }
         )
         for p in (saida_p.perguntas if saida_p else [])

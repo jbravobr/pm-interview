@@ -107,12 +107,12 @@ def _skill(raiz, nome, resto):
 
 # F3: o hash de cada prompt composto com o perfil bancário antes da migração para skill.
 PROMPTS_ANTES_DA_SKILL = {
-    "requisitos": ("requisitos@1.2.2+comum@1.1.0+dominio:bancario@1.2.0", "1c193afbeb107e65"),
+    "requisitos": ("requisitos@1.3.0+comum@1.1.0+dominio:bancario@1.2.0", "fedecfd449cb9758"),
     "processos": ("processos@1.0.1+comum@1.1.0+dominio:bancario@1.2.0", "61b9d3639ed18edd"),
     "sequencias": ("sequencias@1.0.1+comum@1.1.0+dominio:bancario@1.2.0", "5db9568f3bd8f940"),
     "workflows": ("workflows@1.0.1+comum@1.1.0+dominio:bancario@1.2.0", "e31e47ac307e7999"),
     "jornadas": ("jornadas@1.0.1+comum@1.1.0+dominio:bancario@1.2.0", "612af8bdd836bc6c"),
-    "perguntas": ("perguntas@1.2.0+comum@1.1.0+dominio:bancario@1.2.0", "61e3fe61a41c7992"),
+    "perguntas": ("perguntas@1.3.0+comum@1.1.0+dominio:bancario@1.2.0", "59d8d82fb7180aa6"),
     "sugerir_rnf": ("sugerir_rnf@1.0.2+comum@1.1.0+dominio:bancario@1.2.0", "24dd67096cafdf09"),
     "materializar_rnf": ("materializar_rnf@1.0.1+comum@1.1.0+dominio:bancario@1.2.0", "6c89df1fc41fd43b"),
     "glossario": ("glossario@1.0.1+comum@1.1.0+dominio:bancario@1.2.0", "a7ac9b19c7f1dbfa"),

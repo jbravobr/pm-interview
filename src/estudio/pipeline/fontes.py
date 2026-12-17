@@ -65,6 +65,7 @@ def verificar_requisitos(
     requisitos: Iterable[Requisito],
     transcricoes: Iterable[Transcricao],
     decisoes_validas: frozenset[str] = frozenset(),
+    verdades_validas: frozenset[str] = frozenset(),
 ) -> Verificacao:
     indice = IndiceTranscricoes(transcricoes)
     resultado = Verificacao()
@@ -92,6 +93,13 @@ def verificar_requisitos(
             )
             continue
         resultado.aceitos.append(
-            Requisito.model_validate({**r.model_dump(), "fontes": fontes, "decisoes": decisoes})
+            Requisito.model_validate(
+                {
+                    **r.model_dump(),
+                    "fontes": fontes,
+                    "decisoes": decisoes,
+                    "verdades": [v for v in r.verdades if v in verdades_validas],
+                }
+            )
         )
     return resultado
