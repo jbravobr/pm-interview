@@ -595,7 +595,7 @@ def percurso(s: Servidor, nav: Browser, a: Album) -> None:
     a.foto(
         ana,
         "conversa-transcricao",
-        "Entrevista por chat analisada: a transcrição de formato chat, só com as falas da área.",
+        "Entrevista por chat analisada: a transcrição de formato chat, com as falas da área e as perguntas do entrevistador como contexto.",
         alvo="#transcricoes",
     )
     ana.goto(conversa)

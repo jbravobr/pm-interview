@@ -8,6 +8,7 @@ O arquivo [`estudio-de-requisitos-tour.mp4`](estudio-de-requisitos-tour.mp4) mos
 - Narração: voz `pt_BR-cadu-medium` do Piper, gerada offline.
 - Dados de partida: os projetos Cartões PF e Investimentos PF, que o painel mostra no começo, foram preparados antes da gravação com o LLM de demonstração. A reunião de capital de giro, de `samples/transcricoes/`, entra dividida em duas partes.
 - Armazenamento: o MP4 fica no Git LFS. Se você vir um ponteiro de texto no lugar do vídeo, rode `git lfs pull`.
+- Versão do produto: a gravação é de 3 de dezembro de 2026. Ela mostra o Estúdio daquele dia, e o Estúdio de hoje tem mais coisas. Veja [O que o vídeo não mostra](#o-que-o-vídeo-não-mostra).
 
 ## Capítulos
 
@@ -50,17 +51,30 @@ O arquivo [`estudio-de-requisitos-tour.mp4`](estudio-de-requisitos-tour.mp4) mos
 | 22:17 | Celular |
 | 22:34 | Encerramento |
 
+## O que o vídeo não mostra
+
+O vídeo vem antes destas mudanças. A narração e a legenda não as citam, e as telas gravadas não as têm:
+
+- O seletor **Skills do entrevistador** e as skills de conhecimento.
+- O cartão **Temas do negócio**, com o checklist de temas.
+- As rodadas de até 3 perguntas com recomendação, e a pergunta aberta que abre a conversa por chat.
+- A entrevista de fundação, as verdades do projeto e o cartão **Verdades do projeto** da visão geral.
+- O cartão **Conecte o modelo de linguagem** do painel, que aparece até alguém escolher o provedor, e o botão **Usar este provedor**.
+- A transcrição do chat com as perguntas do entrevistador como contexto. O vídeo diz que a conversa vira a transcrição "só com as falas" da área. Hoje as falas da área seguem como a única fonte, e as perguntas do entrevistador aparecem como contexto.
+
+O [manual](../manual/MANUAL.md) e o [README](../../README.md) descrevem o Estúdio atual. O vídeo não foi regravado, porque uma regravação com o Claude Code tem custo.
+
 ## Regravar o vídeo
 
 O roteiro, com o texto de cada cena, está em `scripts/video/roteiro.yaml`.
 
-A gravação usa o LLM padrão da máquina, o Claude Code. A desta versão custou US$ 8,30, somado das auditorias da gravação. Para gravar, rode na raiz do repositório:
+A gravação sem `--fake` chama o Claude Code e tem custo. A desta versão custou US$ 8,30, somado das auditorias da gravação. O script só escolhe o provedor com `--fake`. Sem `--fake`, o Estúdio recusa criar projeto, com o erro 409, até alguém escolher o provedor. Por isso, defina `ESTUDIO_LLM_PROVEDOR=claude_code` no ambiente ou no `.env` antes de gravar. Para gravar, rode na raiz do repositório:
 
 ```
 uv run python scripts/video/tour.py
 ```
 
-Para ensaiar sem custo, rode `uv run python scripts/video/tour.py --fake`. O ensaio usa o LLM de demonstração, grava em `data/video/` e não toca em `docs/`.
+Para ensaiar sem custo, rode `uv run python scripts/video/tour.py --fake`. O ensaio usa o LLM de demonstração, que o próprio `--fake` escolhe, grava em `data/video/` e não toca em `docs/`.
 
 O comando roda estes passos, em ordem:
 

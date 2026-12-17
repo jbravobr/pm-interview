@@ -2,7 +2,7 @@
 
 Esta lista reúne o que falta no Estúdio de Requisitos e os riscos que o código aceita hoje. Cada item traz o contexto e a origem. A origem é o arquivo de código onde a lacuna está e, quando existe, a linha do registro de decisões que a anotou. As linhas do registro aparecem pelo carimbo da coluna `ts`. O desenho do sistema está em [Arquitetura do Estúdio de Requisitos](ARCHITECTURE.md).
 
-A revisão da arquitetura acrescentou dois itens achados no código. O texto de cada um diz isso. A revisão de 2026-12-03 trouxe para cá as pendências abertas das fases F4 a F7 da branch `feat/entrevista-por-chat`.
+A revisão da arquitetura acrescentou dois itens achados no código. O texto de cada um diz isso. A revisão de 2026-12-03 trouxe para cá as pendências abertas das fases F4 a F7 da branch `feat/entrevista-por-chat`. A revisão de 2026-12-17 conferiu a lista contra o código da branch `feat/plano-melhoria-f0-f1`. Ela tirou um item que o código resolveu e acrescentou um item achado ao documentar as verdades do projeto. Outros dois itens achados na mesma revisão, o botão de encerrar a conversa de fundação e dois textos de tela sobre a transcrição do chat, foram corrigidos no mesmo dia. O texto de cada um diz isso.
 
 ## Custo do LLM
 
@@ -12,7 +12,7 @@ O Estúdio recusa criar projeto até alguém escolher o provedor, na tela **Conf
 
 Escolhido o `claude_code`, cada chamada roda `claude -p` com a conta logada no Claude Code e tem custo. O Estúdio presume o Claude Code instalado e logado e não confere a conta. Ele não limita o gasto por chamada, por entrevista nem por mês. A falta de teto é decisão do usuário. As telas **Custo** mostram o gasto depois de cada chamada. O [README](../README.md#custo-com-o-llm-real) traz o custo medido numa entrevista de exemplo.
 
-A interface avisa, mas não bloqueia. Um selo no menu lateral mostra o LLM em execução e marca "pago". Os avisos aparecem antes da análise, no encerramento da conversa por chat, no envio das respostas e no aceite. Iniciar o questionamento, o início da conversa por chat, cada fala do chat, o pedido de diagrama da conversa, avaliar o impacto de uma alteração e confirmar a alteração também chamam o LLM e não mostram aviso. Na rodada A9, cada diagrama da conversa custou cerca de US$ 0,13. O `openai_compat` conta sempre como pago, porque a tela não sabe se ele aponta para um Ollama local.
+A interface avisa, mas não bloqueia. Um selo no menu lateral mostra o LLM em execução e marca "pago". Os avisos aparecem antes da análise, no encerramento da conversa por chat, no envio das respostas e no aceite. Iniciar o questionamento, o início da conversa por chat, cada fala do chat, o pedido de diagrama da conversa, avaliar o impacto de uma alteração, confirmar a alteração e **Propor as verdades** também chamam o LLM e não mostram aviso de custo. Só **Propor as verdades** mostra o tempo esperado, "cerca de 1 minuto com o modelo real". Na rodada A9, cada diagrama da conversa custou cerca de US$ 0,13. O `openai_compat` conta sempre como pago, porque a tela não sabe se ele aponta para um Ollama local.
 
 - **Origem:** `src/estudio/llm/fabrica.py` (`provedor_padrao`), `src/estudio/config/store.py` (`llm_escolhido`), `src/estudio/servicos.py` (`criar_projeto`), `src/estudio/web/apresentacao.py` (`PROVEDORES_LLM`) e `decisions.tsv`, linha `auditoria` de `2026-11-30T02:41:51Z`.
 
@@ -85,7 +85,7 @@ Quando uma alteração reabre uma pergunta de fato e a fonte a resolve na confir
 
 ### A entrevista aceita só muda por um ciclo, e a tela só abre ciclo por chat
 
-A máquina `ENTREVISTA` não tem `carregar_transcricao` a partir de `aceita`. Para mudar o que foi aceito, a área abre um novo ciclo, ou altera uma resposta, que volta a entrevista a `em_questionamento`. Na tela, o novo ciclo começa sempre como entrevista por chat. `Estudio.criar_entrevista` aceita `ciclo_de`, mas nenhuma rota passa esse campo.
+A máquina `ENTREVISTA` não tem `carregar_transcricao` a partir de `aceita`. Para mudar o que foi aceito, a área abre um novo ciclo, ou altera uma resposta, que volta a entrevista a `em_questionamento`. Na tela, o novo ciclo começa sempre como entrevista por chat, também na entrevista de fundação. `Estudio.criar_entrevista` aceita `ciclo_de`, mas nenhuma rota passa esse campo a ele. A rota do ciclo passa o campo a `iniciar_conversa` e a `criar_fundacao`.
 
 Uma transcrição só chega a um ciclo por um caminho indireto. Quando o admin descarta a conversa do ciclo, ou quando ela expira, o ciclo volta a `criada` e aceita transcrição carregada. Esse ciclo continua sendo o ciclo seguinte da aceita. Como cada entrevista tem um ciclo seguinte só, a aceita não abre outro ciclo, e nenhuma tela desfaz a ligação.
 
@@ -96,6 +96,12 @@ Uma transcrição só chega a um ciclo por um caminho indireto. Quando o admin d
 A tela **Repositório Git** configura Azure Repos, GitHub, GitLab ou um servidor genérico, e o aceite e a publicação enviam o repositório ao remoto. Os testes do envio usam repositórios locais. O registro de decisões não tem envio a um provedor real. O Estúdio não cria o repositório no provedor: ele precisa existir antes do primeiro envio. No primeiro uso, confira a credencial, o cabeçalho de autenticação de cada provedor e o envio da tag.
 
 - **Origem:** `src/estudio/store/workspace.py` (`push`), `src/estudio/config/repositorio.py` e `tests/core/test_aceite.py`.
+
+### O aceite das verdades não envia o repositório ao remoto
+
+A revisão de 2026-12-17 achou este item no código. `aceitar` e `publicar` enviam o repositório ao remoto quando o envio automático está ligado, e a tela do aceite mostra o estado do envio e o botão **Reenviar ao repositório remoto**. `aceitar_verdades` grava o commit e a tag `aceite/ENT-NNNN` e não chama o envio. A máquina `FUNDACAO` não tem o evento `enviar`, então a entrevista de fundação aceita não tem reenvio nem tela do envio. O commit e a tag seguem ao remoto no próximo envio de outra entrevista do mesmo projeto, porque o envio leva as tags anotadas com `--follow-tags`. Um projeto que aceita a fundação e não aceita mais nenhuma entrevista deixa as verdades fora do remoto.
+
+- **Origem:** `src/estudio/servicos.py` (`aceitar_verdades` e `_enviar`), `src/estudio/domain/states.py` (`FUNDACAO`) e `src/estudio/store/workspace.py` (`push`).
 
 ### A impressão digital do desfecho inclui os requisitos rejeitados
 
@@ -110,12 +116,6 @@ A revisão da arquitetura achou este item. `Workspace.exclusivo` devolve um `thr
 - **Origem:** `src/estudio/store/workspace.py` (`_trava` e `exclusivo`).
 
 ## Entrevista por chat
-
-### A análise da conversa não recebe as perguntas do entrevistador
-
-Na análise, a conversa vira uma transcrição de formato `chat` só com as falas da área. As perguntas do entrevistador não entram, nem como contexto. Uma resposta curta, como "sim, nos dois casos", chega ao modelo sem a pergunta que ela responde.
-
-- **Origem:** `src/estudio/pipeline/conversa.py` e `decisions.tsv`, linha `F6` de `2026-12-02T02:48:41Z`.
 
 ### A tela da conversa relê a auditoria a cada 2 segundos
 
@@ -141,7 +141,7 @@ A tela manda a versão da conversa em cada fala, encerramento e descarte, para q
 
 ### Só o provedor claude_code rodou contra um modelo real
 
-O `claude_code`, com o `claude-opus-5-5`, rodou a análise, o início do questionamento, duas rodadas de resposta e uma avaliação de impacto sobre a amostra `a-capital-giro-pj.txt`. Em 2026-12-03, a rodada A9 da F7 rodou os prompts novos: `enquadrar`, `entrevistar`, `ilustrar`, `sugerir_rnf`, `materializar_rnf` e as quatro tarefas do aceite, em 60 chamadas e US$ 7,47. Cada prompt rodou poucas vezes, numa amostra só.
+O `claude_code`, com o `claude-opus-5-5`, rodou a análise, o início do questionamento, duas rodadas de resposta e uma avaliação de impacto sobre a amostra `a-capital-giro-pj.txt`. Em 2026-12-03, a rodada A9 da F7 rodou os prompts novos: `enquadrar`, `entrevistar`, `ilustrar`, `sugerir_rnf`, `materializar_rnf` e as quatro tarefas do aceite, em 60 chamadas e US$ 7,47. Cada prompt rodou poucas vezes, numa amostra só. A rodada A9 vem antes do checklist de temas, das rodadas com recomendação da `grilling`, das perguntas do entrevistador na transcrição do chat e da entrevista de fundação. Os prompts `entrevistar`, `perguntas` e `requisitos` mudaram depois dela. As tarefas `entrevistar_fundacao` e `verdades` não aparecem em nenhuma rodada com modelo real no registro de decisões. O custo e a qualidade de hoje não têm medida.
 
 Os adaptadores `anthropic` e `openai_compat` só rodaram nos testes, contra `httpx.MockTransport`. Nenhuma chamada real passou pela API da Anthropic, pelo Claude no Microsoft Foundry, pelo Azure OpenAI, pela OpenAI nem pelo Ollama.
 
@@ -223,8 +223,8 @@ O registro mostra a revisão `no-comments` em dois lugares: nos conectores e na 
 
 - **Origem:** `.audit/conectores.tsv`, linha `revisao` de `2026-11-29T19:58:47Z`, `.audit/redesenho.tsv`, linha `no-comments` de `2026-11-30T01:41:12Z`, `.audit/web.tsv`, linha `revisao` de `2026-11-29T21:08:51Z`, e `decisions.tsv`, linhas `auditoria` de `2026-11-30T02:41:51Z`.
 
-### 17 arquivos não seguem o ruff format
+### 19 arquivos não seguem o ruff format
 
-Em 2026-12-03, `uv run ruff format --check .` acusa 17 arquivos. O registro anotou 13, anteriores à camada web. `uv run ruff check .` passa.
+Em 2026-12-17, `uv run ruff format --check .` acusa 19 arquivos: 11 em `src/estudio/` e 8 em `tests/`. Em 2026-12-03, eram 17. O registro anotou 13, anteriores à camada web. `uv run ruff check .` passa.
 
 - **Origem:** `.audit/web.tsv`, linha `entrega` de `2026-11-29T21:21:01Z`.

@@ -1,8 +1,10 @@
-# Criar um perfil de domínio
+# Criar uma skill de perfil ou de conhecimento
 
-Este guia cria um perfil de domínio novo para os prompts do Estúdio e liga o perfil pela variável `ESTUDIO_DOMINIO`. O exemplo usa o id `seguros`. O formato do `SKILL.md` e as regras de validação estão em [Perfil de domínio, na arquitetura](ARCHITECTURE.md#perfil-de-domínio).
+Este guia cria uma skill nova para o entrevistador do Estúdio. Ele cobre dois tipos. O perfil de domínio troca o texto dos prompts e a lista de temas de negócio. A skill de conhecimento acrescenta o vocabulário de um negócio, sem trocar o perfil. O exemplo do perfil usa o id `seguros`, e o da skill de conhecimento usa o id `credito-pj`. O formato do `SKILL.md` e as regras de validação estão em [Skills e perfil de domínio, na arquitetura](ARCHITECTURE.md#skills-e-perfil-de-domínio).
 
-O perfil vale para todos os projetos da instalação. Ele troca o texto dos prompts e a lista de temas de negócio que o entrevistador cobre. O segmento PF, PJ ou AMBOS e a remoção de PII com dados brasileiros não mudam.
+Uma entrevista usa um perfil e zero ou mais skills de conhecimento, que a área escolhe antes da análise. `ESTUDIO_DOMINIO` define o perfil padrão da instalação, para a entrevista que não escolheu outro. O segmento PF, PJ ou AMBOS e a remoção de PII com dados brasileiros não mudam com a skill.
+
+O Estúdio tem também skills de outros dois tipos, o método `grilling` e o roteiro `fundacao`. Elas entram sozinhas em algumas tarefas e não aparecem no seletor. Este guia não as cria.
 
 Rode cada comando na raiz do repositório.
 
@@ -70,6 +72,10 @@ Rode cada comando na raiz do repositório.
 
 ## Ligar o perfil
 
+Escolha uma das duas formas. A primeira vale como padrão da instalação. A segunda vale para uma entrevista só.
+
+**Como padrão da instalação.**
+
 1. Ponha esta linha no arquivo `.env`:
 
 	```
@@ -83,14 +89,59 @@ Rode cada comando na raiz do repositório.
 	```
 
 	O Estúdio lê o perfil uma vez, na partida. Se o perfil é inválido, o servidor mostra o erro e para antes de abrir a porta.
-3. Analise uma entrevista. Na linha **Versões de prompt** de `data/workspaces/<projeto>/entrevistas/<ENT>/analise.md`, cada versão termina em `+dominio:seguros@1.0.0`.
+3. Analise uma entrevista que não escolheu outro perfil. Na linha **Versões de prompt** de `data/workspaces/<projeto>/entrevistas/<ENT>/analise.md`, cada versão traz `+dominio:seguros@1.0.0`.
 
-## Mudar um perfil em uso
+**Numa entrevista.**
 
-1. Edite os trechos do perfil. No `## checklist`, acrescente o tema novo no fim da lista. Inserir ou apagar um tema no meio muda o id dos temas seguintes, e uma conversa em andamento e as perguntas já gravadas passam a apontar para outro tema.
-2. Suba `metadata.versao` no cabeçalho do `SKILL.md`. Assim, cada versão no `analise.md` e na auditoria aponta para um texto só. A regra vale para o checklist: ele não muda o texto do prompt, e a versão do perfil é o único rastro da mudança.
-3. Rode a conferência do passo 6 de [Escrever o perfil](#escrever-o-perfil).
-4. Reinicie o servidor.
+1. Na tela de nova entrevista, de nova conversa ou de novo ciclo, abra o seletor **Skills do entrevistador**. Em **Perfil**, marque **Seguros**. Uma skill nova aparece sem reiniciar o servidor, porque as telas leem a pasta `src/estudio/skills/` a cada abertura.
+2. Numa entrevista que ainda não foi analisada, abra o bloco **Skills do entrevistador**, marque o perfil e clique em **Salvar as skills**.
+
+Depois da análise, a escolha trava. Os requisitos e as perguntas já saíram do perfil escolhido, e a tela diz isso.
+
+## Escrever uma skill de conhecimento
+
+Uma skill de conhecimento dá ao entrevistador o vocabulário de um negócio, como os termos do crédito para empresas. Ela não troca a persona nem as normas do perfil. O texto dela entra no fim do prompt, na seção **Conhecimento das skills desta entrevista**.
+
+1. Crie a pasta e o arquivo `SKILL.md`. O id é o nome da pasta:
+
+	```
+	mkdir src/estudio/skills/credito-pj
+	```
+
+2. Escreva o cabeçalho. O campo `metadata.tipo` com o valor `conhecimento` faz a diferença: sem ele, o Estúdio trata a skill como perfil.
+
+	```
+	---
+	name: credito-pj
+	description: Vocabulário do crédito para empresas. Use em entrevistas sobre limite, garantia e rating de clientes PJ.
+	metadata:
+	  versao: 1.0.0
+	  nome: Crédito PJ
+	  tipo: conhecimento
+	---
+	```
+
+	O `name` precisa ser igual ao nome da pasta, e a `description` não pode ficar vazia. O seletor mostra a `description` ao lado do nome, então escreva-a para a pessoa de negócio que escolhe a skill.
+3. Escreva o conhecimento depois do cabeçalho, em Markdown livre. Não há seções de marcador. O Estúdio rebaixa em dois níveis os títulos que a skill usa, para que eles caiam abaixo do título da skill no prompt.
+4. Opcional: acrescente a seção `## checklist` ao fim, com um tema por linha no formato `- <tema>`. Os temas da skill somam-se aos do perfil, e o entrevistador só propõe encerrar quando cada tema tem resposta ou um "não sei". O id de cada tema é `<id>#<posição>`, como `credito-pj#1`.
+5. Confira se todas as tarefas compõem com a skill:
+
+	```
+	uv run python -c "from estudio.prompts import SelecaoSkills, TAREFAS, carregar; s = SelecaoSkills('bancario', ('credito-pj',)); [carregar(t, s) for t in TAREFAS]"
+	```
+
+	Sem saída, a skill está válida. Se o comando falha, a última linha traz o erro. Uma skill sem `metadata.tipo: conhecimento` falha com "não é de conhecimento".
+6. Numa entrevista que ainda não foi analisada, abra o seletor **Skills do entrevistador**. O grupo **Conhecimento** passa a aparecer, com uma caixa para **Crédito PJ**. Marque a caixa e clique em **Salvar as skills**. Na entrevista nova, o seletor está no formulário. As telas leem toda skill da pasta, então só abra o seletor depois da conferência do passo anterior.
+7. Depois da análise, a versão de cada prompt em `analise.md` termina em `+skills:credito-pj@1.0.0`. Sem skill de conhecimento instalada, o grupo **Conhecimento** não aparece.
+
+## Mudar um perfil ou uma skill em uso
+
+1. Edite os trechos do perfil ou o texto da skill de conhecimento. No `## checklist`, acrescente o tema novo no fim da lista. Inserir ou apagar um tema no meio muda o id dos temas seguintes, e uma conversa em andamento e as perguntas já gravadas passam a apontar para outro tema.
+2. Suba `metadata.versao` no cabeçalho do `SKILL.md`. Assim, cada versão no `analise.md` e na auditoria aponta para um texto só. A regra vale para o checklist: ele não muda o texto do prompt, e a versão da skill é o único rastro da mudança.
+3. Rode a conferência do passo 6 de [Escrever o perfil](#escrever-o-perfil) ou do passo 5 de [Escrever uma skill de conhecimento](#escrever-uma-skill-de-conhecimento).
+4. Reinicie o servidor. O Estúdio guarda os prompts compostos na memória, e uma skill editada só vale depois do reinício.
+
+As entrevistas já analisadas guardam a versão antiga no `analise.md`. As entrevistas ainda não analisadas passam a usar o texto novo.
 
 ## Trocar um texto que não tem marcador
 
