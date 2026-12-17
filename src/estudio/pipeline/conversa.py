@@ -11,6 +11,7 @@ from estudio.domain.models import (
     FALANTE_ENTREVISTADOR,
     Enquadramento,
     Entrevista,
+    ItemRodada,
     Papel,
     Projeto,
     Requisito,
@@ -26,6 +27,7 @@ from estudio.domain.models import (
     TurnoIlustracao,
     TurnoPergunta,
     TurnoProposta,
+    anotacao_da_rodada,
 )
 from estudio.domain.states import CONVERSA, TransicaoInvalida
 from estudio.llm import LLM, gerar_validado
@@ -310,6 +312,15 @@ def transcricao_da_conversa(
     """As falas da pessoa e, como contexto, as perguntas do entrevistador, na ordem da conversa (F2)."""
     falas = c.falas_da_pessoa
     turnos = [t for t in c.turnos if isinstance(t, TurnoPergunta) or t in falas]
+    textos: list[str] = []
+    rodada: list[ItemRodada] = []
+    for t in turnos:
+        texto = " ".join(t.texto.split())
+        if isinstance(t, TurnoPergunta):
+            rodada = t.rodada
+        elif rodada:  # a resposta à rodada: "sim" só faz sentido junto da recomendação que ela aceita
+            texto, rodada = f"{texto} {anotacao_da_rodada(rodada)}", []
+        textos.append(texto)
     return Transcricao(
         id=transcricao_id,
         entrevista_id=entrevista_id,
@@ -320,10 +331,10 @@ def transcricao_da_conversa(
                 n=n,
                 falante=FALANTE_ENTREVISTADOR if isinstance(t, TurnoPergunta) else t.nome,
                 inicio=None,
-                texto=" ".join(t.texto.split()),
+                texto=texto,
                 contexto=isinstance(t, TurnoPergunta),
             )
-            for n, t in enumerate(turnos, start=1)
+            for n, (t, texto) in enumerate(zip(turnos, textos, strict=True), start=1)
         ],
         pii_removidas=sum(t.pii_removidas for t in falas),
         carregada_por=carregada_por,

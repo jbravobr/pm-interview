@@ -454,6 +454,29 @@ class TurnoEnquadramento(Modelo):
 SituacaoTema = Literal["coberto", "nao_sabe"]
 
 
+class ItemRodada(Modelo):
+    """Uma pergunta da rodada do chat (grilling): "sim" aceita a recomendação, "não" a recusa."""
+
+    titulo: str = Field(min_length=3, max_length=300)
+    corpo: str = Field(default="", max_length=1500)
+    recomendacao: str = Field(min_length=3, max_length=600)
+
+
+def texto_da_rodada(abertura: str, rodada: list[ItemRodada]) -> str:
+    """O que a pessoa lê: a abertura e cada pergunta numerada com a recomendação."""
+    itens = [
+        f"{n}. {i.titulo}" + (f"\n{i.corpo}" if i.corpo else "") + f"\nRecomendação: {i.recomendacao}"
+        for n, i in enumerate(rodada, start=1)
+    ]
+    return "\n\n".join([abertura, *itens])
+
+
+def anotacao_da_rodada(rodada: list[ItemRodada]) -> str:
+    """Vai no fim da fala da pessoa na transcrição: as perguntas e as recomendações a que ela respondeu."""
+    itens = "; ".join(f'{n}) {i.titulo} → recomendação: "{i.recomendacao}"' for n, i in enumerate(rodada, start=1))
+    return f"[em resposta a: {itens}]"
+
+
 class TurnoPergunta(Modelo):
     tipo: Literal["pergunta"] = "pergunta"
     ts: datetime
@@ -462,6 +485,11 @@ class TurnoPergunta(Modelo):
     cobertura: dict[str, SituacaoTema] = {}  # F4: id do tema do checklist -> situação; ausente é pendente
     propoe_encerrar: bool = False
     ilustrar: bool = False
+    rodada: list[ItemRodada] = []  # a rodada da grilling; vazia na pergunta aberta
+
+    @classmethod
+    def com_rodada(cls, ts: datetime, abertura: str, rodada: list[ItemRodada], **kw: object) -> TurnoPergunta:
+        return cls(ts=ts, texto=texto_da_rodada(abertura, rodada), rodada=list(rodada), **kw)
 
 
 class TurnoFala(Modelo):

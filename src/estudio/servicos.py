@@ -1449,9 +1449,18 @@ class Estudio:
             s = entrevistar(
                 llm, c, ws.ler_projeto(), dominio=self._dominio(ws, entrevista_id), vigentes=vigentes
             )
-            turno = TurnoPergunta(
-                ts=self.relogio(),
-                texto=self.redator.redigir(s.pergunta).texto,  # vai à transcrição: o LLM pode ecoar PII
+            def redigir(texto: str) -> str:  # vai à transcrição: o LLM pode ecoar PII
+                return self.redator.redigir(texto).texto
+
+            turno = TurnoPergunta.com_rodada(
+                self.relogio(),
+                redigir(s.pergunta),
+                [
+                    i.model_copy(
+                        update={"titulo": redigir(i.titulo), "corpo": redigir(i.corpo), "recomendacao": redigir(i.recomendacao)}
+                    )
+                    for i in s.rodada
+                ],
                 levantado=s.levantado,
                 cobertura=cobertura_somada(c, s),
                 propoe_encerrar=s.basta,

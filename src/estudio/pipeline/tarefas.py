@@ -9,6 +9,7 @@ from pydantic import Field, field_validator, model_validator
 from estudio.domain.models import (
     DiagramaSequencia,
     Id,
+    ItemRodada,
     Jornada,
     Modelo,
     Pergunta,
@@ -130,6 +131,7 @@ class SaidaEntrevistar(Modelo):
     basta: bool = False
     ilustrar: bool = False
     cobertura: list[TemaCoberto] = Field(default_factory=list, max_length=200)
+    rodada: list[ItemRodada] = Field(default_factory=list, max_length=3)
 
 
 class SaidaIlustrar(Modelo):

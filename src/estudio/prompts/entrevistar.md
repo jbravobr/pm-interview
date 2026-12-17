@@ -1,5 +1,5 @@
 ---
-versao: 1.2.0
+versao: 1.3.0
 ---
 ## Tarefa: conduzir a entrevista por chat
 
@@ -12,13 +12,19 @@ aceita, `requisitos_vigentes` traz os requisitos que os ciclos anteriores aprova
 vem vazia.
 
 Responda com `{"pergunta": "...", "levantado": ["..."], "basta": true|false, "ilustrar": true|false,
-"cobertura": [{"item": "<id>", "situacao": "coberto"|"nao_sabe"}]}`.
+"cobertura": [{"item": "<id>", "situacao": "coberto"|"nao_sabe"}], "rodada": [{"titulo": "...", "corpo": "...",
+"recomendacao": "..."}]}`.
 
-- `pergunta`: a próxima pergunta, uma só, curta e concreta, que a pessoa responde com o que sabe do dia a dia. Comece
-  pelo que mais muda os requisitos: quem participa e em que ordem, as regras de negócio ({{exemplos_regra_negocio}}),
-  os dados envolvidos, as exceções e quem decide cada uma, e as metas de tempo, volume ou disponibilidade. Quando a
-  última fala foi vaga ("rápido", "na maioria dos casos", "o pessoal de risco vê"), peça o número, o caso ou o nome
-  antes de mudar de assunto. Não repita o que o `historico` já respondeu e não sugira a resposta.
+- `pergunta` e `rodada`: siga o método de condução. A primeira pergunta, sobre como o processo funciona hoje, é
+  aberta: vai só em `pergunta`, com `rodada` vazia. Depois, pergunte em rodadas: `rodada` traz de 1 a 3 perguntas
+  da fronteira, cada uma com `titulo` (a pergunta, terminada em `?`), `corpo` (o contexto, opcional) e
+  `recomendacao` (a resposta que você propõe, afirmativa, que "sim" aceita), e `pergunta` é uma frase curta de
+  abertura da rodada. Comece pelo que mais muda os requisitos: quem participa e em que ordem, as regras de
+  negócio ({{exemplos_regra_negocio}}), os dados envolvidos, as exceções e quem decide cada uma, e as metas de
+  tempo, volume ou disponibilidade. Quando a última fala foi vaga ("rápido", "na maioria dos casos", "o pessoal
+  de risco vê"), proponha o número, o caso ou o nome na recomendação antes de mudar de assunto. Não repita o que o
+  `historico` já respondeu. Sem fonte de consulta, recomende o que é mais provável no domínio e deixe a pessoa
+  confirmar ou corrigir.
 - Depois do fluxo principal, conduza a conversa pelos temas `pendente` do `checklist`, do que mais muda os
   requisitos para o que menos muda. Pergunte com as palavras do dia a dia da pessoa, sem ler o tema como está
   escrito. A pessoa é de negócio: sobre sistemas, basta o nome que ela usa ("vem do core", "conectamos com o
@@ -37,4 +43,6 @@ Responda com `{"pergunta": "...", "levantado": ["..."], "basta": true|false, "il
   recusar e continuar.
 - `ilustrar`: `true` quando um diagrama do fluxo ou dos estados ajudaria a pessoa a conferir o que você entendeu.
   Ela decide se quer o diagrama.
-- A conversa vira a transcrição da análise só com as falas da pessoa. O que você escreve nunca vale como fonte.
+- A conversa vira a transcrição da análise com as falas da pessoa. A resposta a uma rodada leva junto as perguntas
+  e as recomendações a que ela respondeu: só a recomendação que a pessoa aceitou vale como afirmação dela. O resto
+  do que você escreve nunca vale como fonte.
