@@ -1,6 +1,6 @@
 # Criar um perfil de domínio
 
-Este guia cria um perfil de domínio novo para os prompts do Estúdio e liga o perfil pela variável `ESTUDIO_DOMINIO`. O exemplo usa o id `seguros`. O formato do arquivo e as regras de validação estão em [Perfil de domínio, na arquitetura](ARCHITECTURE.md#perfil-de-domínio).
+Este guia cria um perfil de domínio novo para os prompts do Estúdio e liga o perfil pela variável `ESTUDIO_DOMINIO`. O exemplo usa o id `seguros`. O formato do `SKILL.md` e as regras de validação estão em [Perfil de domínio, na arquitetura](ARCHITECTURE.md#perfil-de-domínio).
 
 O perfil vale para todos os projetos da instalação. Ele troca só o texto dos prompts. O segmento PF, PJ ou AMBOS e a remoção de PII com dados brasileiros não mudam.
 
@@ -8,21 +8,26 @@ Rode cada comando na raiz do repositório.
 
 ## Escrever o perfil
 
-1. Copie o perfil `bancario` para um arquivo com o id do domínio novo:
+1. Copie a pasta do perfil `bancario` para uma pasta com o id do domínio novo:
 
 	```
-	cp src/estudio/prompts/dominios/bancario.md src/estudio/prompts/dominios/seguros.md
+	cp -r src/estudio/skills/bancario src/estudio/skills/seguros
 	```
 
-	O id é o nome do arquivo sem `.md`.
-2. No cabeçalho do arquivo novo, troque `versao` e `nome`:
+	O id é o nome da pasta. O perfil fica no `SKILL.md` dentro dela.
+2. No cabeçalho do `SKILL.md` novo, troque os quatro campos:
 
 	```
 	---
-	versao: 1.0.0
-	nome: Seguros
+	name: seguros
+	description: Conhecimento de uma seguradora brasileira para o entrevistador de requisitos do Estúdio. Use em entrevistas sobre apólices, sinistros e corretagem.
+	metadata:
+	  versao: 1.0.0
+	  nome: Seguros
 	---
 	```
+
+	O `name` precisa ser igual ao nome da pasta. A `description` não pode ficar vazia. Recue `versao` e `nome` com dois espaços, porque o YAML recusa tab no recuo.
 
 3. Um trecho não pode ter `{{` nem uma linha que começa com `## `. Reescreva o trecho de cada seção para o domínio novo, sem mudar as linhas `## <chave>`.
 
@@ -66,7 +71,7 @@ Rode cada comando na raiz do repositório.
 ## Mudar um perfil em uso
 
 1. Edite os trechos do perfil.
-2. Suba a `versao` do cabeçalho. Assim, cada versão no `analise.md` e na auditoria aponta para um texto só.
+2. Suba `metadata.versao` no cabeçalho do `SKILL.md`. Assim, cada versão no `analise.md` e na auditoria aponta para um texto só.
 3. Rode a conferência do passo 5 de [Escrever o perfil](#escrever-o-perfil).
 4. Reinicie o servidor.
 
@@ -75,9 +80,9 @@ Rode cada comando na raiz do repositório.
 Se o texto que muda entre domínios ainda está escrito no prompt, crie um marcador para ele.
 
 1. No prompt em `src/estudio/prompts/`, troque o texto por um marcador novo, como `{{nome_da_chave}}`.
-2. Acrescente a seção `## nome_da_chave` a todos os perfis de `src/estudio/prompts/dominios/`. Um perfil sem a seção falha na partida da instalação que o usa.
+2. Acrescente a seção `## nome_da_chave` ao `SKILL.md` de cada perfil em `src/estudio/skills/`. Um perfil sem a seção falha na partida da instalação que o usa.
 3. No `bancario`, ponha na seção nova o texto que saiu do prompt. Assim, o texto composto do `bancario` não muda.
-4. Suba a `versao` do prompt editado e a de cada perfil.
+4. Suba a `versao` do prompt editado e a `metadata.versao` de cada perfil.
 5. Rode os testes:
 
 	```

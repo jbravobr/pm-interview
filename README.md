@@ -134,7 +134,7 @@ Estas páginas cobrem o que este README não cobre:
 - [Lacunas abertas](docs/ROADMAP.md): o que falta e os riscos que o código aceita hoje.
 - [Conectores externos](docs/conectores.md): configuração e operação de Jira, Confluence, Azure DevOps e Databricks.
 - [Configurar o login pelo Microsoft Entra ID](docs/entra-id.md): registro do aplicativo, papéis, variáveis e diagnóstico.
-- [Criar um perfil de domínio](docs/dominios.md): o arquivo que troca persona, normas e exemplos dos prompts, e a variável `ESTUDIO_DOMINIO`.
+- [Criar um perfil de domínio](docs/dominios.md): a skill que troca persona, normas e exemplos dos prompts, e a variável `ESTUDIO_DOMINIO`.
 - [ADR 0001: comentários e dúvidas ficam no workspace Git](docs/adr/0001-visao-colaborativa.md): a proposta da visão colaborativa, ainda sem código. A revisão de 2026-12-03 registra os papéis, o aceite e os ciclos.
 - [Mapa de SHAs](docs/auditoria/mapa-sha.tsv): o histórico foi reescrito em 2026-11-30 para trocar o e-mail do autor. As trilhas de decisão anteriores a essa data citam SHAs antigos. Procure o prefixo na primeira coluna para achar o commit atual.
 
@@ -422,7 +422,7 @@ As variáveis da interface estão em `ConfiguracaoWeb`, em `src/estudio/web/conf
 | `ESTUDIO_SECRET_KEY` | vazio | Chave que assina o cookie de sessão. Fora do modo dev, é obrigatória e precisa de 32 caracteres ou mais. Vazia no modo dev, a app gera uma chave aleatória a cada início. |
 | `ESTUDIO_USUARIOS_DEV` | `ana=area,bruno=area,carla=aprovador,admin=admin` | Usuários do login de desenvolvimento, no formato `login=papel[+papel],...`. Os papéis são `area`, `aprovador` e `admin`. Só vale no login `dev`. |
 | `ESTUDIO_DADOS` | `data` | Pasta que contém `workspaces/`, `raw/`, `tarefas/`, `conversas/`, `rascunhos/`, `config/` e `auditoria/`. |
-| `ESTUDIO_DOMINIO` | `bancario` | Perfil de domínio dos prompts: o nome de um arquivo de `src/estudio/prompts/dominios/`, sem o `.md`. Vale para todos os projetos da instalação. Um valor sem perfil ou um perfil inválido impede a app de subir. Nenhuma tela muda este valor. O guia [Criar um perfil de domínio](docs/dominios.md) mostra como escrever um perfil. |
+| `ESTUDIO_DOMINIO` | `bancario` | Perfil de domínio dos prompts: o nome de uma pasta de `src/estudio/skills/` que tem um `SKILL.md`. Vale para todos os projetos da instalação. Um valor sem perfil ou um perfil inválido impede a app de subir. Nenhuma tela muda este valor. O guia [Criar um perfil de domínio](docs/dominios.md) mostra como escrever um perfil. |
 | `ESTUDIO_HOST` | `127.0.0.1` | Endereço em que o servidor escuta. |
 | `ESTUDIO_PORTA` | `8000` | Porta do servidor. |
 | `ESTUDIO_CHAVE_RASTREADOR` | `REQ` | Valor inicial do campo **Projeto no rastreador** na tela **Publicar**. No Jira, é a chave do projeto. No Azure Boards, é o nome do projeto. |
@@ -519,7 +519,8 @@ Os adaptadores do Microsoft Foundry e do Azure OpenAI, o login pelo Entra ID, os
 | --- | --- |
 | `src/estudio/domain/` | `models.py` é o contrato de dados de todo artefato. `states.py` tem as máquinas de estado da entrevista, do requisito e da conversa por chat, com os papéis de cada transição. |
 | `src/estudio/llm/` | Porta `LLM`, fábrica `ESTUDIO_LLM_*`, preços por modelo e adaptadores `claude_code`, `fake`, `anthropic` e `openai_compat`. |
-| `src/estudio/prompts/` | Prompts de cada tarefa do LLM, em Markdown e com versão. Os perfis de domínio ficam em `dominios/`. |
+| `src/estudio/prompts/` | Prompts de cada tarefa do LLM, em Markdown e com versão. |
+| `src/estudio/skills/` | Os perfis de domínio, uma skill por pasta: `<id>/SKILL.md`. |
 | `src/estudio/pipeline/` | Ingestão do upload, remoção de PII, conversa por chat, análise, verificação dos trechos citados, questionamento, impacto de uma resposta alterada, desfecho e diagramas definitivos do aceite. |
 | `src/estudio/store/` | `workspace.py`: repositório Git do projeto, um commit por operação, leitura e escrita dos artefatos, envio ao remoto e geração do `AGENTS.md`. `auditoria.py`: logs de auditoria encadeados por hash. `custos.py`: custo de LLM por entrevista e por projeto. `rascunhos.py`: rascunho pendente, fora do Git. `conversas.py`: conversa por chat, fora do Git até a análise. `processos.py`: prazo do `git`, que mata a árvore de processos. |
 | `src/estudio/diagrams/` | Gera BPMN 2.0 com DI e Mermaid a partir do modelo, com a explicação numerada e o verificador de sobreposição. |

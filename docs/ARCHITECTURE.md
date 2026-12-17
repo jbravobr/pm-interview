@@ -18,7 +18,7 @@ Nenhum pacote importa um pacote de uma linha abaixo dele na tabela.
 | --- | --- | --- |
 | `domain` | nada | `models.py` é o contrato de dados. `states.py` tem as máquinas de estado e os papéis de cada transição. |
 | `progresso.py` | nada | `notificar` avisa a etapa corrente a quem roda o caso de uso em segundo plano. |
-| `prompts` | `domain` | Um `.md` por tarefa do LLM, com versão no cabeçalho YAML, mais o `_comum.md`. `dominios/` tem um perfil de domínio por arquivo, com os trechos que preenchem os marcadores `{{chave}}` dos prompts. |
+| `prompts` | `domain` | Um `.md` por tarefa do LLM, com versão no cabeçalho YAML, mais o `_comum.md`. Os perfis de domínio ficam fora desta pasta, em `src/estudio/skills/<id>/SKILL.md`. Cada perfil traz os trechos que preenchem os marcadores `{{chave}}` dos prompts. |
 | `llm` | `domain`, `prompts` | Porta `LLM`, fábrica `criar_llm`, preços por modelo e adaptadores. Só o `fake` lê o texto dos prompts. |
 | `store` | `domain` | `workspace.py`: o repositório Git de cada projeto, com as tags de aceite e o envio ao remoto. `conversas.py`: os turnos das conversas por chat, fora do Git. `auditoria.py`: os logs de auditoria. `custos.py`: o custo de LLM somado do log. `rascunhos.py`: o rascunho pendente, fora do Git. `processos.py`: o processo com prazo que, no prazo, morre com toda a árvore, usado pelo `git`. |
 | `diagrams` | `domain` | Funções puras: modelo entra, notação e explicação numerada saem. |
@@ -442,9 +442,13 @@ O `admin` configura o LLM, as fontes, o rastreador, a wiki, os preços, a taxa d
 
 O texto de sistema de cada tarefa do LLM junta `_comum.md` e `<tarefa>.md`, em `src/estudio/prompts/`. A persona, as normas e os exemplos do domínio não ficam nesses arquivos. No lugar deles, os prompts têm marcadores `{{chave}}`, e o perfil de domínio traz o trecho de cada marcador. `compor`, em `src/estudio/prompts/__init__.py`, troca cada marcador pelo trecho do perfil.
 
-**Formato.** Um perfil é um arquivo `src/estudio/prompts/dominios/<id>.md`. O `<id>` é o nome do arquivo sem `.md`, e `ESTUDIO_DOMINIO` escolhe o perfil por esse nome.
+**Formato.** Um perfil é uma skill no formato padrão de skills de agentes: o arquivo `src/estudio/skills/<id>/SKILL.md`. O `<id>` é o nome da pasta, e `ESTUDIO_DOMINIO` escolhe o perfil por esse nome.
 
-- O arquivo começa com um cabeçalho YAML entre duas linhas `---`. O cabeçalho traz `versao` e `nome`, e os dois são obrigatórios. Hoje nenhuma tela mostra o `nome`.
+- O arquivo começa com um cabeçalho YAML entre duas linhas `---`. O cabeçalho tem quatro campos obrigatórios:
+	- `name`: igual ao nome da pasta.
+	- `description`: o que o perfil cobre e quando usá-lo. O Estúdio só confere que o campo não está vazio. O texto não entra em nenhum prompt.
+	- `metadata.versao`: a versão do perfil.
+	- `metadata.nome`: o nome do domínio para leitura. Hoje nenhuma tela mostra o `nome`.
 - Depois do cabeçalho vem uma seção `## <chave>` para cada marcador `{{chave}}`. O trecho é o texto entre a linha `## <chave>` e a próxima linha que começa com `## `.
 - A chave usa letras minúsculas sem acento, dígitos e `_`, e começa por letra.
 - O Estúdio tira só as quebras de linha do começo e do fim do trecho. Os recuos, os espaços e as quebras do meio entram no texto composto.
@@ -457,18 +461,20 @@ grep -oh "{{[a-z0-9_]*}}" src/estudio/prompts/*.md | sort -u
 
 **Falha fechada.** Na dúvida, o Estúdio recusa o perfil, em vez de mandar ao LLM um prompt com marcador sem trecho. `ler_perfil` e `compor` levantam `DominioInvalido` nestes casos:
 
-- O `<id>` não tem arquivo em `dominios/`.
+- O `<id>` não tem pasta com um `SKILL.md` em `src/estudio/skills/`.
+- O `name` do cabeçalho é diferente do nome da pasta.
+- O cabeçalho não tem `description`, ou ela está vazia.
 - Um marcador dos prompts não tem seção no perfil.
 - Uma seção do perfil não tem marcador em nenhum prompt.
 - A mesma seção aparece duas vezes.
 - Há texto entre o cabeçalho e a primeira seção.
 - O texto composto ainda tem `{{`, como quando um trecho contém um marcador.
 
-Um cabeçalho sem `versao` ou sem `nome` levanta `KeyError`. Um arquivo sem cabeçalho levanta `ValueError`. Uma linha que começa com `## ` dentro de um trecho abre uma seção nova. Como essa seção não tem marcador, o perfil falha.
+Um cabeçalho sem `metadata.versao` ou sem `metadata.nome` levanta `KeyError`. Um arquivo sem cabeçalho levanta `ValueError`. Uma linha que começa com `## ` dentro de um trecho abre uma seção nova. Como essa seção não tem marcador, o perfil falha.
 
 `Estudio.__post_init__`, em `src/estudio/servicos.py`, compõe cada tarefa de `TAREFAS` com `Estudio.dominio`. Assim, um domínio desconhecido ou um perfil inválido falha na montagem do `Estudio`, e a app não sobe. O erro aparece na partida, não na primeira chamada ao LLM.
 
-**Versão composta.** `compor` devolve a versão no formato `<tarefa>@<v>+comum@<v>+dominio:<id>@<v>`. Cada `<v>` é a `versao` do cabeçalho do arquivo correspondente, como em `requisitos@1.2.2+comum@1.0.2+dominio:bancario@1.1.0`. A versão composta vai para dois lugares:
+**Versão composta.** `compor` devolve a versão no formato `<tarefa>@<v>+comum@<v>+dominio:<id>@<v>`. Cada `<v>` é a `versao` do cabeçalho do arquivo correspondente. Nos prompts, ela fica no topo do cabeçalho. No perfil de domínio, ela fica em `metadata`. Um exemplo é `requisitos@1.2.2+comum@1.1.0+dominio:bancario@1.1.0`. A versão composta vai para dois lugares:
 
 - A linha **Versões de prompt** do `entrevistas/<ENT>/analise.md`.
 - O campo `uso_llm.prompt_versao` de cada evento `llm.chamada` no log do projeto, `auditoria/eventos.jsonl`.

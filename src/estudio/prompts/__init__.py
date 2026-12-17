@@ -4,8 +4,9 @@ Cada `<tarefa>.md` começa com um cabeçalho YAML que traz `versao:`. O texto de
 `_comum.md` + `<tarefa>.md`, com cada marcador `{{chave}}` trocado pelo trecho do perfil de domínio. A versão
 composta vai para o relatório da análise (auditoria).
 
-Um perfil de domínio é um arquivo `dominios/<id>.md`: cabeçalho YAML com `versao` e `nome`, depois uma seção
-`## <chave>` por marcador. Um domínio novo é um arquivo novo nessa pasta.
+Um perfil de domínio é uma skill no formato padrão de skills de agentes: `src/estudio/skills/<id>/SKILL.md`, com
+`name`, `description` e `metadata` (`versao`, `nome`) no cabeçalho YAML, depois uma seção `## <chave>` por
+marcador. Um domínio novo é uma pasta nova.
 
 A mensagem do usuário tem duas seções: o contexto em JSON e a transcrição, uma linha por segmento:
 `[TRN-0001 #12 00:01:02 | Nome (Papel)] texto`. O LLM fake lê o mesmo formato com `ler_usuario`.
@@ -46,7 +47,7 @@ _COM_ARQUIVO = (
 TAREFAS = (*_COM_ARQUIVO, *ACEITE)
 
 _DIR = Path(__file__).parent
-_DOMINIOS = _DIR / "dominios"
+_SKILLS = _DIR.parent / "skills"
 _CABECALHO = re.compile(r"\A---\n(.*?)\n---\n", re.DOTALL)
 _MARCADOR = re.compile(r"\{\{([a-z][a-z0-9_]*)\}\}")
 _SECAO = re.compile(r"^## (.*)$", re.MULTILINE)
@@ -76,22 +77,25 @@ class PerfilDominio:
     trechos: Mapping[str, str]
 
 
-def dominios(diretorio: Path = _DOMINIOS) -> list[str]:
-    """Os perfis instalados: um por arquivo `<id>.md` no diretório."""
-    return sorted(p.stem for p in diretorio.glob("*.md"))
+def dominios(diretorio: Path = _SKILLS) -> list[str]:
+    """Os perfis instalados: uma skill por pasta `<id>/SKILL.md`."""
+    return sorted(p.parent.name for p in diretorio.glob("*/SKILL.md"))
 
 
 @cache
-def ler_perfil(dominio: str, diretorio: Path = _DOMINIOS) -> PerfilDominio:
+def ler_perfil(dominio: str, diretorio: Path = _SKILLS) -> PerfilDominio:
     if dominio not in dominios(diretorio):
         raise DominioInvalido(f"domínio sem perfil: {dominio!r}; perfis: {', '.join(dominios(diretorio))}")
-    cabecalho, corpo = _ler(diretorio / f"{dominio}.md")
+    cabecalho, corpo = _ler(diretorio / dominio / "SKILL.md")
+    if cabecalho.get("name") != dominio or not cabecalho.get("description"):
+        raise DominioInvalido(f"skill {dominio}: o cabeçalho precisa de name igual à pasta e de description")
+    meta = cabecalho.get("metadata") or {}
     antes, *secoes = _SECAO.split(corpo)
     chaves = secoes[::2]
     if antes.strip() or len(set(chaves)) < len(chaves):
         raise DominioInvalido(f"perfil {dominio}: texto antes da primeira seção ou seção repetida")
     trechos = {chave: trecho.strip("\n") for chave, trecho in zip(chaves, secoes[1::2], strict=True)}
-    return PerfilDominio(dominio, str(cabecalho["nome"]), str(cabecalho["versao"]), MappingProxyType(trechos))
+    return PerfilDominio(dominio, str(meta["nome"]), str(meta["versao"]), MappingProxyType(trechos))
 
 
 def compor(tarefa: str, perfil: PerfilDominio) -> Prompt:
