@@ -125,6 +125,7 @@ PROMPTS_ANTES_DA_SKILL = {
     "enquadrar": ("enquadrar@1.1.0+comum@1.1.0+dominio:bancario@1.2.0", "4599d0f579a9f9a0"),
     "entrevistar": ("entrevistar@1.2.0+comum@1.1.0+dominio:bancario@1.2.0", "4d6544ac53c63058"),
     "ilustrar": ("ilustrar@1.0.0+comum@1.1.0+dominio:bancario@1.2.0", "a6d65d8d4b1c9ea2"),
+    "verdades": ("verdades@1.0.0+comum@1.1.0+dominio:bancario@1.2.0", "29d67c85f5100b34"),
     "aceite_processos": (
         "aceite_processos@1.0.0+processos@1.0.1+comum@1.1.0+dominio:bancario@1.2.0",
         "a0ed82f031211754",
