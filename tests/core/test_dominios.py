@@ -165,3 +165,66 @@ def test_bancario_e_uma_skill_no_formato_padrao():
     cabecalho = yaml.safe_load(bruto.split("---\n")[1])
     assert cabecalho["name"] == "bancario" and len(cabecalho["description"]) > 20
     assert cabecalho["metadata"] == {"versao": "1.1.0", "nome": "Bancário"}
+
+
+@pytest.fixture
+def skills(tmp_path, monkeypatch):
+    """As skills do app numa pasta de teste: o perfil bancário de verdade e uma skill de conhecimento."""
+    import shutil
+
+    from estudio import prompts
+
+    shutil.copytree(prompts._SKILLS / "bancario", tmp_path / "bancario")
+    _skill(
+        tmp_path,
+        "cartoes",
+        "versao: 1.0.0\n  nome: Cartões\n  tipo: conhecimento\n---\n"
+        "Cartão de crédito tem fatura, anuidade e limite.\n\n## Checklist\n- Quem contesta a compra?\n",
+    )
+    monkeypatch.setattr(prompts, "_SKILLS", tmp_path)
+    prompts.ler_perfil.cache_clear()
+    prompts.carregar.cache_clear()
+    yield tmp_path
+    prompts.ler_perfil.cache_clear()
+    prompts.carregar.cache_clear()
+
+
+def test_selecao_so_com_o_perfil_compoe_o_mesmo_prompt_do_dominio(skills):
+    from estudio.prompts import SelecaoSkills
+
+    for tarefa in TAREFAS:
+        assert carregar(tarefa, SelecaoSkills("bancario")) == carregar(tarefa, "bancario")
+
+
+def test_skill_de_conhecimento_entra_numa_secao_propria_e_na_versao(skills):
+    """F3: a skill de conhecimento não disputa os marcadores do perfil; o texto dela vai numa seção própria."""
+    from estudio.prompts import SelecaoSkills
+
+    base = carregar("entrevistar", "bancario")
+    p = carregar("entrevistar", SelecaoSkills("bancario", ("cartoes",)))
+
+    assert p.texto.startswith(base.texto)
+    extra = p.texto.removeprefix(base.texto)
+    assert extra.startswith("\n\n## Conhecimento das skills desta entrevista\n\n### Cartões\n")
+    assert "Cartão de crédito tem fatura" in extra and "Quem contesta a compra?" in extra
+    assert p.versao == f"{base.versao}+skills:cartoes@1.0.0"
+
+
+def test_perfil_e_conhecimento_nao_trocam_de_lugar(skills):
+    from estudio.prompts import SelecaoSkills
+
+    with pytest.raises(DominioInvalido, match="não é perfil"):
+        carregar("requisitos", SelecaoSkills("cartoes"))
+    with pytest.raises(DominioInvalido, match="não é de conhecimento"):
+        carregar("requisitos", SelecaoSkills("bancario", ("bancario",)))
+    with pytest.raises(DominioInvalido, match="sem skill"):
+        carregar("requisitos", SelecaoSkills("bancario", ("inexistente",)))
+
+
+def test_skills_disponiveis_dizem_o_tipo(skills):
+    from estudio.prompts import skills_disponiveis
+
+    assert [(s.id, s.nome, s.tipo) for s in skills_disponiveis()] == [
+        ("bancario", "Bancário", "perfil"),
+        ("cartoes", "Cartões", "conhecimento"),
+    ]
