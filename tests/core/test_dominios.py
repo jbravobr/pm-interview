@@ -163,6 +163,10 @@ PROMPTS_ANTES_DA_SKILL = {
         "entrevistar@1.3.0+comum@1.2.0+dominio:bancario@1.2.0+metodo:grilling@1.0.0",
         "8e7d40d9caa4f3ce",
     ),
+    "entrevistar_fundacao": (
+        "entrevistar_fundacao@1.0.0+comum@1.2.0+dominio:bancario@1.2.0+metodo:grilling@1.0.0",
+        "1b801498b7b8371c",
+    ),
     "ilustrar": (
         "ilustrar@1.0.0+comum@1.2.0+dominio:bancario@1.2.0",
         "766ce3f1bf9a5e5a",
