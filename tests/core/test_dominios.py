@@ -107,40 +107,85 @@ def _skill(raiz, nome, resto):
 
 # F3: o hash de cada prompt composto com o perfil bancário antes da migração para skill.
 PROMPTS_ANTES_DA_SKILL = {
-    "requisitos": ("requisitos@1.3.0+comum@1.1.0+dominio:bancario@1.2.0", "fedecfd449cb9758"),
-    "processos": ("processos@1.0.1+comum@1.1.0+dominio:bancario@1.2.0", "61b9d3639ed18edd"),
-    "sequencias": ("sequencias@1.0.1+comum@1.1.0+dominio:bancario@1.2.0", "5db9568f3bd8f940"),
-    "workflows": ("workflows@1.0.1+comum@1.1.0+dominio:bancario@1.2.0", "e31e47ac307e7999"),
-    "jornadas": ("jornadas@1.0.1+comum@1.1.0+dominio:bancario@1.2.0", "612af8bdd836bc6c"),
-    "perguntas": ("perguntas@1.3.0+comum@1.1.0+dominio:bancario@1.2.0+metodo:grilling@1.0.0", "f16e1a3b43e94540"),
-    "sugerir_rnf": ("sugerir_rnf@1.0.2+comum@1.1.0+dominio:bancario@1.2.0", "24dd67096cafdf09"),
-    "materializar_rnf": ("materializar_rnf@1.0.1+comum@1.1.0+dominio:bancario@1.2.0", "6c89df1fc41fd43b"),
-    "glossario": ("glossario@1.0.1+comum@1.1.0+dominio:bancario@1.2.0", "a7ac9b19c7f1dbfa"),
-    "incorporar_resposta": (
-        "incorporar_resposta@1.2.0+comum@1.1.0+dominio:bancario@1.2.0",
-        "08fdcce29e0a2d32",
+    "requisitos": (
+        "requisitos@1.3.0+comum@1.2.0+dominio:bancario@1.2.0",
+        "5a01d2ada6809445",
     ),
-    "resolver_fato": ("resolver_fato@1.0.1+comum@1.1.0+dominio:bancario@1.2.0", "04c60362702a6a6b"),
-    "avaliar_impacto": ("avaliar_impacto@1.0.0+comum@1.1.0+dominio:bancario@1.2.0", "70b735ac77484136"),
-    "enquadrar": ("enquadrar@1.1.0+comum@1.1.0+dominio:bancario@1.2.0", "4599d0f579a9f9a0"),
-    "entrevistar": ("entrevistar@1.2.0+comum@1.1.0+dominio:bancario@1.2.0+metodo:grilling@1.0.0", "1346ffecb6eacc0f"),
-    "ilustrar": ("ilustrar@1.0.0+comum@1.1.0+dominio:bancario@1.2.0", "a6d65d8d4b1c9ea2"),
-    "verdades": ("verdades@1.0.0+comum@1.1.0+dominio:bancario@1.2.0", "29d67c85f5100b34"),
+    "processos": (
+        "processos@1.0.1+comum@1.2.0+dominio:bancario@1.2.0",
+        "07579e15f65f781f",
+    ),
+    "sequencias": (
+        "sequencias@1.0.1+comum@1.2.0+dominio:bancario@1.2.0",
+        "2415e4d446b7b69a",
+    ),
+    "workflows": (
+        "workflows@1.0.1+comum@1.2.0+dominio:bancario@1.2.0",
+        "44de009ff4a2b170",
+    ),
+    "jornadas": (
+        "jornadas@1.0.1+comum@1.2.0+dominio:bancario@1.2.0",
+        "95557a79e5299417",
+    ),
+    "perguntas": (
+        "perguntas@1.3.0+comum@1.2.0+dominio:bancario@1.2.0+metodo:grilling@1.0.0",
+        "73c0e2d6b8ebc8eb",
+    ),
+    "sugerir_rnf": (
+        "sugerir_rnf@1.0.2+comum@1.2.0+dominio:bancario@1.2.0",
+        "eb88fec219cece15",
+    ),
+    "materializar_rnf": (
+        "materializar_rnf@1.0.1+comum@1.2.0+dominio:bancario@1.2.0",
+        "63ed98689efcf357",
+    ),
+    "glossario": (
+        "glossario@1.0.1+comum@1.2.0+dominio:bancario@1.2.0",
+        "c876c0da127441e5",
+    ),
+    "incorporar_resposta": (
+        "incorporar_resposta@1.2.0+comum@1.2.0+dominio:bancario@1.2.0",
+        "6a059aeeed2ea38c",
+    ),
+    "resolver_fato": (
+        "resolver_fato@1.0.1+comum@1.2.0+dominio:bancario@1.2.0",
+        "0a85828bce4cd097",
+    ),
+    "avaliar_impacto": (
+        "avaliar_impacto@1.0.0+comum@1.2.0+dominio:bancario@1.2.0",
+        "bf20a791c0b72cea",
+    ),
+    "enquadrar": (
+        "enquadrar@1.1.0+comum@1.2.0+dominio:bancario@1.2.0",
+        "af052fda387e9a44",
+    ),
+    "entrevistar": (
+        "entrevistar@1.3.0+comum@1.2.0+dominio:bancario@1.2.0+metodo:grilling@1.0.0",
+        "8e7d40d9caa4f3ce",
+    ),
+    "ilustrar": (
+        "ilustrar@1.0.0+comum@1.2.0+dominio:bancario@1.2.0",
+        "766ce3f1bf9a5e5a",
+    ),
+    "verdades": (
+        "verdades@1.0.0+comum@1.2.0+dominio:bancario@1.2.0",
+        "acc3468f750fbbab",
+    ),
     "aceite_processos": (
-        "aceite_processos@1.0.0+processos@1.0.1+comum@1.1.0+dominio:bancario@1.2.0",
-        "a0ed82f031211754",
+        "aceite_processos@1.0.0+processos@1.0.1+comum@1.2.0+dominio:bancario@1.2.0",
+        "d134cbb6209cfcf0",
     ),
     "aceite_sequencias": (
-        "aceite_sequencias@1.0.0+sequencias@1.0.1+comum@1.1.0+dominio:bancario@1.2.0",
-        "d41f4c49cb1e2786",
+        "aceite_sequencias@1.0.0+sequencias@1.0.1+comum@1.2.0+dominio:bancario@1.2.0",
+        "c47f3539b99ea4d8",
     ),
     "aceite_workflows": (
-        "aceite_workflows@1.0.0+workflows@1.0.1+comum@1.1.0+dominio:bancario@1.2.0",
-        "f098619373e82f41",
+        "aceite_workflows@1.0.0+workflows@1.0.1+comum@1.2.0+dominio:bancario@1.2.0",
+        "f65db6527d75496e",
     ),
     "aceite_jornadas": (
-        "aceite_jornadas@1.0.0+jornadas@1.0.1+comum@1.1.0+dominio:bancario@1.2.0",
-        "4497e55befccf2f3",
+        "aceite_jornadas@1.0.0+jornadas@1.0.1+comum@1.2.0+dominio:bancario@1.2.0",
+        "6fd5f39a8143e231",
     ),
 }
 
@@ -207,7 +252,9 @@ def test_skill_de_conhecimento_entra_numa_secao_propria_e_na_versao(skills):
     assert p.texto.startswith(base.texto)
     extra = p.texto.removeprefix(base.texto)
     assert extra.startswith("\n\n## Conhecimento das skills desta entrevista\n\n### Cartões\n")
-    assert "Cartão de crédito tem fatura" in extra and "Quem contesta a compra?" not in extra  # F4: vira checklist
+    assert (
+        "Cartão de crédito tem fatura" in extra and "Quem contesta a compra?" not in extra
+    )  # F4: vira checklist
     assert p.versao == f"{base.versao}+skills:cartoes@1.0.0"
 
 
