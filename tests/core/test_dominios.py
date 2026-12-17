@@ -1,3 +1,4 @@
+import hashlib
 import re
 from dataclasses import replace
 
@@ -51,7 +52,7 @@ def test_trecho_que_nenhum_prompt_usa_falha():
 
 def test_perfil_em_outro_diretorio_compoe_todas_as_tarefas(tmp_path):
     secoes = "".join(f"## {chave}\nTrecho de {chave}.\n\n" for chave in ler_perfil("bancario").trechos)
-    (tmp_path / "teste.md").write_text(f"---\nversao: 0.1.0\nnome: Teste\n---\n{secoes}", encoding="utf-8")
+    _skill(tmp_path, "teste", f"versao: 0.1.0\n  nome: Teste\n---\n{secoes}")
     assert dominios(tmp_path) == ["teste"]
     perfil = ler_perfil("teste", tmp_path)
     for tarefa in TAREFAS:
@@ -62,7 +63,7 @@ def test_perfil_em_outro_diretorio_compoe_todas_as_tarefas(tmp_path):
 
 
 def test_secao_repetida_falha(tmp_path):
-    (tmp_path / "teste.md").write_text("---\nversao: 1\nnome: T\n---\n## a\nx\n## a\ny\n", encoding="utf-8")
+    _skill(tmp_path, "teste", "versao: 1\n  nome: T\n---\n## a\nx\n## a\ny\n")
     with pytest.raises(DominioInvalido, match="repetida"):
         ler_perfil("teste", tmp_path)
 
@@ -95,3 +96,72 @@ def test_variante_do_aceite_e_a_tarefa_do_diagrama_mais_a_base_do_desfecho(tipo)
 def test_so_a_tarefa_de_sugerir_rnf_usa_a_lista_base_de_rnf():
     base = ler_perfil("bancario").trechos["rnf_base"]
     assert [t for t in TAREFAS if base in carregar(t, "bancario").texto] == ["sugerir_rnf"]
+
+
+def _skill(raiz, nome, resto):
+    """Uma skill no formato padrão: `<nome>/SKILL.md`, com `name`, `description` e `metadata` no cabeçalho."""
+    (raiz / nome).mkdir()
+    cabecalho = f"---\nname: {nome}\ndescription: Skill de teste.\nmetadata:\n  "
+    (raiz / nome / "SKILL.md").write_text(cabecalho + resto, encoding="utf-8")
+
+
+# F3: o hash de cada prompt composto com o perfil bancário antes da migração para skill.
+PROMPTS_ANTES_DA_SKILL = {
+    "requisitos": ("requisitos@1.2.2+comum@1.1.0+dominio:bancario@1.1.0", "1c193afbeb107e65"),
+    "processos": ("processos@1.0.1+comum@1.1.0+dominio:bancario@1.1.0", "61b9d3639ed18edd"),
+    "sequencias": ("sequencias@1.0.1+comum@1.1.0+dominio:bancario@1.1.0", "5db9568f3bd8f940"),
+    "workflows": ("workflows@1.0.1+comum@1.1.0+dominio:bancario@1.1.0", "e31e47ac307e7999"),
+    "jornadas": ("jornadas@1.0.1+comum@1.1.0+dominio:bancario@1.1.0", "612af8bdd836bc6c"),
+    "perguntas": ("perguntas@1.1.0+comum@1.1.0+dominio:bancario@1.1.0", "20001ac04ff32ff4"),
+    "sugerir_rnf": ("sugerir_rnf@1.0.2+comum@1.1.0+dominio:bancario@1.1.0", "24dd67096cafdf09"),
+    "materializar_rnf": ("materializar_rnf@1.0.1+comum@1.1.0+dominio:bancario@1.1.0", "6c89df1fc41fd43b"),
+    "glossario": ("glossario@1.0.1+comum@1.1.0+dominio:bancario@1.1.0", "a7ac9b19c7f1dbfa"),
+    "incorporar_resposta": (
+        "incorporar_resposta@1.2.0+comum@1.1.0+dominio:bancario@1.1.0",
+        "08fdcce29e0a2d32",
+    ),
+    "resolver_fato": ("resolver_fato@1.0.1+comum@1.1.0+dominio:bancario@1.1.0", "04c60362702a6a6b"),
+    "avaliar_impacto": ("avaliar_impacto@1.0.0+comum@1.1.0+dominio:bancario@1.1.0", "70b735ac77484136"),
+    "enquadrar": ("enquadrar@1.1.0+comum@1.1.0+dominio:bancario@1.1.0", "4599d0f579a9f9a0"),
+    "entrevistar": ("entrevistar@1.1.0+comum@1.1.0+dominio:bancario@1.1.0", "53ff34c4f355631d"),
+    "ilustrar": ("ilustrar@1.0.0+comum@1.1.0+dominio:bancario@1.1.0", "a6d65d8d4b1c9ea2"),
+    "aceite_processos": (
+        "aceite_processos@1.0.0+processos@1.0.1+comum@1.1.0+dominio:bancario@1.1.0",
+        "a0ed82f031211754",
+    ),
+    "aceite_sequencias": (
+        "aceite_sequencias@1.0.0+sequencias@1.0.1+comum@1.1.0+dominio:bancario@1.1.0",
+        "d41f4c49cb1e2786",
+    ),
+    "aceite_workflows": (
+        "aceite_workflows@1.0.0+workflows@1.0.1+comum@1.1.0+dominio:bancario@1.1.0",
+        "f098619373e82f41",
+    ),
+    "aceite_jornadas": (
+        "aceite_jornadas@1.0.0+jornadas@1.0.1+comum@1.1.0+dominio:bancario@1.1.0",
+        "4497e55befccf2f3",
+    ),
+}
+
+
+def test_skill_bancario_compoe_os_mesmos_prompts_de_antes():
+    """F3: migrar o perfil para skill não muda nenhum prompt que vai ao LLM."""
+    agora = {
+        t: (
+            carregar(t, "bancario").versao,
+            hashlib.sha256(carregar(t, "bancario").texto.encode()).hexdigest()[:16],
+        )
+        for t in TAREFAS
+    }
+    assert agora == PROMPTS_ANTES_DA_SKILL
+
+
+def test_bancario_e_uma_skill_no_formato_padrao():
+    import yaml
+
+    from estudio.prompts import _SKILLS
+
+    bruto = (_SKILLS / "bancario" / "SKILL.md").read_text(encoding="utf-8")
+    cabecalho = yaml.safe_load(bruto.split("---\n")[1])
+    assert cabecalho["name"] == "bancario" and len(cabecalho["description"]) > 20
+    assert cabecalho["metadata"] == {"versao": "1.1.0", "nome": "Bancário"}
