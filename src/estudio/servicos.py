@@ -1329,7 +1329,7 @@ class Estudio:
             s = entrevistar(llm, c, ws.ler_projeto(), dominio=self.dominio, vigentes=vigentes)
             turno = TurnoPergunta(
                 ts=self.relogio(),
-                texto=s.pergunta,
+                texto=self.redator.redigir(s.pergunta).texto,  # vai à transcrição: o LLM pode ecoar PII
                 levantado=s.levantado,
                 propoe_encerrar=s.basta,
                 ilustrar=s.ilustrar,
