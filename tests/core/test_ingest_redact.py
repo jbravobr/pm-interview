@@ -172,3 +172,24 @@ def test_redigir_segmentos_tambem_redige_o_falante():
 )
 def test_cpf_e_cnpj_com_pontuacao_adjacente_e_espaco(texto, esperado):
     assert RedatorRegexBR().redigir(texto).texto == esperado
+
+
+@pytest.mark.parametrize(
+    ("texto", "rotulo"),
+    [
+        ("CPF 836  159  274  19 do sócio", "[CPF]"),
+        ("CPF 836 \n 159 \t 274  19", "[CPF]"),
+        ("CNPJ 11  222  333  0001  81", "[CNPJ]"),
+        ("cartão 4111  1111  1111  1111", "[CARTAO]"),
+    ],
+)
+def test_espaco_repetido_entre_os_digitos_nao_escapa_da_redacao(texto, rotulo):
+    """Revisão de segurança da F2: a transcrição do chat junta os espaços depois da redação. Um número com espaço
+    duplo escapava do redator e voltava a ser um CPF legível no repositório."""
+    r = RedatorRegexBR()
+
+    redigido = r.redigir(texto).texto
+
+    assert rotulo in redigido
+    assert rotulo in r.redigir(" ".join(texto.split())).texto
+    assert not any(ch.isdigit() for ch in redigido.replace(rotulo, ""))
