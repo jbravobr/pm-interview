@@ -410,6 +410,33 @@ class Passo:
 
 
 _PASSOS_POR_PRIORIDADE: dict[str, Passo] = {
+    "propor_verdades": Passo(
+        "Propor as verdades",
+        "O modelo lê as transcrições e propõe as verdades e os mandatos do projeto, cada um com o trecho que o "
+        "sustenta. Nada vale antes do aceite.",
+        "Cerca de 1 minuto com o modelo real. Roda em segundo plano e avisa quando terminar.",
+        "sparkles",
+        "/verdades/propor",
+        post=True,
+    ),
+    "aceitar_verdades": Passo(
+        "Aceitar as verdades",
+        "As verdades propostas passam a valer para o projeto inteiro. Requisito aprovado que se apoiava numa "
+        "verdade trocada volta a rascunho, e a entrevista dele espera novo aceite.",
+        "Na hora.",
+        "badge-check",
+        "/verdades/aceitar",
+        post=True,
+    ),
+    "propor_verdades_da_conversa": Passo(
+        "Continuar a conversa",
+        "Responda ao entrevistador. Quando vocês concordarem que basta, as verdades são propostas a partir das "
+        "suas falas.",
+        "Cada resposta do entrevistador leva alguns segundos.",
+        "messages-square",
+        "/conversa",
+        post=False,
+    ),
     "analisar": Passo(
         "Analisar transcrições",
         "O modelo lê as transcrições e gera requisitos, diagramas, perguntas para a área e glossário.",

@@ -76,6 +76,13 @@
       "entendimento_confirmado": "Falta o aceite formal de engenharia ou arquitetura, que aprova de uma vez os requisitos desta entrevista.",
       "aceita": "A entrevista foi aceita: os requisitos dela estão aprovados, com os diagramas definitivos e a tag do aceite no repositório do projeto. Publicar no rastreador e na wiki é opcional, na aba Publicação.",
     } %}
+    {% if fundacao %}{% set quem = {
+      "criada": "A área entrevista por chat ou carrega as transcrições da fundação. Depois as verdades são propostas.",
+      "em_entrevista": "A área conversa com o entrevistador. As verdades são propostas quando ela concordar que a conversa basta.",
+      "transcricoes_carregadas": "A área pede a proposta das verdades a partir das transcrições.",
+      "analisada": "Falta o aceite das verdades por engenharia ou arquitetura, por alguém que não participou desta entrevista.",
+      "aceita": "As verdades desta entrevista valem para o projeto inteiro. Para mudar alguma, a área abre um novo ciclo.",
+    } %}{% endif %}
     {{ ent.vazio("hourglass", "Nada a fazer por você nesta etapa", quem.get(e.status.value, "Acompanhe pelas abas acima.")) }}
     {% endif %}
   </section>
@@ -103,12 +110,14 @@
 </div>
 
 {% set segmentos_total = transcricoes|map(attribute="segmentos")|map("length")|sum %}
+{% if not fundacao %}
 <div class="kpis kpis-entrevista">
   {{ kpi("Transcrições", transcricoes|length, "file-text", href="#transcricoes", rodape=(segmentos_total ~ " trechos com endereço próprio") if transcricoes else "nenhuma carregada") }}
   {{ kpi("Dados pessoais removidos", transcricoes|sum(attribute="pii_removidas"), "shield-check", classe="sucesso", rodape="antes de gravar e antes do modelo") }}
   {{ kpi("Requisitos", requisitos|length, "list-checks", href="/projetos/" ~ projeto.id ~ "/requisitos", rodape="pertencem a esta entrevista") }}
   {{ kpi("Perguntas respondidas", progresso.respondidas, "message-circle-question", href=base ~ "/questionamento", classe="roxo", unidade=" de " ~ progresso.total, rodape=(progresso.abertas ~ " aberta(s) · " ~ progresso.suspensas ~ " suspensa(s)") if progresso.total else "nascem da análise") }}
 </div>
+{% endif %}
 
 {% if pode_carregar %}
 <details class="cartao carregar" id="carregar"{% if not transcricoes %} open{% endif %}>
@@ -134,7 +143,9 @@
 </details>
 {% endif %}
 
-{% if pode_trocar_skills %}
+{% if fundacao %}
+<p class="nota" id="skills">{{ ic("lock") }}Entrevista de fundação: conduzida pelo roteiro de fundação e pelo método grilling, sem escolha de skills.</p>
+{% elif pode_trocar_skills %}
 <details class="cartao form-entrevista" id="skills">
   <summary>{{ ic("sparkles") }}Skills do entrevistador</summary>
   <form method="post" action="{{ base }}/skills">
@@ -150,19 +161,64 @@
 {% if pode_ciclo %}
 <details class="cartao form-entrevista" id="novo-ciclo">
   <summary>{{ ic("refresh-cw") }}Abrir novo ciclo</summary>
+  {% if fundacao %}
+  <p class="nota">O novo ciclo é uma conversa de fundação ligada a esta. O entrevistador recebe as verdades vigentes e pergunta o que muda. Uma verdade trocada só deixa de valer no aceite do novo ciclo.</p>
+  {% else %}
   <p class="nota">O novo ciclo é uma entrevista por chat ligada a esta. Ele parte do título, da área, do produto e do segmento desta entrevista, e o enquadramento que você confirma pode mudar esses campos. O entrevistador recebe os requisitos aprovados da cadeia e pergunta o que muda.</p>
+  {% endif %}
   <form method="post" action="{{ base }}/ciclos">
     {{ csrf_input(csrf) }}
     <div class="campo"><label for="ciclo-intencao">O que mudou ou faltou desde o aceite?</label>
       <textarea id="ciclo-intencao" name="intencao" rows="3" required minlength="10" maxlength="2000" aria-describedby="ciclo-ajuda"></textarea>
       <p class="ajuda" id="ciclo-ajuda">Dados pessoais, como CPF, e-mail e telefone, saem antes de gravar e antes do modelo.</p>
     </div>
-    {{ escolha_skills(skills, skills_marcadas, "ciclo") }}
+    {% if not fundacao %}{{ escolha_skills(skills, skills_marcadas, "ciclo") }}{% endif %}
     <div class="form-rodape"><button class="botao" type="submit"{% if tarefa_ativa %} disabled aria-describedby="aviso-tarefa"{% endif %}>{{ ic("send") }}Começar o ciclo</button></div>
   </form>
 </details>
 {% endif %}
 
+{% if fundacao %}
+<section id="verdades" class="secao" aria-labelledby="t-verdades">
+  <div class="secao-cabeca">
+    <h2 id="t-verdades">{{ ic("milestone") }}{{ "Verdades aceitas" if verdades_aceitas else "Verdades propostas" }}</h2>
+    <p class="nota">O que toda entrevista do projeto respeita. Cada verdade traz o trecho da transcrição que a sustenta.</p>
+  </div>
+  {% if verdades_aceitas %}
+  <ul class="lista-simples lista-verdades">
+    {% for v in verdades_aceitas %}
+    <li{% if not v.vigente %} class="substituida"{% endif %}>
+      <p>{{ id_artefato(v.id) }} {{ v.texto }}{% if not v.vigente %} {{ selo("Trocada", "plano", "history") }}{% endif %}</p>
+      {% if v.substitui %}<p class="nota">Substitui {{ v.substitui }}.</p>{% endif %}
+      {% for f in v.fontes %}<p class="nota">{{ ic("file-text", "icone-sm") }}<a href="#{{ f.transcricao_id }}-{{ f.segmento }}">{{ f.transcricao_id }} #{{ f.segmento }}</a>: “{{ f.trecho }}”</p>{% endfor %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% elif proposta %}
+  {% if proposta.verdades %}
+  <ol class="lista-simples lista-verdades">
+    {% for v in proposta.verdades %}
+    <li>
+      <p>{{ v.texto }}</p>
+      {% if v.substitui %}<p class="nota">{{ ic("history", "icone-sm") }}Troca {{ v.substitui }} no aceite.</p>{% endif %}
+      {% for f in v.fontes %}<p class="nota">{{ ic("file-text", "icone-sm") }}<a href="#{{ f.transcricao_id }}-{{ f.segmento }}">{{ f.transcricao_id }} #{{ f.segmento }}</a>: “{{ f.trecho }}”</p>{% endfor %}
+    </li>
+    {% endfor %}
+  </ol>
+  {% else %}
+  <p class="vazio">A proposta não trouxe verdade nova.</p>
+  {% endif %}
+  {% if proposta.revogadas %}<p class="nota">{{ ic("archive", "icone-sm") }}Deixam de valer no aceite: {{ proposta.revogadas|join(", ") }}.</p>{% endif %}
+  {% if proposta.descartes %}
+  <details class="cartao"><summary>{{ proposta.descartes|length }} descartada(s) por falta de trecho verificável</summary>
+    <ul class="lista-simples">{% for d in proposta.descartes %}<li class="nota">{{ d }}</li>{% endfor %}</ul>
+  </details>
+  {% endif %}
+  {% else %}
+  {{ ent.vazio("milestone", "As verdades ainda não foram propostas", "Depois da conversa ou das transcrições, o modelo propõe as verdades. Elas só valem depois do aceite.") }}
+  {% endif %}
+</section>
+{% else %}
 <section id="relatorio" class="secao" aria-labelledby="t-relatorio">
   <div class="secao-cabeca">
     <h2 id="t-relatorio">{{ ic("sparkles") }}Relatório da análise</h2>
@@ -203,6 +259,7 @@
   {{ ent.vazio("sparkles", "A análise ainda não rodou", "Depois de carregar as transcrições, rode a análise. O relatório mostra o que foi gerado, o que foi descartado e por quê.") }}
   {% endif %}
 </section>
+{% endif %}
 
 <section id="transcricoes" class="secao" aria-labelledby="t-transcricoes">
   <div class="secao-cabeca">

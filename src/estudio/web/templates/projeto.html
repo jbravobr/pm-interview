@@ -54,6 +54,36 @@
 </section>
 {% endif %}
 
+<section class="cartao" id="verdades" aria-labelledby="t-verdades">
+  <div class="cartao-cabeca">
+    <h2 id="t-verdades">{{ ic("milestone") }}Verdades do projeto</h2>
+    {% if fundacao %}<a href="{{ raiz }}/entrevistas/{{ fundacao.id }}">Entrevista de fundação {{ fundacao.id }}</a>{% endif %}
+  </div>
+  {% if verdades %}
+  <ul class="lista-simples lista-verdades">
+    {% for v in verdades %}<li><p>{{ id_artefato(v.id, raiz ~ "/entrevistas/" ~ v.entrevista_id ~ "#verdades") }} {{ v.texto }}</p></li>{% endfor %}
+  </ul>
+  <p class="nota">Toda análise do projeto recebe estas verdades. Para mudar uma delas, abra um novo ciclo da entrevista de fundação.</p>
+  {% else %}
+  <div class="aviso aviso-alerta" role="status">{{ ic("triangle-alert") }}<p>O projeto ainda não tem verdades aceitas. As entrevistas de negócio podem começar, mas a análise não terá as regras que valem para o projeto inteiro.</p></div>
+  {% endif %}
+  {% if pode_criar and not fundacao %}
+  <details class="form-entrevista" id="nova-fundacao">
+    <summary>{{ ic("plus") }}Começar a entrevista de fundação</summary>
+    <p class="nota">A fundação levanta as verdades e os mandatos do projeto, como alçadas, canais e normas. Depois de criada, converse por chat ou carregue as transcrições. As verdades valem depois do aceite de engenharia ou arquitetura.</p>
+    <form method="post" action="{{ raiz }}/fundacao">
+      {{ csrf_input(csrf) }}
+      <fieldset class="entrevistados" aria-describedby="fundacao-ajuda">
+        <legend>Quem fala pelo projeto</legend>
+        <p class="ajuda" id="fundacao-ajuda">Opcional. Em branco, a entrevista fica no seu nome.</p>
+        {{ linha_entrevistado(1) }}
+      </fieldset>
+      <div class="form-rodape"><button class="botao" type="submit">{{ ic("plus") }}Criar a entrevista de fundação</button></div>
+    </form>
+  </details>
+  {% endif %}
+</section>
+
 <section id="entrevistas" aria-labelledby="t-entrevistas">
   <div class="secao-cabeca">
     <h2 id="t-entrevistas">{{ ic("messages-square") }}Entrevistas</h2>

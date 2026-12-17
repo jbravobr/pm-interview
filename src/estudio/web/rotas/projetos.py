@@ -7,7 +7,7 @@ from fastapi import APIRouter, Query, Request
 from fastapi.responses import Response
 
 from estudio.connectors.fake import SEMENTES
-from estudio.domain.models import Papel, Segmento
+from estudio.domain.models import Papel, Segmento, TipoEntrevista
 from estudio.prompts import skills_disponiveis
 from estudio.servicos import CRIAR, Estudio, permitido, slug
 from estudio.store.auditoria import ACAO_LLM, ErroAuditoria
@@ -135,8 +135,28 @@ def projeto(request: Request, projeto_id: ProjetoId, usuario: UsuarioDep, estudi
             "segmentos": list(Segmento),
             "skills": skills_disponiveis(),
             "skills_padrao": estudio.skills_da_entrevista(None).ids,
+            "verdades": ws.verdades_vigentes(),
+            "fundacao": next((e for e in reversed(entrevistas) if e.tipo is TipoEntrevista.FUNDACAO), None),
         },
     )
+
+
+@router.post("/projetos/{projeto_id}/fundacao")
+def criar_fundacao(
+    request: Request, projeto_id: ProjetoId, usuario: UsuarioDep, estudio: EstudioDep
+) -> Response:
+    exigir_projeto_livre(request, projeto_id)
+    entrevista = estudio.criar_fundacao(
+        usuario,
+        projeto_id,
+        entrevistados=entrevistados(request.state.form) or [usuario.nome],
+        data=estudio.relogio().date().isoformat(),
+    )
+    avisar(
+        request,
+        f"Entrevista de fundação {entrevista.id} criada. Converse por chat ou carregue as transcrições.",
+    )
+    return ir(f"/projetos/{projeto_id}/entrevistas/{entrevista.id}")
 
 
 @router.post("/projetos/{projeto_id}/entrevistas")

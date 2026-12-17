@@ -146,9 +146,9 @@
 
       {% if c.status.value == "suficiente" %}
       <div class="aviso aviso-sucesso" role="status">{{ ic("circle-check") }}<div>
-        <p>A conversa terminou. {% if e.status.value == "em_entrevista" %}A análise transforma as falas em requisitos, diagramas e perguntas.{% else %}Ela virou a transcrição da entrevista, só com as falas da área.{% endif %}</p>
+        <p>A conversa terminou. {% if e.status.value == "em_entrevista" %}{% if fundacao %}As suas falas viram a proposta das verdades do projeto, que valem depois do aceite.{% else %}A análise transforma as falas em requisitos, diagramas e perguntas.{% endif %}{% else %}Ela virou a transcrição da entrevista, só com as falas da área.{% endif %}</p>
         {% if pode_analisar %}
-        <form method="post" action="{{ conversa }}/analisar">{{ csrf_input(csrf) }}<button class="botao pequeno" type="submit">{{ ic("sparkles") }}Analisar a conversa</button></form>
+        <form method="post" action="{{ conversa }}/analisar">{{ csrf_input(csrf) }}<button class="botao pequeno" type="submit">{{ ic("sparkles") }}{{ "Propor as verdades" if fundacao else "Analisar a conversa" }}</button></form>
         {% else %}
         <a class="botao pequeno secundario" href="{{ base }}">{{ ic("arrow-right") }}Ver a entrevista</a>
         {% endif %}

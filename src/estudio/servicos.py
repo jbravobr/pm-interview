@@ -2597,6 +2597,10 @@ class Estudio:
         )
 
     def onde_participou(self, ws: Workspace, entrevista: Entrevista, login: str) -> list[str]:
+        if entrevista.tipo is TipoEntrevista.FUNDACAO:
+            # A fundação não tem desfecho de requisitos nem decisões: participar é ter agido nela.
+            eventos = log_do_projeto(ws).consultar(usuario=login)
+            return [entrevista.id] if login in participantes(eventos, entrevista.id) else []
         por_decisao = self._origens(ws)[1]
         desfecho = self._desfecho(ws, entrevista)
         das_decisoes = {
@@ -2824,7 +2828,7 @@ class Estudio:
         with ws.exclusivo():
             entrevista = ws.ler_entrevista(entrevista_id)
             novo = maquina(entrevista).disparar(entrevista.status, "aceitar_verdades", usuario.papeis)
-            if usuario.login in participantes(log_do_projeto(ws).consultar(usuario=usuario.login), entrevista_id):
+            if self.onde_participou(ws, entrevista, usuario.login):
                 raise ParticipouDaEntrevista(
                     f"{usuario.login} participou de {entrevista_id}: quem participou da entrevista não pode aceitá-la"
                 )

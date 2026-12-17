@@ -147,6 +147,7 @@ def detalhe(
             "entrevista_de": _entrevista_de(ws),
             "passos": passos_gherkin,
             "decisoes": decisoes,
+            "verdades": [ws.ler_verdade(v) for v in r.verdades],
             "conflitos": [(c, c in existentes) for c in r.conflitos],
             "eventos": [(ev, EVENTOS_REQUISITO[ev]) for ev in eventos],
             "travada": travada,

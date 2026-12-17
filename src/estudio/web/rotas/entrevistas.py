@@ -14,9 +14,11 @@ from estudio.domain.models import (
     Aceite,
     Entrevista,
     Pergunta,
+    PropostaVerdades,
     StatusEntrevista,
     StatusPergunta,
     StatusRequisito,
+    TipoEntrevista,
     Usuario,
 )
 from estudio.domain.states import maquina
@@ -96,6 +98,9 @@ ETAPAS: dict[str, tuple[str, ...]] = {
     "enviar": ("enviar",),
 }
 ETAPAS["analisar_conversa"] = ETAPAS["analisar"]
+ETAPAS["propor_verdades"] = ("verdades", "gravar")
+# O evento do aceite formal em cada tipo de entrevista.
+EVENTO_ACEITE = {TipoEntrevista.NEGOCIO: "aceitar", TipoEntrevista.FUNDACAO: "aceitar_verdades"}
 REENVIAR = "Tentar o envio de novo"
 ESPERA_OCUPADO_S = 15
 
@@ -204,12 +209,14 @@ def entrevista(
     analises = estudio.auditoria(projeto_id).consultar(
         acao="entrevista.analisar", entrevista_id=entrevista_id
     )
-    requisitos = estudio.requisitos_da_entrevista(ws, ent)
+    fundacao = ent.tipo is TipoEntrevista.FUNDACAO
+    requisitos = [] if fundacao else estudio.requisitos_da_entrevista(ws, ent)
     questionando = ent.status is StatusEntrevista.EM_QUESTIONAMENTO
     sem_dona = estudio.requisitos_sem_dona(ws, ent) if "aceitar" in eventos else []
-    participou = "aceitar" in eventos and bool(estudio.onde_participou(ws, ent, usuario.login))
+    aceite = EVENTO_ACEITE[ent.tipo]
+    participou = aceite in eventos and bool(estudio.onde_participou(ws, ent, usuario.login))
     if participou:
-        eventos.remove("aceitar")
+        eventos.remove(aceite)
     transcricoes = ws.listar_transcricoes(entrevista_id)
     if "carregar_transcricao" in eventos and por_chat(transcricoes):
         eventos.remove("carregar_transcricao")
@@ -249,9 +256,77 @@ def entrevista(
             "skills": skills_disponiveis(),
             "skills_marcadas": estudio.skills_da_entrevista(ent).ids,
             "skills_travadas": ent.status not in ANTES_DA_ANALISE,
-            "pode_trocar_skills": ent.status in ANTES_DA_ANALISE and permitido(usuario, CRIAR),
+            "pode_trocar_skills": not fundacao
+            and ent.status in ANTES_DA_ANALISE
+            and permitido(usuario, CRIAR),
+            "fundacao": fundacao,
+            "proposta": _proposta(ws, ent),
+            "verdades_aceitas": [v for v in ws.listar_verdades() if v.entrevista_id == ent.id]
+            if fundacao
+            else [],
         },
     )
+
+
+def _proposta(ws: Workspace, ent: Entrevista) -> PropostaVerdades | None:
+    if ent.tipo is not TipoEntrevista.FUNDACAO:
+        return None
+    try:
+        return ws.ler_proposta_verdades(ent.id)
+    except NaoEncontrado:
+        return None
+
+
+def propor_verdades_em_segundo_plano(
+    request: Request, usuario: Usuario, estudio: Estudio, projeto_id: str, entrevista_id: str
+) -> Response:
+    def trabalho() -> Resultado:
+        p = estudio.propor_verdades(usuario, projeto_id, entrevista_id)
+        return Resultado(
+            f"Proposta pronta: {len(p.verdades)} verdade(s) para o aceite, {len(p.revogadas)} a revogar e "
+            f"{len(p.descartes)} descartada(s).",
+            _base(projeto_id, entrevista_id) + "#verdades",
+            {"verdades": len(p.verdades), "revogadas": len(p.revogadas), "descartes": len(p.descartes)},
+        )
+
+    return _em_segundo_plano(
+        request,
+        usuario,
+        projeto_id,
+        entrevista_id,
+        "propor_verdades",
+        f"Verdades propostas por {entrevista_id}",
+        trabalho,
+    )
+
+
+@router.post("/verdades/propor")
+def propor_verdades(
+    request: Request,
+    projeto_id: ProjetoId,
+    entrevista_id: EntrevistaId,
+    usuario: UsuarioDep,
+    estudio: EstudioDep,
+) -> Response:
+    exigir_projeto_livre(request, projeto_id)
+    _exigir_evento(estudio.workspace(projeto_id), entrevista_id, "propor_verdades", usuario)
+    return propor_verdades_em_segundo_plano(request, usuario, estudio, projeto_id, entrevista_id)
+
+
+@router.post("/verdades/aceitar")
+def aceitar_verdades(
+    request: Request,
+    projeto_id: ProjetoId,
+    entrevista_id: EntrevistaId,
+    usuario: UsuarioDep,
+    estudio: EstudioDep,
+) -> Response:
+    exigir_projeto_livre(request, projeto_id)
+    aceite = estudio.aceitar_verdades(usuario, projeto_id, entrevista_id)
+    avisar(
+        request, f"Verdades aceitas, com a tag {aceite.tag}. Elas valem para as próximas análises do projeto."
+    )
+    return ir(_base(projeto_id, entrevista_id))
 
 
 @router.post("/skills")
