@@ -153,7 +153,7 @@
         {% call aviso_custo(llm, base ~ "/custo") %}A análise chama o modelo várias vezes.{% endcall %}
       </div></div>
       {% elif rodadas.aberta %}
-      <p class="aberta" data-aberta hidden><span class="aberta-rotulo">Em aberto, rodada {{ rodadas.aberta.numero }}:</span> {{ rodadas.aberta.falas[0].turno.texto }} <a href="#pergunta-aberta" data-ver-aberta>Ver a pergunta</a></p>
+      <p class="aberta" data-aberta hidden><span class="aberta-rotulo">Em aberto, rodada {{ rodadas.aberta.numero }}:</span> <span class="aberta-texto">{{ rodadas.aberta.falas[0].turno.texto }}</span> <a href="#pergunta-aberta" data-ver-aberta>Ver a pergunta</a></p>
       {% endif %}
 
       {% if pode_ilustrar %}

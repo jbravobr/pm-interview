@@ -400,8 +400,12 @@ fieldset.sem-borda { border: 0; padding: 0; margin: 0; background: none; }
 .conversa-rodape .aviso { margin: 0; padding: var(--e-3) var(--e-4); }
 .conversa-rodape .aviso p { margin: 0; font-size: .9375rem; }
 .conversa-rodape .aviso form { margin-top: var(--e-2); }
+/* a linha compacta da pergunta em aberto: só o começo da pergunta, com reticências, e o link sempre inteiro */
 .aberta { margin: 0; line-height: 1.6; }
+.aberta:not([hidden]) { display: flex; gap: var(--e-2); align-items: baseline; min-width: 0; }
 .aberta-rotulo { font-weight: 600; color: var(--ciano); }
+.aberta-rotulo, .aberta a { flex: none; white-space: nowrap; }
+.aberta-texto { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fala-esperando { display: flex; align-items: center; gap: var(--e-2); margin: 0; color: var(--cor-texto-2); }
 .conversa-form .campo { margin-bottom: var(--e-2); }
 .cobertura { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 3px; margin: var(--e-4) 0; }
