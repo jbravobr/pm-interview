@@ -119,6 +119,33 @@
     <footer class="rodape">Estúdio de Requisitos · os artefatos de cada projeto ficam num repositório Git que agentes leem pelo <code>AGENTS.md</code>.</footer>
   </div>
 </div>
+{# Teclas F da pele TUI: F1 e F10 em toda tela, e as da tela, que o template declara em `teclas`. A barra de status e a
+   ajuda saem desta lista; teclas.js liga cada tecla à ação e tira a que não acha o alvo na tela. Fora da TUI, oculta. #}
+{% set teclas_da_tela = [
+  {"tecla": "F1", "rotulo": "Ajuda", "ajuda": "Abre esta ajuda", "acao": "abrir", "alvo": "#ajuda-teclas"},
+] + teclas | default([]) + [
+  {"tecla": "F10", "rotulo": "Menu", "ajuda": "Vai para o menu de navegação", "acao": "focar", "alvo": "#trilho a[aria-current=page]"},
+] %}
+<section class="status" aria-label="Teclas de atalho" data-teclas>
+  {% for t in teclas_da_tela %}
+  <button type="button" data-tecla="{{ t.tecla }}" data-acao="{{ t.acao }}" data-alvo="{{ t.alvo }}"{% if t.sinal is defined %} data-sinal="{{ t.sinal }}"{% endif %}><kbd>{{ t.tecla }}</kbd> {{ t.rotulo }}</button>
+  {% endfor %}
+  <span class="status-dica">Tab avança │ Shift+Tab volta</span>
+</section>
+<dialog class="dialogo ajuda-teclas" id="ajuda-teclas" aria-labelledby="ajuda-teclas-titulo">
+  <h2 id="ajuda-teclas-titulo">Ajuda</h2>
+  <p>As teclas também funcionam clicando na barra de baixo.</p>
+  <table>
+    <caption class="sr">Teclas de atalho desta tela</caption>
+    <tbody>
+      {% for t in teclas_da_tela %}
+      <tr data-tecla="{{ t.tecla }}"><th scope="row">{{ t.tecla }}</th><td>{{ t.ajuda }}</td></tr>
+      {% endfor %}
+      <tr><th scope="row">Esc</th><td>Fecha a janela ou o menu aberto</td></tr>
+    </tbody>
+  </table>
+  <form method="dialog" class="dialogo-acoes"><button class="botao" value="ok">OK</button></form>
+</dialog>
 {% else %}
 <main id="conteudo" class="entrada" tabindex="-1">
   {% if avisos %}
@@ -144,6 +171,7 @@
 </dialog>
 <script src="/static/js/estudio.js"></script>
 <script src="/static/js/tarefas.js"></script>
+<script src="/static/js/teclas.js"></script>
 {% block scripts %}{% endblock %}
 </body>
 </html>

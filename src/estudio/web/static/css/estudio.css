@@ -234,6 +234,8 @@ main { padding: var(--e-7) var(--e-7) 4rem; width: 100%; max-width: var(--conteu
 .rodape { padding: var(--e-5) var(--e-7); font-size: .8rem; color: var(--cor-texto-3); border-top: 1px solid var(--cor-borda); }
 
 .cortina { display: none; }
+/* a barra de status das teclas F e a ajuda delas são da pele TUI (layout-tui.css) */
+.status { display: none; }
 
 /* gaveta: abaixo de 64rem o trilho sai da grade e entra por cima, pelo botão de menu */
 @media (max-width: 63.99rem) {

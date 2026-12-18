@@ -1,4 +1,23 @@
 /* Pele TUI (fase 2 da reconstrução do layout; protótipo em prototipos/layout/tui.css).
    Carregada sempre, depois das folhas da cabine; cada regra fica escopada em [data-layout="tui"], que o cedo.js
-   põe no <html> antes da pintura quando a pessoa escolhe TUI no menu Exibir. Por enquanto vazia: com TUI
-   escolhido, a tela segue igual à cabine. */
+   põe no <html> antes da pintura quando a pessoa escolhe TUI no menu Exibir. */
+
+[data-layout="tui"] {
+  --status-altura: 1.5rem;
+}
+
+/* ---------- barra de status: as teclas F da tela (base.html, teclas.js) ---------- */
+[data-layout="tui"] .status { position: sticky; bottom: 0; z-index: 30; display: flex; flex-wrap: wrap; align-items: center;
+  gap: 0 1ch; min-height: var(--status-altura); padding: 0 1ch; font: 1rem/1.5 var(--mono); background: #aaaaaa; color: #000000;
+  box-shadow: 0 -2px 0 #000000; }
+[data-layout="tui"] .status button { font: inherit; background: none; border: 0; color: inherit; padding: 0 1ch; cursor: pointer; }
+[data-layout="tui"] .status button:hover { background: #00aaaa; }
+[data-layout="tui"] .status button:focus-visible { outline: 3px solid #000000; outline-offset: -3px; }
+[data-layout="tui"] .status kbd { font: inherit; font-weight: 700; color: #800000; }
+[data-layout="tui"] .status-dica { margin-left: auto; padding-left: 1ch; border-left: 2px solid #000000; }
+@media (max-width: 56rem) { [data-layout="tui"] .status-dica { display: none; } }
+
+/* a conversa ocupa a janela menos a barra de status, que fica por baixo dela */
+@media (min-width: 75rem) and (min-height: 35rem) {
+  [data-layout="tui"] .conversa-tela { height: calc(100vh - var(--topo-altura) - 2 * var(--e-3) - var(--status-altura)); }
+}

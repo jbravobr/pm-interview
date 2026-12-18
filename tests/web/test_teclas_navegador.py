@@ -7,6 +7,7 @@ Marcado como `visual` (precisa do Edge).
 from __future__ import annotations
 
 import pytest
+from playwright.sync_api import expect
 
 from .telas import EdgeAusente, edge, entrar, servidor
 
@@ -66,7 +67,7 @@ def test_no_questionamento_cada_tecla_f_faz_a_acao_real_da_tela(bancada):
     pagina.locator("fieldset[data-rascunho] textarea").first.fill("Prazo de 4 dias úteis, contados do envio.")
     with pagina.expect_request(lambda r: r.url.endswith("/rascunho") and "forcar=1" in (r.post_data or ""), timeout=1000):
         pagina.keyboard.press("F2")
-    assert "salvo" in pagina.locator("[data-rascunho-estado]").first.inner_text(), "F2 grava o rascunho já"
+    expect(pagina.locator("[data-rascunho-estado]").first).to_contain_text("Rascunho salvo")
 
     pagina.keyboard.press("F10")
     assert _foco_em(pagina, "#trilho a[aria-current=page]"), "F10 leva ao menu"
