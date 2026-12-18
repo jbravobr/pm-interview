@@ -222,6 +222,7 @@ a.selo-llm:hover, a.selo-llm:focus-visible { text-decoration: underline; }
 .exibir label { display: flex; gap: var(--e-3); align-items: center; padding: .375rem var(--e-2); font-size: var(--t-sm);
   color: var(--cor-texto); cursor: pointer; }
 .exibir label:hover { color: var(--cor-marca); }
+.exibir-nota { display: none; }
 .conta { display: flex; align-items: center; gap: var(--e-3); }
 .conta form { margin: 0; }
 .avatar { width: 2.125rem; height: 2.125rem; display: grid; place-items: center; flex: none; font: 700 .95rem var(--fonte-titulo);
@@ -234,6 +235,8 @@ main { padding: var(--e-7) var(--e-7) 4rem; width: 100%; max-width: var(--conteu
 .rodape { padding: var(--e-5) var(--e-7); font-size: .8rem; color: var(--cor-texto-3); border-top: 1px solid var(--cor-borda); }
 
 .cortina { display: none; }
+/* a barra de status das teclas F e a ajuda delas são da pele TUI (layout-tui.css) */
+.status { display: none; }
 
 /* gaveta: abaixo de 64rem o trilho sai da grade e entra por cima, pelo botão de menu */
 @media (max-width: 63.99rem) {

@@ -375,9 +375,20 @@ def edge() -> Iterator[Browser]:
             navegador.close()
 
 
-def entrar(navegador: Browser, base: str, login: str, *, tema: str = "light", largura: int = 1440) -> Page:
-    """Contexto novo com sessão do usuário. Guarda erros de console e de página em `pagina.erros`."""
+def entrar(
+    navegador: Browser,
+    base: str,
+    login: str,
+    *,
+    tema: str = "light",
+    largura: int = 1440,
+    layout: str | None = None,
+) -> Page:
+    """Contexto novo com sessão do usuário. Guarda erros de console e de página em `pagina.erros`. Com `layout`,
+    cada página do contexto já abre nele, como se a pessoa o tivesse escolhido no menu Exibir."""
     ctx = navegador.new_context(viewport={"width": largura, "height": 900}, locale="pt-BR", color_scheme=tema)
+    if layout:
+        ctx.add_init_script(f"localStorage.setItem('estudio.layout', '{layout}')")
     pagina = ctx.new_page()
     erros: list[str] = []
     pagina.on("console", lambda m: m.type == "error" and erros.append(f"console: {m.text}"))

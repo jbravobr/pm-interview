@@ -4,6 +4,13 @@
 {% import "_entrevista.html" as ent %}
 {% block titulo %}{{ e.id }} · Conversa{% endblock %}
 {% block migalhas %}{{ ent.migalhas(projeto, e, "Conversa") }}{% endblock %}
+{# Teclas F da pele TUI (base.html): a que não acha o alvo nesta tela some da barra. #}
+{% set teclas = [
+  {"tecla": "F2", "rotulo": "Responder", "ajuda": "Vai para o campo da sua resposta", "acao": "focar", "alvo": "#texto"},
+  {"tecla": "F4", "rotulo": "Temas", "ajuda": "Vai para os temas do negócio", "acao": "focar", "alvo": "[aria-labelledby=t-temas]"},
+  {"tecla": "F8", "rotulo": "Pergunta em aberto", "ajuda": "Vai para a pergunta em aberto", "acao": "focar", "alvo": "#pergunta-aberta"},
+  {"tecla": "F9", "rotulo": "Enviar", "ajuda": "Envia a sua resposta (Ctrl+Enter também)", "acao": "clicar", "alvo": "form.compor .compor-acoes button[type=submit]:not([form])"},
+] %}
 {% block cabeca %}
 {% if notacao == "bpmn" %}
 <link rel="stylesheet" href="/static/vendor/bpmn-js/diagram-js.css">
@@ -146,7 +153,7 @@
         {% call aviso_custo(llm, base ~ "/custo") %}A análise chama o modelo várias vezes.{% endcall %}
       </div></div>
       {% elif rodadas.aberta %}
-      <p class="aberta" data-aberta hidden><span class="aberta-rotulo">Em aberto, rodada {{ rodadas.aberta.numero }}:</span> {{ rodadas.aberta.falas[0].turno.texto }} <a href="#pergunta-aberta" data-ver-aberta>Ver a pergunta</a></p>
+      <p class="aberta" data-aberta hidden><span class="aberta-rotulo">Em aberto, rodada {{ rodadas.aberta.numero }}:</span> <span class="aberta-texto">{{ rodadas.aberta.falas[0].turno.texto }}</span> <a href="#pergunta-aberta" data-ver-aberta>Ver a pergunta</a></p>
       {% endif %}
 
       {% if pode_ilustrar %}

@@ -1,6 +1,7 @@
 // Rascunho automático do questionamento. Sem script inline: o formulário traz data-rascunhos, e cada
 // pergunta aberta traz data-rascunho com a URL. O servidor grava no máximo a cada 30 s por pergunta e
-// devolve a espera; ao sair da página, sendBeacon força a gravação do que ficou pendente.
+// devolve a espera; ao sair da página, sendBeacon força a gravação do que ficou pendente. O sinal
+// estudio:salvar-rascunho no formulário (tecla F2 da pele TUI) também força a gravação, na hora.
 (function () {
   "use strict";
 
@@ -57,15 +58,18 @@
       if (texto && outra) texto.required = outra.checked;
     }
 
-    function enviar() {
+    function enviar(forcar) {
+      if (timer) clearTimeout(timer);
       timer = null;
       var atual = valor();
       if (atual === salvo) return;
+      var corpo = new URLSearchParams({ texto: atual });
+      if (forcar) corpo.append("forcar", "1");
       mostrar("salvando", "Salvando o rascunho…");
       fetch(url, {
         method: "POST",
         headers: { "X-CSRF-Token": csrf },
-        body: new URLSearchParams({ texto: atual }),
+        body: corpo,
         credentials: "same-origin",
       })
         .then(function (r) {
@@ -91,7 +95,7 @@
 
     function agendar(ms) {
       if (timer) clearTimeout(timer);
-      timer = setTimeout(enviar, ms);
+      timer = setTimeout(function () { enviar(false); }, ms);
     }
 
     function mudou() {
@@ -111,7 +115,14 @@
         var atual = valor();
         return atual === salvo ? null : atual;
       },
+      salvarJa: function () { enviar(true); },
     });
+  });
+
+  form.addEventListener("estudio:salvar-rascunho", function () {
+    var pendentes = perguntas.filter(function (p) { return p.pendente() !== null; });
+    pendentes.forEach(function (p) { p.salvarJa(); });
+    if (!pendentes.length && E.toast) E.toast({ tipo: "info", texto: "Nada a salvar: o rascunho está em dia." });
   });
 
   contar();

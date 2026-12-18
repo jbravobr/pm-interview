@@ -59,14 +59,15 @@ def bancada():
         pytest.skip(str(e))
 
 
+@pytest.mark.parametrize("layout", ["cabine", "tui"])
 @pytest.mark.parametrize("largura", [1440, 390])
-def test_telas_principais_acessiveis_e_sem_rolagem(bancada, largura):
+def test_telas_principais_acessiveis_e_sem_rolagem(bancada, largura, layout):
     s, navegador = bancada
     problemas = []
     paginas = {}
     for nome, login, url in TELAS:
         if login not in paginas:
-            paginas[login] = entrar(navegador, s.base, login, largura=largura)
+            paginas[login] = entrar(navegador, s.base, login, largura=largura, layout=layout)
         pagina = paginas[login]
         pagina.erros.clear()
         pagina.goto(s.base + url.format(**s.ids))
@@ -96,6 +97,7 @@ _MEDIDAS_DA_CONVERSA = """() => {
   const pontos = [[r.left + 4, r.top + 4], [(r.left + r.right) / 2, (r.top + r.bottom) / 2], [r.right - 4, r.bottom - 4]];
   return {
     aberta: ret(aberta), rolagem: ret(rolagem), rodape: ret(document.querySelector('.conversa-rodape')),
+    status: ret(document.querySelector('[data-teclas]')), statusVisivel: document.querySelector('[data-teclas]').checkVisibility(),
     topo: ret(document.querySelector('.topo')), janela: innerHeight, paginaRolada: scrollY,
     rolaPorDentro: rolagem.scrollHeight > rolagem.clientHeight,
     ultimaFala: [...document.querySelectorAll('.fala')].at(-1) === aberta,
@@ -104,10 +106,11 @@ _MEDIDAS_DA_CONVERSA = """() => {
 }"""
 
 
-@pytest.mark.parametrize("tema", ["light", "dark"])
-def test_conversa_em_1366x768_mostra_a_pergunta_em_aberto_inteira_e_o_campo_nao_a_cobre(bancada, tema):
+# A TUI tem um tema só (prototipos/layout/tui.css): o do sistema não muda nada nela.
+@pytest.mark.parametrize(("layout", "tema"), [("cabine", "light"), ("cabine", "dark"), ("tui", "light")])
+def test_conversa_em_1366x768_mostra_a_pergunta_em_aberto_inteira_e_o_campo_nao_a_cobre(bancada, layout, tema):
     s, navegador = bancada
-    pagina = entrar(navegador, s.base, "ana", tema=tema, largura=1366)
+    pagina = entrar(navegador, s.base, "ana", tema=tema, largura=1366, layout=layout)
     pagina.set_viewport_size({"width": 1366, "height": 768})
     pagina.goto(f"{s.base}/projetos/{s.ids['projeto']}/entrevistas/{s.ids['conversa']}/conversa")
     pagina.wait_for_load_state("networkidle")
@@ -119,5 +122,8 @@ def test_conversa_em_1366x768_mostra_a_pergunta_em_aberto_inteira_e_o_campo_nao_
     assert r["top"] - 0.5 <= a["top"] and a["bottom"] <= r["bottom"] + 0.5, f"inteira na área das falas: {m}"
     assert m["topo"]["bottom"] <= a["top"] and a["bottom"] <= m["janela"], f"inteira na janela: {m}"
     assert a["bottom"] <= pe["top"], f"o rodapé com o campo de resposta não a cobre: {m}"
+    assert m["statusVisivel"] == (layout == "tui"), "a barra de status das teclas F só existe na TUI"
+    if m["statusVisivel"]:
+        assert pe["bottom"] <= m["status"]["top"], f"a barra de status não cobre o campo de resposta: {m}"
     assert m["porCima"] == [], f"nada por cima da pergunta: {m['porCima']}"
     pagina.context.close()
