@@ -5,12 +5,17 @@ O agente recebe só um clone do workspace e o prompt fixo `prompt.md`, sem ferra
 relatório em Markdown com a tabela de lacunas. O script grava o relatório e conta a tabela por classe e por
 efeito. A soma é do script, porque o agente erra a própria conta.
 
+A lacuna registrada é a que o workspace já conhece: a célula `artefato` dela cita um `PRG-nnnn`, e o script acha
+essa pergunta com status `aberta` no workspace medido. A citação sozinha não basta, e a marca `(aberta)` que o
+agente às vezes escreve não conta.
+
 Uso:
     uv run python scripts/regua/medir.py --repo PASTA_DO_WORKSPACE --saida PASTA [--modelo claude-opus-5-5]
-    uv run python scripts/regua/medir.py --contar RELATORIO.md
+    uv run python scripts/regua/medir.py --contar RELATORIO.md [--repo WORKSPACE_MEDIDO] [--saida PASTA]
 
 A primeira forma chama o Claude Code e tem custo: uma rodada custou cerca de 5 minutos de agente. A segunda só
-conta um relatório que já existe. Grava `relatorio.md`, `contagem.json` e `uso.json` na pasta de saída.
+conta um relatório que já existe; sem `--repo`, ela não diz quais lacunas são registradas. Grava `relatorio.md`,
+`contagem.json` e `uso.json` na pasta de saída.
 """
 
 from __future__ import annotations
@@ -27,6 +32,8 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Literal, get_args
 
+import yaml
+
 Classe = Literal["negocio", "negocio-vago", "tecnico", "achavel"]
 Efeito = Literal["bloqueia", "supoe"]
 CLASSES: tuple[Classe, ...] = get_args(Classe)
@@ -38,6 +45,7 @@ PROMPT = Path(__file__).with_name("prompt.md")
 FERRAMENTAS = "Read"
 PERMITIDAS = ("Read(./**)",)
 _TAG_ACEITE = re.compile(r"^aceite/[A-Za-z0-9._-]+$")
+_PERGUNTA = re.compile(r"\bPRG-\d{4}\b")
 
 
 class RelatorioInvalido(ValueError):
@@ -113,13 +121,37 @@ def contar(lacunas: list[Lacuna]) -> Contagem:
     return contagem
 
 
-def tabela(contagem: Contagem) -> str:
-    linhas = ["| classe | total | bloqueia | supoe |", "|---|---:|---:|---:|"]
-    for classe, efeitos in contagem.por_classe.items():
-        linhas.append(f"| {classe} | {sum(efeitos.values())} | {efeitos['bloqueia']} | {efeitos['supoe']} |")
-    linhas.append(
-        f"| **total** | **{contagem.total}** | **{contagem.bloqueia}** | **{contagem.total - contagem.bloqueia}** |"
+def perguntas_abertas(ws: Path) -> frozenset[str]:
+    """Os ids das perguntas com status `aberta` no workspace."""
+    if not (ws / "projeto.yaml").is_file():
+        raise SystemExit(f"{ws} não é um workspace: falta projeto.yaml")
+    return frozenset(
+        arquivo.stem
+        for arquivo in (ws / "perguntas").glob("PRG-*.yaml")
+        if yaml.safe_load(arquivo.read_text(encoding="utf-8"))["status"] == "aberta"
     )
+
+
+def registradas(lacunas: list[Lacuna], abertas: frozenset[str]) -> list[Lacuna]:
+    """As lacunas que o workspace já registra: citam em `artefato` ao menos uma pergunta aberta nele."""
+    return [x for x in lacunas if not abertas.isdisjoint(_PERGUNTA.findall(x.artefato))]
+
+
+def tabela(contagem: Contagem, das_registradas: Contagem | None) -> str:
+    """Uma linha por classe. Sem a contagem das registradas, a tabela traz só os totais e diz que faltam."""
+    partes = [contagem] if das_registradas is None else [contagem, das_registradas]
+    cabecalho = ["classe", "total", "bloqueia", "supoe"]
+    if das_registradas:
+        cabecalho += ["registradas", "registradas bloqueia", "registradas supoe"]
+    linhas = [f"| {' | '.join(cabecalho)} |", "|---" + "|---:" * (len(cabecalho) - 1) + "|"]
+    for classe in CLASSES:
+        efeitos = [p.por_classe[classe] for p in partes]
+        numeros = [n for e in efeitos for n in (sum(e.values()), e["bloqueia"], e["supoe"])]
+        linhas.append(f"| {classe} | {' | '.join(map(str, numeros))} |")
+    totais = [n for p in partes for n in (p.total, p.bloqueia, p.total - p.bloqueia)]
+    linhas.append(f"| **total** | {' | '.join(f'**{n}**' for n in totais)} |")
+    if das_registradas is None:
+        linhas += ["", "Lacunas registradas: não conferidas. Passe em --repo o workspace medido."]
     return "\n".join(linhas)
 
 
@@ -197,25 +229,31 @@ def main() -> None:
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     parser.add_argument(
-        "--repo", type=Path, help="workspace do projeto, um repositório Git com tags aceite/*"
+        "--repo",
+        type=Path,
+        help="workspace do projeto, um repositório Git com tags aceite/*; com --contar, o workspace medido",
     )
     parser.add_argument("--saida", type=Path, help="pasta nova para o clone, o relatório e a contagem")
     parser.add_argument("--modelo", default="claude-opus-5-5")
     parser.add_argument("--contar", type=Path, help="só conta um relatório que já existe")
     a = parser.parse_args()
     if a.contar:
-        relatorio = a.contar.read_text(encoding="utf-8")
+        relatorio, medido = a.contar.read_text(encoding="utf-8"), a.repo
     elif a.repo and a.saida:
         a.saida.mkdir(parents=True, exist_ok=True)
         relatorio = _rodar_agente(a.repo.resolve(), a.saida.resolve(), a.modelo)
         (a.saida / "relatorio.md").write_text(relatorio, encoding="utf-8")
+        medido = a.saida / "ws"
     else:
         parser.error("use --repo e --saida, ou --contar")
     sys.stdout.reconfigure(encoding="utf-8")  # type: ignore[attr-defined]
-    contagem = contar(ler_lacunas(relatorio))
+    lacunas = ler_lacunas(relatorio)
+    contagem = contar(lacunas)
+    das_registradas = contar(registradas(lacunas, perguntas_abertas(medido))) if medido else None
     if a.saida:
-        (a.saida / "contagem.json").write_text(json.dumps(asdict(contagem), indent=2), encoding="utf-8")
-    sys.stdout.write(tabela(contagem) + "\n")
+        gravar = {**asdict(contagem), "registradas": asdict(das_registradas) if das_registradas else None}
+        (a.saida / "contagem.json").write_text(json.dumps(gravar, indent=2), encoding="utf-8")
+    sys.stdout.write(tabela(contagem, das_registradas) + "\n")
 
 
 if __name__ == "__main__":
