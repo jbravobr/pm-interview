@@ -56,7 +56,9 @@ _VERSAO_DESCARTE = re.compile(
 def _descartar(nav: Navegador, motivo: str, pagina: str | None = None):
     m = _VERSAO_DESCARTE.search(pagina if pagina is not None else nav.get(CONVERSA).text)
     versao = m.group(1) if m else ""
-    return nav.post(f"{CONVERSA}/descartar", data={"motivo": motivo, "versao": versao}, follow_redirects=False)
+    return nav.post(
+        f"{CONVERSA}/descartar", data={"motivo": motivo, "versao": versao}, follow_redirects=False
+    )
 
 
 def _projeto(nav: Navegador) -> None:
@@ -419,7 +421,9 @@ def test_pedido_depois_do_fim_do_ciclo_do_app_falha_sem_religar_as_threads(tmp_p
     with TestClient(app):
         nav.entrar("ana")
         _projeto(nav)
-    assert nav.post(f"{BASE}/conversas", data={"intencao": INTENCAO}, follow_redirects=False).status_code == 303
+    assert (
+        nav.post(f"{BASE}/conversas", data={"intencao": INTENCAO}, follow_redirects=False).status_code == 303
+    )
     estado = app.state.conversas.estado("credito-pj/ENT-0001")
     assert estado.situacao is SituacaoTurno.FALHOU and estado.falha == NAO_INICIADA
     assert not any(t.is_alive() for t in app.state.conversas._trabalhadores.threads)
@@ -919,3 +923,32 @@ def test_a_conversa_mostra_os_temas_do_negocio_que_faltam(nav: Navegador, app):
     respondidos = len(app.state.estudio.conversa("credito-pj", "ENT-0001").cobertura)
     assert respondidos > 0 and f"{respondidos} de {len(temas)}" in cartao
     assert re.search(r"respondido</span>\s*" + re.escape(temas[0].texto), cartao)
+
+
+_ABAS = re.compile(r'<nav class="abas" aria-label="Partes da entrevista[^"]*">(.*?)</nav>', re.DOTALL)
+
+
+def _abas(html: str) -> dict[str, bool]:
+    """Cada aba da entrevista pelo href, com True quando ela é a página atual."""
+    (nav,) = _ABAS.findall(html)
+    return {
+        href: atual == "page"
+        for href, atual in re.findall(r'<a href="([^"]+)"(?: aria-current="(\w+)")?', nav)
+    }
+
+
+def test_aba_conversa_marca_a_pagina_da_conversa_e_nenhuma_outra(nav: Navegador, app):
+    nav.entrar("ana")
+    _projeto(nav)
+    nav.post(
+        f"{BASE}/entrevistas",
+        data={"titulo": "Renovação", "area": "Crédito PJ", "produto": "capital de giro", "segmento": "PJ",
+              "data": "2026-11-30"},
+    )  # fmt: skip
+    entrevista = f"{BASE}/entrevistas/ENT-0001"
+    na_conversa = _abas(nav.get(CONVERSA).text)
+    assert na_conversa[CONVERSA] is True
+    assert [h for h, atual in na_conversa.items() if atual] == [CONVERSA]
+    na_visao = _abas(nav.get(entrevista).text)
+    assert na_visao[CONVERSA] is False and na_visao[entrevista] is True
+    assert list(na_visao)[:2] == [entrevista, CONVERSA], "Conversa vem logo depois da visão geral"
