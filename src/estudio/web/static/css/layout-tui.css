@@ -342,7 +342,8 @@
 [data-layout="tui"] .opcao-cartao:has(input:focus-visible) :is(.opcao-titulo, .opcao-texto) { color: var(--tui-preto); }
 [data-layout="tui"] .opcao-titulo { font-size: 1rem; font-weight: 700; }
 [data-layout="tui"] .opcao-texto { font-size: 1rem; }
-[data-layout="tui"] .barra-envio { bottom: var(--status-altura); margin: 1.75em 0 0; padding: .75em 0 .5em; border: 0;
+/* fim do formulário, como o .envio do protótipo: presa ao rodapé, a faixa opaca cobria o texto acima dela; F9 registra de qualquer ponto */
+[data-layout="tui"] .barra-envio { position: static; margin: 1.75em 0 0; padding: .75em 0 .5em; border: 0;
   border-top: 2px solid var(--tui-ciano); border-radius: 0; background: var(--tui-azul); box-shadow: none; backdrop-filter: none; }
 [data-layout="tui"] .portao { grid-template-columns: minmax(0, 1fr) auto; margin: 2.5em 2ch 1.5em 0; padding: 1.25em 2ch 1em;
   border: 4px double var(--tui-preto); box-shadow: 2ch .75em 0 var(--tui-preto); }
