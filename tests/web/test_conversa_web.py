@@ -952,3 +952,29 @@ def test_aba_conversa_marca_a_pagina_da_conversa_e_nenhuma_outra(nav: Navegador,
     na_visao = _abas(nav.get(entrevista).text)
     assert na_visao[CONVERSA] is False and na_visao[entrevista] is True
     assert list(na_visao)[:2] == [entrevista, CONVERSA], "Conversa vem logo depois da visão geral"
+
+
+def _texto(trecho: str) -> str:
+    return " ".join(re.sub(r"<[^>]+>", " ", trecho).split())
+
+
+def test_conversa_mostra_a_abertura_as_rodadas_com_contagem_e_a_pergunta_em_aberto_por_ultimo(
+    nav: Navegador, app
+):
+    nav.entrar("ana")
+    _ate_elicitar(nav, app)
+    _na_conversa(nav, "falas", {"texto": FALAS[0]})
+    _esperar(app)
+    html = unescape(nav.get(CONVERSA).text)
+
+    cabecas = [_texto(h) for h in re.findall(r'<h3 class="bloco-cabeca">(.*?)</h3>', html, re.DOTALL)]
+    assert len(cabecas) == 3, cabecas
+    assert "Abertura · Enquadramento" in cabecas[0] and "3 falas" in cabecas[0]
+    assert "Rodada 1" in cabecas[1] and "2 falas" in cabecas[1] and "em aberto" not in cabecas[1]
+    assert "Rodada 2" in cabecas[2] and "1 fala" in cabecas[2] and "em aberto" in cabecas[2]
+
+    falas = re.findall(r'<li class="fala ([^"]*)"([^>]*)>(.*?)</li>', html, re.DOTALL)
+    em_aberto = [i for i, (classe, attrs, _) in enumerate(falas) if 'id="pergunta-aberta"' in attrs]
+    assert em_aberto == [len(falas) - 1], "a pergunta em aberto é a última fala"
+    assert "Que regras, limites ou prazos" in _texto(falas[-1][2])
+    assert INTENCAO in _texto(html.split('class="abertura"', 1)[1].split('class="rodada', 1)[0])
