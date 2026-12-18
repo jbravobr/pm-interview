@@ -23,10 +23,10 @@
   --ciano-40: light-dark(rgb(0 104 122 / .45), rgb(0 242 254 / .4));
   --ciano-hover: light-dark(#004f5d, #5ff7ff);
   --sobre-ciano: light-dark(#ffffff, #06070a);
-  --ambar: light-dark(#8f4c00, #f59e0b);
+  --ambar: light-dark(#844600, #f59e0b);            /* claro mais escuro que o protótipo: 5:1 sobre selo em fundo tingido */
   --ambar-12: light-dark(rgb(196 110 0 / .12), rgb(245 158 11 / .12));
   --ambar-45: light-dark(rgb(143 76 0 / .45), rgb(245 158 11 / .45));
-  --verde: light-dark(#05704f, #10b981);
+  --verde: light-dark(#046046, #10b981);
   --verde-12: light-dark(rgb(5 112 79 / .1), rgb(16 185 129 / .12));
   --forte: light-dark(#0b1220, #f8fafc);
   --texto: light-dark(#1d2738, #e2e8f0);
@@ -473,7 +473,7 @@ html.js .avisos-servidor { display: none; }
 /* ---------- abas (navegação entre páginas irmãs) ---------- */
 .abas { display: flex; gap: var(--e-1); border-bottom: 1px solid var(--cor-borda); margin: 0 0 var(--e-5); overflow-x: auto;
   scrollbar-width: thin; }
-.abas a { display: inline-flex; align-items: center; gap: .4rem; padding: var(--e-3); color: var(--suave); text-decoration: none;
+.abas a { display: inline-flex; align-items: center; gap: .4rem; padding: var(--e-3) var(--e-4); color: var(--suave); text-decoration: none;
   font-size: .95rem; border-bottom: 2px solid transparent; margin-bottom: -1px; white-space: nowrap; }
 .abas a:hover { color: var(--forte); }
 .abas a[aria-current="page"] { color: var(--forte); border-bottom-color: var(--ciano); font-weight: 600; }
