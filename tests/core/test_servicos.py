@@ -215,6 +215,18 @@ def test_ponta_a_ponta_com_llm_fake(estudio, ana, area, arquivo, nome_area, prod
     ]
     agents = ws.ler_texto("AGENTS.md")
     assert "| entendimento_confirmado |" in agents and "### Perguntas abertas\n\n_Nenhum._" in agents
+    tecnicas = [p for p in ws.listar_perguntas() if p.natureza is NaturezaPergunta.TECNICA]
+    assert [p.status for p in tecnicas] == [StatusPergunta.ABERTA], (
+        "a técnica não vai à área e não trava o aceite"
+    )
+    lacunas = agents.split("### Lacunas técnicas\n", 1)[1].split("\n### ", 1)[0]
+    assert f"[{tecnicas[0].id}](perguntas/{tecnicas[0].id}.yaml)" in lacunas
+    (analise,) = estudio.auditoria(ws.slug).consultar(acao="entrevista.analisar")
+    total = len(ws.listar_perguntas())
+    assert (analise.detalhes["perguntas"], analise.detalhes["lacunas_tecnicas"]) == (total - 1, 1), (
+        "o indicador Perguntas para a área não conta a lacuna técnica"
+    )
+    assert tecnicas[0].recomendacao in lacunas
     assert ws.ler_texto("CLAUDE.md") == "@AGENTS.md\n"
 
 

@@ -19,7 +19,14 @@ from estudio.llm import RespostaLLM, SaidaInvalida, gerar_validado
 from estudio.llm.fake import LLMFake
 from estudio.pipeline.analisar import MAX_SUGESTOES, PREFIXO_SUGERIDA, analisar, executar_tarefas
 from estudio.pipeline.impacto import Alteracao, avaliar_impacto, descendentes
-from estudio.pipeline.questionamento import ADOTAR, CONTEUDO_RNF, NAO_ADOTAR, PerguntaPendente, fronteira
+from estudio.pipeline.questionamento import (
+    ADOTAR,
+    CONTEUDO_RNF,
+    NAO_ADOTAR,
+    PerguntaPendente,
+    da_area,
+    fronteira,
+)
 from estudio.pipeline.tarefas import SaidaSugerirRNF
 from estudio.prompts import carregar, ler_usuario, montar_usuario
 from estudio.servicos import Arquivo, ConfirmacaoBloqueada, Estudio
@@ -190,7 +197,7 @@ def test_analise_poe_cada_rnf_sugerido_numa_pergunta_de_decisao_da_ultima_rodada
     assert "sugerir_rnf" in llm.chamadas
     assert all(r.fontes for r in a.resultado.requisitos), "nenhum RNF nasce da sugestão sem decisão"
     sugeridas = [p for p in a.resultado.perguntas if p.rnf_sugerido]
-    outras = [p.id for p in a.resultado.perguntas if not p.rnf_sugerido]
+    outras = [p.id for p in da_area(a.resultado.perguntas) if not p.rnf_sugerido]
     assert [p.rnf_sugerido.categoria_rnf.value for p in sugeridas] == ["disponibilidade", "seguranca"]
     for p in sugeridas:
         assert p.titulo == f"RNF sugerido pelo modelo: {p.rnf_sugerido.titulo}?"
@@ -199,7 +206,7 @@ def test_analise_poe_cada_rnf_sugerido_numa_pergunta_de_decisao_da_ultima_rodada
         assert (p.opcoes, p.recomendacao) == ([ADOTAR, NAO_ADOTAR], ADOTAR)
         assert p.depende_de == outras, "sai na última rodada, depois de todas as outras"
         assert p.rnf_sugerido.motivado_por == ["RF-0010"], "o id provisório vira o definitivo"
-    assert [p.id for p in sugeridas] == ["PRG-0014", "PRG-0015"]
+    assert [p.id for p in sugeridas] == ["PRG-0015", "PRG-0016"]
     assert not {p.id for p in sugeridas} & {p.id for p in fronteira(a.resultado.perguntas)}
 
 
@@ -215,7 +222,7 @@ def test_pergunta_do_llm_que_cita_o_id_provisorio_da_sugerida_nao_a_tira_da_ulti
 
     sugeridas = [p for p in a.resultado.perguntas if p.rnf_sugerido]
     outras = [p for p in a.resultado.perguntas if not p.rnf_sugerido]
-    assert [p.depende_de for p in sugeridas] == [[p.id for p in outras]] * 2
+    assert [p.depende_de for p in sugeridas] == [[p.id for p in da_area(outras)]] * 2
     assert not {p.id for p in sugeridas} & {d for p in outras for d in p.depende_de}
     assert not [x for x in a.avisos if "ciclo" in x]
 

@@ -222,3 +222,22 @@ def test_conversa_e_upload_sao_portas_da_mesma_etapa_do_ciclo():
     assert ciclo_entrevista(E.EM_ENTREVISTA)[:3] == [E.CRIADA, E.EM_ENTREVISTA, E.ANALISADA]
     assert ciclo_entrevista(E.ANALISADA)[:3] == [E.CRIADA, E.TRANSCRICOES_CARREGADAS, E.ANALISADA]
     assert len(ciclo_entrevista(E.EM_ENTREVISTA)) == len(ciclo_entrevista(E.CRIADA)) == 6
+
+
+def test_pendentes_da_area_nao_contam_a_lacuna_tecnica():
+    pendentes = painel.pendentes(
+        [_prg("PRG-0001", "tecnica"), _prg("PRG-0002"), _prg("PRG-0003", status="suspensa")]
+    )
+    assert pendentes == painel.Pendentes(abertas=1, suspensas=1)
+
+
+def _prg(id_, natureza="decisao", status="aberta"):
+    return Pergunta(
+        id=id_,
+        entrevista_id="ENT-0001",
+        titulo="Qual?",
+        corpo=".",
+        recomendacao=".",
+        natureza=natureza,
+        status=status,
+    )

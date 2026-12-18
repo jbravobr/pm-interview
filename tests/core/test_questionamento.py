@@ -20,6 +20,7 @@ from estudio.pipeline.questionamento import (
     incorporar,
     nova_rodada,
     pergunta_de_devolucao,
+    progresso,
     questionario_md,
     resolver_fatos,
     responder,
@@ -361,3 +362,27 @@ def test_questionario_no_formato_to_questionnaire():
     assert md.count("\n> ") == 4 and "1. 2 dias\n2. 5 dias" in md
     assert "- **De:** Ana Souza" in md and "rodada 01" in md
     assert "antes de confirmar o entendimento." in md and "publicar" not in md, "publicar é opcional"
+
+
+# F6: a pergunta técnica vai para o time técnico, nunca para a rodada da área de negócio.
+
+
+def test_pergunta_tecnica_nunca_entra_na_rodada_da_area():
+    perguntas = [prg("PRG-0001"), prg("PRG-0002", natureza="tecnica")]
+    rodada, _ = nova_rodada(perguntas)
+    assert ids(fronteira(perguntas)) == ["PRG-0001"]
+    assert ids(rodada.perguntas) == ["PRG-0001"]
+
+
+def test_pergunta_tecnica_aberta_nao_trava_a_dependente_de_negocio():
+    perguntas = [prg("PRG-0001", natureza="tecnica"), prg("PRG-0002", depende_de=["PRG-0001"])]
+    assert ids(fronteira(perguntas)) == ["PRG-0002"]
+
+
+def test_pergunta_tecnica_aberta_nao_bloqueia_a_confirmacao():
+    assert bloqueios([prg("PRG-0001", natureza="tecnica"), prg("PRG-0002", status="respondida")], []) == []
+
+
+def test_progresso_da_area_nao_conta_a_pergunta_tecnica():
+    p = progresso([prg("PRG-0001", natureza="tecnica"), prg("PRG-0002")])
+    assert (p.total, p.abertas) == (1, 1)
