@@ -978,3 +978,36 @@ def test_conversa_mostra_a_abertura_as_rodadas_com_contagem_e_a_pergunta_em_aber
     assert em_aberto == [len(falas) - 1], "a pergunta em aberto é a última fala"
     assert "Que regras, limites ou prazos" in _texto(falas[-1][2])
     assert INTENCAO in _texto(html.split('class="abertura"', 1)[1].split('class="rodada', 1)[0])
+
+
+_BARRA = re.compile(r'<div class="cobertura" role="img" aria-label="([^"]*)">(.*?)</div>', re.DOTALL)
+_SITUACAO_DO_SELO = {"respondido": "coberto", "não sabe": "nao_sabe", "falta": "pendente"}
+
+
+def _temas_na_tela(html: str) -> tuple[str, list[str], list[str]]:
+    """O rótulo da barra de cobertura, a situação de cada quadro da barra e a de cada selo da lista, em ordem."""
+    cartao = unescape(html).split("Temas do negócio", 1)[1].split("</section>", 1)[0]
+    ((rotulo, quadros),) = _BARRA.findall(cartao)
+    selos = re.findall(r"(respondido|não sabe|falta)</span>", cartao.split('<ul class="temas">', 1)[1])
+    return rotulo, re.findall(r'<i class="(\w+)"></i>', quadros), [_SITUACAO_DO_SELO[s] for s in selos]
+
+
+def test_a_barra_de_cobertura_pinta_cada_tema_na_ordem_da_lista_e_conta_no_rotulo(nav: Navegador, app):
+    """Protótipo cabine: acima da lista, um quadro por tema mostra a situação dele, e o leitor de tela ouve a conta."""
+    nav.entrar("ana")
+    _ate_elicitar(nav, app)
+    assert _na_conversa(nav, "falas", {"texto": FALAS[0]}).status_code == 303
+    _esperar(app)
+    rotulo, quadros, lista = _temas_na_tela(nav.get(CONVERSA).text)
+    assert quadros == lista and {"coberto", "pendente"} == set(lista)
+    assert rotulo == (
+        f"Cobertura: {lista.count('coberto')} respondidos, 0 com não sei, {lista.count('pendente')} faltam"
+    )
+
+    assert _na_conversa(nav, "falas", {"texto": "Só isso, pode encerrar."}).status_code == 303
+    _esperar(app)
+    rotulo, quadros, lista = _temas_na_tela(nav.get(CONVERSA).text)
+    assert quadros == lista and {"coberto", "nao_sabe"} == set(lista)
+    assert rotulo == (
+        f"Cobertura: {lista.count('coberto')} respondidos, {lista.count('nao_sabe')} com não sei, nenhum falta"
+    )
