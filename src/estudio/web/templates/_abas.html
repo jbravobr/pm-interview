@@ -6,6 +6,7 @@
 <nav class="abas" aria-label="Partes da entrevista {{ e.id }}">
   {% for chave, href, texto, icone in [
     ("visao", base, "Visão geral", "layout-grid"),
+    ("conversa", base ~ "/conversa", "Conversa", "messages-square"),
     ("questionamento", base ~ "/questionamento", "Questionamento", "message-circle-question"),
     ("arvore", base ~ "/arvore", "Árvore de decisão", "network"),
     ("respostas", base ~ "/respostas", "Perguntas e respostas", "messages-square"),
