@@ -213,3 +213,17 @@ def test_esquema_sem_catalogo_e_recusado() -> None:
 @pytest.mark.parametrize(("timeout_http_s", "esperado"), [(30, 25), (10, 5), (9.9, 0), (3, 0), (120, 50)])
 def test_wait_timeout_termina_antes_do_timeout_http(timeout_http_s: float, esperado: int) -> None:
     assert espera_sql(timeout_http_s) == esperado
+
+
+def test_tabela_com_muitas_colunas_chega_inteira_sem_corte() -> None:
+    colunas = [
+        {"name": f"campo_{i:02d}", "type_text": "string", "comment": f"Comentário da coluna {i}"} for i in range(30)
+    ]
+    colunas.append({"name": "rating_ultimo", "type_text": "string", "comment": "Rating que sobe a alçada"})
+    tabela = {"full_name": "main.credito.alcadas", "comment": "Alçadas de crédito", "columns": colunas}
+    s = Servidor(ok({"tables": [tabela]}))
+
+    (resultado,) = databricks(s, esquemas=["main.credito"]).buscar("alçada de crédito", 5)
+
+    assert "rating_ultimo (string): Rating que sobe a alçada" in resultado.trecho
+    assert "…" not in resultado.trecho

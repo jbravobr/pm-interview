@@ -386,3 +386,24 @@ def test_pergunta_tecnica_aberta_nao_bloqueia_a_confirmacao():
 def test_progresso_da_area_nao_conta_a_pergunta_tecnica():
     p = progresso([prg("PRG-0001", natureza="tecnica"), prg("PRG-0002")])
     assert (p.total, p.abertas) == (1, 1)
+
+
+def test_fato_leva_a_regra_inteira_ao_modelo_e_o_prompt_manda_recusar_trecho_cortado():
+    regra = "Alçada por exposição. " + "Detalhe da política. " * 25 + "Rating E ou pior sobe uma alçada."
+    fonte = FonteFalsa([Resultado("confluence", "Alçadas", regra, "https://wiki/p/2", "CONF-2")])
+
+    class Espiao(LLMFake):
+        def __init__(self) -> None:
+            super().__init__()
+            self.enviado: list[tuple[str, str]] = []
+
+        def gerar_json(self, tarefa, sistema, usuario, schema):
+            self.enviado.append((sistema, usuario))
+            return super().gerar_json(tarefa, sistema, usuario, schema)
+
+    llm = Espiao()
+    resolver_fatos([prg("PRG-0001", natureza="fato")], [fonte], llm, dominio="bancario", agora=AGORA)
+
+    sistema, usuario = llm.enviado[0]
+    assert "Rating E ou pior sobe uma alçada." in usuario
+    assert "texto cortado" in sistema
