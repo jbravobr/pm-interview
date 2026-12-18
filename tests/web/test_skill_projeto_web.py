@@ -302,7 +302,7 @@ def test_mudar_a_skill_abre_um_ciclo_e_mostra_o_que_ja_valia(nav: Navegador, app
     proposta = _secao(unescape(nav.get(ciclo_url).text), "skill")
     assert "1.1.0" in proposta and REGRA in proposta and PERGUNTA in proposta
     assert f'href="{ENT}#TRN-0001-1"' in proposta, "o trecho herdado está na entrevista que o ouviu"
-    assert 'href="#TRN-0002-1"' in proposta
+    assert 'href="#TRN-0002-3"' in proposta, "o novo, na própria conversa"
     assert proposta.count("Novo neste ciclo") == 1
 
 
