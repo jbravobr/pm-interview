@@ -10,7 +10,7 @@ import pytest
 
 from estudio.domain.models import Segmento
 
-from .telas import INTENCAO_CHAT, U, EdgeAusente, edge, entrar, servidor
+from .telas import INTENCAO_CHAT, EdgeAusente, U, edge, entrar, servidor
 
 pytestmark = pytest.mark.visual
 
