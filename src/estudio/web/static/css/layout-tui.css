@@ -231,7 +231,8 @@
 :where([data-layout="tui"]) .kpi-rodape { font-size: 1rem; color: var(--tui-cinza); }
 
 /* selos: [Texto], na cor da situação */
-:where([data-layout="tui"]) .selo { gap: 0; padding: 0; border: 0; background: none; font-size: 1rem; white-space: normal; }
+:where([data-layout="tui"]) .selo { gap: 0; padding: 0; border: 0; background: none; font-size: 1rem; white-space: normal;
+  overflow-wrap: normal; }
 :where([data-layout="tui"]) .selo::before { content: "[" / ""; }
 :where([data-layout="tui"]) .selo::after { content: "]" / ""; }
 [data-layout="tui"] .selo-aceita { padding: 0 .5ch; background: var(--tui-ciano); color: var(--tui-preto); }
@@ -433,5 +434,7 @@
 [data-layout="tui"] .conversa-lado .cartao { padding: 1.1em 2ch .75em; border: 2px solid var(--tui-preto); }
 [data-layout="tui"] .conversa-lado .cartao > .cartao-cabeca:first-child > h2 { background: var(--tui-preto); color: var(--tui-ciano); }
 [data-layout="tui"] .conversa-lado :is(.temas li, .levantado li) { border-top-color: var(--tui-preto); font-size: 1rem; }
+/* a trilha do selo cresce até o rótulo caber numa linha; o texto do tema quebra ao lado */
+[data-layout="tui"] .temas li { grid-template-columns: minmax(max-content, 12ch) minmax(0, 1fr); }
 [data-layout="tui"] .levantado li::before { background: var(--tui-preto); }
 [data-layout="tui"] .cobertura i { border-color: var(--tui-preto); }
