@@ -1,5 +1,5 @@
 {
-  "teste": "uv run pytest -q",
+  "teste": "uv run pytest -q -m \"visual or not visual\"",
   "risco": [
     "src/estudio/web/auth.py",
     "src/estudio/web/oidc.py",

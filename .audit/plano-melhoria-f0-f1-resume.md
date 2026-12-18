@@ -1,4 +1,4 @@
-Fase atual: layout
+Fase atual: F7
 
 # Retomada: plano de melhoria, F0 e F1
 
@@ -39,7 +39,7 @@ Nas palavras do usuário: a entrevista deve extrair da intenção ou ideia do en
 | F4 | Cobertura de negócio guiada pelo checklist das skills | feita, commits b1cbe59 e 1b30257 |
 | F5 | VERDADES/MANDATES por projeto, feitas por entrevista | feita: F5a 3d5b3e7 6f33af7; F5b-1 b94f622 c5aa455; grilling U1 c55d8f4 4d70b16, U2 12d3876 ba0d7a4, U4 7cf9867 c6aadfb; F5b-2 (fundação por chat) fadd21b 76fd8e2; F5c telas e rótulos 1476389 0b6bcbb, fix do encerrar d755be2 e166ac2, docs b34630a, envio das verdades ao remoto 49bbda9 05b8f23 (feita) |
 | F6 | Lacunas técnicas da entrevista de negócio saem como artefato (natureza `tecnica`, seção no AGENTS.md, cartão no questionamento). Usuário decidiu: técnico fora do Estúdio no MVP, sem papel `tecnico` | feita, commits 19f2f4b e c86a817 |
-| F7 | Criar skill do projeto por entrevista | falta |
+| F7 | Criar skill do projeto por entrevista | em andamento, branch f7-skill-do-projeto |
 
 A fase `plano-melhoria` do log registra a avaliação e o PoC.
 
@@ -64,8 +64,20 @@ A fase `plano-melhoria` do log registra a avaliação e o PoC.
 
 ## Próximo passo
 
+Retomada em 2026-12-18 pela sessão 3f43aaf4-546c-4d2f-b590-10f29ef24935, depois da queda da 1984b7e8:
+
+- Régua da TUI (0b): código com commit em 95fd8cd, capturas conferidas. Suíte do portão verde na worktree agent-aa1a4106007c87281: 1649 passaram, 48 min (b6tui17qn). Não faça commit do log de decisões dessa worktree: o hook deixou nela uma cópia antiga. A versão com commit está inteira.
+- F7: pronta e revisada em fb05ed9, branch f7-skill-do-projeto. A branch já traz a TUI, regua-medicoes e a correção do `trecho()` (ponta de código 07fbeb1). Suíte com o comando novo do portão: 4 falhas esperadas sem a correção e 1784 passaram com ela. O portão barrou a publicação porque a branch ainda declara o comando antigo; o usuário publica pelo prompt. Depois: imagens do manual.
+- Item 0d: pronto e revisado na branch regua-medicoes (62a3675), espera a integração. Linha de base 57/18 em 9cce293; 11 das 13 técnicas que bloqueiam já são PRG aberta (o 9 abaixo estava errado). Leitura das 7 desconhecidas em docs/medicoes/README.md dessa branch.
+- Defeito a corrigir depois da F7: `trecho()` em src/estudio/connectors/_texto.py:55 corta a fonte em 280 caracteres, e a pergunta fica resolvida com a regra pela metade.
+- Integração: juntar as duas branches, revisar diffs e capturas, rodar `uv run pytest -q -m "visual or not visual"` uma vez sobre o resultado e só então levar à feat, com o commit do .claude/alicerce.json. O portão conta mudança de qualquer worktree.
+- Depois: capturas do manual (item 4). Medições com LLM real, push e PR esperam o usuário.
+
+
 0. Medição F2-F6 feita (base 66/15, HEAD 1.4.0 57/14, HEAD 1.5.0 57/18 com 8 técnicas geradas, 9 das 13 técnicas que bloqueiam já registradas). Prompt perguntas 1.5.0 e scripts/regua/gerar.py com commit em 9cce293.
-0b. Layout: estilos TUI e cabine fechados pelo usuário em 5 rodadas. Protótipos em prototipos/layout/ (tui.html, tui-conversa.html, tui.css, tui.js; impeccable.html, impeccable-conversa.html, cabine.css, cabine.js), commit depois da suíte. Próximo: reconstruir o app com seletor no menu Exibir (localStorage estudio.layout e estudio.tema), aba Conversa, conversa inteira com a pergunta aberta como última fala; só quando o usuário pedir.
+0b. Layout feito: protótipos em 17b0357; fase 1 (pele cabine como base, menu Exibir com layout e tema, aba Conversa, conversa por rodadas) no merge 65627c9; fase 2 (pele TUI em layout-tui.css, teclas F por página em teclas.js, linha Em aberto numa linha) e correção de dois defeitos visuais no merge 0e73dd4. Usuário aprovou régua de etapas e título com o ID na TUI, como no protótipo: agente roda na worktree .claude/worktrees/agent-aa1a4106007c87281 (alinhada a 0e73dd4); revisar capturas e fazer o merge quando voltar.
+0c. Portão (fase `portao`): o comando teste do .claude/alicerce.json passou a `uv run pytest -q -m "visual or not visual"`, a pedido do usuário, para correções visuais terem rodada vermelha. Provado: 1645 passaram, nenhum desmarcado, 44 min (bc90wewfc). Sem commit: o portão barrou porque a janela ainda cobra o vermelho da correção da TUI; o usuário publica pelo prompt com `! git commit`.
+0d. Medição F2-F6, a incorporar (avaliação desta sessão): versionar os resultados do scratchpad 248952572897 (regua-base, regua-head, regua-head-15) em docs/medicoes/; linha de base nova 57/18 no 9cce293; a régua separar lacuna registrada como PRG de lacuna desconhecida (9 das 13 técnicas que bloqueiam já são PRG); ler as 5 de negócio e as 4 técnicas soltas; teste de fumaça do gerar.py com o LLM falso.
 
 
 1. Medir a F4 e os custos do README com LLM real (custo; decisão do usuário).
