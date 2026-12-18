@@ -3,185 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="dark">
+<meta name="color-scheme" content="dark light">
 <title>Questionamento ENT-0001 · Estúdio de Requisitos (protótipo cabine)</title>
-<style>
-:root{
-  --vazio:#06070a; --cabine:#0a0d14; --painel:#0f131d; --elevado:#182030;
-  --borda:#1e283d; --borda-media:#2c3b59; --borda-forte:#415782;
-  --ciano:#00f2fe; --ciano-08:rgba(0,242,254,.08); --ciano-40:rgba(0,242,254,.4);
-  --ambar:#f59e0b; --ambar-12:rgba(245,158,11,.12); --ambar-45:rgba(245,158,11,.45);
-  --verde:#10b981; --verde-12:rgba(16,185,129,.12);
-  --branco:#f8fafc; --texto:#e2e8f0; --suave:#9bb0ce;
-  --f-titulo:"Bahnschrift","DIN Alternate","Roboto Condensed","Arial Narrow",system-ui,sans-serif;
-  --f-texto:"Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,"Helvetica Neue",Arial,sans-serif;
-  --f-mono:"Cascadia Mono","Cascadia Code",Consolas,ui-monospace,"SF Mono",Menlo,monospace;
-  --c:var(--ciano);
-  --cantos:
-    linear-gradient(var(--c) 0 0) top left/12px 2px, linear-gradient(var(--c) 0 0) top left/2px 12px,
-    linear-gradient(var(--c) 0 0) top right/12px 2px, linear-gradient(var(--c) 0 0) top right/2px 12px,
-    linear-gradient(var(--c) 0 0) bottom left/12px 2px, linear-gradient(var(--c) 0 0) bottom left/2px 12px,
-    linear-gradient(var(--c) 0 0) bottom right/12px 2px, linear-gradient(var(--c) 0 0) bottom right/2px 12px;
-}
-*,*::before,*::after{box-sizing:border-box;margin:0}
-html{background:var(--vazio);color:var(--texto);font:16px/1.6 var(--f-texto);-webkit-font-smoothing:antialiased}
-ul,ol{padding:0;list-style:none}
-a{color:var(--ciano);text-underline-offset:3px}
-a:hover{text-decoration-thickness:2px}
-:focus-visible{outline:2px solid var(--ciano);outline-offset:2px}
-::selection{background:var(--ciano);color:var(--vazio)}
-.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-.mono{font-family:var(--f-mono);font-variant-numeric:tabular-nums slashed-zero}
-.pular{position:absolute;left:8px;top:-80px;z-index:300;background:var(--ciano);color:var(--vazio);padding:8px 14px;font-weight:700}
-.pular:focus{top:8px}
-
-/* faixa de telemetria */
-.faixa{position:sticky;top:0;z-index:60;display:flex;overflow-x:auto;background:var(--cabine);border-bottom:1px solid var(--borda);font:.8125rem/1.4 var(--f-mono);color:var(--suave)}
-.faixa li{display:flex;align-items:center;gap:8px;padding:9px 16px;border-right:1px solid var(--borda);white-space:nowrap}
-.faixa strong{color:var(--branco);font-weight:600}
-.farol{width:9px;height:9px;flex:none;background:var(--ambar);border:1px solid var(--vazio)}
-.farol.ok{background:var(--verde)}
-
-/* casca */
-.app{display:grid;grid-template-columns:256px minmax(0,1fr);min-height:calc(100vh - 38px)}
-.trilho{position:sticky;top:38px;height:calc(100vh - 38px);overflow:auto;display:flex;flex-direction:column;gap:22px;padding:22px 0;background:var(--cabine);border-right:1px solid var(--borda)}
-.marca{display:flex;gap:12px;align-items:center;padding:0 20px;text-decoration:none;color:var(--branco)}
-.marca-simbolo{width:34px;height:34px;display:grid;place-content:center;border:1px solid var(--borda-forte);background:var(--cantos),var(--painel);background-repeat:no-repeat}
-.marca-nome{display:block;font:700 1.05rem/1.15 var(--f-titulo);letter-spacing:.04em}
-.marca-sub{display:block;font-size:.78rem;color:var(--suave)}
-.trilho-rotulo{padding:0 20px 6px;font-size:.8rem;color:var(--suave)}
-.trilho-projeto{padding:0 20px 8px;font:600 1rem var(--f-titulo);color:var(--branco)}
-.trilho a.item{display:block;padding:8px 20px 8px 17px;border-left:3px solid transparent;color:var(--texto);text-decoration:none;font-size:.95rem}
-.trilho a.item:hover{background:var(--painel);color:var(--branco)}
-.trilho a.item[aria-current]{border-left-color:var(--ciano);background:var(--ciano-08);color:var(--branco);font-weight:600}
-.trilho-rodape{margin-top:auto;padding:16px 20px 0;border-top:1px solid var(--borda);font-size:.8rem;color:var(--suave)}
-.trilho-rodape .selos{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
-.topo{display:flex;align-items:center;gap:16px;padding:12px 32px;background:var(--cabine);border-bottom:1px solid var(--borda)}
-.topo .topo-menu{display:none}
-.migalhas ol{display:flex;flex-wrap:wrap}
-.migalhas li+li::before{content:"/";margin:0 10px;color:var(--borda-forte)}
-.migalhas [aria-current]{color:var(--branco);text-decoration:none;font-weight:600}
-.conta{margin-left:auto;display:flex;align-items:center;gap:10px;font-size:.875rem}
-.avatar{width:32px;height:32px;display:grid;place-content:center;border:1px solid var(--borda-forte);font:700 .95rem var(--f-titulo);color:var(--ciano)}
-.conta small{display:block;color:var(--suave);font-size:.78rem}
-main{padding:28px 32px 72px;max-width:1240px}
-main:focus{outline:none}
-.rodape{padding:20px 32px;border-top:1px solid var(--borda);font-size:.8rem;color:var(--suave)}
-
-/* tipografia e peças */
-h1{font:700 clamp(2rem,3.2vw,2.6rem)/1.08 var(--f-titulo);font-stretch:semi-condensed;text-transform:uppercase;letter-spacing:.01em;color:var(--branco)}
-h2{font:700 1.2rem/1.2 var(--f-titulo);text-transform:uppercase;letter-spacing:.05em;color:var(--branco)}
-.nota{color:var(--suave);font-size:.9rem;max-width:72ch}
-.id{display:inline-block;font:.8125rem/1.5 var(--f-mono);color:var(--ciano);border:1px solid var(--borda-media);padding:0 6px;text-decoration:none}
-.id:hover{border-color:var(--ciano)}
-.selo{display:inline-flex;align-items:center;gap:6px;font-size:.8125rem;line-height:1.5;padding:0 8px;border:1px solid var(--borda-media);color:var(--texto);white-space:nowrap}
-.selo-ambar{color:var(--ambar);border-color:var(--ambar-45);background:var(--ambar-12)}
-.selo-verde{color:var(--verde);border-color:rgba(16,185,129,.45);background:var(--verde-12)}
-.selo-ciano{color:var(--ciano);border-color:var(--ciano-40);background:var(--ciano-08)}
-.botao{display:inline-flex;align-items:center;gap:8px;padding:11px 20px;font:700 .9rem/1 var(--f-titulo);letter-spacing:.06em;text-transform:uppercase;text-decoration:none;border:1px solid var(--ciano);background:var(--ciano);color:var(--vazio);cursor:pointer}
-.botao:hover{background:#5ff7ff}
-.botao.sec{background:transparent;color:var(--branco);border-color:var(--borda-forte)}
-.botao.sec:hover{border-color:var(--ciano);color:var(--ciano)}
-.botao.peq{padding:8px 14px;font-size:.8rem}
-.painel{margin-top:24px;padding:22px 24px;background:var(--painel);border:1px solid var(--borda)}
-.painel-cabeca{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:8px 16px;padding-bottom:14px;margin-bottom:18px;border-bottom:1px solid var(--borda)}
-
-/* cabeçalho e abas */
-.sobre{display:flex;gap:10px;align-items:center;color:var(--suave);margin-bottom:8px}
-.titulo-linha{display:flex;flex-wrap:wrap;gap:14px;align-items:center}
-.meta-linha{display:flex;flex-wrap:wrap;margin-top:12px;font-size:.9rem;color:var(--suave)}
-.meta-linha li{padding:0 14px;border-left:1px solid var(--borda-media)}
-.meta-linha li:first-child{padding-left:0;border-left:0}
-.abas{display:flex;flex-wrap:wrap;margin-top:24px;border-bottom:1px solid var(--borda)}
-.abas a{padding:10px 16px;margin-bottom:-1px;border-bottom:2px solid transparent;color:var(--suave);text-decoration:none;font-size:.95rem}
-.abas a:hover{color:var(--branco)}
-.abas a[aria-current]{color:var(--branco);border-bottom-color:var(--ciano);font-weight:600}
-.abas.sec{margin-top:28px}
-.contagem{font:.78rem var(--f-mono);border:1px solid var(--borda-media);padding:0 6px;margin-left:6px}
-
-/* andamento */
-.barra{display:flex;height:16px;border:1px solid var(--borda-media);background:var(--vazio)}
-.s-fonte{background:var(--verde)}
-.s-aberta{background:repeating-linear-gradient(135deg,var(--ambar) 0 3px,transparent 3px 7px)}
-.s-rasc{background:var(--ciano)}
-.legenda{display:flex;flex-wrap:wrap;gap:6px 22px;margin-top:10px;font-size:.875rem}
-.legenda li{display:flex;align-items:center;gap:8px}
-.legenda i{width:14px;height:14px;border:1px solid var(--borda-forte);display:inline-block}
-.kpis{display:grid;grid-template-columns:repeat(4,1fr);margin-top:18px;border:1px solid var(--borda)}
-.kpi{padding:14px 16px;border-right:1px solid var(--borda)}
-.kpi:last-child{border-right:0}
-.kpi-rotulo{font-size:.875rem;color:var(--suave)}
-.kpi-valor{font:600 1.75rem/1.2 var(--f-mono);color:var(--branco);font-variant-numeric:tabular-nums}
-.kpi-valor small{font-size:.9rem;color:var(--suave);font-weight:400}
-.kpi-pe{font-size:.8rem;color:var(--suave)}
-
-/* rodada e perguntas */
-.aviso{display:flex;gap:12px;margin-top:16px;padding:12px 16px;border:1px solid var(--borda-media);border-left:3px solid var(--ciano);background:var(--ciano-08);font-size:.92rem}
-.aviso b{color:var(--branco)}
-.pergunta{margin-top:16px;padding:20px 24px;background:var(--painel);border:1px solid var(--borda)}
-.pergunta:focus-within{border-color:var(--borda-media);background:var(--cantos),var(--painel);background-repeat:no-repeat}
-.pergunta fieldset{border:0;padding:0;margin:0;min-width:0}
-.pergunta legend{display:flex;gap:14px;padding:0;font:600 1.2rem/1.35 var(--f-titulo);color:var(--branco);max-width:74ch}
-.num{flex:none;width:32px;height:32px;display:grid;place-content:center;border:1px solid var(--borda-forte);font:600 .95rem var(--f-mono);color:var(--ciano)}
-.q-grade{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:28px;margin-top:14px;padding-left:46px}
-.meta{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px;font-size:.875rem;color:var(--suave)}
-.q-texto>p{max-width:64ch}
-.rec{margin-top:16px;padding:14px 16px;border:1px solid var(--ciano-40);background:var(--ciano-08)}
-.rec strong{display:block;font:700 .85rem var(--f-titulo);letter-spacing:.05em;text-transform:uppercase;color:var(--ciano);margin-bottom:2px}
-.opcao{display:flex;gap:12px;align-items:flex-start;padding:11px 14px;border:1px solid var(--borda-media);background:var(--elevado);cursor:pointer}
-.opcao+.opcao{margin-top:8px}
-.opcao:hover{border-color:var(--borda-forte)}
-.opcao input{appearance:none;flex:none;width:18px;height:18px;margin-top:3px;border:2px solid var(--suave);background:var(--vazio);cursor:pointer}
-.opcao input:checked{border-color:var(--ciano);background:var(--ciano);box-shadow:inset 0 0 0 3px var(--vazio)}
-.opcao input:focus-visible{outline:2px solid var(--ciano);outline-offset:3px}
-.opcao b{display:block;font-weight:600;color:var(--branco)}
-.opcao small{display:block;font-size:.9rem;color:var(--suave)}
-.opcao:has(input:checked){border-color:var(--ciano);background:var(--cantos),var(--elevado);background-repeat:no-repeat}
-.opcao:has(input:checked)::after{content:"Escolhida";margin-left:auto;align-self:flex-start;padding:0 6px;border:1px solid var(--ciano-40);font:.75rem/1.6 var(--f-mono);color:var(--ciano)}
-.livre{margin-top:10px}
-.livre label{font-size:.875rem;color:var(--suave)}
-textarea{display:block;width:100%;margin-top:4px;padding:10px 12px;background:var(--vazio);color:var(--texto);border:1px solid var(--borda-forte);font:inherit;resize:vertical}
-.estado{min-height:1.5em;margin-top:12px;padding-left:46px;font-size:.875rem;color:var(--ciano)}
-.envio{position:sticky;bottom:0;z-index:10;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px 20px;margin-top:20px;padding:14px 20px;background:var(--cabine);border:1px solid var(--borda-media);border-top:2px solid var(--ciano)}
-.envio p:first-child{color:var(--branco);font-weight:600}
-
-/* lacunas e portão */
-.lacuna{border:1px solid var(--borda)}
-.lacuna+.lacuna{margin-top:8px}
-.lacuna summary{display:flex;gap:12px;align-items:baseline;padding:12px 16px;cursor:pointer;list-style:none}
-.lacuna summary::-webkit-details-marker{display:none}
-.lacuna summary::before{content:"+";flex:none;width:18px;font:700 1rem var(--f-mono);color:var(--ciano)}
-.lacuna[open] summary::before{content:"\2212"}
-.lacuna[open] summary{border-bottom:1px solid var(--borda)}
-.lacuna summary span.t{flex:1;color:var(--branco);font-weight:600}
-.lacuna-corpo{padding:14px 16px 16px 46px}
-.lacuna-corpo>p{max-width:72ch}
-.proposta{margin-top:12px;padding:12px 14px;border:1px dashed var(--borda-forte)}
-.proposta strong{color:var(--branco)}
-.portao{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:20px;align-items:start;border-color:var(--ambar-45)}
-.portao-estado{min-width:118px;padding:10px 12px;border:1px solid var(--ambar-45);background:var(--ambar-12);text-align:center;font:700 .95rem var(--f-titulo);letter-spacing:.06em;text-transform:uppercase;color:var(--ambar)}
-.portao-estado span{display:block;font-size:1.4rem;line-height:1}
-.bloqueios{margin-top:12px}
-.bloqueios li{display:flex;gap:10px;align-items:baseline;padding:8px 0;border-top:1px solid var(--borda)}
-.bloqueios li::before{content:"\25B2";color:var(--ambar);font-size:.75rem}
-.toasts{position:fixed;top:52px;right:16px;z-index:200;display:grid;gap:8px;max-width:400px}
-.toast{padding:12px 16px;background:var(--elevado);border:1px solid var(--ciano);color:var(--branco);font-size:.92rem}
-
-@media (max-width:1100px){.q-grade{grid-template-columns:1fr;gap:18px}}
-@media (max-width:900px){
-  .app{grid-template-columns:minmax(0,1fr)}
-  .trilho{position:fixed;top:0;left:0;z-index:100;width:280px;height:100vh;transform:translateX(-100%);visibility:hidden;transition:transform .2s,visibility .2s}
-  .gaveta-aberta .trilho{transform:none;visibility:visible}
-  .topo{padding:10px 16px}.topo .topo-menu{display:inline-flex}
-  .envio .nota{display:none}
-  .conta span:not(.avatar){display:none}
-  main{padding:20px 16px 64px}
-  .kpis{grid-template-columns:repeat(2,1fr)}.kpi:nth-child(2){border-right:0}.kpi:nth-child(-n+2){border-bottom:1px solid var(--borda)}
-  .q-grade,.estado,.lacuna-corpo{padding-left:0}
-  .portao{grid-template-columns:1fr}
-}
-@media (prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
-</style>
+<link rel="stylesheet" href="cabine.css">
+<script src="cabine.js"></script>
 </head>
 <body>
 <a class="pular" href="#conteudo">Pular para o conteúdo</a>
@@ -199,7 +24,7 @@ textarea{display:block;width:100%;margin-top:4px;padding:10px 12px;background:va
 <div class="app">
   <nav class="trilho" id="trilho" aria-label="Navegação principal">
     <a class="marca" href="#">
-      <span class="marca-simbolo" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#00f2fe" stroke-width="2" stroke-linecap="square"><path d="M4 4h16v11h-8l-5 4v-4H4z"/><path d="m8 10 3 3 5-5"/></svg></span>
+      <span class="marca-simbolo" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><path d="M4 4h16v11h-8l-5 4v-4H4z"/><path d="m8 10 3 3 5-5"/></svg></span>
       <span><span class="marca-nome">Estúdio de Requisitos</span><span class="marca-sub">Entrevistas viram requisitos</span></span>
     </a>
     <ul><li><a class="item" href="#">Painel</a></li><li><a class="item" href="#">Configurações</a></li></ul>
@@ -224,21 +49,29 @@ textarea{display:block;width:100%;margin-top:4px;padding:10px 12px;background:va
     </div>
   </nav>
 
-  <div>
+  <div class="app-principal">
     <header class="topo">
       <button class="botao sec peq topo-menu" type="button" aria-controls="trilho" aria-expanded="false" data-gaveta>Menu</button>
       <nav class="migalhas" aria-label="Você está em">
-        <ol>
-          <li><a href="#">Painel</a></li>
-          <li><a href="#">Capital de Giro PJ</a></li>
-          <li><a href="#">ENT-0001</a></li>
-          <li><a href="#" aria-current="page">Questionamento</a></li>
-        </ol>
+        <ol><li><a href="#">Painel</a></li><li><a href="#">Capital de Giro PJ</a></li><li><a href="#">ENT-0001</a></li><li><a href="#" aria-current="page">Questionamento</a></li></ol>
       </nav>
-      <div class="conta">
-        <span class="avatar" aria-hidden="true">B</span>
-        <span>Bruno<small>Área de negócio</small></span>
-        <button class="botao sec peq" type="button">Sair</button>
+      <div class="topo-acoes">
+        <div class="exibir">
+          <button class="botao sec peq" type="button" aria-expanded="false" aria-controls="exibir-painel" data-exibir>Exibir <span aria-hidden="true">&#9662;</span></button>
+          <div class="exibir-painel" id="exibir-painel" hidden>
+            <fieldset class="exibir-grupo"><legend class="exibir-rotulo">Tema</legend>
+              <label><input type="radio" name="tema" value="escuro">Escuro</label>
+              <label><input type="radio" name="tema" value="claro">Claro</label>
+            </fieldset>
+            <div class="exibir-grupo"><p class="exibir-rotulo" id="r-layout">Layout</p>
+              <ul aria-labelledby="r-layout"><li><a href="impeccable.html" aria-current="true" data-layout="cabine">Cabine</a></li><li><a href="tui.html" data-layout="tui">TUI</a></li></ul>
+            </div>
+            <div class="exibir-grupo"><p class="exibir-rotulo" id="r-tela">Tela</p>
+              <ul aria-labelledby="r-tela"><li><a href="impeccable-conversa.html">Conversa</a></li><li><a href="impeccable.html" aria-current="page">Questionamento</a></li></ul>
+            </div>
+          </div>
+        </div>
+        <div class="conta"><span class="avatar" aria-hidden="true">B</span><span>Bruno<small>Área de negócio</small></span><button class="botao sec peq" type="button">Sair</button></div>
       </div>
     </header>
 
@@ -255,14 +88,14 @@ textarea{display:block;width:100%;margin-top:4px;padding:10px 12px;background:va
       </header>
 
       <nav class="abas" aria-label="Partes da entrevista ENT-0001">
-        <a href="#">Visão geral</a><a href="#" aria-current="page">Questionamento</a><a href="#">Árvore de decisão</a><a href="#">Perguntas e respostas</a><a href="#">Custo</a><a href="#">Publicação</a>
+        <a href="#">Visão geral</a><a href="impeccable-conversa.html">Conversa</a><a href="#" aria-current="page">Questionamento</a><a href="#">Árvore de decisão</a><a href="#">Perguntas e respostas</a><a href="#">Custo</a><a href="#">Publicação</a>
       </nav>
 
-      <section class="painel" aria-labelledby="t-andamento">
-        <div class="painel-cabeca">
+      <section class="painel secao" aria-labelledby="t-andamento">
+        <div class="cabeca"><div>
           <h2 id="t-andamento">Andamento das perguntas</h2>
-          <p class="nota" role="status"><strong class="mono" style="color:var(--branco)">1 de 5</strong> respondidas, 4 abertas, nenhuma suspensa</p>
-        </div>
+          <p class="nota" role="status">1 de 5 respondidas, 4 abertas, nenhuma suspensa.</p>
+        </div></div>
         <div class="barra" role="img" aria-label="1 resolvida pelas fontes, 4 abertas, de 5 perguntas">
           <span class="s-fonte" style="flex:1"></span><span class="s-aberta" style="flex:4"></span>
         </div>
@@ -280,28 +113,29 @@ textarea{display:block;width:100%;margin-top:4px;padding:10px 12px;background:va
         </div>
       </section>
 
-      <nav class="abas sec" aria-label="Rodadas do questionamento">
+      <nav class="abas secao" aria-label="Rodadas do questionamento">
         <a href="#" aria-current="page">Rodada atual <span class="contagem">4</span></a><a href="#">Rodadas anteriores</a>
       </nav>
 
-      <section aria-labelledby="t-rodada">
-        <div class="painel-cabeca" style="margin-top:20px">
+      <section class="secao-rodada" aria-labelledby="t-rodada">
+        <div class="cabeca">
           <div><h2 id="t-rodada">Rodada 1</h2><p class="nota">4 perguntas nesta rodada, todas abertas. Cada rodada traz as perguntas cujas dependências já foram respondidas.</p></div>
           <a class="botao sec peq" href="#">Exportar questionário</a>
         </div>
         <form id="form-rodada">
           <div class="aviso"><p><b>Nada se perde ao sair.</b> O que você marca ou escreve fica salvo como rascunho, sem responder, para você e para quem continuar. “Aceitar a recomendação” registra a recomendação como decisão.</p></div>
-          <ol>
+          <ol class="lista-perguntas">
             <li class="pergunta" id="PRG-0004">
               <fieldset>
                 <legend><span class="num" aria-hidden="true">1</span><span><span class="sr">Pergunta 1: </span>Em quantos segundos a tela de proposta precisa responder para o gerente montar a proposta com o cliente na frente?</span></legend>
                 <div class="q-grade">
                   <div class="q-texto">
-                    <ul class="meta"><li><a class="id" href="#">PRG-0004</a></li><li class="selo">Decisão de negócio</li><li class="selo" data-situacao>&#9675; Aberta</li><li>Afeta <a class="id" href="#">RNF-0002</a> <a class="id" href="#">JOR-0001</a></li></ul>
+                    <ul class="meta"><li><a class="id" href="#">PRG-0004</a></li><li class="selo">Decisão de negócio</li><li class="selo" data-situacao>&#9675; Aberta</li></ul>
                     <p>Na transcrição (TRN-0001 #39), Marcelo pediu que a tela seja “rápida”, mas não deu um número: “Que não trave”. Sem um número, não dá para escrever nem testar o requisito de desempenho.</p>
+                    <p class="afeta">Afeta <a class="id" href="#">RNF-0002</a> <a class="id" href="#">JOR-0001</a></p>
                     <div class="rec"><strong>Recomendação</strong>Até 3 segundos para abrir e salvar a tela de proposta, o mesmo tempo pedido para a consulta ao SCR e ao bureau.</div>
                   </div>
-                  <div class="q-escolhas">
+                  <div>
                     <label class="opcao"><input type="radio" name="e-0004" value="sim"><span><b>Aceitar a recomendação</b><small>Registra a recomendação como decisão.</small></span></label>
                     <label class="opcao"><input type="radio" name="e-0004" value="1"><span><b>Opção 1</b><small>Até 2 segundos</small></span></label>
                     <label class="opcao"><input type="radio" name="e-0004" value="2"><span><b>Opção 2</b><small>Até 3 segundos, igual à consulta ao SCR</small></span></label>
@@ -318,11 +152,12 @@ textarea{display:block;width:100%;margin-top:4px;padding:10px 12px;background:va
                 <legend><span class="num" aria-hidden="true">2</span><span><span class="sr">Pergunta 2: </span>O gerente pode montar e enviar a proposta enquanto o motor de rating está em lote ou fora do ar, com o rating calculado depois?</span></legend>
                 <div class="q-grade">
                   <div class="q-texto">
-                    <ul class="meta"><li><a class="id" href="#">PRG-0005</a></li><li class="selo">Decisão de negócio</li><li class="selo" data-situacao>&#9675; Aberta</li><li>Afeta <a class="id" href="#">RNF-0003</a> <a class="id" href="#">RF-0002</a> <a class="id" href="#">PRC-0001</a></li></ul>
+                    <ul class="meta"><li><a class="id" href="#">PRG-0005</a></li><li class="selo">Decisão de negócio</li><li class="selo" data-situacao>&#9675; Aberta</li></ul>
                     <p>Marcelo pediu a plataforma 24 horas por dia, sete dias por semana (#43). Fábio disse que o motor de rating roda em lote de madrugada e tem janela de manutenção (#44). Falta decidir o que acontece com a proposta nessa janela.</p>
+                    <p class="afeta">Afeta <a class="id" href="#">RNF-0003</a> <a class="id" href="#">RF-0002</a> <a class="id" href="#">PRC-0001</a></p>
                     <div class="rec"><strong>Recomendação</strong>Manter montagem e envio 24×7. Na janela do motor, a proposta fica na fila e o rating é calculado assim que o motor voltar, antes de chegar ao analista.</div>
                   </div>
-                  <div class="q-escolhas">
+                  <div>
                     <label class="opcao"><input type="radio" name="e-0005" value="sim"><span><b>Aceitar a recomendação</b><small>Registra a recomendação como decisão.</small></span></label>
                     <label class="opcao"><input type="radio" name="e-0005" value="1"><span><b>Opção 1</b><small>Permitir montar e enviar, e calcular o rating quando o motor voltar</small></span></label>
                     <label class="opcao"><input type="radio" name="e-0005" value="2"><span><b>Opção 2</b><small>Permitir só salvar rascunho até o motor voltar</small></span></label>
@@ -339,11 +174,12 @@ textarea{display:block;width:100%;margin-top:4px;padding:10px 12px;background:va
                 <legend><span class="num" aria-hidden="true">3</span><span><span class="sr">Pergunta 3: </span>Para a proposta seguir ao Crédito, basta anexar os documentos ou alguém confere o conteúdo antes?</span></legend>
                 <div class="q-grade">
                   <div class="q-texto">
-                    <ul class="meta"><li><a class="id" href="#">PRG-0006</a></li><li class="selo">Decisão de negócio</li><li class="selo" data-situacao>&#9675; Aberta</li><li>Afeta <a class="id" href="#">RF-0003</a> <a class="id" href="#">RN-0001</a></li></ul>
+                    <ul class="meta"><li><a class="id" href="#">PRG-0006</a></li><li class="selo">Decisão de negócio</li><li class="selo" data-situacao>&#9675; Aberta</li></ul>
                     <p>Patrícia disse que a proposta não segue sem os documentos e citou a certidão negativa, que não está na lista (#19, #21). Falta saber se alguém confere o conteúdo, como a data do balanço e a assinatura do contador, ou se basta anexar.</p>
+                    <p class="afeta">Afeta <a class="id" href="#">RF-0003</a> <a class="id" href="#">RN-0001</a></p>
                     <div class="rec"><strong>Recomendação</strong>Bloquear o envio sem balanço, DRE, faturamento de 12 meses assinado pelo contador, contrato social e certidão negativa. O analista de crédito confere o conteúdo na análise.</div>
                   </div>
-                  <div class="q-escolhas">
+                  <div>
                     <label class="opcao"><input type="radio" name="e-0006" value="sim"><span><b>Aceitar a recomendação</b><small>Registra a recomendação como decisão.</small></span></label>
                     <label class="opcao"><input type="radio" name="e-0006" value="1"><span><b>Opção 1</b><small>Basta anexar, e o Crédito confere na análise</small></span></label>
                     <label class="opcao"><input type="radio" name="e-0006" value="2"><span><b>Opção 2</b><small>O gerente confere antes de enviar</small></span></label>
@@ -360,11 +196,12 @@ textarea{display:block;width:100%;margin-top:4px;padding:10px 12px;background:va
                 <legend><span class="num" aria-hidden="true">4</span><span><span class="sr">Pergunta 4: </span>Qual time acompanha os covenants hoje e a partir de qual valor de limite eles são exigidos?</span></legend>
                 <div class="q-grade">
                   <div class="q-texto">
-                    <ul class="meta"><li><a class="id" href="#">PRG-0007</a></li><li class="selo">Decisão de negócio</li><li class="selo" data-situacao>&#9675; Aberta</li><li class="selo selo-ambar">Fato não encontrado nas fontes</li><li>Afeta <a class="id" href="#">RF-0005</a></li></ul>
+                    <ul class="meta"><li><a class="id" href="#">PRG-0007</a></li><li class="selo">Decisão de negócio</li><li class="selo" data-situacao>&#9675; Aberta</li><li class="selo selo-ambar">Fato não encontrado nas fontes</li></ul>
                     <p>Fábio disse que os covenants valem “para limites maiores” e que “o pessoal de risco vê isso uma vez por trimestre” numa planilha (#34). A verificação de quebra no parecer precisa do valor mínimo e do dono da informação.</p>
+                    <p class="afeta">Afeta <a class="id" href="#">RF-0005</a></p>
                     <div class="rec"><strong>Recomendação</strong>O monitoramento da carteira é o dono do acompanhamento, e os covenants financeiros valem a partir do valor definido na política de crédito PJ.</div>
                   </div>
-                  <div class="q-escolhas">
+                  <div>
                     <label class="opcao"><input type="radio" name="e-0007" value="sim"><span><b>Aceitar a recomendação</b><small>Registra a recomendação como decisão.</small></span></label>
                     <label class="opcao"><input type="radio" name="e-0007" value="1"><span><b>Opção 1</b><small>Monitoramento da carteira</small></span></label>
                     <label class="opcao"><input type="radio" name="e-0007" value="2"><span><b>Opção 2</b><small>Risco de Crédito da diretoria</small></span></label>
@@ -377,48 +214,50 @@ textarea{display:block;width:100%;margin-top:4px;padding:10px 12px;background:va
             </li>
           </ol>
           <div class="envio">
-            <div><p data-envio aria-live="polite">Nenhuma escolha marcada ainda</p><p class="nota">Pode responder parte agora. A rodada 2 abre quando as 4 forem respondidas. O registro leva de 1 a 4 minutos, em segundo plano.</p></div>
+            <div><p class="envio-titulo" data-envio aria-live="polite">Nenhuma escolha marcada ainda</p><p class="nota">Pode responder parte agora. A rodada 2 abre quando as 4 forem respondidas. O registro leva de 1 a 4 minutos, em segundo plano.</p></div>
             <button class="botao" type="submit">Registrar respostas</button>
           </div>
         </form>
       </section>
 
-      <section class="painel" aria-labelledby="t-lacunas">
-        <div class="painel-cabeca"><h2 id="t-lacunas">Lacunas técnicas</h2><span class="selo">3 para o time técnico</span></div>
-        <p class="nota" style="margin-bottom:14px">Perguntas que só o time técnico responde: integração, origem dos dados, stack. Não entram nas rodadas da área e não travam a confirmação nem o aceite. Seguem para o time técnico no <code class="mono">AGENTS.md</code> do projeto.</p>
+      <section class="painel secao" aria-labelledby="t-lacunas">
+        <div class="cabeca"><div>
+          <h2 id="t-lacunas">Lacunas técnicas</h2>
+          <p class="nota">Três perguntas que só o time técnico responde: integração, origem dos dados, stack. Não entram nas rodadas da área e não travam a confirmação nem o aceite. Seguem para o time técnico no <code class="mono">AGENTS.md</code> do projeto.</p>
+        </div></div>
         <details class="lacuna">
-          <summary><span class="id">PRG-0011</span><span class="t">Como a plataforma de crédito recebe os dados do cliente para evitar redigitação na proposta?</span><span class="selo">Técnica</span></summary>
+          <summary><span class="id">PRG-0011</span><span class="t">Como a plataforma de crédito recebe os dados do cliente para evitar redigitação na proposta?</span></summary>
           <div class="lacuna-corpo">
             <p>Marcelo disse que fica “copiando informação de uma tela para outra” (#6). Falta saber quais sistemas fornecem os dados (cadastro PJ, contas, limites) e como é a integração.</p>
             <p class="proposta"><strong>Proposta do modelo:</strong> integrar por APIs internas ao cadastro PJ e ao sistema de limites, preenchendo a proposta automaticamente.</p>
-            <p class="nota" style="margin-top:10px">Afeta <a class="id" href="#">RF-0007</a> <a class="id" href="#">SEQ-0001</a> <a class="id" href="#">SEQ-0002</a></p>
+            <p class="afeta">Afeta <a class="id" href="#">RF-0007</a> <a class="id" href="#">SEQ-0001</a> <a class="id" href="#">SEQ-0002</a></p>
           </div>
         </details>
         <details class="lacuna">
-          <summary><span class="id">PRG-0013</span><span class="t">Como o motor de rating se integra à plataforma, incluindo o histórico do rating anterior e a janela do lote?</span><span class="selo">Técnica</span></summary>
+          <summary><span class="id">PRG-0013</span><span class="t">Como o motor de rating se integra à plataforma, incluindo o histórico do rating anterior e a janela do lote?</span></summary>
           <div class="lacuna-corpo">
             <p>Patrícia pediu o rating anterior e o atual lado a lado (#10). O motor roda em lote de madrugada (#44). Falta a interface, onde fica o histórico e os horários da janela.</p>
             <p class="proposta"><strong>Proposta do modelo:</strong> rating atual pela API do motor, anterior pela base histórica de concessões, com fila de reprocessamento para a janela do lote.</p>
-            <p class="nota" style="margin-top:10px">Afeta <a class="id" href="#">RF-0002</a> <a class="id" href="#">RNF-0003</a></p>
+            <p class="afeta">Afeta <a class="id" href="#">RF-0002</a> <a class="id" href="#">RNF-0003</a></p>
           </div>
         </details>
         <details class="lacuna">
-          <summary><span class="id">PRG-0014</span><span class="t">Como são feitas as consultas ao SCR e ao bureau e por que hoje elas demoram?</span><span class="selo">Técnica</span></summary>
+          <summary><span class="id">PRG-0014</span><span class="t">Como são feitas as consultas ao SCR e ao bureau e por que hoje elas demoram?</span></summary>
           <div class="lacuna-corpo">
             <p>Patrícia disse que a consulta ao SCR “demora demais” e pediu retorno em até 3 segundos (#38). Falta o fornecedor do bureau, o mecanismo de integração e se dá para usar cache.</p>
             <p class="proposta"><strong>Proposta do modelo:</strong> consultar SCR e bureau de forma assíncrona ao abrir a proposta e guardar o resultado em cache pelo dia.</p>
-            <p class="nota" style="margin-top:10px">Afeta <a class="id" href="#">RNF-0002</a></p>
+            <p class="afeta">Afeta <a class="id" href="#">RNF-0002</a></p>
           </div>
         </details>
       </section>
 
-      <section class="painel portao" aria-labelledby="t-portao">
+      <section class="painel portao secao" aria-labelledby="t-portao">
         <p class="portao-estado"><span aria-hidden="true">&#9632;</span>Fechado</p>
         <div>
           <h2 id="t-portao">Portão de confirmação</h2>
-          <p class="nota" style="margin-top:6px">Libera para a área de negócio quando os 2 bloqueios abaixo forem resolvidos. As lacunas técnicas não contam.</p>
+          <p class="nota">Libera para a área de negócio quando os 2 bloqueios abaixo forem resolvidos. As lacunas técnicas não contam.</p>
           <ul class="bloqueios" aria-label="Bloqueios do portão">
-            <li><span><a class="id" href="#PRG-0004">PRG-0004</a> <a class="id" href="#PRG-0005">PRG-0005</a> <a class="id" href="#PRG-0006">PRG-0006</a> <a class="id" href="#PRG-0007">PRG-0007</a> 4 perguntas abertas na rodada 1</span></li>
+            <li><span>4 perguntas abertas na rodada 1: <a class="id" href="#PRG-0004">PRG-0004</a> <a class="id" href="#PRG-0005">PRG-0005</a> <a class="id" href="#PRG-0006">PRG-0006</a> <a class="id" href="#PRG-0007">PRG-0007</a></span></li>
             <li><span><a class="id" href="#">RF-0005</a> requisito funcional sem critério de aceite</span></li>
           </ul>
         </div>
@@ -431,22 +270,6 @@ textarea{display:block;width:100%;margin-top:4px;padding:10px 12px;background:va
 <div class="toasts" id="toasts" role="region" aria-label="Notificações" aria-live="polite"></div>
 
 <script>
-const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
-const gaveta = $('[data-gaveta]');
-gaveta.addEventListener('click', () => {
-  const abrir = gaveta.getAttribute('aria-expanded') !== 'true';
-  gaveta.setAttribute('aria-expanded', String(abrir));
-  document.body.classList.toggle('gaveta-aberta', abrir);
-  if (abrir) $('#trilho a').focus();
-});
-document.addEventListener('keydown', e => {
-  if (e.key === 'Escape' && document.body.classList.contains('gaveta-aberta')) { gaveta.click(); gaveta.focus(); }
-});
-const hora = () => new Date().toLocaleTimeString('pt-BR', {hour: '2-digit', minute: '2-digit'});
-function toast(texto) {
-  const p = document.createElement('p'); p.className = 'toast'; p.textContent = texto;
-  $('#toasts').append(p); setTimeout(() => p.remove(), 6000);
-}
 function contar() {
   const n = $$('.pergunta[data-estado]').length;
   $$('[data-rascunhos]').forEach(e => e.textContent = n);

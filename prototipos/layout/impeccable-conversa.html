@@ -1,0 +1,349 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>Conversa ENT-0001 · Estúdio de Requisitos (protótipo cabine)</title>
+<link rel="stylesheet" href="cabine.css">
+<script src="cabine.js"></script>
+</head>
+<body class="tela-conversa">
+<a class="pular" href="#conteudo">Pular para o conteúdo</a>
+
+<ul class="faixa" aria-label="Situação da entrevista">
+  <li><span class="farol ciano" aria-hidden="true"></span><span>ENT-0001</span><strong>Em entrevista</strong></li>
+  <li>Falas <strong data-falas>21</strong></li>
+  <li>Temas do negócio <strong data-temas>13 de 14</strong></li>
+  <li>Diagramas <strong>1</strong></li>
+  <li><span class="farol ok" aria-hidden="true"></span>Modelo <strong>local, sem custo</strong></li>
+  <li>Ambiente <strong>Sandbox</strong></li>
+</ul>
+
+<div class="app">
+  <nav class="trilho" id="trilho" aria-label="Navegação principal">
+    <a class="marca" href="#">
+      <span class="marca-simbolo" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><path d="M4 4h16v11h-8l-5 4v-4H4z"/><path d="m8 10 3 3 5-5"/></svg></span>
+      <span><span class="marca-nome">Estúdio de Requisitos</span><span class="marca-sub">Entrevistas viram requisitos</span></span>
+    </a>
+    <ul><li><a class="item" href="#">Painel</a></li></ul>
+    <div>
+      <p class="trilho-rotulo">Projeto</p>
+      <p class="trilho-projeto">Capital de Giro PJ</p>
+      <ul>
+        <li><a class="item" href="#">Visão geral</a></li>
+        <li><a class="item" href="#" aria-current="page">Entrevistas</a></li>
+        <li><a class="item" href="#">Requisitos</a></li>
+        <li><a class="item" href="#">Não funcionais</a></li>
+        <li><a class="item" href="#">Diagramas</a></li>
+        <li><a class="item" href="#">Glossário e decisões</a></li>
+        <li><a class="item" href="#">Histórico</a></li>
+      </ul>
+    </div>
+    <div class="trilho-rodape">Cada operação vira um commit no repositório do projeto.</div>
+  </nav>
+
+  <div class="app-principal">
+    <header class="topo">
+      <button class="botao sec peq topo-menu" type="button" aria-controls="trilho" aria-expanded="false" data-gaveta>Menu</button>
+      <nav class="migalhas" aria-label="Você está em">
+        <ol><li><a href="#">Painel</a></li><li><a href="#">Capital de Giro PJ</a></li><li><a href="#">ENT-0001</a></li><li><a href="#" aria-current="page">Conversa</a></li></ol>
+      </nav>
+      <div class="topo-acoes">
+        <div class="exibir">
+          <button class="botao sec peq" type="button" aria-expanded="false" aria-controls="exibir-painel" data-exibir>Exibir <span aria-hidden="true">&#9662;</span></button>
+          <div class="exibir-painel" id="exibir-painel" hidden>
+            <fieldset class="exibir-grupo"><legend class="exibir-rotulo">Tema</legend>
+              <label><input type="radio" name="tema" value="escuro">Escuro</label>
+              <label><input type="radio" name="tema" value="claro">Claro</label>
+            </fieldset>
+            <div class="exibir-grupo"><p class="exibir-rotulo" id="r-layout">Layout</p>
+              <ul aria-labelledby="r-layout"><li><a href="impeccable-conversa.html" aria-current="true" data-layout="cabine">Cabine</a></li><li><a href="tui-conversa.html" data-layout="tui">TUI</a></li></ul>
+            </div>
+            <div class="exibir-grupo"><p class="exibir-rotulo" id="r-tela">Tela</p>
+              <ul aria-labelledby="r-tela"><li><a href="impeccable-conversa.html" aria-current="page">Conversa</a></li><li><a href="impeccable.html">Questionamento</a></li></ul>
+            </div>
+          </div>
+        </div>
+        <div class="conta"><span class="avatar" aria-hidden="true">M</span><span>Marcelo Tavares<small>Área de negócio</small></span><button class="botao sec peq" type="button">Sair</button></div>
+      </div>
+    </header>
+
+    <main id="conteudo" tabindex="-1">
+      <div class="cabeca-tela">
+      <header>
+        <div class="titulo-linha"><h1>Renovação de capital de giro PJ</h1><span class="selo selo-ciano"><span aria-hidden="true">&#9680;</span>Em entrevista</span></div>
+      </header>
+      <nav class="abas" aria-label="Partes da entrevista ENT-0001">
+        <a href="#">Visão geral</a><a href="impeccable-conversa.html" aria-current="page">Conversa</a><a href="impeccable.html">Questionamento</a><a href="#">Árvore de decisão</a><a href="#">Custo</a>
+      </nav>
+      </div>
+
+      <div class="grade">
+        <section class="conversa" aria-labelledby="t-conversa">
+          <div class="conversa-cabeca"><h2 id="t-conversa">Conversa com o entrevistador</h2><span class="selo selo-ciano" data-situacao>&#9680; Em andamento</span></div>
+          <div class="falas-rolagem" tabindex="0" role="region" aria-label="Falas da conversa, da mais antiga à mais recente" data-rolagem>
+            <ol data-falas-lista>
+              <li class="abertura">
+                <h3 class="bloco-cabeca"><span class="abertura-marca" aria-hidden="true">&#9670;</span>Abertura · Enquadramento<span class="sr">, </span><span class="bloco-qtd" data-qtd></span></h3>
+                <ol class="falas">
+                  <li class="fala fala-pessoa"><p class="autor"><b>Marcelo Tavares</b>intenção <time>09:02</time></p>
+                    <div class="fala-corpo"><p>Quero que a renovação do limite de capital de giro PJ fique menos manual. Hoje eu copio informação de uma tela para outra na plataforma de crédito, e o cliente espera demais pela resposta do Crédito.</p></div></li>
+                  <li class="fala fala-entrevistador"><p class="autor"><b>Entrevistador</b><time>09:02</time></p>
+                    <div class="fala-corpo"><p>Proponho este enquadramento. Confirme ou corrija abaixo.</p>
+                      <dl class="enq"><div><dt>Título</dt><dd>Renovação de capital de giro PJ</dd></div><div><dt>Área</dt><dd>Crédito PJ</dd></div><div><dt>Produto</dt><dd>Capital de giro</dd></div><div><dt>Segmento</dt><dd>PJ</dd></div></dl></div></li>
+                  <li class="fala fala-pessoa"><p class="autor"><b>Marcelo Tavares</b><time>09:04</time></p>
+                    <div class="fala-corpo"><p><span class="selo selo-verde">&#10003; Enquadramento confirmado</span></p>
+                      <dl class="enq"><div><dt>Título</dt><dd>Renovação de capital de giro PJ</dd></div><div><dt>Área</dt><dd>Crédito PJ</dd></div><div><dt>Produto</dt><dd>Capital de giro</dd></div><div><dt>Segmento</dt><dd>PJ</dd></div></dl></div></li>
+                </ol></li>
+              <li class="rodada">
+                <h3 class="bloco-cabeca">Rodada <span class="rodada-n">1</span><span class="sr">, </span><span class="bloco-qtd" data-qtd></span></h3>
+                <ol class="falas">
+                  <li class="fala fala-entrevistador"><p class="autor"><b>Entrevistador</b><time>09:04</time></p>
+                    <div class="fala-corpo"><p>Como a renovação chega até você hoje, e com quanto tempo de antecedência do vencimento?</p></div></li>
+                  <li class="fala fala-pessoa"><p class="autor"><b>Marcelo Tavares</b><time>09:06</time></p>
+                    <div class="fala-corpo"><p>O sistema me avisa uns sessenta dias antes do vencimento do limite. Eu ligo para o cliente, peço o balanço atualizado e o faturamento dos últimos doze meses, e monto a proposta na plataforma de crédito.</p></div></li>
+                </ol></li>
+              <li class="rodada">
+                <h3 class="bloco-cabeca">Rodada <span class="rodada-n">2</span><span class="sr">, </span><span class="bloco-qtd" data-qtd></span></h3>
+                <ol class="falas">
+                  <li class="fala fala-entrevistador"><p class="autor"><b>Entrevistador</b><time>09:07</time></p>
+                    <div class="fala-corpo"><p>Duas confirmações sobre o aviso de vencimento.</p>
+                      <ol class="itens-rodada">
+                        <li><div><p class="item-titulo">O aviso de 60 dias vale para todos os segmentos?</p><div class="rec"><strong>Recomendação</strong>Manter 60 dias para todos e confirmar com o Crédito se o corporate usa 90.</div></div></li>
+                        <li><div><p class="item-titulo">Por qual canal o aviso chega ao gerente?</p><div class="rec"><strong>Recomendação</strong>Tarefa na plataforma de crédito e e-mail ao gerente da conta.</div></div></li>
+                      </ol></div></li>
+                  <li class="fala fala-pessoa"><p class="autor"><b>Marcelo Tavares</b><time>09:08</time></p>
+                    <div class="fala-corpo"><p>Sim para o canal. Sobre o prazo: para alguns clientes do segmento corporate acho que é noventa, mas não tenho certeza.</p></div></li>
+                </ol></li>
+              <li class="rodada">
+                <h3 class="bloco-cabeca">Rodada <span class="rodada-n">3</span><span class="sr">, </span><span class="bloco-qtd" data-qtd></span></h3>
+                <ol class="falas">
+                  <li class="fala fala-entrevistador"><p class="autor"><b>Entrevistador</b><time>09:09</time></p>
+                    <div class="fala-corpo"><p>Quando a proposta chega ao Crédito, o que o analista precisa ver para decidir?</p></div></li>
+                  <li class="fala fala-pessoa"><p class="autor"><b>Marcelo Tavares</b><time>09:11</time></p>
+                    <div class="fala-corpo"><p>O Crédito confere a documentação e roda o rating interno. Eles pedem para ver o rating anterior e o atual lado a lado, e isso hoje não existe.</p></div></li>
+                </ol></li>
+              <li class="rodada">
+                <h3 class="bloco-cabeca">Rodada <span class="rodada-n">4</span><span class="sr">, </span><span class="bloco-qtd" data-qtd></span></h3>
+                <ol class="falas">
+                  <li class="fala fala-entrevistador"><p class="autor"><b>Entrevistador</b><time>09:12</time></p>
+                    <div class="fala-corpo"><p>Quem aprova a renovação, e o que muda conforme o valor do limite e o rating?</p></div></li>
+                  <li class="fala fala-pessoa"><p class="autor"><b>Marcelo Tavares</b><time>09:14</time></p>
+                    <div class="fala-corpo"><p>Até um certo valor o gerente geral da agência aprova; acima disso vai para a regional. Acima de 500 mil reais passa pelo comitê de crédito. Isso trava muito: tem cliente que renova o mesmo limite há cinco anos e fica esperando.</p></div></li>
+                </ol></li>
+              <li class="rodada">
+                <h3 class="bloco-cabeca">Rodada <span class="rodada-n">5</span><span class="sr">, </span><span class="bloco-qtd" data-qtd></span></h3>
+                <ol class="falas">
+                  <li class="fala fala-entrevistador"><p class="autor"><b>Entrevistador</b><time>09:16</time></p>
+                    <div class="fala-corpo"><p>Sobre as garantias na renovação.</p>
+                      <ol class="itens-rodada">
+                        <li><div><p class="item-titulo">A cobertura mínima de garantia muda conforme o rating?</p><div class="rec"><strong>Recomendação</strong>Exigir cobertura de 120% do limite quando o rating for abaixo de B, e aceitar só o aval para rating A ou B.</div></div></li>
+                      </ol></div></li>
+                  <li class="fala fala-pessoa"><p class="autor"><b>Marcelo Tavares</b><time>09:18</time></p>
+                    <div class="fala-corpo"><p>Sim. As garantias podem ser aval dos sócios, cessão fiduciária de recebíveis, aplicação em garantia ou imóvel.</p></div></li>
+                </ol></li>
+              <li class="rodada">
+                <h3 class="bloco-cabeca">Rodada <span class="rodada-n">6</span><span class="sr">, </span><span class="bloco-qtd" data-qtd></span></h3>
+                <ol class="falas">
+                  <li class="fala fala-entrevistador"><p class="autor"><b>Entrevistador</b><time>09:20</time></p>
+                    <div class="fala-corpo"><p>Quanto tempo leva hoje do envio da proposta até a resposta do Crédito?</p></div></li>
+                  <li class="fala fala-pessoa"><p class="autor"><b>Marcelo Tavares</b><time>09:22</time></p>
+                    <div class="fala-corpo"><p>Varia muito: tem semana que sai em dois dias, tem semana que demora quinze. Eu sempre entendi que o combinado é 2 dias úteis.</p></div></li>
+                </ol></li>
+              <li class="rodada">
+                <h3 class="bloco-cabeca">Rodada <span class="rodada-n">7</span><span class="sr">, </span><span class="bloco-qtd" data-qtd></span></h3>
+                <ol class="falas">
+                  <li class="fala fala-entrevistador"><p class="autor"><b>Entrevistador</b><time>09:24</time></p>
+                    <div class="fala-corpo"><p>O que mais faz uma análise demorar?</p></div></li>
+                  <li class="fala fala-pessoa"><p class="autor"><b>Marcelo Tavares</b><time>09:26</time></p>
+                    <div class="fala-corpo"><p>Documentação incompleta. A proposta vai sem a certidão negativa ou sem o balanço assinado, e volta. O sistema não pode deixar a proposta seguir sem os documentos anexados.</p></div></li>
+                </ol></li>
+              <li class="rodada">
+                <h3 class="bloco-cabeca">Rodada <span class="rodada-n">8</span><span class="sr">, </span><span class="bloco-qtd" data-qtd></span></h3>
+                <ol class="falas">
+                  <li class="fala fala-entrevistador"><p class="autor"><b>Entrevistador</b><time>09:31</time></p>
+                    <div class="fala-corpo"><p>Quem confere os documentos antes de a proposta seguir para o Crédito?</p></div></li>
+                  <li class="fala fala-pessoa"><p class="autor"><b>Marcelo Tavares</b><time>09:33</time></p>
+                    <div class="fala-corpo"><p>Eu anexo balanço, DRE, faturamento de doze meses assinado pelo contador e contrato social. Quem confere o conteúdo é o analista de crédito. Para empresa do Simples a lista é outra, mas o pessoal do cadastro sabe qual é.</p></div></li>
+                  <li class="fala fala-entrevistador"><p class="autor"><b>Entrevistador</b><time>09:33</time></p>
+                    <div class="fala-corpo"><p>Diagrama 1: o fluxo da renovação, do aviso de vencimento à alçada de aprovação. <a href="#">Ver o diagrama 1</a></p></div></li>
+                </ol></li>
+              <li class="rodada rodada-aberta">
+                <h3 class="bloco-cabeca">Rodada <span class="rodada-n">9</span><span class="bloco-estado">em aberto</span><span class="sr">, </span><span class="bloco-qtd" data-qtd></span></h3>
+                <ol class="falas">
+                  <li class="fala fala-entrevistador fala-atual" id="rodada-aberta" tabindex="-1"><p class="autor"><b>Entrevistador</b><time>09:34</time></p>
+                    <div class="fala-corpo"><p>Ficou um ponto sobre o prazo do parecer.</p>
+                      <ol class="itens-rodada">
+                        <li><div><p class="item-titulo">Qual prazo vale para o parecer da renovação, e a partir de quando ele conta?</p><p>Você citou 2 dias úteis; o acordo de nível de serviço do Crédito fala em 5.</p><div class="rec"><strong>Recomendação</strong>Adotar os 5 dias úteis do acordo, contados do envio da proposta com todos os documentos, e registrar os 2 dias como pedido de mudança.</div></div></li>
+                      </ol></div></li>
+                </ol></li>
+            </ol>
+          </div>
+          <p class="sr" aria-live="polite" data-anuncio></p>
+
+          <div class="conversa-pe">
+            <p class="aberta" data-aberta hidden><span class="aberta-rotulo">Em aberto, rodada 9:</span> Qual prazo vale para o parecer da renovação, e a partir de quando ele conta? <a href="#rodada-aberta" data-ver-aberta>Ver a pergunta</a></p>
+            <form class="compor" id="fala" novalidate>
+              <label for="texto">Sua resposta</label>
+              <div class="compor-linha">
+                <textarea id="texto" rows="1" maxlength="4000" aria-describedby="texto-ajuda texto-erro"></textarea>
+                <div class="compor-acoes"><button class="botao sec" type="button" data-diagrama>Pedir um diagrama</button><button class="botao" type="submit">Enviar</button></div>
+              </div>
+              <p class="ajuda" id="texto-ajuda">“Sim” aceita as recomendações. <kbd>Ctrl</kbd>+<kbd>Enter</kbd> envia. Dados pessoais saem antes de gravar.</p>
+              <p class="erro" id="texto-erro" aria-live="polite"></p>
+            </form>
+          </div>
+        </section>
+
+        <aside class="lado" aria-label="Apoio da conversa">
+          <section class="painel" aria-labelledby="t-temas">
+            <div class="cabeca"><div>
+              <h2 id="t-temas">Temas do negócio</h2>
+              <p class="nota"><strong data-temas>13 de 14</strong> respondidos. O entrevistador pergunta pelos que faltam antes de propor encerrar; “não sei” também conta.</p>
+            </div></div>
+            <div class="cobertura" role="img" aria-label="Cobertura: 11 respondidos, 2 com não sei, 1 falta" data-cobertura>
+              <i class="r"></i><i class="r"></i><i class="n"></i><i class="r"></i><i data-tema-5></i><i class="r"></i><i class="r"></i><i class="n"></i><i class="r"></i><i class="r"></i><i class="r"></i><i class="r"></i><i class="r"></i><i class="r"></i>
+            </div>
+            <ul class="temas">
+              <li><span class="selo selo-verde">&#10003; respondido</span>Quem participa e o perfil de acesso de cada um</li>
+              <li><span class="selo selo-verde">&#10003; respondido</span>O que cada pessoa preenche ou consulta</li>
+              <li><span class="selo selo-ambar">? não sabe</span>De onde vem o que ninguém digita</li>
+              <li><span class="selo selo-verde">&#10003; respondido</span>Quem decide cada aprovação ou exceção</li>
+              <li data-tema-5-item><span class="selo">&#9675; falta</span>Prazos, contagem e horário de corte</li>
+              <li><span class="selo selo-verde">&#10003; respondido</span>Canal e texto de cada aviso</li>
+              <li><span class="selo selo-verde">&#10003; respondido</span>Sistema ou área fora do ar</li>
+              <li><span class="selo selo-ambar">? não sabe</span>Volume por dia e épocas de pico</li>
+              <li><span class="selo selo-verde">&#10003; respondido</span>Horário de funcionamento</li>
+              <li><span class="selo selo-verde">&#10003; respondido</span>O que o cliente vê do andamento</li>
+              <li><span class="selo selo-verde">&#10003; respondido</span>Desde quando a regra vale</li>
+              <li><span class="selo selo-verde">&#10003; respondido</span>Casos em andamento na virada</li>
+              <li><span class="selo selo-verde">&#10003; respondido</span>O que encerra o caso e se ele reabre</li>
+              <li><span class="selo selo-verde">&#10003; respondido</span>Documentos exigidos e quem confere</li>
+            </ul>
+          </section>
+          <section class="painel" aria-labelledby="t-levantado">
+            <div class="cabeca"><h2 id="t-levantado">O que já foi levantado</h2></div>
+            <ul class="levantado">
+              <li>Aviso de vencimento 60 dias antes; para corporate talvez 90, a confirmar.</li>
+              <li>O gerente monta a proposta copiando dados entre telas da plataforma de crédito.</li>
+              <li>O Crédito quer o rating anterior e o atual lado a lado.</li>
+              <li>Alçada: gerente geral, regional e comitê de crédito acima de R$ 500 mil.</li>
+              <li>Garantia mínima de 120% do limite quando o rating é abaixo de B.</li>
+              <li>A proposta não segue sem os documentos; o analista confere o conteúdo.</li>
+            </ul>
+          </section>
+          <section class="painel" aria-labelledby="t-etapas">
+            <div class="cabeca"><h2 id="t-etapas">Etapas da entrevista</h2></div>
+            <ol class="etapas">
+              <li class="feita"><span class="m" aria-hidden="true">&#10003;</span>Criada<span class="sr">: concluída</span></li>
+              <li class="atual" aria-current="step"><span class="m" aria-hidden="true">2</span>Em entrevista<span class="sr">: etapa atual</span></li>
+              <li><span class="m" aria-hidden="true">3</span>Analisada</li>
+              <li><span class="m" aria-hidden="true">4</span>Em questionamento</li>
+              <li><span class="m" aria-hidden="true">5</span>Entendimento confirmado</li>
+              <li><span class="m" aria-hidden="true">6</span>Aceita</li>
+            </ol>
+          </section>
+        </aside>
+      </div>
+    </main>
+    <footer class="rodape">Estúdio de Requisitos. A conversa fica fora do repositório até a análise.</footer>
+  </div>
+</div>
+<div class="toasts" id="toasts" role="region" aria-label="Notificações" aria-live="polite"></div>
+
+<script>
+const rolagem = $('[data-rolagem]'), lista = $('[data-falas-lista]'), aberta = $('[data-aberta]');
+const texto = $('#texto'), erro = $('#texto-erro'), anuncio = $('[data-anuncio]'), enviar = $('#fala button[type=submit]');
+const descer = () => { rolagem.scrollTop = rolagem.scrollHeight; };
+function contar() {
+  $$('.abertura, .rodada', lista).forEach(b => {
+    const n = $$('.fala:not([role=status])', b).length;
+    $('[data-qtd]', b).textContent = n + (n === 1 ? ' fala' : ' falas');
+  });
+}
+function fecharRodada() {
+  const b = $('.rodada-aberta', lista);
+  if (b) { b.classList.remove('rodada-aberta'); $('.bloco-estado', b).remove(); $$('.fala-atual', b).forEach(f => f.classList.remove('fala-atual')); }
+}
+function novaRodada(n) {
+  fecharRodada();
+  const li = document.createElement('li'); li.className = 'rodada rodada-aberta';
+  li.innerHTML = '<h3 class="bloco-cabeca">Rodada <span class="rodada-n"></span><span class="bloco-estado">em aberto</span><span class="sr">, </span><span class="bloco-qtd" data-qtd></span></h3><ol class="falas"></ol>';
+  $('.rodada-n', li).textContent = n; lista.append(li);
+}
+function fala(classe, autor, corpo, quando = hora()) {
+  const li = document.createElement('li');
+  li.className = 'fala ' + classe;
+  li.innerHTML = '<p class="autor"><b></b><time></time></p><div class="fala-corpo"></div>';
+  $('b', li).textContent = autor; $('time', li).textContent = quando;
+  const alvo = $('.fala-corpo', li);
+  if (typeof corpo === 'string') { const p = document.createElement('p'); p.textContent = corpo; alvo.append(p); }
+  else alvo.append(...corpo);
+  $$('.falas', lista).at(-1).append(li); contar(); descer(); return li;
+}
+function propostaDeEncerrar() {
+  aberta.innerHTML = '<span class="aberta-rotulo">O entrevistador propõe encerrar.</span> Se você concorda, a conversa vira a transcrição desta entrevista e a análise roda em segundo plano. Se falta algo, responda abaixo.<br><button class="botao" type="button" data-encerrar>Concordo: encerrar e analisar</button>';
+  aberta.hidden = false;
+  $('[data-encerrar]').addEventListener('click', () => {
+    fecharRodada();
+    aberta.innerHTML = '<span class="aberta-rotulo">Conversa encerrada.</span> A análise transforma as falas em requisitos, diagramas e perguntas, em segundo plano.<br><a class="botao peq" href="impeccable.html">Ir para o questionamento</a>';
+    aberta.classList.add('final');
+    $('#fala').hidden = true;
+    $('[data-situacao]').outerHTML = '<span class="selo selo-verde">&#10003; Suficiente</span>';
+    toast('Conversa encerrada. A análise começou em segundo plano.');
+  });
+}
+contar(); descer();
+function vigiarAberta() {
+  const alvo = $('#rodada-aberta');
+  if (!alvo) return;
+  const r = alvo.getBoundingClientRect(), c = rolagem.getBoundingClientRect();
+  const visivel = Math.min(r.bottom, c.bottom) - Math.max(r.top, c.top);
+  aberta.hidden = visivel > Math.min(r.height, c.height) * 0.35;
+}
+let noFim = true;
+rolagem.addEventListener('scroll', () => { noFim = rolagem.scrollHeight - rolagem.scrollTop - rolagem.clientHeight < 8; vigiarAberta(); }, {passive: true});
+const reajustar = () => { if (noFim) descer(); vigiarAberta(); };
+addEventListener('resize', reajustar);
+new ResizeObserver(reajustar).observe(rolagem);
+vigiarAberta();
+$('[data-ver-aberta]').addEventListener('click', e => {
+  e.preventDefault();
+  const alvo = $('#rodada-aberta'); alvo.scrollIntoView({block: 'nearest'}); alvo.focus({preventScroll: true});
+});
+texto.addEventListener('input', () => { texto.style.height = 'auto'; texto.style.height = Math.min(texto.scrollHeight + 2, 160) + 'px'; vigiarAberta(); });
+texto.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); $('#fala').requestSubmit(); }
+});
+$('#fala').addEventListener('submit', e => {
+  e.preventDefault();
+  const valor = texto.value.trim();
+  if (!valor) { texto.setAttribute('aria-invalid', 'true'); erro.textContent = 'Escreva a resposta antes de enviar.'; texto.focus(); return; }
+  texto.removeAttribute('aria-invalid'); erro.textContent = ''; texto.value = ''; texto.style.height = '';
+  const atual = $('#rodada-aberta');
+  atual.classList.remove('fala-atual'); atual.removeAttribute('id');
+  aberta.hidden = true;
+  fala('fala-pessoa', 'Marcelo Tavares', valor);
+  const espera = fala('fala-entrevistador', 'Entrevistador', 'O entrevistador está escrevendo. A resposta aparece aqui sozinha.');
+  espera.setAttribute('role', 'status'); contar();
+  $('.fala-corpo p', espera).insertAdjacentHTML('beforeend', '<span class="cursor" aria-hidden="true"></span>');
+  enviar.disabled = true;
+  setTimeout(() => {
+    espera.remove();
+    novaRodada(10);
+    fala('fala-entrevistador fala-atual', 'Entrevistador', 'Anotei o prazo do parecer. Com isso, os 14 temas do negócio têm resposta, e proponho encerrar.');
+    $('[data-tema-5]').className = 'r';
+    $('[data-tema-5-item] .selo').outerHTML = '<span class="selo selo-verde">&#10003; respondido</span>';
+    $$('[data-temas]').forEach(n => n.textContent = '14 de 14');
+    $$('[data-falas]').forEach(n => n.textContent = '23');
+    $('[data-cobertura]').setAttribute('aria-label', 'Cobertura: 12 respondidos, 2 com não sei, nenhum falta');
+    propostaDeEncerrar();
+    enviar.disabled = false;
+    anuncio.textContent = 'O entrevistador respondeu e propõe encerrar a conversa.';
+  }, 1600);
+});
+$('[data-diagrama]').addEventListener('click', () => toast('Diagrama pedido. Ele aparece na conversa quando ficar pronto.'));
+</script>
+</body>
+</html>

@@ -4,66 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Questionamento ENT-0001 · Estúdio de Requisitos (protótipo TUI)</title>
+<link rel="stylesheet" href="tui.css">
 <style>
-:root{
-  --azul:#0000AA; --branco:#FFFFFF; --amarelo:#FFFF55; --ciano:#55FFFF;
-  --cinza:#AAAAAA; --preto:#000000; --selecao:#00AAAA; --verde:#00AA00; --tecla:#800000;
-  --fonte:"Cascadia Mono","Cascadia Code",Consolas,"Lucida Console","Courier New",monospace;
-  --fundo:var(--azul); --foco:var(--amarelo);
-}
-*{box-sizing:border-box}
-html{background:var(--azul);color:var(--branco);font:16px/1.5 var(--fonte);scrollbar-color:var(--azul) var(--selecao)}
-body{margin:0;min-height:100vh;display:flex;flex-direction:column}
-::selection{background:var(--selecao);color:var(--preto)}
-a{color:var(--ciano)}
-h1,h2,h3,p,ol,ul,dl,dd{margin:0}
-:focus-visible{outline:3px solid var(--foco);outline-offset:2px}
-a:focus-visible{background:var(--amarelo);color:var(--preto);text-decoration:none}
-.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-.pular{position:absolute;left:-999px;background:var(--amarelo);color:var(--preto);padding:0 1ch}
-.pular:focus{left:1ch;top:0;z-index:9}
-
-/* Barra de menu (topo) */
-.menu-barra{position:sticky;top:0;z-index:5;background:var(--cinza);color:var(--preto);display:flex;flex-wrap:wrap;gap:0 2ch;align-items:center;padding:0 1ch;--foco:var(--preto)}
-.menu-barra a{color:var(--preto)}
-.marca{font-weight:700}
-.migalhas ol{display:flex;flex-wrap:wrap;list-style:none;padding:0}
-.migalhas li+li::before{content:" ▸ " / "";white-space:pre}
-.migalhas [aria-current]{font-weight:700}
-.conta{margin-left:auto;display:flex;gap:0 2ch;align-items:center;flex-wrap:wrap}
-.etiqueta{background:var(--preto);color:var(--cinza);padding:0 1ch}
-.menu-barra button{font:inherit;background:none;border:0;color:var(--preto);padding:0;cursor:pointer;text-decoration:underline}
-
-/* Área de trabalho */
-.app{flex:1;display:grid;grid-template-columns:30ch 1fr;gap:2ch;padding:1.25em 2ch 1.5em;align-items:start}
-.janela{position:relative;border:4px double var(--branco);background:var(--fundo);padding:1.25em 2ch 1em}
-.janela>.titulo,.janela>details>summary{position:absolute;top:calc(-.75em - 2px);left:50%;transform:translateX(-50%);max-width:calc(100% - 4ch);background:var(--fundo);padding:0 1ch;font:inherit;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.caixa{position:relative;border:2px solid var(--ciano);padding:1em 2ch .75em;margin-top:1.5em}
-.caixa>.titulo{position:absolute;top:calc(-.75em - 1px);left:2ch;background:var(--fundo);padding:0 1ch;font:inherit;font-weight:700;color:var(--ciano)}
-.nota{color:var(--cinza)}
-
-/* Menu lateral */
-.trilho{position:sticky;top:2.5em}
-.trilho ul{list-style:none;padding:0}
-.trilho a{display:block;color:var(--branco);text-decoration:none;padding:0 1ch}
-.trilho a::before{content:"  " / "";white-space:pre}
-.trilho a[aria-current]{background:var(--selecao);color:var(--preto)}
-.trilho a[aria-current]::before{content:"► " / ""}
-.trilho a:hover{background:var(--branco);color:var(--azul)}
-.trilho .rotulo{color:var(--ciano);margin-top:1em;padding:0 1ch}
-.trilho .projeto{padding:0 1ch;font-weight:700;color:var(--amarelo)}
-.trilho .rodape{margin-top:1em;padding:.5em 1ch 0;border-top:2px solid var(--ciano);color:var(--cinza)}
-.trilho .rodape .etiqueta{background:var(--cinza);color:var(--preto)}
-
-/* Conteúdo */
-main{min-width:0}
-main:focus{outline:none}
-.cabeca h1{font-size:1em;color:var(--amarelo)}
-.abas{display:flex;flex-wrap:wrap;gap:0 1ch;margin-top:.5em;border-bottom:2px solid var(--ciano)}
-.abas a{color:var(--branco);text-decoration:none;padding:0 1ch}
-.abas a[aria-current]{background:var(--branco);color:var(--azul);font-weight:700}
-.abas a[aria-current]::before{content:"► " / ""}
-.abas .n{color:inherit}
 .barra{font-size:1.25em;line-height:1.2;letter-spacing:0;margin:.25em 0;white-space:pre;overflow:hidden}
 .b-area{color:var(--branco)} .b-fontes{color:var(--ciano)} .b-abertas{color:var(--cinza)}
 .legenda{display:flex;flex-wrap:wrap;gap:0 3ch}
@@ -71,23 +13,16 @@ main:focus{outline:none}
 .kpis div{border-left:2px solid var(--ciano);padding-left:1ch}
 .kpis dt{color:var(--ciano)}
 .kpis dd b{color:var(--amarelo);font-size:1.25em}
-.kpis dd small{display:block;font-size:1em;color:var(--cinza)}
-.cabeca-secao{display:flex;flex-wrap:wrap;gap:.5em 2ch;align-items:baseline;justify-content:space-between}
-.cabeca-secao h2{font-size:1em}
-.info{margin-top:.75em;padding:.25em 1ch;background:var(--preto);color:var(--branco);max-width:80ch}
-.info b{color:var(--ciano)}
-
+.kpis dd small{display:block;font-size:1em;color:var(--aux)}
 /* Perguntas */
 .lista{list-style:none;padding:0;margin-top:.5em}
-.pergunta{position:relative;border:2px solid var(--ciano);padding:1em 2ch .75em;margin-top:1.75em}
-.pergunta>.borda{position:absolute;top:calc(-.75em - 1px);left:2ch;background:var(--azul);padding:0 1ch;color:var(--ciano)}
+.pergunta{position:relative;border:2px solid var(--branco);padding:1.1em 2ch .75em;margin-top:1.75em}
+.pergunta>.borda{position:absolute;top:calc(-.75em - 1px);left:2ch;background:var(--ciano);color:var(--preto);padding:0 1ch;font-weight:700}
+.pergunta>.borda a{color:var(--marinho)}
 .pergunta fieldset{border:0;margin:0;padding:0;min-width:0}
-.pergunta legend{padding:0;font-weight:700;max-width:78ch}
-.meta{display:flex;flex-wrap:wrap;gap:0 2ch;margin-top:.25em;color:var(--cinza)}
-.selo::before{content:"[" / ""} .selo::after{content:"]" / ""}
-.selo{color:var(--ciano)}
+.pergunta legend{padding:0;font-weight:700;font-size:1.125em;max-width:70ch}
+.meta{display:flex;flex-wrap:wrap;gap:0 2ch;margin-top:.25em;color:var(--aux)}
 .corpo{margin-top:.5em;max-width:78ch}
-.rec{margin-top:.75em;max-width:78ch;color:var(--amarelo)}
 .opcoes{margin-top:.75em;display:grid;gap:.25em}
 .op{display:grid;grid-template-columns:5ch 1fr;padding:.125em 1ch;cursor:pointer;max-width:80ch}
 .op input{position:absolute;opacity:0;width:1px;height:1px}
@@ -101,64 +36,32 @@ main:focus{outline:none}
 .livre{display:none;margin:.5em 0 0 6ch}
 fieldset:has(input[value=outra]:checked) .livre{display:block}
 .livre textarea{display:block;width:min(70ch,100%);font:inherit;background:var(--preto);color:var(--branco);border:2px solid var(--ciano);padding:.25em 1ch;margin-top:.25em}
-.rascunho{margin-top:.5em;color:var(--cinza)}
-.respondida{border-style:dashed;color:var(--cinza)}
+.rascunho{margin-top:.5em;color:var(--aux)}
+.respondida{border:2px dashed var(--cinza);color:var(--aux)}
+.respondida>.borda{background:var(--azul);color:var(--aux);font-weight:400}
+.respondida>.borda a{color:var(--ciano)}
 .respondida p{max-width:78ch}
 .respondida .titulo-r{color:var(--branco);font-weight:700}
 .envio{display:flex;flex-wrap:wrap;gap:1em 3ch;align-items:center;justify-content:space-between;margin-top:1.75em;padding-top:1em;border-top:2px solid var(--ciano)}
 .envio .texto{max-width:62ch}
-
-/* Botões */
-.botao{font:inherit;color:var(--preto);background:var(--verde);border:0;padding:.125em 2ch;box-shadow:1ch .4em 0 var(--preto);cursor:pointer;text-decoration:none;display:inline-block;margin:0 1ch .4em 0}
-.botao.sec{background:var(--ciano)}
-.botao:active{box-shadow:none;transform:translate(1ch,.4em)}
-.botao kbd{font:inherit;color:var(--tecla);font-weight:700;background:var(--cinza);padding:0 .5ch;margin-right:1ch}
-.botao.sec kbd{background:transparent;padding:0}
-
 /* Lacunas técnicas (outra audiência: janela ciano) */
-.lacunas{--fundo:var(--selecao);--foco:var(--preto);color:var(--preto);border-color:var(--preto);margin-top:2.5em}
-.lacunas a{color:#000080}
+.lacunas{margin-top:2.5em}
 .lacunas summary{cursor:pointer;list-style:none}
 .lacunas summary::-webkit-details-marker{display:none}
 .lacunas summary::before{content:"[+] " / ""}
 .lacunas details[open] summary::before{content:"[-] " / ""}
-.lacunas .nota{color:var(--preto);max-width:78ch}
+.lacunas .nota{max-width:78ch}
 .lacunas ul{list-style:none;padding:0;margin-top:.5em}
 .lacunas li{padding:.5em 0;border-top:1px solid var(--preto);max-width:80ch}
 .lacunas li p+p{margin-top:.25em}
 
 /* Portão (diálogo cinza com sombra) */
-.portao{--fundo:var(--cinza);--foco:var(--preto);color:var(--preto);border-color:var(--preto);box-shadow:2ch .75em 0 var(--preto);margin:2.5em 2ch 1.5em 0}
-.portao a{color:#000080}
+.portao{margin:2.5em 2ch 1.5em 0}
 .portao .situacao{font-weight:700}
 .portao .situacao::before{content:"■ " / ""}
 .portao ul{list-style:none;padding:0;margin:.5em 0 1em}
 .portao li{max-width:78ch}
 .portao li::before{content:"[!] " / ""}
-
-/* Barra de status (rodapé) */
-.status{position:sticky;bottom:0;z-index:5;background:var(--cinza);color:var(--preto);display:flex;flex-wrap:wrap;gap:0 1ch;align-items:center;padding:0 1ch;--foco:var(--preto)}
-.status button{font:inherit;background:none;border:0;color:var(--preto);padding:0 1ch;cursor:pointer}
-.status button:hover{background:var(--selecao)}
-.status kbd{font:inherit;font-weight:700;color:var(--tecla)}
-.status .dica{margin-left:auto;padding-left:1ch;border-left:2px solid var(--preto)}
-.status .msg:not(:empty){background:var(--preto);color:var(--amarelo);padding:0 1ch}
-
-/* Diálogos */
-dialog{--fundo:var(--cinza);--foco:var(--preto);font:inherit;background:var(--cinza);color:var(--preto);border:4px double var(--preto);padding:1.5em 3ch 1em;box-shadow:2ch .75em 0 var(--preto);max-width:min(70ch,92vw);overflow:visible}
-dialog::backdrop{background:rgba(0,0,0,.45)}
-dialog h2{position:absolute;top:calc(-.75em - 2px);left:50%;transform:translateX(-50%);background:var(--cinza);padding:0 1ch;font:inherit;font-weight:700;white-space:nowrap}
-dialog p+p,dialog table{margin-top:.75em}
-dialog table{border-collapse:collapse}
-dialog th{text-align:left;color:var(--tecla);padding-right:3ch}
-dialog .acoes{margin-top:1.25em;display:flex;flex-wrap:wrap;justify-content:flex-end}
-
-@media (max-width:900px){
-  .app{grid-template-columns:1fr}
-  .trilho{position:relative;top:0}
-  .status .dica{display:none}
-}
-@media (prefers-reduced-motion:reduce){.botao:active{transform:none}}
 </style>
 </head>
 <body>
@@ -166,6 +69,13 @@ dialog .acoes{margin-top:1.25em;display:flex;flex-wrap:wrap;justify-content:flex
 
 <header class="menu-barra">
   <span class="marca">≡ Estúdio de Requisitos</span>
+  <details class="menu">
+    <summary data-dica="Escolhe o layout. Esc fecha o menu.">Exibir</summary>
+    <ul>
+      <li><a href="tui.html" data-layout="tui" aria-current="true">Layout TUI</a></li>
+      <li><a href="impeccable.html" data-layout="cabine">Layout cabine</a></li>
+    </ul>
+  </details>
   <nav class="migalhas" aria-label="Você está em">
     <ol>
       <li><a href="#">Painel</a></li>
@@ -175,15 +85,14 @@ dialog .acoes{margin-top:1.25em;display:flex;flex-wrap:wrap;justify-content:flex
     </ol>
   </nav>
   <div class="conta">
-    <span class="etiqueta" title="Ambiente local, sem Azure">Sandbox</span>
-    <span title="Modelo pago: cada chamada gera custo real.">LLM: Claude, pago</span>
+    <span title="Modelo pago: cada chamada gera custo real.">Claude, pago</span>
     <span>Bruno (PO, Especialista)</span>
     <button type="button" data-dica="Encerra a sua sessão no Estúdio.">Sair</button>
   </div>
 </header>
 
 <div class="app">
-  <nav class="janela trilho" id="menu" aria-label="Navegação principal">
+  <nav class="janela ciano trilho" id="menu" aria-label="Navegação principal">
     <h2 class="titulo">Menu</h2>
     <ul>
       <li><a href="#">Painel</a></li>
@@ -214,6 +123,7 @@ dialog .acoes{margin-top:1.25em;display:flex;flex-wrap:wrap;justify-content:flex
         <p class="nota">Renovação de capital de giro PJ. Entrevista ENT-0001, em questionamento.</p>
         <nav class="abas" aria-label="Partes da entrevista">
           <a href="#">Visão geral</a>
+          <a href="tui-conversa.html">Conversa</a>
           <a href="#" aria-current="page">Questionamento</a>
           <a href="#">Árvore de decisão</a>
           <a href="#">Perguntas e respostas</a>
@@ -354,7 +264,7 @@ dialog .acoes{margin-top:1.25em;display:flex;flex-wrap:wrap;justify-content:flex
       </section>
     </div>
 
-    <section class="janela lacunas" aria-labelledby="t-lacunas">
+    <section class="janela ciano lacunas" aria-labelledby="t-lacunas">
       <details id="lacunas" open>
         <summary id="t-lacunas" data-dica="Abre ou fecha a lista. Atalho: F4.">Lacunas técnicas (3)</summary>
         <p class="nota">Perguntas que só o time técnico responde: integração, origem dos dados e stack. Não entram nas rodadas da área e não travam a confirmação nem o aceite. Vão para o time técnico no <code>AGENTS.md</code> do projeto.</p>
@@ -366,7 +276,7 @@ dialog .acoes{margin-top:1.25em;display:flex;flex-wrap:wrap;justify-content:flex
       </details>
     </section>
 
-    <section class="janela portao" aria-labelledby="t-confirmar">
+    <section class="janela cinza portao" aria-labelledby="t-confirmar">
       <h2 class="titulo" id="t-confirmar">Portão de confirmação</h2>
       <p class="situacao">Bloqueado por 2 pendências</p>
       <p>Libera para a área de negócio quando os bloqueios abaixo forem resolvidos.</p>
@@ -418,16 +328,10 @@ dialog .acoes{margin-top:1.25em;display:flex;flex-wrap:wrap;justify-content:flex
   </form>
 </dialog>
 
+<script src="tui.js"></script>
 <script>
-const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
-const msg = $('.status .msg'), dica = $('#dica'), dicaPadrao = dica.textContent;
 const abertas = () => $$('.pergunta[data-aberta]');
 
-function avisar(texto) {
-  msg.textContent = texto;
-  clearTimeout(avisar.t);
-  avisar.t = setTimeout(() => msg.textContent = '', 6000);
-}
 function contar() {
   const marcadas = abertas().filter(li => li.querySelector('input:checked')).length;
   $('#marcadas').textContent = marcadas;
@@ -442,34 +346,23 @@ function irPara(volta) {
   qs[i].scrollIntoView({block: 'center'});
 }
 
-const acoes = {
+ligarTeclas({
   F1: () => $('#d-ajuda').showModal(),
   F2: () => avisar('Rascunho salvo: ' + contar() + ' pergunta(s) com opção marcada.'),
   F4: () => { const d = $('#lacunas'); d.open = !d.open; d.querySelector('summary').focus(); },
   F8: volta => irPara(volta),
   F9: () => contar() ? $('#d-registrar').showModal() : avisar('Marque ao menos uma opção antes de registrar.'),
   F10: () => $('#menu a[aria-current]').focus(),
-};
-
-document.addEventListener('keydown', e => {
-  const acao = acoes[e.key];
-  if (!acao || $('dialog[open]')) return;
-  e.preventDefault();
-  acao(e.shiftKey);
+}, el => {
+  const li = el.closest('.pergunta[data-aberta]');
+  return li && 'Pergunta ' + li.dataset.n + ' de 4 │ ' + li.id + ' │ Setas trocam a opção';
 });
-$$('[data-f]').forEach(b => b.addEventListener('click', () => acoes[b.dataset.f]()));
 
 $('#respostas').addEventListener('change', e => {
   const li = e.target.closest('.pergunta');
   const hora = new Date().toLocaleTimeString('pt-BR', {hour: '2-digit', minute: '2-digit'});
   li.querySelector('.rascunho').textContent = '✎ Seu rascunho foi salvo às ' + hora + '.';
   contar();
-});
-
-document.addEventListener('focusin', e => {
-  const li = e.target.closest('.pergunta[data-aberta]');
-  dica.textContent = e.target.dataset.dica
-    || (li ? 'Pergunta ' + li.dataset.n + ' de 4 │ ' + li.id + ' │ Setas trocam a opção' : dicaPadrao);
 });
 
 $('#d-registrar').addEventListener('close', e => {

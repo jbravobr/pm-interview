@@ -1,0 +1,128 @@
+/* Estilo comum às telas do protótipo TUI (tui.html e tui-conversa.html).
+   Zonas: barras cinza; mesa pontilhada; conteúdo em janela azul com cabeçalho em faixa preta;
+   navegação e apoio em janela ciano; diálogos em janela cinza. Cada zona define o próprio
+   fundo, texto auxiliar (--aux), foco e título invertido. */
+:root{
+  --azul:#0000AA; --branco:#FFFFFF; --amarelo:#FFFF55; --ciano:#55FFFF;
+  --cinza:#AAAAAA; --preto:#000000; --selecao:#00AAAA; --verde:#00AA00; --tecla:#800000; --marinho:#000080;
+  --fonte:"Cascadia Mono","Cascadia Code",Consolas,"Lucida Console","Courier New",monospace;
+  --fundo:var(--azul); --aux:var(--cinza); --foco:var(--amarelo); --borda:var(--branco);
+  --titulo-fundo:var(--branco); --titulo-texto:var(--azul);
+}
+*{box-sizing:border-box}
+html{color:var(--branco);font:16px/1.5 var(--fonte);scrollbar-color:var(--azul) var(--selecao)}
+body{margin:0;min-height:100vh;display:flex;flex-direction:column;background:#00007F radial-gradient(#4848D8 1px,transparent 1.5px) 0 0/6px 6px}
+::selection{background:var(--selecao);color:var(--preto)}
+a{color:var(--ciano)}
+h1,h2,h3,h4,p,ol,ul,dl,dd{margin:0}
+:focus-visible{outline:3px solid var(--foco);outline-offset:2px}
+a:focus-visible{background:var(--amarelo);color:var(--preto);text-decoration:none}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.pular{position:absolute;left:-999px;background:var(--amarelo);color:var(--preto);padding:0 1ch}
+.pular:focus{left:1ch;top:0;z-index:9}
+.nota{color:var(--aux)}
+
+/* Zonas de cor */
+.ciano{--fundo:var(--selecao);--aux:#003333;--foco:var(--preto);--borda:var(--preto);--titulo-fundo:var(--preto);--titulo-texto:var(--ciano);background:var(--fundo);color:var(--preto)}
+.ciano a{color:var(--marinho)}
+.cinza{--fundo:var(--cinza);--aux:#333333;--foco:var(--preto);--borda:var(--preto);--titulo-fundo:var(--preto);--titulo-texto:var(--branco);background:var(--fundo);color:var(--preto)}
+.cinza a{color:var(--marinho)}
+
+/* Barras de menu (topo) e de status (rodapé): cinza */
+.menu-barra,.status{background:var(--cinza);color:var(--preto);--foco:var(--preto)}
+.menu-barra{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;gap:0 2ch;align-items:center;padding:0 1ch;box-shadow:0 2px 0 var(--preto)}
+.menu-barra a{color:var(--preto)}
+.marca{font-weight:700}
+.migalhas ol{display:flex;flex-wrap:wrap;list-style:none;padding:0}
+.migalhas li+li::before{content:" ▸ " / "";white-space:pre}
+.migalhas [aria-current]{font-weight:700}
+.conta{margin-left:auto;display:flex;gap:0 2ch;align-items:center;flex-wrap:wrap}
+.etiqueta{background:var(--preto);color:var(--cinza);padding:0 1ch}
+.menu-barra button{font:inherit;background:none;border:0;color:var(--preto);padding:0;cursor:pointer;text-decoration:underline}
+
+/* Mesa e janelas: borda dupla, título invertido sobre a borda, sombra dura */
+.app{flex:1;display:grid;grid-template-columns:30ch 1fr;gap:3ch;padding:1.5em 3ch 2em 2ch;align-items:start}
+.janela{position:relative;border:4px double var(--borda);background:var(--fundo);padding:1.25em 2ch 1em;box-shadow:2ch .75em 0 var(--preto)}
+.janela>.titulo,.janela>details>summary{position:absolute;top:calc(-.75em - 2px);left:50%;transform:translateX(-50%);max-width:calc(100% - 4ch);background:var(--titulo-fundo);color:var(--titulo-texto);padding:0 1ch;font:inherit;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.caixa{position:relative;border:2px solid var(--ciano);background:var(--fundo);padding:1.1em 2ch .75em;margin-top:1.75em}
+.caixa.ciano{--borda:var(--preto);border-color:var(--preto)}
+.caixa>.titulo{position:absolute;top:calc(-.75em - 1px);left:2ch;padding:0 1ch;font:inherit;font-weight:700;background:var(--ciano);color:var(--preto)}
+.caixa.ciano>.titulo{background:var(--preto);color:var(--ciano)}
+
+/* Navegação (janela ciano) */
+.trilho{position:sticky;top:3em}
+.trilho ul{list-style:none;padding:0}
+.trilho a{display:block;color:var(--preto);text-decoration:none;padding:0 1ch}
+.trilho a::before{content:"  " / "";white-space:pre}
+.trilho a[aria-current]{background:var(--preto);color:var(--branco);font-weight:700}
+.trilho a[aria-current]::before{content:"► " / ""}
+.trilho a:hover{background:var(--branco)}
+.trilho .rotulo{color:var(--aux);margin-top:1em;padding:0 1ch}
+.trilho .projeto{padding:0 1ch;font-weight:700}
+.trilho .rodape{margin-top:1em;padding:.5em 1ch 0;border-top:2px solid var(--preto);color:var(--aux)}
+.trilho .etiqueta{background:var(--preto);color:var(--ciano)}
+
+/* Conteúdo: o cabeçalho da entrevista é uma faixa preta no topo da janela azul */
+main{min-width:0}
+main:focus{outline:none}
+.cabeca{margin:-1.25em -2ch 0;padding:1em 2ch .25em;background:var(--preto);border-bottom:2px solid var(--ciano)}
+.cabeca h1{font-size:1.125em;color:var(--amarelo)}
+.abas{display:flex;flex-wrap:wrap;gap:0;margin-top:.5em}
+.abas a{color:var(--branco);text-decoration:none;padding:0 1ch}
+.abas a[aria-current]{background:var(--branco);color:var(--azul);font-weight:700}
+.abas a[aria-current]::before{content:"► " / ""}
+.abas .n{color:inherit}
+.cabeca-secao{display:flex;flex-wrap:wrap;gap:.5em 2ch;align-items:baseline;justify-content:space-between}
+.cabeca-secao h2{font-size:1em}
+.info{margin-top:.75em;padding:0 1ch;border-left:2px solid var(--aux);max-width:80ch}
+.info b{color:var(--ciano)}
+.selo::before{content:"[" / ""} .selo::after{content:"]" / ""}
+.selo{color:var(--ciano)}
+
+/* Recomendação: faixa preta com barra amarela, para saltar aos olhos */
+.rec{margin-top:.75em;max-width:78ch;padding:.35em 1ch;background:var(--preto);color:var(--branco);border-left:1ch solid var(--amarelo)}
+.rec b{color:var(--amarelo)}
+
+/* Botões */
+.botao{font:inherit;color:var(--preto);background:var(--verde);border:0;padding:.125em 2ch;box-shadow:1ch .4em 0 var(--preto);cursor:pointer;text-decoration:none;display:inline-block;margin:0 1ch .4em 0}
+.botao.sec{background:var(--ciano)}
+.botao:active{box-shadow:none;transform:translate(1ch,.4em)}
+.botao kbd{font:inherit;color:var(--tecla);font-weight:700;background:var(--cinza);padding:0 .5ch;margin-right:1ch}
+.botao.sec kbd{background:transparent;padding:0}
+
+/* Barra de status (rodapé) */
+.status{position:sticky;bottom:0;z-index:5;display:flex;flex-wrap:wrap;gap:0 1ch;align-items:center;padding:0 1ch;box-shadow:0 -2px 0 var(--preto)}
+.status button{font:inherit;background:none;border:0;color:var(--preto);padding:0 1ch;cursor:pointer}
+.status button:hover{background:var(--selecao)}
+.status kbd{font:inherit;font-weight:700;color:var(--tecla)}
+.status .dica{margin-left:auto;padding-left:1ch;border-left:2px solid var(--preto)}
+.status .msg:not(:empty){background:var(--preto);color:var(--amarelo);padding:0 1ch}
+
+/* Diálogos */
+dialog{--fundo:var(--cinza);--foco:var(--preto);font:inherit;background:var(--cinza);color:var(--preto);border:4px double var(--preto);padding:1.5em 3ch 1em;box-shadow:2ch .75em 0 var(--preto);max-width:min(70ch,92vw);overflow:visible}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+dialog h2{position:absolute;top:calc(-.75em - 2px);left:50%;transform:translateX(-50%);background:var(--preto);color:var(--branco);padding:0 1ch;font:inherit;font-weight:700;white-space:nowrap}
+dialog p+p,dialog table{margin-top:.75em}
+dialog table{border-collapse:collapse}
+dialog th{text-align:left;color:var(--tecla);padding-right:3ch}
+dialog .acoes{margin-top:1.25em;display:flex;flex-wrap:wrap;justify-content:flex-end}
+
+/* Menu suspenso da barra de cima (Exibir) */
+.menu{position:relative}
+.menu summary{list-style:none;cursor:pointer;padding:0 1ch}
+.menu summary::-webkit-details-marker{display:none}
+.menu summary::after{content:" ▾" / ""}
+.menu[open] summary{background:var(--preto);color:var(--cinza)}
+.menu ul{position:absolute;top:100%;left:0;z-index:6;min-width:22ch;list-style:none;padding:.25em 0;background:var(--cinza);border:4px double var(--preto);box-shadow:1ch .5em 0 var(--preto)}
+.menu a{display:block;padding:0 1ch;text-decoration:none;white-space:nowrap}
+.menu a:hover{background:var(--selecao)}
+.menu a::before{content:"( ) " / ""}
+.menu a[aria-current]::before{content:"(•) " / ""}
+.menu a[aria-current]{font-weight:700}
+
+@media (max-width:900px){
+  .app{grid-template-columns:1fr}
+  .trilho{position:relative;top:0}
+  .status .dica{display:none}
+}
+@media (prefers-reduced-motion:reduce){.botao:active{transform:none}}
