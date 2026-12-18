@@ -148,8 +148,8 @@ PROMPTS_ANTES_DA_SKILL = {
         "6a059aeeed2ea38c",
     ),
     "resolver_fato": (
-        "resolver_fato@1.0.1+comum@1.2.0+dominio:bancario@1.2.0",
-        "0a85828bce4cd097",
+        "resolver_fato@1.0.2+comum@1.2.0+dominio:bancario@1.2.0",
+        "5becfcf7ca879b01",
     ),
     "avaliar_impacto": (
         "avaliar_impacto@1.0.0+comum@1.2.0+dominio:bancario@1.2.0",

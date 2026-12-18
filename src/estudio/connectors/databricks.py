@@ -212,7 +212,7 @@ class DatabricksConector:
         return ResultadoBusca(
             fonte=self.nome,
             titulo=t.nome_completo,
-            trecho=trecho(descrever_tabela(t), termos_consulta, tamanho=480),
+            trecho=trecho(descrever_tabela(t), termos_consulta),
             url=f"{self._host}/explore/data/{t.nome_completo.replace('.', '/')}",
             ref=t.nome_completo,
         )
