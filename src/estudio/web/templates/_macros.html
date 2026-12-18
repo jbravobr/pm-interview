@@ -164,7 +164,7 @@
   {% if conhecimento %}
   <div role="group" aria-label="Conhecimento">
     {% for s in conhecimento %}
-    <label class="opcao"><input type="checkbox" name="skills" value="{{ s.id }}" id="{{ prefixo }}-skill-{{ s.id }}"{% if s.id in marcadas %} checked{% endif %}> <strong>{{ s.nome }}</strong> <span class="nota">{{ s.descricao }}</span></label>
+    <label class="opcao"><input type="checkbox" name="skills" value="{{ s.id }}" id="{{ prefixo }}-skill-{{ s.id }}"{% if s.id in marcadas %} checked{% endif %}> <strong>{{ s.nome }}</strong> {% if s.do_projeto %}{{ selo("do projeto", "info", "folder-kanban") }} {% endif %}<span class="nota">{{ s.descricao }}</span></label>
     {% endfor %}
   </div>
   {% endif %}

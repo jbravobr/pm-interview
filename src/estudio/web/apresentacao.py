@@ -20,11 +20,13 @@ from estudio.domain.models import (
     Papel,
     Pergunta,
     Requisito,
+    SecaoSkill,
     Segmento,
     StatusConversa,
     StatusEntrevista,
     StatusPergunta,
     StatusRequisito,
+    TipoEntrevista,
     TipoRequisito,
 )
 from estudio.llm import TAREFA_TESTE
@@ -38,6 +40,7 @@ from estudio.pipeline.questionamento import (
     trava,
 )
 from estudio.servicos import Envio, EstadoEnvio
+from estudio.store.workspace import SECOES_SKILL
 from estudio.tarefas import EstadoEtapa, EstadoTarefa
 
 # html=False: tag HTML vinda do LLM ou da transcrição sai como texto. O validador de links do markdown-it
@@ -439,6 +442,32 @@ _PASSOS_POR_PRIORIDADE: dict[str, Passo] = {
         "/conversa",
         post=False,
     ),
+    "propor_skill": Passo(
+        "Propor a skill",
+        "O modelo lê as transcrições e propõe os itens da skill: quando usar, termos, regras, exceções, papéis, erros "
+        "comuns e o que sempre perguntar. Cada um traz o trecho que o sustenta. Nada vale antes do aceite.",
+        "Cerca de 1 minuto com o modelo real. Roda em segundo plano e avisa quando terminar.",
+        "sparkles",
+        "/skill/propor",
+        post=True,
+    ),
+    "aceitar_skill": Passo(
+        "Aceitar a skill",
+        "As entrevistas deste projeto passam a poder escolher a skill. A versão nova vale na próxima resposta do "
+        "entrevistador, também nas entrevistas em andamento que já a escolheram.",
+        "Na hora.",
+        "badge-check",
+        "/skill/aceitar",
+        post=True,
+    ),
+    "propor_skill_da_conversa": Passo(
+        "Continuar a conversa",
+        "Responda ao entrevistador. Quando vocês concordarem que basta, a skill é proposta a partir das suas falas.",
+        "Cada resposta do entrevistador leva alguns segundos.",
+        "messages-square",
+        "/conversa",
+        post=False,
+    ),
     "analisar": Passo(
         "Analisar transcrições",
         "O modelo lê as transcrições e gera requisitos, diagramas, perguntas para a área e glossário.",
@@ -560,6 +589,11 @@ PARTICIPOU = (
     "aceitá-la. O aceite fica com outra pessoa de engenharia ou arquitetura."
 )
 
+SKILL_VAZIA = (
+    "A proposta não trouxe nenhum item com trecho da transcrição, então não há o que aceitar. A área propõe a skill de "
+    "novo."
+)
+
 
 def passos_entrevista(eventos: Sequence[str], questionando: bool, pode_confirmar: bool) -> list[Passo]:
     disponiveis = set(eventos) | ({"responder"} if questionando else set())
@@ -571,6 +605,57 @@ def passos_entrevista(eventos: Sequence[str], questionando: bool, pode_confirmar
         for chave, p in _PASSOS_POR_PRIORIDADE.items()
         if chave in disponiveis
     ]
+
+
+# ---------- frente entrevista: o que muda com o tipo dela ----------
+
+
+@dataclass(frozen=True)
+class TextosDaConversa:
+    """O que a tela da conversa diz em cada tipo de entrevista: como ela começa e o que o fim dela dispara."""
+
+    convite: str
+    pergunta: str
+    roda: str
+    encerrar: str
+    depois: str
+    disparar: str
+
+
+_CONVITE = (
+    "Conte ao entrevistador o que você quer que mude ou passe a existir. Ele propõe o enquadramento e pergunta até "
+    "vocês concordarem que basta."
+)
+_PERGUNTA = "O que você quer que mude ou passe a existir?"
+TEXTOS_DA_CONVERSA = {
+    TipoEntrevista.NEGOCIO: TextosDaConversa(
+        _CONVITE,
+        _PERGUNTA,
+        "A análise roda em segundo plano.",
+        "Concordo: encerrar e analisar",
+        "A análise transforma as falas em requisitos, diagramas e perguntas.",
+        "Analisar a conversa",
+    ),
+    TipoEntrevista.FUNDACAO: TextosDaConversa(
+        _CONVITE,
+        _PERGUNTA,
+        "A proposta das verdades roda em segundo plano.",
+        "Concordo: encerrar e propor as verdades",
+        "As suas falas viram a proposta das verdades do projeto, que valem depois do aceite.",
+        "Propor as verdades",
+    ),
+    TipoEntrevista.SKILL: TextosDaConversa(
+        "Conte ao entrevistador que assunto você quer ensinar. Ele pergunta pelos termos, pelas regras e pelas "
+        "exceções até vocês concordarem que basta.",
+        "O que você quer ensinar sobre este assunto?",
+        "A proposta da skill roda em segundo plano.",
+        "Concordo: encerrar e propor a skill",
+        "As suas falas viram a proposta da skill do projeto, que as entrevistas podem escolher depois do aceite.",
+        "Propor a skill",
+    ),
+}
+# O `SKILL.md` chama de checklist o que a tela mostra como perguntas.
+SECOES_DA_SKILL = {**SECOES_SKILL, SecaoSkill.PERGUNTA: "O que sempre perguntar"}
 
 
 class Link(NamedTuple):

@@ -560,6 +560,11 @@ fieldset { border: 1px solid var(--cor-borda); border-radius: var(--raio-2); pad
 legend { padding: 0 var(--e-2); }
 .opcao { display: flex; align-items: flex-start; gap: var(--e-2); margin: .3rem 0; }
 .opcao label { font-weight: 450; }
+.opcao .selo { flex: none; white-space: nowrap; }
+@media (max-width: 40rem) {
+  .skills .opcao { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .2rem var(--e-2); }
+  .skills .opcao > :not(input) { grid-column: 2; justify-self: start; }
+}
 .grade-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); gap: 0 var(--e-4); align-items: start; }
 .grade-form .largo { grid-column: 1 / -1; }
 .form-rodape { display: flex; flex-wrap: wrap; gap: var(--e-2); align-items: center; grid-column: 1 / -1; }

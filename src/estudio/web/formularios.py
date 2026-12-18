@@ -101,6 +101,11 @@ def entrevistados(form: Mapping[str, Any]) -> list[Entrevistado]:
     return saida
 
 
+class NovaSkill(Formulario):
+    nome: Annotated[str, Field(min_length=3, max_length=80)]
+    entrevistado: Annotated[str, Field(max_length=120)] = ""
+
+
 class NovaConversa(Formulario):
     intencao: Annotated[str, Field(min_length=10, max_length=2000)]
 
