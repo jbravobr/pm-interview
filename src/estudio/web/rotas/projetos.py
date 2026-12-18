@@ -8,7 +8,6 @@ from fastapi.responses import Response
 
 from estudio.connectors.fake import SEMENTES
 from estudio.domain.models import Papel, Segmento, TipoEntrevista
-from estudio.prompts import skills_disponiveis
 from estudio.servicos import CRIAR, Estudio, permitido, slug
 from estudio.store.auditoria import ACAO_LLM, ErroAuditoria
 from estudio.store.custos import resumir
@@ -26,7 +25,7 @@ from estudio.web.base import (
     ir,
     pagina,
 )
-from estudio.web.formularios import NovaEntrevista, NovoProjeto, entrevistados, skills
+from estudio.web.formularios import NovaEntrevista, NovaSkill, NovoProjeto, entrevistados, skills
 from estudio.web.rotas.diagramas import TIPOS
 
 router = APIRouter()
@@ -133,9 +132,10 @@ def projeto(request: Request, projeto_id: ProjetoId, usuario: UsuarioDep, estudi
             "commits": ws.historico()[:8],
             "pode_criar": permitido(usuario, CRIAR),
             "segmentos": list(Segmento),
-            "skills": skills_disponiveis(),
+            "skills": estudio.skills_para_escolher(projeto_id),
             "skills_padrao": estudio.skills_da_entrevista(None).ids,
             "verdades": ws.verdades_vigentes(),
+            "skills_do_projeto": estudio.skills_do_projeto(projeto_id),
             "fundacao": next((e for e in reversed(entrevistas) if e.tipo is TipoEntrevista.FUNDACAO), None),
         },
     )
@@ -155,6 +155,26 @@ def criar_fundacao(
     avisar(
         request,
         f"Entrevista de fundação {entrevista.id} criada. Converse por chat ou carregue as transcrições.",
+    )
+    return ir(f"/projetos/{projeto_id}/entrevistas/{entrevista.id}")
+
+
+@router.post("/projetos/{projeto_id}/skills")
+def criar_skill(
+    request: Request, projeto_id: ProjetoId, usuario: UsuarioDep, estudio: EstudioDep
+) -> Response:
+    exigir_projeto_livre(request, projeto_id)
+    f: NovaSkill = campos(request, NovaSkill)
+    entrevista = estudio.criar_skill(
+        usuario,
+        projeto_id,
+        nome=f.nome,
+        entrevistados=[f.entrevistado or usuario.nome],
+        data=estudio.relogio().date().isoformat(),
+    )
+    avisar(
+        request,
+        f"Entrevista {entrevista.id} criada para ensinar o assunto. Converse por chat ou carregue as transcrições.",
     )
     return ir(f"/projetos/{projeto_id}/entrevistas/{entrevista.id}")
 

@@ -15,6 +15,7 @@ from estudio.domain.models import (
     Entrevista,
     NaturezaPergunta,
     Pergunta,
+    PropostaSkill,
     PropostaVerdades,
     StatusEntrevista,
     StatusPergunta,
@@ -27,7 +28,7 @@ from estudio.pipeline.analisar import Analise
 from estudio.pipeline.desfecho import diferencas, sha256
 from estudio.pipeline.ingest import EXTENSOES
 from estudio.pipeline.questionamento import RESPONDIDAS, progresso, trava
-from estudio.prompts import ACEITE, skills_disponiveis
+from estudio.prompts import ACEITE
 from estudio.servicos import (
     ANTES_DA_ANALISE,
     CRIAR,
@@ -50,6 +51,8 @@ from estudio.tarefas import Resultado
 from estudio.web.apresentacao import (
     PARTICIPOU,
     ROTULOS_ETAPAS,
+    SECOES_DA_SKILL,
+    SKILL_VAZIA,
     arvore,
     escolha_do_rascunho,
     evidencia_href,
@@ -100,10 +103,23 @@ ETAPAS: dict[str, tuple[str, ...]] = {
 }
 ETAPAS["analisar_conversa"] = ETAPAS["analisar"]
 ETAPAS["propor_verdades"] = ("verdades", "gravar")
+ETAPAS["propor_skill"] = ("skill_projeto", "gravar")
 # O evento do aceite formal em cada tipo de entrevista.
-EVENTO_ACEITE = {TipoEntrevista.NEGOCIO: "aceitar", TipoEntrevista.FUNDACAO: "aceitar_verdades"}
-# Onde o aceite e o envio dele aparecem: a fundação mostra os dois na própria tela da entrevista.
-_TELA_DO_ACEITE = {TipoEntrevista.NEGOCIO: "/aceitar", TipoEntrevista.FUNDACAO: "#verdades"}
+EVENTO_ACEITE = {
+    TipoEntrevista.NEGOCIO: "aceitar",
+    TipoEntrevista.FUNDACAO: "aceitar_verdades",
+    TipoEntrevista.SKILL: "aceitar_skill",
+}
+# Onde o aceite e o envio dele aparecem: a fundação e a de skill mostram os dois na própria tela da entrevista.
+_TELA_DO_ACEITE = {
+    TipoEntrevista.NEGOCIO: "/aceitar",
+    TipoEntrevista.FUNDACAO: "#verdades",
+    TipoEntrevista.SKILL: "#skill",
+}
+_LER_PROPOSTA: dict[TipoEntrevista, Callable[[Workspace, str], PropostaVerdades | PropostaSkill]] = {
+    TipoEntrevista.FUNDACAO: Workspace.ler_proposta_verdades,
+    TipoEntrevista.SKILL: Workspace.ler_proposta_skill,
+}
 REENVIAR = "Tentar o envio de novo"
 ESPERA_OCUPADO_S = 15
 
@@ -213,20 +229,26 @@ def entrevista(
     analises = estudio.auditoria(projeto_id).consultar(
         acao="entrevista.analisar", entrevista_id=entrevista_id
     )
-    fundacao = ent.tipo is TipoEntrevista.FUNDACAO
-    requisitos = [] if fundacao else estudio.requisitos_da_entrevista(ws, ent)
+    negocio = ent.tipo is TipoEntrevista.NEGOCIO
+    requisitos = estudio.requisitos_da_entrevista(ws, ent) if negocio else []
     questionando = ent.status is StatusEntrevista.EM_QUESTIONAMENTO
     sem_dona = estudio.requisitos_sem_dona(ws, ent) if "aceitar" in eventos else []
     aceite = EVENTO_ACEITE[ent.tipo]
     participou = aceite in eventos and bool(estudio.onde_participou(ws, ent, usuario.login))
-    if participou:
+    proposta = _proposta(ws, ent)
+    vazia = aceite in eventos and isinstance(proposta, PropostaSkill) and not proposta.skill.itens
+    if participou or vazia:
         eventos.remove(aceite)
     transcricoes = ws.listar_transcricoes(entrevista_id)
     if "carregar_transcricao" in eventos and por_chat(transcricoes):
         eventos.remove("carregar_transcricao")
-    seguinte = ciclo_seguinte(entrevista_id, ws.listar_entrevistas())
+    entrevistas = ws.listar_entrevistas()
+    seguinte = ciclo_seguinte(entrevista_id, entrevistas)
     if "novo_ciclo" in eventos and seguinte:
         eventos.remove("novo_ciclo")
+    pode_enviar = "enviar" in eventos
+    if pode_enviar and not negocio:  # o aceite e o envio já estão nesta tela
+        eventos.remove("enviar")
     return pagina(
         request,
         "entrevista.html",
@@ -238,7 +260,7 @@ def entrevista(
             "passos": passos_entrevista(
                 eventos, questionando, not (questionando and estudio.bloqueios(ws, ent))
             ),
-            "motivo_aceite": PARTICIPOU if participou else "",
+            "motivo_aceite": PARTICIPOU if participou else SKILL_VAZIA if vazia else "",
             "sem_dona": sem_dona,
             "pode_carregar": "carregar_transcricao" in eventos,
             "pode_ciclo": "novo_ciclo" in eventos,
@@ -257,31 +279,32 @@ def entrevista(
             "rotulos_etapas": ROTULOS_ETAPAS,
             "tarefa_ativa": request.app.state.tarefas.ativa(projeto_id),
             "media_analise": estudio.media_por_analise(),
-            "skills": skills_disponiveis(),
+            "skills": estudio.skills_para_escolher(projeto_id),
             "skills_marcadas": estudio.skills_da_entrevista(ent).ids,
             "skills_travadas": ent.status not in ANTES_DA_ANALISE,
-            "pode_trocar_skills": not fundacao
+            "pode_trocar_skills": negocio
             and ent.status in ANTES_DA_ANALISE
             and permitido(usuario, CRIAR),
-            "fundacao": fundacao,
-            "proposta": _proposta(ws, ent),
-            "verdades_aceitas": [v for v in ws.listar_verdades() if v.entrevista_id == ent.id]
-            if fundacao
-            else [],
+            "negocio": negocio,
+            "proposta": proposta,
+            "verdades_aceitas": [v for v in ws.listar_verdades() if v.entrevista_id == ent.id],
+            "secoes_da_skill": SECOES_DA_SKILL,
+            "dona_da_transcricao": {t: e.id for e in entrevistas for t in e.transcricoes},
             "envio": estudio.situacao_envio(projeto_id, entrevista_id)
-            if fundacao and _aceite(ws, ent)
+            if not negocio and _aceite(ws, ent)
             else None,
             "envio_automatico": estudio.repositorio().push_no_aceite,
-            "pode_enviar": "enviar" in eventos,
+            "pode_enviar": pode_enviar,
         },
     )
 
 
-def _proposta(ws: Workspace, ent: Entrevista) -> PropostaVerdades | None:
-    if ent.tipo is not TipoEntrevista.FUNDACAO:
+def _proposta(ws: Workspace, ent: Entrevista) -> PropostaVerdades | PropostaSkill | None:
+    ler = _LER_PROPOSTA.get(ent.tipo)
+    if ler is None:
         return None
     try:
-        return ws.ler_proposta_verdades(ent.id)
+        return ler(ws, ent.id)
     except NaoEncontrado:
         return None
 
@@ -339,6 +362,61 @@ def aceitar_verdades(
         "alerta" if r.envio.estado is EstadoEnvio.FALHOU else "sucesso",
     )
     return ir(_base(projeto_id, entrevista_id))
+
+
+def propor_skill_em_segundo_plano(
+    request: Request, usuario: Usuario, estudio: Estudio, projeto_id: str, entrevista_id: str
+) -> Response:
+    def trabalho() -> Resultado:
+        p = estudio.propor_skill(usuario, projeto_id, entrevista_id)
+        return Resultado(
+            f"Proposta pronta: skill {p.skill.nome} {p.skill.versao} com {len(p.skill.itens)} item(ns) para o aceite, "
+            f"{len(p.retirados)} a retirar e {len(p.descartes)} descartado(s).",
+            _base(projeto_id, entrevista_id) + "#skill",
+            {"itens": len(p.skill.itens), "retirados": len(p.retirados), "descartes": len(p.descartes)},
+        )
+
+    return _em_segundo_plano(
+        request,
+        usuario,
+        projeto_id,
+        entrevista_id,
+        "propor_skill",
+        f"Skill proposta por {entrevista_id}",
+        trabalho,
+    )
+
+
+@router.post("/skill/propor")
+def propor_skill(
+    request: Request,
+    projeto_id: ProjetoId,
+    entrevista_id: EntrevistaId,
+    usuario: UsuarioDep,
+    estudio: EstudioDep,
+) -> Response:
+    exigir_projeto_livre(request, projeto_id)
+    _exigir_evento(estudio.workspace(projeto_id), entrevista_id, "propor_skill", usuario)
+    return propor_skill_em_segundo_plano(request, usuario, estudio, projeto_id, entrevista_id)
+
+
+@router.post("/skill/aceitar")
+def aceitar_skill(
+    request: Request,
+    projeto_id: ProjetoId,
+    entrevista_id: EntrevistaId,
+    usuario: UsuarioDep,
+    estudio: EstudioDep,
+) -> Response:
+    exigir_projeto_livre(request, projeto_id)
+    r = estudio.aceitar_skill(usuario, projeto_id, entrevista_id)
+    avisar(
+        request,
+        f"Skill aceita, com a tag {r.aceite.tag}. As entrevistas deste projeto já podem escolhê-la. "
+        + texto_envio(r.envio, estudio.repositorio().push_no_aceite),
+        "alerta" if r.envio.estado is EstadoEnvio.FALHOU else "sucesso",
+    )
+    return ir(_base(projeto_id, entrevista_id) + "#skill")
 
 
 @router.post("/skills")

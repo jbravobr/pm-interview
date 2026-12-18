@@ -6,7 +6,7 @@ Este manual é para quem usa o Estúdio de Requisitos no banco: a área de negó
 - Os [guias de tarefa](#guias-de-tarefa) resolvem uma tarefa de cada vez, para quem já conhece o fluxo.
 - A [referência](#referência) lista os papéis, os estados e as telas.
 
-As imagens vêm da aplicação real, com o modelo de linguagem de demonstração. Por isso, as perguntas, os textos e os números das imagens são os do modelo de demonstração. Com um modelo real, eles mudam. O script `scripts/capturar_manual.py` gera as imagens de novo, e o [índice das imagens](img/INDICE.md) traz a rota e a pessoa de cada uma. As imagens ficam no Git LFS. Se uma imagem não abrir, rode `git lfs pull` na raiz do repositório. Algumas telas ainda não têm imagem: a entrevista de fundação, as verdades do projeto, o seletor de skills em foco, as rodadas com recomendação do chat, o cartão **Lacunas técnicas** e o cartão **Conecte o modelo de linguagem**. Os guias as descrevem em texto.
+As imagens vêm da aplicação real, com o modelo de linguagem de demonstração. Por isso, as perguntas, os textos e os números das imagens são os do modelo de demonstração. Com um modelo real, eles mudam. O script `scripts/capturar_manual.py` gera as imagens de novo, e o [índice das imagens](img/INDICE.md) traz a rota e a pessoa de cada uma. As imagens ficam no Git LFS. Se uma imagem não abrir, rode `git lfs pull` na raiz do repositório. Algumas telas ainda não têm imagem: a entrevista de fundação, as verdades do projeto, as skills do projeto, o seletor de skills em foco, as rodadas com recomendação do chat, o cartão **Lacunas técnicas** e o cartão **Conecte o modelo de linguagem**. Os guias as descrevem em texto.
 
 ## Sumário
 
@@ -27,6 +27,7 @@ As imagens vêm da aplicação real, com o modelo de linguagem de demonstração
 	- [Entrevistar por chat](#entrevistar-por-chat)
 	- [Escolher as skills de uma entrevista](#escolher-as-skills-de-uma-entrevista)
 	- [Definir as verdades do projeto](#definir-as-verdades-do-projeto)
+	- [Criar uma skill do projeto](#criar-uma-skill-do-projeto)
 	- [Abrir um novo ciclo](#abrir-um-novo-ciclo)
 	- [Descartar uma conversa](#descartar-uma-conversa)
 	- [Decidir um requisito não funcional sugerido](#decidir-um-requisito-não-funcional-sugerido)
@@ -357,7 +358,7 @@ Estas regras valem para a conversa:
 - A conversa fica fora do repositório do projeto até a análise.
 - O entrevistador só propõe encerrar quando nenhum tema do cartão **Temas do negócio** está em **falta**. Um tema **não sabe** conta como respondido.
 - O cartão **Temas do negócio** só aparece quando as skills da entrevista têm checklist. O perfil `bancario` tem. O cartão soma os temas do perfil e os das skills de conhecimento escolhidas.
-- A conversa de uma entrevista de fundação segue o guia [Definir as verdades do projeto](#definir-as-verdades-do-projeto).
+- A conversa de uma entrevista de fundação segue o guia [Definir as verdades do projeto](#definir-as-verdades-do-projeto), e a de uma skill, o guia [Criar uma skill do projeto](#criar-uma-skill-do-projeto).
 - Sem atividade, a conversa expira depois do prazo da instalação, de 7 dias por padrão. A conversa expirada é apagada, e a entrevista volta a **Criada**.
 - Na entrevista que voltou a **Criada**, **Próximos passos** oferece **Entrevistar por chat**, para uma conversa nova, e **Carregar transcrições**.
 - Durante a conversa e depois da análise, a entrevista por chat não aceita transcrição carregada.
@@ -369,7 +370,7 @@ Use este guia para escolher como o entrevistador pergunta e escreve numa entrevi
 
 1. Ache o bloco **Skills do entrevistador** num destes formulários: **Nova entrevista**, **Entrevistar por chat** ou **Abrir novo ciclo**.
 2. Em **Perfil**, marque um perfil. Cada opção mostra o nome e a descrição dele.
-3. Em **Conhecimento**, marque as skills de conhecimento que valem para esta entrevista. O grupo **Conhecimento** só aparece quando a instalação tem uma skill desse tipo.
+3. Em **Conhecimento**, marque as skills de conhecimento que valem para esta entrevista. As que o projeto criou trazem o selo **do projeto**. O grupo **Conhecimento** só aparece quando a instalação ou o projeto tem uma skill desse tipo.
 4. Termine o formulário como de costume. As skills ficam guardadas na entrevista.
 
 Para trocar as skills de uma entrevista que já existe:
@@ -382,8 +383,9 @@ Estas regras valem para a escolha:
 
 - A troca só vale antes da análise: com a entrevista **Criada**, **Em conversa** ou **Transcrições carregadas**. Depois da análise, a tela diz "As skills ficam travadas depois da análise, porque os artefatos saíram delas." e mostra as skills da entrevista com a versão de cada uma. Para mudar de perfil depois, abra um [novo ciclo](#abrir-um-novo-ciclo).
 - O cartão **Temas do negócio** da conversa soma os temas do perfil e os das skills de conhecimento.
-- A entrevista de fundação não tem escolha. O roteiro de fundação e o método de condução do Estúdio valem para toda fundação.
-- Para criar um perfil ou uma skill de conhecimento novos, siga o guia [Criar uma skill de perfil ou de conhecimento](../dominios.md).
+- As entrevistas de fundação e de skill do projeto não têm escolha. Cada uma segue o roteiro dela e o método de condução do Estúdio.
+- Para ensinar ao entrevistador um assunto do seu projeto, siga o guia [Criar uma skill do projeto](#criar-uma-skill-do-projeto).
+- Para criar um perfil ou uma skill de conhecimento que valha para todos os projetos, siga o guia [Criar uma skill de perfil ou de conhecimento](../dominios.md).
 
 ### Definir as verdades do projeto
 
@@ -426,9 +428,43 @@ Estas regras valem para as verdades:
 - Uma verdade só muda pela entrevista de fundação. Quando uma fala de uma entrevista de negócio a contradiz, a análise gera uma pergunta para a área, que escolhe entre corrigir o que foi dito e pedir a mudança da verdade. A pergunta não troca a verdade: só um novo ciclo da fundação a troca.
 - O aceite das verdades envia o repositório e a tag `aceite/ENT-NNNN` ao repositório remoto, como o aceite de uma entrevista de negócio. A seção **Verdades aceitas** mostra o estado do envio. Se o envio falhou, ou se o envio automático está desligado, a aprovação clica em **Reenviar ao repositório remoto** ou em **Enviar ao repositório remoto** na mesma seção.
 
+### Criar uma skill do projeto
+
+Use este guia para ensinar ao entrevistador um assunto do seu negócio, como a cobrança ou as garantias. Uma skill do projeto guarda os termos, as regras, as exceções, quem decide, os erros comuns e o que o entrevistador sempre deve perguntar. Você a cria por entrevista, e só as entrevistas do mesmo projeto podem escolhê-la. Um projeto pode ter várias skills, cada uma com a própria entrevista.
+
+Para criar a skill, como área de negócio:
+
+1. Na visão geral do projeto, ache o cartão **Skills do projeto** e clique em **Criar uma skill por entrevista**.
+2. Em **Nome do assunto**, escreva um nome curto, como a área fala. O nome não muda depois. Em **Quem conhece o assunto**, escreva o nome de quem será ouvido. Em branco, a entrevista fica no seu nome. Clique em **Criar a entrevista da skill**.
+	Se o Estúdio ou o projeto já tem uma skill com esse nome, a tela diz qual é e pede outro nome.
+3. Ensine o assunto por um destes caminhos:
+	- Por chat, clique em **Entrevistar por chat** em **Próximos passos**, escreva o que você quer ensinar e clique em **Começar a conversa**. O entrevistador segue 7 temas: para que assunto a skill serve e quando usá-la, os termos e as siglas, as regras que sempre valem, as exceções, os papéis e quem decide, os erros comuns e o que sempre perguntar. Ele pergunta como no guia [Entrevistar por chat](#entrevistar-por-chat), sem a etapa de enquadramento.
+	- Por transcrição, carregue a transcrição de uma reunião, como no passo [4 do tutorial](#4-carregue-a-transcrição).
+4. Na conversa, quando o entrevistador propuser encerrar e você concordar, clique em **Concordo: encerrar e propor a skill**. Com a transcrição carregada, clique em **Propor a skill**.
+	O passo leva cerca de 1 minuto com o modelo real, roda em segundo plano e chama o modelo, com custo.
+5. Confira a seção **Skill proposta**.
+	Cada item traz o trecho da transcrição que o sustenta, com o link para o trecho. O Estúdio descarta o item que não tem trecho verificável e lista os descartados em "N itens descartados por falta de trecho verificável". Nada vale antes do aceite. Para refazer a proposta, clique em **Propor a skill** de novo.
+
+Para aceitar a skill, como aprovador:
+
+1. Abra a entrevista da skill e confira a proposta.
+2. Clique em **Aceitar a skill**.
+	O aceite acontece na hora e não chama o modelo. Ele grava a tag `aceite/ENT-NNNN` e vai ao repositório remoto, como o aceite das verdades.
+3. Quem participou da entrevista não aceita a skill. A regra vale também para o admin.
+
+Para usar a skill, marque-a em **Conhecimento**, no seletor **Skills do entrevistador**, como no guia [Escolher as skills de uma entrevista](#escolher-as-skills-de-uma-entrevista). O entrevistador passa a usar os termos e as regras dela, e o que ele sempre deve perguntar entra no cartão **Temas do negócio**.
+
+Para mudar a skill:
+
+1. Como área de negócio, clique em **Mudar** ao lado dela, no cartão **Skills do projeto**. A tela abre no bloco **Abrir novo ciclo** da entrevista da skill.
+2. Em **O que mudou ou faltou desde o aceite?**, escreva a mudança. Clique em **Começar o ciclo**.
+	O entrevistador recebe o que a skill já ensina e pergunta o que muda. O item que você não citar continua.
+3. Converse, clique em **Propor a skill** e peça o aceite a um aprovador que não participou.
+	A proposta marca o que é **Novo neste ciclo** e lista o que sai da skill. A versão sobe, como de 1.0.0 para 1.1.0. A versão anterior vale até o aceite. Depois dele, a nova vale na próxima resposta do entrevistador, também nas entrevistas em andamento que já escolheram a skill.
+
 ### Abrir um novo ciclo
 
-Use este guia para mudar ou completar o que foi aceito. O novo ciclo é uma entrevista por chat ligada à entrevista aceita. Na entrevista de fundação, o ciclo é uma conversa de fundação, como no guia [Definir as verdades do projeto](#definir-as-verdades-do-projeto). Ele parte do título, da área, do produto e do segmento da aceita, e o enquadramento que você confirma pode mudar esses campos. O entrevistador recebe os requisitos aprovados de toda a cadeia de ciclos e pergunta o que muda. Cada entrevista tem no máximo um ciclo seguinte.
+Use este guia para mudar ou completar o que foi aceito. O novo ciclo é uma entrevista por chat ligada à entrevista aceita. Na entrevista de fundação, o ciclo é uma conversa de fundação, como no guia [Definir as verdades do projeto](#definir-as-verdades-do-projeto). Na de skill do projeto, o ciclo muda a skill, como no guia [Criar uma skill do projeto](#criar-uma-skill-do-projeto). Na entrevista de negócio, ele parte do título, da área, do produto e do segmento da aceita, e o enquadramento que você confirma pode mudar esses campos. O entrevistador recebe os requisitos aprovados de toda a cadeia de ciclos e pergunta o que muda. Cada entrevista tem no máximo um ciclo seguinte.
 
 1. Como área de negócio, abra a entrevista aceita. Em **Próximos passos**, clique em **Abrir novo ciclo**.
 2. Em **O que mudou ou faltou desde o aceite?**, escreva a mudança. Clique em **Começar o ciclo**.
@@ -804,14 +840,14 @@ Com o papel admin, a aba **Auditoria global** de **Configurações** mostra os e
 
 Cada projeto é um repositório Git em `data/workspaces/<projeto>/`. A variável `ESTUDIO_DADOS` muda a pasta `data/`. O repositório traz dois arquivos para agentes:
 
-- `AGENTS.md`: explica como ler o repositório, lista as convenções para agentes e indexa entrevistas, requisitos, diagramas, perguntas abertas, lacunas técnicas, perguntas suspensas e decisões. A seção **Pronto para desenvolvimento** diz que o insumo de desenvolvimento são só as entrevistas aceitas, lidas na tag do aceite. A tabela de diagramas tem a coluna **Situação**, que diz se cada diagrama é `definitivo`, com a tag do aceite, ou `não é insumo`. O arquivo também diz que só a verdade com status vigente vale. O Estúdio regenera o arquivo em todo commit. Não edite o arquivo à mão.
+- `AGENTS.md`: explica como ler o repositório, lista as convenções para agentes e indexa entrevistas, requisitos, diagramas, perguntas abertas, lacunas técnicas, perguntas suspensas e decisões. A seção **Pronto para desenvolvimento** diz que o insumo de desenvolvimento são só as entrevistas aceitas, lidas na tag do aceite. A tabela de diagramas tem a coluna **Situação**, que diz se cada diagrama é `definitivo`, com a tag do aceite, ou `não é insumo`. O arquivo também diz que só a verdade com status vigente vale, e lista as skills do projeto, para o agente ler a do assunto antes de construir. O Estúdio regenera o arquivo em todo commit. Não edite o arquivo à mão.
 - `CLAUDE.md`: contém só a linha `@AGENTS.md`. O Claude Code importa o `AGENTS.md` por essa linha.
 
 1. Para ler o `AGENTS.md` na tela, clique em **Histórico** e abra um commit. Abra **Todos os arquivos nesta revisão** e clique em `AGENTS.md`.
 
 	![AGENTS.md do projeto na tela, com a seção Pronto para desenvolvimento](img/76-agents-md.png)
 
-2. Para ver o que a área confirmou, abra `entrevistas/<ENT>/desfecho.md`. Para ver o registro do aceite, abra `entrevistas/<ENT>/aceite.yaml`. O registro traz a tag, quem aceitou e quando, o sha256 do desfecho aceito, os requisitos aprovados, os diagramas definitivos e o hash do evento de aceite na auditoria. Para ver as verdades do projeto, abra `verdades/VRD-NNNN.md`. Uma verdade trocada fica no repositório, com o status "substituída: não vale mais".
+2. Para ver o que a área confirmou, abra `entrevistas/<ENT>/desfecho.md`. Para ver o registro do aceite, abra `entrevistas/<ENT>/aceite.yaml`. O registro traz a tag, quem aceitou e quando, o sha256 do desfecho aceito, os requisitos aprovados, os diagramas definitivos e o hash do evento de aceite na auditoria. Para ver as verdades do projeto, abra `verdades/VRD-NNNN.md`. Uma verdade trocada fica no repositório, com o status "substituída: não vale mais". Para ver uma skill do projeto, abra `skills/<id>/SKILL.md`.
 
 	![desfecho.md da entrevista: o que a área confirmou](img/77-desfecho-md.png)
 
@@ -858,6 +894,7 @@ Todo usuário logado vê todas as telas dos projetos. As ações dependem do pap
 | Criar projeto e entrevista | Sim | Não | Sim |
 | Escolher as skills de uma entrevista, antes da análise | Sim | Não | Sim |
 | Criar a entrevista de fundação e propor as verdades | Sim | Não | Sim |
+| Criar, mudar e propor uma skill do projeto | Sim | Não | Sim |
 | Carregar transcrições, conversar por chat, analisar e iniciar o questionamento | Sim | Não | Sim |
 | Responder às perguntas e alterar uma resposta registrada | Sim | Não | Sim |
 | Rejeitar um requisito em rascunho | Sim | Não | Sim |
@@ -865,6 +902,7 @@ Todo usuário logado vê todas as telas dos projetos. As ações dependem do pap
 | Abrir um novo ciclo | Sim | Não | Sim |
 | Aceitar a entrevista | Não | Sim, se não participou | Sim, se não participou |
 | Aceitar as verdades | Não | Sim, se não participou | Sim, se não participou |
+| Aceitar uma skill do projeto | Não | Sim, se não participou | Sim, se não participou |
 | Devolver a entrevista à área | Não | Sim | Sim |
 | Publicar e enviar ao repositório remoto | Não | Sim | Sim |
 | Descartar uma conversa por chat | Não | Não | Sim |
@@ -874,7 +912,7 @@ Todo usuário logado vê todas as telas dos projetos. As ações dependem do pap
 
 Criar projeto exige também que o provedor do modelo de linguagem esteja escolhido. Sem a escolha, o Estúdio recusa a criação com o erro 409 "Conecte o modelo de linguagem primeiro". O guia [Configurar o modelo de linguagem](#configurar-o-modelo-de-linguagem) mostra como escolher.
 
-Participar de uma entrevista é ter qualquer evento nela, como carregar, conversar, responder ou confirmar. Rejeitar um requisito conta como participação na entrevista dona dele. Quem tirou um requisito do escopo por uma resposta, numa entrevista, também não aceita a entrevista dona desse requisito. Aceitar, devolver, publicar e enviar ao remoto não contam. Na entrevista de fundação, participar é ter agido nela: conversar, carregar uma transcrição ou propor as verdades. A regra do aceite vale também entre entrevistas: quem participou da entrevista de onde vem uma decisão de um requisito do desfecho também não aceita.
+Participar de uma entrevista é ter qualquer evento nela, como carregar, conversar, responder ou confirmar. Rejeitar um requisito conta como participação na entrevista dona dele. Quem tirou um requisito do escopo por uma resposta, numa entrevista, também não aceita a entrevista dona desse requisito. Aceitar, devolver, publicar e enviar ao remoto não contam. Nas entrevistas de fundação e de skill do projeto, participar é ter agido nelas: conversar, carregar uma transcrição ou propor. A regra do aceite vale também entre entrevistas: quem participou da entrevista de onde vem uma decisão de um requisito do desfecho também não aceita.
 
 No modo de desenvolvimento, os usuários vêm de `ESTUDIO_USUARIOS_DEV`. A lista padrão é `ana` e `bruno` como área de negócio, `carla` como aprovadora e `admin` como admin. Veja [Usuários de desenvolvimento e papéis](../../README.md#usuários-de-desenvolvimento-e-papéis). No login pelo Microsoft Entra ID, os papéis vêm dos app roles, dos grupos ou da pessoa. Veja [Dar os papéis do Estúdio](../entra-id.md#dar-os-papéis-do-estúdio). Nos dois casos, a tela **Permissões** soma papéis. Veja [Dar papéis pela tela de permissões](#dar-papéis-pela-tela-de-permissões).
 
@@ -934,6 +972,7 @@ Regras que valem junto com a tabela:
 - Na situação **Analisada**, a entrevista tem uma proposta de verdades que ainda não vale. Propor de novo substitui a proposta.
 - A entrevista de fundação aceita não aceita transcrição nova. Para mudar uma verdade, abra um novo ciclo.
 - **Aceitar as verdades** não chama o modelo e acontece na hora. O guia [Definir as verdades do projeto](#definir-as-verdades-do-projeto) descreve o passo a passo.
+- A entrevista de skill do projeto segue a mesma tabela, na máquina `SKILL`, com **Propor a skill** e **Aceitar a skill** no lugar das ações das verdades. O guia [Criar uma skill do projeto](#criar-uma-skill-do-projeto) descreve o passo a passo.
 
 ### Estados da conversa
 
@@ -943,7 +982,7 @@ A máquina `CONVERSA`, em `src/estudio/domain/states.py`, controla a entrevista 
 | --- | --- | --- |
 | Enquadrando | `enquadrando` | O entrevistador propôs título, área, produto e segmento. A área confere e confirma. |
 | Em entrevista | `elicitando` | A área responde às perguntas do entrevistador. |
-| Encerrada | `suficiente` | A área concordou em encerrar. A análise roda sobre as falas da área, com as perguntas do entrevistador como contexto. Na fundação, a conversa encerrada leva à proposta das verdades. |
+| Encerrada | `suficiente` | A área concordou em encerrar. A análise roda sobre as falas da área, com as perguntas do entrevistador como contexto. Na fundação, a conversa encerrada leva à proposta das verdades, e na entrevista de skill, à proposta da skill. |
 
 ### Estados do requisito
 
@@ -986,7 +1025,7 @@ Cada pergunta tem uma natureza:
 
 ### Estados da tarefa
 
-A análise, a proposta das verdades, o início do questionamento, o registro de respostas, a avaliação e a confirmação de uma alteração, o aceite, a publicação e o envio ao remoto rodam em segundo plano. O aceite das verdades acontece na própria requisição e não abre página de tarefa. Cada uma abre a página da tarefa, em `/tarefas/<id>`. As falas do chat não abrem página de tarefa: a tela da conversa espera a resposta do entrevistador.
+A análise, a proposta das verdades, a proposta de uma skill do projeto, o início do questionamento, o registro de respostas, a avaliação e a confirmação de uma alteração, o aceite, a publicação e o envio ao remoto rodam em segundo plano. O aceite das verdades e o de uma skill do projeto acontecem na própria requisição e não abrem página de tarefa. Cada uma abre a página da tarefa, em `/tarefas/<id>`. As falas do chat não abrem página de tarefa: a tela da conversa espera a resposta do entrevistador.
 
 | Situação da tarefa | O que quer dizer |
 | --- | --- |
@@ -1039,7 +1078,8 @@ Um trecho de transcrição tem o endereço `<TRN>-<número>`, como `#TRN-0001-12
 | Ciclo | Uma entrevista por chat, ou uma conversa de fundação, ligada a uma aceita, para mudar ou completar o que foi aceito. |
 | Entrevista de fundação | A entrevista que levanta as verdades do projeto. Segue um roteiro de 9 temas e termina em uma proposta de verdades, não em requisitos. O projeto tem uma, e os ciclos dela mudam as verdades. |
 | Verdade do projeto | Uma regra ou um mandato que vale para o projeto inteiro, como uma alçada ou uma norma. Nasce do aceite da entrevista de fundação, tem id `VRD-NNNN` e cita o trecho da transcrição que a sustenta. Enquanto vigente, toda análise de negócio do projeto a recebe. |
-| Skill | Um conjunto de instruções do entrevistador, numa pasta de `src/estudio/skills/`. O **perfil** dá a persona, as normas e o checklist de temas. A skill de **conhecimento** dá o vocabulário de um negócio. O método de condução e o roteiro de fundação também são skills, e a pessoa não os escolhe. |
+| Skill do projeto | Uma skill de conhecimento que a área cria por entrevista e que só as entrevistas do mesmo projeto podem escolher. Nasce do aceite da entrevista dela, tem versão e fica em `skills/<id>/SKILL.md`, no repositório do projeto. |
+| Skill | Um conjunto de instruções do entrevistador. As do aplicativo ficam em `src/estudio/skills/`. O **perfil** dá a persona, as normas e o checklist de temas. A skill de **conhecimento** dá o vocabulário de um negócio. O método de condução e os roteiros de fundação e de skill do projeto também são skills, e a pessoa não os escolhe. |
 | Grilling | O método de condução do chat, da fundação e do questionamento. Ele manda perguntar em rodadas pela fronteira da árvore de decisões, com uma recomendação em cada pergunta, até a fronteira ficar vazia. |
 | Rodada do chat | As até 3 perguntas numeradas que o entrevistador faz de uma vez no chat, cada uma com a **Recomendação** dele. Não confunda com a **Rodada** do questionamento. |
 | RNF sugerido | Um requisito não funcional que o modelo propõe e a área decide se adota. |
@@ -1074,9 +1114,9 @@ As rotas usam `<projeto>` para o id do projeto e `<ENT>` para o id da entrevista
 | --- | --- | --- | --- |
 | Entrar | `/entrar` | Os usuários de desenvolvimento e os papéis. No login pelo Entra ID, leva à Microsoft. | [01](img/01-entrar.png) |
 | Painel | `/projetos` | O cartão **Conecte o modelo de linguagem**, enquanto ninguém escolhe o provedor. Indicadores de todos os projetos, **Continuar de onde parou**, entrevistas por etapa, requisitos por situação, custo do mês, cartões dos projetos e **Novo projeto**. O formulário **Novo projeto** só aparece depois da escolha do provedor. | [02](img/02-painel.png), [22](img/22-continuar.png) |
-| Visão geral do projeto | `/projetos/<projeto>` | Indicadores, **Verdades do projeto**, entrevistas, conversas em andamento, **Entrevistar por chat**, **Nova entrevista**, requisitos, diagramas, glossário, decisões e histórico recente. | [04](img/04-projeto-criado.png), [44](img/44-nova-conversa.png) |
-| Entrevista, aba **Visão geral** | `/projetos/<projeto>/entrevistas/<ENT>` | Ciclo da entrevista, **Próximos passos**, entrevistados, envio de transcrições, **Skills do entrevistador**, **Abrir novo ciclo**, **Relatório da análise** e **Transcrições redigidas**. Na entrevista de fundação, **Verdades propostas** ou **Verdades aceitas** ocupam o lugar do **Relatório da análise**. | [06](img/06-entrevista-criada.png), [08](img/08-transcricao-carregada.png), [12](img/12-relatorio.png), [37](img/37-entrevista-aceita.png), [52](img/52-novo-ciclo.png) |
-| Conversa | `/projetos/<projeto>/entrevistas/<ENT>/conversa` | Enquadramento, falas, as rodadas de perguntas com **Recomendação**, **O que já foi levantado**, **Temas do negócio**, o diagrama da conversa, **Propor as verdades** na fundação e, para o admin, **Descartar a conversa**. | [45](img/45-conversa-enquadramento.png), [47](img/47-conversa-elicitando.png), [48](img/48-conversa-ilustracao.png), [49](img/49-conversa-encerrar.png), [55](img/55-descartar-conversa.png) |
+| Visão geral do projeto | `/projetos/<projeto>` | Indicadores, **Verdades do projeto**, **Skills do projeto**, entrevistas, conversas em andamento, **Entrevistar por chat**, **Nova entrevista**, requisitos, diagramas, glossário, decisões e histórico recente. | [04](img/04-projeto-criado.png), [44](img/44-nova-conversa.png) |
+| Entrevista, aba **Visão geral** | `/projetos/<projeto>/entrevistas/<ENT>` | Ciclo da entrevista, **Próximos passos**, entrevistados, envio de transcrições, **Skills do entrevistador**, **Abrir novo ciclo**, **Relatório da análise** e **Transcrições redigidas**. Na entrevista de fundação, **Verdades propostas** ou **Verdades aceitas** ocupam o lugar do **Relatório da análise**. Na de skill do projeto, **Skill proposta** ou **Skill aceita**. | [06](img/06-entrevista-criada.png), [08](img/08-transcricao-carregada.png), [12](img/12-relatorio.png), [37](img/37-entrevista-aceita.png), [52](img/52-novo-ciclo.png) |
+| Conversa | `/projetos/<projeto>/entrevistas/<ENT>/conversa` | Enquadramento, falas, as rodadas de perguntas com **Recomendação**, **O que já foi levantado**, **Temas do negócio**, o diagrama da conversa, **Propor as verdades** na fundação, **Propor a skill** na entrevista de skill e, para o admin, **Descartar a conversa**. | [45](img/45-conversa-enquadramento.png), [47](img/47-conversa-elicitando.png), [48](img/48-conversa-ilustracao.png), [49](img/49-conversa-encerrar.png), [55](img/55-descartar-conversa.png) |
 | Questionamento | `/projetos/<projeto>/entrevistas/<ENT>/questionamento` | **Andamento das perguntas**, **Rodada atual**, **Rodadas anteriores**, suspensas, **Lacunas técnicas**, **Portão de confirmação** e **Fatos resolvidos pelas fontes**. | [19](img/19-questionamento.png), [17](img/17-fatos-resolvidos.png), [27](img/27-portao-bloqueado.png), [89](img/89-rodadas-anteriores.png) |
 | Confirmação | `/projetos/<projeto>/entrevistas/<ENT>/confirmar` | O **Desfecho** e **Concordar com o desfecho**. | [30](img/30-desfecho.png) |
 | Aceite | `/projetos/<projeto>/entrevistas/<ENT>/aceitar` | O **Desfecho**, **O que mudou desde a confirmação**, **Aceitar**, **Devolver à área** e, depois do aceite, **Pronto para desenvolvimento**. | [33](img/33-aceitar.png), [36](img/36-aceite-pronto.png), [56](img/56-devolver.png), [58](img/58-desfecho-divergente.png), [59](img/59-envio-falhou.png) |

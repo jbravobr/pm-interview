@@ -1,6 +1,6 @@
 # Arquitetura do Estúdio de Requisitos
 
-O Estúdio transforma entrevistas com áreas de negócio do banco (PF e PJ, todos os produtos) em requisitos funcionais, requisitos não funcionais e regras de negócio. A entrevista chega como transcrição carregada ou como conversa por chat com um entrevistador que o LLM conduz. O Estúdio também gera processos BPMN, diagramas de sequência, workflows de estados e jornadas do cliente. Cada requisito aponta para o trecho da entrevista que o sustenta ou para a decisão que o mudou. Uma entrevista de fundação, uma por projeto, fixa as verdades e os mandatos que toda análise do projeto respeita. Cada projeto é um repositório Git que Claude Code e outros agentes leem direto. O aceite de uma entrevista marca nesse repositório, com uma tag, o que está pronto para desenvolvimento.
+O Estúdio transforma entrevistas com áreas de negócio do banco (PF e PJ, todos os produtos) em requisitos funcionais, requisitos não funcionais e regras de negócio. A entrevista chega como transcrição carregada ou como conversa por chat com um entrevistador que o LLM conduz. O Estúdio também gera processos BPMN, diagramas de sequência, workflows de estados e jornadas do cliente. Cada requisito aponta para o trecho da entrevista que o sustenta ou para a decisão que o mudou. Uma entrevista de fundação, uma por projeto, fixa as verdades e os mandatos que toda análise do projeto respeita. Uma entrevista de skill ensina ao entrevistador um assunto do negócio, e as outras entrevistas do projeto podem escolher essa skill. Cada projeto é um repositório Git que Claude Code e outros agentes leem direto. O aceite de uma entrevista marca nesse repositório, com uma tag, o que está pronto para desenvolvimento.
 
 Este documento explica como o código em `src/estudio/` se organiza e por quê. Para rodar o sandbox, leia o [README](../README.md). Para configurar Jira, Confluence, Azure DevOps e Databricks, leia [Conectores externos](conectores.md). Para ligar o login pelo Entra ID, leia [Configurar o login pelo Microsoft Entra ID](entra-id.md). O que ainda falta está em [Lacunas abertas](ROADMAP.md).
 
@@ -18,12 +18,12 @@ Nenhum pacote importa um pacote de uma linha abaixo dele na tabela.
 | --- | --- | --- |
 | `domain` | nada | `models.py` é o contrato de dados. `states.py` tem as máquinas de estado e os papéis de cada transição. |
 | `progresso.py` | nada | `notificar` avisa a etapa corrente a quem roda o caso de uso em segundo plano. |
-| `prompts` | `domain` | Um `.md` por tarefa do LLM, com versão no cabeçalho YAML, mais o `_comum.md`. As skills ficam fora desta pasta, em `src/estudio/skills/<id>/SKILL.md`. O perfil de uma entrevista traz os trechos que preenchem os marcadores `{{chave}}` dos prompts. As skills de conhecimento, o método de condução e o roteiro de cada tipo de entrevista também saem daqui. |
+| `prompts` | `domain` | Um `.md` por tarefa do LLM, com versão no cabeçalho YAML, mais o `_comum.md`. As skills do aplicativo ficam fora desta pasta, em `src/estudio/skills/<id>/SKILL.md`, e as de um projeto ficam no repositório dele, em `skills/<id>/SKILL.md`. O perfil de uma entrevista traz os trechos que preenchem os marcadores `{{chave}}` dos prompts. As skills de conhecimento, o método de condução e o roteiro de cada tipo de entrevista também saem daqui. |
 | `llm` | `domain`, `prompts` | Porta `LLM`, fábrica `criar_llm`, preços por modelo e adaptadores. Só o `fake` lê o texto dos prompts. |
 | `store` | `domain` | `workspace.py`: o repositório Git de cada projeto, com as tags de aceite e o envio ao remoto. `conversas.py`: os turnos das conversas por chat, fora do Git. `auditoria.py`: os logs de auditoria. `custos.py`: o custo de LLM somado do log. `rascunhos.py`: o rascunho pendente, fora do Git. `processos.py`: o processo com prazo que, no prazo, morre com toda a árvore, usado pelo `git`. |
 | `diagrams` | `domain` | Funções puras: modelo entra, notação e explicação numerada saem. |
 | `connectors` | `domain` | Portas `FonteConhecimento`, `RastreadorTrabalho` e `Wiki`, com os adaptadores. |
-| `pipeline` | `domain`, `llm`, `prompts`, `store`, `connectors` | Ingestão, remoção de PII, conversa por chat, análise, verificação de fontes, questionamento, impacto de uma resposta alterada, desfecho, diagramas definitivos do aceite e as verdades da entrevista de fundação. |
+| `pipeline` | `domain`, `llm`, `prompts`, `store`, `connectors` | Ingestão, remoção de PII, conversa por chat, análise, verificação de fontes, questionamento, impacto de uma resposta alterada, desfecho, diagramas definitivos do aceite, as verdades da entrevista de fundação e as skills do projeto. |
 | `config` | `domain`, `llm`, `store`, `connectors` | `ConfiguracaoStore`: a configuração salva pela tela **Configurações**, com as permissões e o repositório Git, e a montagem do LLM e dos conectores. |
 | `servicos.py` | `domain`, `progresso.py`, `prompts`, `llm`, `store`, `connectors`, `pipeline`, `config` | Classe `Estudio`: um método por caso de uso, com papel, transição e commit. |
 | `tarefas.py` | `progresso.py` | `Executor`: fila, threads e estado em JSON das tarefas em segundo plano. |
@@ -58,6 +58,7 @@ Estas transições saem do caminho principal:
 - `publicar`, `enviar` e `novo_ciclo` saem de `aceita` e voltam a `aceita`.
 - O estado antigo `publicada` é lido como `aceita`.
 - A entrevista de fundação segue outra máquina, `FUNDACAO`, sem questionamento nem requisitos. Veja [Verdades e entrevista de fundação](#verdades-e-entrevista-de-fundação).
+- A entrevista de skill do projeto segue a máquina `SKILL`, com o mesmo caminho da fundação. Veja [Skills do projeto](#skills-do-projeto).
 
 A análise, o início do questionamento, cada rodada de respostas, a alteração de resposta, o aceite e a publicação rodam fora da requisição HTTP. Veja [Tarefas em segundo plano](#tarefas-em-segundo-plano).
 
@@ -67,15 +68,15 @@ Depois da análise e antes do questionamento, a área pode carregar outra transc
 
 `Papel`, em `src/estudio/domain/models.py`, tem três valores. A máquina de estados diz qual papel dispara cada transição:
 
-- `area` cria projetos e entrevistas, escolhe as skills da entrevista, carrega transcrições, conversa com o entrevistador, analisa, responde, rejeita requisitos, confirma o entendimento, reabre e abre ciclos. Na entrevista de fundação, ela cria a entrevista e propõe as verdades.
-- `aprovador` aceita, devolve, publica e reenvia o aceite ao remoto. Na entrevista de fundação, ele aceita as verdades.
+- `area` cria projetos e entrevistas, escolhe as skills da entrevista, carrega transcrições, conversa com o entrevistador, analisa, responde, rejeita requisitos, confirma o entendimento, reabre e abre ciclos. Na entrevista de fundação, ela cria a entrevista e propõe as verdades. Na de skill do projeto, ela cria a entrevista e propõe a skill.
+- `aprovador` aceita, devolve, publica e reenvia o aceite ao remoto. Na entrevista de fundação, ele aceita as verdades. Na de skill do projeto, ele aceita a skill.
 - `admin` muda as **Configurações**, descarta conversas e dispara qualquer transição.
 
 Não existe papel `tecnico`. No MVP, o time técnico trabalha fora do Estúdio. Veja **Lacunas técnicas**, em [Questionamento](#questionamento).
 
 Os valores antigos `analista` e `area_negocio` viram `area` em toda leitura de texto externo, como `ESTUDIO_USUARIOS_DEV` e `ESTUDIO_ENTRA_PAPEIS`.
 
-Quem participou de uma entrevista não a aceita. A função `participantes`, em `src/estudio/servicos.py`, reúne o usuário de cada evento da entrevista no log do projeto. Ela deixa de fora o usuário `sistema` e as ações do aprovador: aceitar, publicar, devolver, enviar e as chamadas ao LLM do aceite. Rejeitar um requisito conta como participação na entrevista dona dele: `transicionar_requisito` grava o evento com o id da dona. `Estudio.onde_participou` estende a regra às outras entrevistas de onde vem uma decisão de algum requisito do desfecho, aprovado ou rejeitado. Quem revogou por decisão um requisito de outra entrevista não aceita a dona dele. Na entrevista de fundação, não há desfecho nem decisão, e participar é ter agido nela. A regra vale também para o `admin`. A violação levanta `ParticipouDaEntrevista`, e a tela de aceite mostra o motivo no lugar do botão.
+Quem participou de uma entrevista não a aceita. A função `participantes`, em `src/estudio/servicos.py`, reúne o usuário de cada evento da entrevista no log do projeto. Ela deixa de fora o usuário `sistema` e as ações do aprovador: aceitar, publicar, devolver, enviar e as chamadas ao LLM do aceite. Rejeitar um requisito conta como participação na entrevista dona dele: `transicionar_requisito` grava o evento com o id da dona. `Estudio.onde_participou` estende a regra às outras entrevistas de onde vem uma decisão de algum requisito do desfecho, aprovado ou rejeitado. Quem revogou por decisão um requisito de outra entrevista não aceita a dona dele. Nas entrevistas de fundação e de skill do projeto, não há desfecho nem decisão, e participar é ter agido nelas. A regra vale também para o `admin`. A violação levanta `ParticipouDaEntrevista`, e a tela de aceite mostra o motivo no lugar do botão.
 
 ## Entrevista por chat
 
@@ -168,6 +169,30 @@ Os eventos de auditoria são `verdade.vigente`, `verdade.encerrada`, `requisito.
 - Um projeto sem verdades aceitas continua analisando. A visão geral do projeto avisa que a análise não terá as regras do projeto inteiro.
 
 **Ciclo da fundação.** `POST /ciclos` numa fundação aceita cria outra fundação com `ciclo_de` e abre a conversa, com as verdades vigentes no contexto. Uma verdade trocada só deixa de valer no aceite do ciclo novo.
+
+## Skills do projeto
+
+Uma skill do projeto ensina ao entrevistador um assunto do negócio: os termos, as regras, as exceções, quem decide e o que ele sempre deve perguntar. A pessoa de negócio a cria por entrevista, sem escrever arquivo. A entrevista de skill é uma `Entrevista` com `tipo` igual a `skill` e com `skill_alvo`, o id e o nome da skill que ela escreve. Um projeto tem quantas skills quiser, cada uma com a própria entrevista. O código fica em `src/estudio/pipeline/skill_projeto.py` e em `src/estudio/servicos.py`.
+
+O mecanismo é o da [fundação](#verdades-e-entrevista-de-fundação): a máquina `SKILL` tem os mesmos estados, com os eventos `propor_skill`, `propor_skill_da_conversa` e `aceitar_skill`. Propor e aceitar usam os mesmos passos de conferência, de gravação e de envio ao remoto. Esta seção descreve o que muda.
+
+**Modelos.** `SkillProjeto` tem `id`, `nome`, `versao`, `entrevista_id` e `itens`. Cada `ItemSkill` tem a `secao` (`uso`, `termo`, `regra`, `excecao`, `papel`, `erro_comum` ou `pergunta`), o `texto` numa linha só e as `fontes`. Os itens de `pergunta` são os temas do checklist. `PropostaSkill` guarda a skill inteira, como ela fica depois do aceite, os itens `retirados` da versão anterior e os `descartes`. A proposta fica em `entrevistas/<ENT>/skill.yaml`.
+
+**Nome e id.** A pessoa dá o nome do assunto, e o id sai dele, por `slug`. Os dois valem para todas as versões. `Estudio.criar_skill` recusa o nome cujo id já existe no Estúdio (400) ou em outra entrevista de skill do projeto (409). Se uma versão nova do Estúdio trouxer uma skill de mesmo id, no projeto vale a do projeto.
+
+**Conversa.** A tarefa `entrevistar_skill` conduz a conversa, com o método `grilling` e com os 7 temas do roteiro `skill-projeto`: para que assunto a skill serve, os termos e as siglas, as regras que sempre valem, as exceções, os papéis e quem decide, os erros comuns e o que sempre perguntar. A conversa pula a tarefa `enquadrar`, como na fundação.
+
+**Proposta.** A tarefa `skill_projeto` devolve só o que muda sobre a versão vigente. O item vigente que a fala não cita continua. O Estúdio confere o trecho de cada item na transcrição. O item ou o tema sem trecho verificado vai para `descartes`. Se ele trocaria um item vigente, a troca não acontece, e o vigente fica.
+
+**Aceite.** `Estudio.aceitar_skill` gera `skills/<id>/SKILL.md` por código, a partir da proposta, e nunca de Markdown escrito pelo modelo. O arquivo é uma skill de tipo `conhecimento`, com a seção `## checklist`. O evento `skill.vigente` guarda a versão e o sha256 do arquivo, e o evento `entrevista.aceitar` guarda a skill, a versão, a tag e o sha256 de `skill.yaml`. O aceite recusa uma proposta sem nenhum item.
+
+**Uso nas entrevistas.** `Estudio.skills_para_escolher` junta as skills do aplicativo e as do projeto. Só as entrevistas do mesmo projeto veem as dele.
+
+- `ler_skills_do_projeto` lê as skills do repositório do projeto a cada chamada. `SelecaoSkills` leva a `Skill` já lida, e não só o id. Por isso o conteúdo é parte da chave do cache de `carregar`: a versão nova vale na chamada seguinte, sem reiniciar o servidor, e duas skills de mesmo id em projetos diferentes não se misturam.
+- O id de um tema do checklist leva a versão, como `cobranca@1.1.0#2`. Assim, uma conversa em andamento não dá por respondido um tema novo que ficou na posição de um antigo.
+- A versão do prompt na auditoria traz a skill como as outras, em `+skills:<id>@<versao>`. O Estúdio lê a versão antes da chamada ao modelo, porque um aceite no meio da chamada trocaria a versão registrada.
+
+**Ciclo.** Mudar uma skill é abrir um ciclo da entrevista dela. O id e o nome ficam, e a versão sobe de 1.0.0 para 1.1.0. A conversa recebe os itens vigentes e pergunta o que muda. A versão anterior vale até o aceite.
 
 ## Análise em duas fases
 
@@ -331,6 +356,7 @@ As telas estimam cerca de 5 minutos para uma análise com o modelo real e de 1 a
 | `analisar` | Analisar as transcrições. | `requisitos`, `processos`, `sequencias`, `workflows`, `jornadas`, `perguntas`, `sugerir_rnf`, `glossario` e `gravar`. |
 | `analisar_conversa` | Analisar a conversa por chat encerrada. | As mesmas de `analisar`. |
 | `propor_verdades` | Propor as verdades de uma entrevista de fundação, de uma transcrição ou de uma conversa encerrada. | `verdades` e `gravar`. |
+| `propor_skill` | Propor a skill de uma entrevista de skill do projeto, de uma transcrição ou de uma conversa encerrada. | `skill_projeto` e `gravar`. |
 | `iniciar_questionamento` | Resolver os fatos e abrir a rodada 1. | `resolver_fato` e `gravar`. |
 | `responder` | Registrar as respostas de uma rodada. | `incorporar_resposta`, `materializar_rnf`, `avaliar_impacto`, `resolver_fato` e `gravar`. |
 | `avaliar_alteracao` | Avaliar o impacto de uma resposta alterada, sem gravar. | `avaliar_impacto`. |
@@ -354,7 +380,7 @@ Todo usuário logado abre uma tarefa de projeto, como abre o projeto. Só quem a
 
 **Uma tarefa por projeto.** `Executor.submeter` recusa com `TarefaEmAndamento`, que vira 409, quando o projeto já tem uma tarefa ativa. A fase do LLM roda fora da trava do workspace. Uma segunda tarefa no mesmo projeto pagaria as chamadas ao LLM para depois esbarrar na primeira, com `ProjetoMudou` ou com uma transição que já não vale.
 
-As escritas síncronas no projeto chamam `exigir_projeto_livre`, em `src/estudio/web/base.py`: upload, nova entrevista, nova entrevista de fundação, troca de skills, confirmação, reabertura, devolução, transição de requisito, nova conversa, novo ciclo, início da conversa, confirmação do enquadramento, descarte da conversa e aceite das verdades. Em vez de esperar minutos pela trava, elas recusam com a mesma `TarefaEmAndamento`. A mensagem diz qual tarefa roda, quem a iniciou e a que horas. `/conversa/falas`, `/conversa/ilustrar` e `/conversa/responder` não chamam a função, e a conversa segue durante uma tarefa do projeto. O rascunho automático não vira erro: a rota responde `gravado: false`, e a tela tenta de novo em 15 segundos. As telas da entrevista mostram o aviso da tarefa em andamento e desabilitam os botões de envio.
+As escritas síncronas no projeto chamam `exigir_projeto_livre`, em `src/estudio/web/base.py`: upload, nova entrevista, nova entrevista de fundação, nova entrevista de skill do projeto, troca de skills, confirmação, reabertura, devolução, transição de requisito, nova conversa, novo ciclo, início da conversa, confirmação do enquadramento, descarte da conversa, aceite das verdades e aceite da skill. Em vez de esperar minutos pela trava, elas recusam com a mesma `TarefaEmAndamento`. A mensagem diz qual tarefa roda, quem a iniciou e a que horas. `/conversa/falas`, `/conversa/ilustrar` e `/conversa/responder` não chamam a função, e a conversa segue durante uma tarefa do projeto. O rascunho automático não vira erro: a rota responde `gravado: false`, e a tela tenta de novo em 15 segundos. As telas da entrevista mostram o aviso da tarefa em andamento e desabilitam os botões de envio.
 
 **Fase longa fora da trava.** `responder_perguntas`, `confirmar_alteracao` e `publicar` fazem as chamadas ao LLM, às fontes e ao rastreador sem segurar `Workspace.exclusivo`. Toda leitura de arquivo do projeto também toma essa trava. Com a trava presa durante o LLM, a página de progresso e as telas do projeto ficariam paradas por minutos.
 
@@ -376,7 +402,7 @@ O context manager `_fase_longa`, em `src/estudio/servicos.py`, guarda o HEAD do 
 
 Cada projeto é um repositório Git em `data/workspaces/<projeto>/`. A variável `ESTUDIO_DADOS` troca a pasta `data`. Cada caso de uso grava num único commit, com a pessoa logada como autora e o e-mail `<login>@estudio.local`. O histórico e o diff de cada artefato vêm do Git.
 
-Um workspace depois de uma entrevista aceita e de uma entrevista de fundação aceita tem esta forma. A árvore mostra um arquivo de cada tipo, com o primeiro id. `verdades.yaml` fica na pasta da entrevista de fundação. `analise.md`, `desfecho.md` e `aceite.yaml` ficam na da entrevista de negócio.
+Um workspace depois do aceite de uma entrevista de negócio, de uma de fundação e de uma de skill tem esta forma. A árvore mostra um arquivo de cada tipo, com o primeiro id. `verdades.yaml` fica na pasta da entrevista de fundação, e `skill.yaml`, na da entrevista de skill. `analise.md`, `desfecho.md` e `aceite.yaml` ficam na da entrevista de negócio.
 
 ```
 <projeto>/
@@ -392,8 +418,12 @@ Um workspace depois de uma entrevista aceita e de uma entrevista de fundação a
 			desfecho.md
 			aceite.yaml
 			verdades.yaml
+			skill.yaml
 	verdades/
 		VRD-0001.md
+	skills/
+		cobranca/
+			SKILL.md
 	requisitos/
 		RF-0001.md
 		RNF-0001.md
@@ -426,14 +456,15 @@ Um workspace depois de uma entrevista aceita e de uma entrevista de fundação a
 
 Para listar os arquivos de um workspace real, rode `git -C data/workspaces/<projeto> ls-files`.
 
-- `AGENTS.md` é o índice para agentes. `transacao` o regenera em todo commit. Ele lista as perguntas abertas da área, as lacunas técnicas abertas e as suspensas. A seção **Lacunas técnicas** traz, de cada lacuna, o id com link para `perguntas/<id>.yaml`, a entrevista, o título, a recomendação e o que ela afeta. A tabela **Perguntas abertas** não repete as lacunas. Uma pergunta suspensa tem resposta guardada, mas um pré-requisito dela foi reaberto. A tabela de diagramas tem a coluna **Situação**: `definitivo`, com a tag do aceite, ou `não é insumo`, para o diagrama da análise ou de um aceite anterior. O arquivo também diz que só a verdade de `verdades/<VRD>.md` com status vigente vale. `CLAUDE.md` tem só a linha `@AGENTS.md`.
+- `AGENTS.md` é o índice para agentes. `transacao` o regenera em todo commit. Ele lista as perguntas abertas da área, as lacunas técnicas abertas e as suspensas. A seção **Lacunas técnicas** traz, de cada lacuna, o id com link para `perguntas/<id>.yaml`, a entrevista, o título, a recomendação e o que ela afeta. A tabela **Perguntas abertas** não repete as lacunas. Uma pergunta suspensa tem resposta guardada, mas um pré-requisito dela foi reaberto. A tabela de diagramas tem a coluna **Situação**: `definitivo`, com a tag do aceite, ou `não é insumo`, para o diagrama da análise ou de um aceite anterior. O arquivo também diz que só a verdade de `verdades/<VRD>.md` com status vigente vale, e a tabela **Skills do projeto** lista cada skill aceita, com a versão e quando usá-la. `CLAUDE.md` tem só a linha `@AGENTS.md`.
 - `desfecho.md` é o que a área confirmou, gravado na confirmação. `aceite.yaml` é o registro do aceite, com a tag. Veja [Aceite](#aceite).
 - As tags `aceite/<ENT>` marcam os commits de aceite. Para listar, rode `git -C data/workspaces/<projeto> tag --list "aceite/*"`.
 - `TRN-NNNN.md` é a transcrição redigida, um segmento numerado por linha. O front matter traz os metadados.
 - `requisitos/<id>.md` guarda um requisito `RF-`, `RNF-` ou `RN-`. O front matter YAML é o dado canônico. O corpo é a versão legível, gerada a partir dele.
 - Nos diagramas, o `.json` é o modelo canônico, e o `.bpmn` ou `.mmd` é a notação gerada. O `.md` traz a figura e a seção **Explicação**. No Mermaid, a figura é um bloco cercado `mermaid`, que o GitHub e o Azure DevOps desenham. Uma sequência longa vem em partes, e o `.md` ganha um bloco por parte, com o título **Parte k de n**, porque esses sites desenham um diagrama por bloco. `partes_mermaid` separa as partes pela linha `%% Parte k de n` do `.mmd`. No BPMN, a figura é um link para o `.bpmn`. Se o verificador acusa algo, o `.md` ganha a seção **Avisos do verificador**.
-- `entrevista.yaml` guarda também o `tipo` da entrevista (`negocio` ou `fundacao`) e as `skills` que a conduzem. Uma entrevista sem `skills` usa o perfil da instalação.
+- `entrevista.yaml` guarda também o `tipo` da entrevista (`negocio`, `fundacao` ou `skill`) e as `skills` que a conduzem. Na de skill, `skill_alvo` traz o id e o nome da skill que ela escreve. Uma entrevista sem `skills` usa o perfil da instalação.
 - `verdades/VRD-NNNN.md` guarda uma verdade do projeto, com o front matter YAML como dado canônico. `entrevistas/<ENT>/verdades.yaml` guarda a proposta da entrevista de fundação até o aceite. Os dois só aparecem depois da primeira proposta de verdades e do primeiro aceite. Veja [Verdades e entrevista de fundação](#verdades-e-entrevista-de-fundação).
+- `skills/<id>/SKILL.md` guarda a versão vigente de uma skill do projeto, no formato padrão de skills de agentes. O trecho que sustenta cada item fica em `entrevistas/<ENT>/skill.yaml`, da entrevista que o cabeçalho da skill cita. Veja [Skills do projeto](#skills-do-projeto).
 - `requisitos/<id>.md` ganha a seção **Verdades do projeto** quando o requisito cita verdades, e `perguntas/<id>.yaml` guarda o `tema` do checklist e a `verdade` que a pergunta levanta.
 - `decisoes/` e `questionarios/` só aparecem depois da primeira resposta e da primeira rodada. Uma decisão guarda `recomendacao` e, quando revogou requisitos, `revoga`, com a seção **Requisitos revogados** no `.md`.
 - `auditoria/eventos.jsonl` é o log de auditoria do projeto, só de acréscimo e encadeado por hash. Os eventos gravados fora de uma transação, como as chamadas ao LLM, entram no commit seguinte. Veja **Auditoria**, em [Segurança](#segurança).
@@ -533,7 +564,7 @@ O `admin` configura o LLM, as fontes, o rastreador, a wiki, os preços, a taxa d
 
 O texto de sistema de cada tarefa do LLM junta `_comum.md` e `<tarefa>.md`, em `src/estudio/prompts/`. A persona, as normas e os exemplos do domínio não ficam nesses arquivos. No lugar deles, os prompts têm marcadores `{{chave}}`, e o perfil de domínio traz o trecho de cada marcador. `compor`, em `src/estudio/prompts/__init__.py`, troca cada marcador pelo trecho do perfil. Outras skills acrescentam conhecimento, um método de condução ou os temas de um tipo de entrevista.
 
-**Formato.** Uma skill segue o formato padrão de skills de agentes: o arquivo `src/estudio/skills/<id>/SKILL.md`. O `<id>` é o nome da pasta.
+**Formato.** Uma skill segue o formato padrão de skills de agentes: o arquivo `src/estudio/skills/<id>/SKILL.md`. O `<id>` é o nome da pasta. As [skills do projeto](#skills-do-projeto) usam o mesmo formato, em `skills/<id>/SKILL.md` do repositório do projeto, e o Estúdio as gera.
 
 - O arquivo começa com um cabeçalho YAML entre duas linhas `---`. O cabeçalho tem quatro campos obrigatórios:
 	- `name`: igual ao nome da pasta.
@@ -550,32 +581,32 @@ O texto de sistema de cada tarefa do LLM junta `_comum.md` e `<tarefa>.md`, em `
 | Tipo | O que faz | Quem escolhe | Instaladas hoje |
 | --- | --- | --- | --- |
 | `perfil` | Preenche os marcadores `{{chave}}` dos prompts e traz o checklist de temas do negócio. | A entrevista escolhe um. O padrão é `ESTUDIO_DOMINIO`. | `bancario` |
-| `conhecimento` | Vira a seção **Conhecimento das skills desta entrevista**, no fim do prompt, e soma os temas dela ao checklist. | A entrevista escolhe zero ou mais. | Nenhuma |
-| `metodo` | Vira a seção **Método de condução**, no fim do prompt das tarefas `entrevistar`, `entrevistar_fundacao` e `perguntas` (`METODOS`). | Ninguém escolhe: ele entra sozinho. | `grilling` |
-| `roteiro` | Traz os temas de um tipo de entrevista. A entrevista de fundação usa o roteiro `fundacao` (`ROTEIRO_FUNDACAO`). | Ninguém escolhe: ele entra sozinho. | `fundacao` |
+| `conhecimento` | Vira a seção **Conhecimento das skills desta entrevista**, no fim do prompt, e soma os temas dela ao checklist. | A entrevista escolhe zero ou mais. | Nenhuma no aplicativo. Cada projeto tem as dele. |
+| `metodo` | Vira a seção **Método de condução**, no fim do prompt das tarefas `entrevistar`, `entrevistar_fundacao`, `entrevistar_skill` e `perguntas` (`METODOS`). | Ninguém escolhe: ele entra sozinho. | `grilling` |
+| `roteiro` | Traz os temas de um tipo de entrevista. A entrevista de fundação usa o roteiro `fundacao`, e a de skill do projeto usa o `skill-projeto` (`ROTEIROS`). | Ninguém escolhe: ele entra sozinho. | `fundacao` e `skill-projeto` |
 
-Este comando lista as skills instaladas, com o tipo e a versão de cada uma:
+Este comando lista as skills do aplicativo, com o tipo e a versão de cada uma:
 
 ```
 uv run python -c "from estudio.prompts import skills_disponiveis; [print(s.id, s.tipo, s.versao) for s in skills_disponiveis()]"
 ```
 
-**Escolha por entrevista.** `Entrevista.skills` guarda a escolha, um `SkillsEntrevista` com o `perfil` e a lista de `conhecimento`. Uma entrevista sem `skills` usa o perfil da instalação, `Estudio.dominio`, que vem de `ESTUDIO_DOMINIO`. As telas oferecem o seletor **Skills do entrevistador** na nova conversa, na nova entrevista, no novo ciclo e, antes da análise, na página da entrevista. A macro `escolha_skills`, em `src/estudio/web/templates/_macros.html`, desenha o seletor. Ela mostra o grupo **Perfil**, com um botão de opção por perfil, e o grupo **Conhecimento**, com uma caixa de seleção por skill. O grupo **Conhecimento** só aparece quando há uma skill de conhecimento instalada. O helper `skills`, em `src/estudio/web/formularios.py`, lê o campo `skills` do formulário. O novo ciclo parte das skills da entrevista anterior. A entrevista de fundação não tem escolha.
+**Escolha por entrevista.** `Entrevista.skills` guarda a escolha, um `SkillsEntrevista` com o `perfil` e a lista de `conhecimento`. Uma entrevista sem `skills` usa o perfil da instalação, `Estudio.dominio`, que vem de `ESTUDIO_DOMINIO`. As telas oferecem o seletor **Skills do entrevistador** na nova conversa, na nova entrevista, no novo ciclo e, antes da análise, na página da entrevista. A macro `escolha_skills`, em `src/estudio/web/templates/_macros.html`, desenha o seletor. Ela mostra o grupo **Perfil**, com um botão de opção por perfil, e o grupo **Conhecimento**, com uma caixa de seleção por skill. O grupo **Conhecimento** só aparece quando o aplicativo ou o projeto tem uma skill de conhecimento. O selo **do projeto** marca as do projeto. O helper `skills`, em `src/estudio/web/formularios.py`, lê o campo `skills` do formulário. O novo ciclo parte das skills da entrevista anterior. As entrevistas de fundação e de skill do projeto não têm escolha.
 
 - `Estudio.definir_skills` troca as skills e exige o papel `area` (`CRIAR`). Ele grava o commit e o evento `entrevista.skills`, com a escolha de antes e a de depois.
 - A troca só vale antes da análise (`ANTES_DA_ANALISE`: `criada`, `em_entrevista` e `transcricoes_carregadas`). Depois dela, `definir_skills` levanta `TransicaoInvalida`, porque os artefatos já saíram da escolha anterior.
-- `_escolher_skills` recusa a escolha que repete uma skill, que cita uma skill inexistente, que inclui uma skill de `metodo` ou de `roteiro` ou que traz mais de um perfil.
+- `_escolher_skills` recusa a escolha que repete uma skill, que cita uma skill que não existe no aplicativo nem no projeto, que inclui uma skill de `metodo` ou de `roteiro` ou que traz mais de um perfil.
 - Toda tarefa do LLM de uma entrevista compõe o prompt com as skills dela, e o log do projeto guarda a versão composta de cada chamada.
 
-**Checklist de temas.** Uma skill de perfil, de conhecimento ou de roteiro pode ter a seção `## checklist`. Uma entrevista usa um perfil e as skills de conhecimento que a pessoa escolhe, reunidos em `SelecaoSkills`. Uma entrevista de fundação usa o roteiro `fundacao`.
+**Checklist de temas.** Uma skill de perfil, de conhecimento ou de roteiro pode ter a seção `## checklist`. Uma entrevista usa um perfil e as skills de conhecimento que a pessoa escolhe, reunidos em `SelecaoSkills`. As entrevistas de fundação e de skill do projeto usam o roteiro delas.
 
 - Cada linha da seção é um item `- <tema>`: um tema de negócio que a entrevista precisa cobrir. As linhas em branco não contam.
 - `_separar_checklist`, em `src/estudio/prompts/__init__.py`, tira a seção do corpo da skill antes de ler os marcadores. Por isso a seção não vira marcador, não conta como seção sem marcador e não entra no texto do prompt.
-- O id do item é `<skill>#<posição>`, com a posição a partir de 1, como `bancario#3`. Inserir ou apagar um item no meio da lista muda o id dos itens seguintes.
+- O id do item é `<skill>#<posição>`, com a posição a partir de 1, como `bancario#3`. Inserir ou apagar um item no meio da lista muda o id dos itens seguintes. Numa skill do projeto, o id leva também a versão, como `cobranca@1.1.0#2`.
 - `checklist(dominio)` devolve os itens como `ItemChecklist`, com `id` e `texto`. Primeiro vêm os do perfil, depois os de cada skill de conhecimento, na ordem da escolha. Uma skill sem a seção não soma item. `checklist_do_roteiro` devolve os temas de um roteiro.
-- O checklist chega ao modelo no contexto JSON de duas tarefas: `entrevistar`, na conversa, e `perguntas`, na análise. A conversa de fundação o recebe em `entrevistar_fundacao`. O checklist não muda o texto composto do prompt. Por isso, a `metadata.versao` da skill é o único rastro de uma mudança do checklist na versão composta.
+- O checklist chega ao modelo no contexto JSON de duas tarefas: `entrevistar`, na conversa, e `perguntas`, na análise. A conversa de fundação o recebe em `entrevistar_fundacao`, e a de skill do projeto, em `entrevistar_skill`. O checklist não muda o texto composto do prompt. Por isso, a `metadata.versao` da skill é o único rastro de uma mudança do checklist na versão composta.
 
-Hoje o perfil `bancario` tem 14 temas, e o roteiro `fundacao` tem 9.
+Hoje o perfil `bancario` tem 14 temas, o roteiro `fundacao` tem 9, e o `skill-projeto` tem 7.
 
 **Método de condução.** A skill `grilling` é a adaptação, para o Estúdio, da skill de mesmo nome do repositório [mattpocock/skills](https://github.com/mattpocock/skills), de licença MIT. A pasta `src/estudio/skills/grilling/` guarda a adaptação em `SKILL.md`, o texto original em `ORIGINAL.md` e a licença em `LICENSE`. O método manda entrevistar em rodadas pela fronteira da árvore de decisões, com uma recomendação em cada pergunta. Ele manda também discutir o assunto e propor o que é mais provável quando o sistema não tem fonte de conhecimento, e deixar a pessoa confirmar ou corrigir. O método é do aplicativo, e não da instalação: ele fica na pasta `skills/` do pacote mesmo que a pasta das skills de perfil mude. O seletor de skills não o mostra.
 
@@ -641,7 +672,7 @@ As telas de entrada, o painel e as tarefas ficam na raiz:
 | `/entrar` | `login.html` | Escolha de um usuário de desenvolvimento. Com o Entra ID, redireciona ao provedor. `POST /entrar` abre a sessão, e `POST /sair` fecha. |
 | `/auth/callback` | nenhuma | Retorno do Entra ID. Com `ESTUDIO_AUTH=dev`, responde 404. |
 | `/projetos` | `projetos.html` | Painel: indicadores, entrevistas por etapa, requisitos por situação, por tipo e por projeto, custo de LLM do mês com o gráfico por dia, as entrevistas para continuar, os projetos em cartões e o formulário de novo projeto. |
-| `/projetos/{projeto_id}` | `projeto.html` | Visão geral: indicadores com o custo de LLM, entrevistas em cartões com o ciclo de vida, conversas em andamento, requisitos por situação e por tipo, diagramas, glossário, decisões e os 8 últimos commits. O cartão **Verdades do projeto** lista as verdades vigentes e avisa quando não há nenhuma. Ele tem o formulário **Começar a entrevista de fundação** enquanto o projeto não tem fundação. O formulário de nova entrevista tem uma linha por entrevistado, com nome, cargo, área e contato, e o seletor **Skills do entrevistador**, igual ao da nova conversa. `POST /projetos/{projeto_id}/entrevistas` cria a entrevista, `POST /projetos/{projeto_id}/conversas` começa uma entrevista por chat, e `POST /projetos/{projeto_id}/fundacao` cria a entrevista de fundação. |
+| `/projetos/{projeto_id}` | `projeto.html` | Visão geral: indicadores com o custo de LLM, entrevistas em cartões com o ciclo de vida, conversas em andamento, requisitos por situação e por tipo, diagramas, glossário, decisões e os 8 últimos commits. O cartão **Verdades do projeto** lista as verdades vigentes e avisa quando não há nenhuma. Ele tem o formulário **Começar a entrevista de fundação** enquanto o projeto não tem fundação. O cartão **Skills do projeto** lista as skills aceitas, com a versão e a descrição, e tem o botão **Mudar** e o formulário **Criar uma skill por entrevista**. O formulário de nova entrevista tem uma linha por entrevistado, com nome, cargo, área e contato, e o seletor **Skills do entrevistador**, igual ao da nova conversa. `POST /projetos/{projeto_id}/entrevistas` cria a entrevista, `POST /projetos/{projeto_id}/conversas` começa uma entrevista por chat, `POST /projetos/{projeto_id}/fundacao` cria a entrevista de fundação, e `POST /projetos/{projeto_id}/skills` cria a entrevista de uma skill do projeto. |
 | `/tarefas/{id}` | `tarefa.html` | Progresso de uma tarefa: barra, etapas, tempo decorrido, resultado e o botão **Cancelar**. Com `formato=json`, devolve o estado que `tarefas.js` consulta. `POST /tarefas/{id}/cancelar` pede o cancelamento. |
 | `/tarefas/ativas` | nenhuma | JSON com as tarefas da pessoa, ativas ou terminadas há até 15 minutos, para o selo do topo e a notificação de término. |
 
@@ -660,7 +691,7 @@ Dentro de um projeto, os caminhos começam em `/projetos/{projeto_id}`:
 
 | Caminho | Tela | Conteúdo |
 | --- | --- | --- |
-| `/entrevistas/{entrevista_id}` | `entrevista.html` | Próximos passos com o tempo esperado de cada um, entrevistados, indicadores, upload com arrastar e soltar, o formulário de novo ciclo, relatório da análise e transcrições redigidas. Antes da análise, o bloco **Skills do entrevistador** mostra o seletor, e `POST /skills` grava a escolha. Depois da análise, o bloco só lista as skills e diz que elas travaram. Numa entrevista de fundação, o bloco diz que o roteiro de fundação e o método `grilling` conduzem a entrevista, sem escolha. A fundação também não tem indicadores nem relatório da análise, e a seção **Verdades propostas** ou **Verdades aceitas** traz cada verdade com o trecho-fonte. Os passos **Propor as verdades** (`POST /verdades/propor`) e **Aceitar as verdades** (`POST /verdades/aceitar`) levam a proposta ao aceite. |
+| `/entrevistas/{entrevista_id}` | `entrevista.html` | Próximos passos com o tempo esperado de cada um, entrevistados, indicadores, upload com arrastar e soltar, o formulário de novo ciclo, relatório da análise e transcrições redigidas. Antes da análise, o bloco **Skills do entrevistador** mostra o seletor, e `POST /skills` grava a escolha. Depois da análise, o bloco só lista as skills e diz que elas travaram. Numa entrevista de fundação, o bloco diz que o roteiro de fundação e o método `grilling` conduzem a entrevista, sem escolha. A fundação também não tem indicadores nem relatório da análise, e a seção **Verdades propostas** ou **Verdades aceitas** traz cada verdade com o trecho-fonte. Os passos **Propor as verdades** (`POST /verdades/propor`) e **Aceitar as verdades** (`POST /verdades/aceitar`) levam a proposta ao aceite. Numa entrevista de skill do projeto, a seção **Skill proposta** ou **Skill aceita** ocupa esse lugar, com os passos **Propor a skill** (`POST /skill/propor`) e **Aceitar a skill** (`POST /skill/aceitar`). |
 | `/requisitos` | `requisitos.html` | Lista com filtro por tipo, status, segmento e produto. |
 | `/requisitos/nao-funcionais` | `nao_funcionais.html` | Requisitos não funcionais por categoria. Marca o requisito sem métrica, isto é, sem número com unidade. |
 | `/requisitos/{requisito_id}` | `requisito.html` | Detalhe, critérios de aceite com um passo Gherkin por linha, fontes com link ao segmento, decisões, conflitos, as verdades do projeto que o sustentam, ações de `REQUISITO`, publicações e diff entre versões. |
@@ -686,7 +717,7 @@ Dentro de uma entrevista, os caminhos começam em `/projetos/{projeto_id}/entrev
 | `/perguntas/{pergunta_id}/alterar` | `alterar.html` | Formulário da nova resposta e do motivo. Com `avaliacao=<token>`, a prévia do impacto, sem nada gravado, e o botão **Confirmar alteração**. |
 | `/respostas` | `respostas.html` | Perguntas e respostas reconstruídas só pelo log de auditoria: quem respondeu, quando, de onde veio a resposta e a resposta anterior de uma alteração. |
 | `/custo` | `custo.html` | Custo de LLM da entrevista por tarefa e por modelo, com os tokens. |
-| `/conversa` | `conversa.html` | A conversa com o entrevistador: o enquadramento, as falas, **O que já foi levantado**, **Temas do negócio**, o diagrama da conversa e, para o `admin`, **Descartar a conversa**. Cada pergunta de rodada mostra a **Recomendação**. O cartão **Temas do negócio** mostra "N de M respondidos" e um selo por tema: **falta**, **respondido** ou **não sabe**. Ele só aparece quando as skills da entrevista têm checklist. Numa fundação, o checklist é o do roteiro `fundacao`, e o botão do fim é **Propor as verdades**. |
+| `/conversa` | `conversa.html` | A conversa com o entrevistador: o enquadramento, as falas, **O que já foi levantado**, **Temas do negócio**, o diagrama da conversa e, para o `admin`, **Descartar a conversa**. Cada pergunta de rodada mostra a **Recomendação**. O cartão **Temas do negócio** mostra "N de M respondidos" e um selo por tema: **falta**, **respondido** ou **não sabe**. Ele só aparece quando as skills da entrevista têm checklist. Numa fundação, o checklist é o do roteiro `fundacao`, e o botão do fim é **Propor as verdades**. Numa entrevista de skill, o roteiro é o `skill-projeto`, e o botão é **Propor a skill**. |
 | `/conversa/ilustracoes/{numero}/fonte` | nenhuma | Texto do `.bpmn` ou do `.mmd` do diagrama número `numero` da conversa, que o visor da conversa busca. |
 | `/confirmar` | `confirmar.html` | O desfecho que a área confirma. |
 | `/aceitar` | `aceitar.html` | O desfecho, **O que mudou desde a confirmação**, **Aceitar**, **Devolver à área** e, depois do aceite, **Pronto para desenvolvimento**, com a tag e o estado do envio. |
@@ -707,9 +738,9 @@ Os avisos são texto e não bloqueiam a ação. O início da conversa (`enquadra
 
 As ações da entrevista são POST nestes caminhos:
 
-- Em segundo plano: `/analisar`, `/questionamento/iniciar`, `/questionamento/responder`, `/perguntas/{pergunta_id}/alterar/avaliar`, `/perguntas/{pergunta_id}/alterar/confirmar`, `/aceitar`, `/publicar`, `/enviar`, `/verdades/propor`, `/conversa/encerrar` e `/conversa/analisar`. Numa entrevista de fundação, `/conversa/encerrar` e `/conversa/analisar` propõem as verdades em vez de rodar a análise de negócio.
+- Em segundo plano: `/analisar`, `/questionamento/iniciar`, `/questionamento/responder`, `/perguntas/{pergunta_id}/alterar/avaliar`, `/perguntas/{pergunta_id}/alterar/confirmar`, `/aceitar`, `/publicar`, `/enviar`, `/verdades/propor`, `/skill/propor`, `/conversa/encerrar` e `/conversa/analisar`. Numa entrevista de fundação, `/conversa/encerrar` e `/conversa/analisar` propõem as verdades em vez de rodar a análise de negócio. Numa entrevista de skill, eles propõem a skill.
 - Com a resposta do entrevistador na fila das conversas: `/ciclos`, `/conversa/iniciar`, `/conversa/enquadramento`, `/conversa/falas`, `/conversa/ilustrar` e `/conversa/responder`. A rota grava a fala ou cria a entrevista na própria requisição e põe a resposta na fila. `POST /projetos/{projeto_id}/conversas` faz o mesmo no nível do projeto.
-- Na própria requisição: `/transcricoes`, `/skills`, `/confirmar`, `/reabrir`, `/devolver`, `/verdades/aceitar` e `/conversa/descartar`.
+- Na própria requisição: `/transcricoes`, `/skills`, `/confirmar`, `/reabrir`, `/devolver`, `/verdades/aceitar`, `/skill/aceitar` e `/conversa/descartar`.
 - `/perguntas/{pergunta_id}/rascunho` grava o rascunho e responde JSON, sem redirecionar. A tela chama a rota por `fetch` e, na saída da página, por `sendBeacon`.
 
 As ações do requisito são POST em `/requisitos/{requisito_id}/transicoes`. Uma exceção vira a tela `erro.html`. Todo usuário logado vê todas as telas dos projetos. A tela só mostra o botão que o papel pode usar, e o caso de uso confere o papel de novo.
@@ -751,7 +782,7 @@ Nenhuma página tem script inline. O `style-src` aceita `'unsafe-inline'` porque
 - O log do projeto, `auditoria/eventos.jsonl` no workspace, recebe os eventos de cada caso de uso e de cada chamada ao LLM, com o uso de tokens e o custo. Ele entra no Git do workspace no commit seguinte.
 - O log global, `<dados>/auditoria/app.jsonl`, fica fora do Git. Ele recebe `auth.login`, `auth.login_falhou`, `auth.logout`, `config.alterar`, `config.testar_llm`, `config.testar_conexao` e `config.testar_repositorio`.
 
-`src/estudio/web/auditoria_visao.py` dá a cada ação um rótulo em português e a agrupa numa família, que define o ícone e a cor da linha na tela. As famílias são `projeto`, `entrevista`, `transcricao`, `questionamento`, `pergunta`, `decisao`, `requisito`, `verdade`, `conversa`, `llm`, `config` e `auth`. Uma ação sem rótulo aparece com o nome cru, na família **Outros**. O teste `tests/web/test_rotulos_auditoria.py` varre `servicos.py` e exige um rótulo e uma família para cada ação que o serviço grava. A tela agrupa o filtro de ação por família.
+`src/estudio/web/auditoria_visao.py` dá a cada ação um rótulo em português e a agrupa numa família, que define o ícone e a cor da linha na tela. As famílias são `projeto`, `entrevista`, `transcricao`, `questionamento`, `pergunta`, `decisao`, `requisito`, `verdade`, `skill`, `conversa`, `llm`, `config` e `auth`. Uma ação sem rótulo aparece com o nome cru, na família **Outros**. O teste `tests/web/test_rotulos_auditoria.py` varre `servicos.py` e exige um rótulo e uma família para cada ação que o serviço grava. A tela agrupa o filtro de ação por família.
 
 As rotas de sessão gravam os eventos `auth.*` pelo gancho `registrar_evento` de `criar_app`. Sem outro gancho, `criar_app` grava na auditoria global. Uma falha ao gravar um evento de sessão vai para o log da aplicação e não derruba o login nem a saída. Os detalhes de um evento levam contagens, ids e textos curtos, nunca segredo nem a transcrição.
 

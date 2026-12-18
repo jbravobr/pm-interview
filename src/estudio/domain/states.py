@@ -83,26 +83,36 @@ ENTREVISTA = Maquina[StatusEntrevista](
     }
 )
 
-# A entrevista de fundação (F5) não tem questionamento: a análise propõe as verdades e o aprovador as aceita.
-FUNDACAO = Maquina[StatusEntrevista](
-    {
-        (E.CRIADA, "carregar_transcricao"): (E.TRANSCRICOES_CARREGADAS, frozenset({A})),
-        (E.CRIADA, "conversar"): (E.EM_ENTREVISTA, frozenset({A})),
-        (E.EM_ENTREVISTA, "propor_verdades_da_conversa"): (E.ANALISADA, frozenset({A})),
-        (E.EM_ENTREVISTA, "expirar_conversa"): (E.CRIADA, SO_ADMIN),
-        (E.EM_ENTREVISTA, "descartar_conversa"): (E.CRIADA, SO_ADMIN),
-        (E.TRANSCRICOES_CARREGADAS, "carregar_transcricao"): (E.TRANSCRICOES_CARREGADAS, frozenset({A})),
-        (E.TRANSCRICOES_CARREGADAS, "propor_verdades"): (E.ANALISADA, frozenset({A})),
-        (E.ANALISADA, "carregar_transcricao"): (E.TRANSCRICOES_CARREGADAS, frozenset({A})),
-        (E.ANALISADA, "propor_verdades"): (E.ANALISADA, frozenset({A})),
-        # o aceite também exige que o login não tenha participado da entrevista (`servicos.onde_participou`)
-        (E.ANALISADA, "aceitar_verdades"): (E.ACEITA, frozenset({P})),
-        (E.ACEITA, "enviar"): (E.ACEITA, frozenset({P})),
-        (E.ACEITA, "novo_ciclo"): (E.ACEITA, frozenset({A})),
-    }
-)
 
-MAQUINAS = {TipoEntrevista.NEGOCIO: ENTREVISTA, TipoEntrevista.FUNDACAO: FUNDACAO}
+def _de_proposta(o_que: str) -> Maquina[StatusEntrevista]:
+    """A entrevista que não tem questionamento: a análise dela é uma proposta, que o aprovador aceita."""
+    return Maquina[StatusEntrevista](
+        {
+            (E.CRIADA, "carregar_transcricao"): (E.TRANSCRICOES_CARREGADAS, frozenset({A})),
+            (E.CRIADA, "conversar"): (E.EM_ENTREVISTA, frozenset({A})),
+            (E.EM_ENTREVISTA, f"propor_{o_que}_da_conversa"): (E.ANALISADA, frozenset({A})),
+            (E.EM_ENTREVISTA, "expirar_conversa"): (E.CRIADA, SO_ADMIN),
+            (E.EM_ENTREVISTA, "descartar_conversa"): (E.CRIADA, SO_ADMIN),
+            (E.TRANSCRICOES_CARREGADAS, "carregar_transcricao"): (E.TRANSCRICOES_CARREGADAS, frozenset({A})),
+            (E.TRANSCRICOES_CARREGADAS, f"propor_{o_que}"): (E.ANALISADA, frozenset({A})),
+            (E.ANALISADA, "carregar_transcricao"): (E.TRANSCRICOES_CARREGADAS, frozenset({A})),
+            (E.ANALISADA, f"propor_{o_que}"): (E.ANALISADA, frozenset({A})),
+            # o aceite também exige que o login não tenha participado da entrevista (`servicos.onde_participou`)
+            (E.ANALISADA, f"aceitar_{o_que}"): (E.ACEITA, frozenset({P})),
+            (E.ACEITA, "enviar"): (E.ACEITA, frozenset({P})),
+            (E.ACEITA, "novo_ciclo"): (E.ACEITA, frozenset({A})),
+        }
+    )
+
+
+FUNDACAO = _de_proposta("verdades")  # F5
+SKILL = _de_proposta("skill")  # F7
+
+MAQUINAS = {
+    TipoEntrevista.NEGOCIO: ENTREVISTA,
+    TipoEntrevista.FUNDACAO: FUNDACAO,
+    TipoEntrevista.SKILL: SKILL,
+}
 
 
 def maquina(entrevista: Entrevista) -> Maquina[StatusEntrevista]:

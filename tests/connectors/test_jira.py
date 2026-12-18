@@ -117,3 +117,14 @@ def test_consulta_so_com_palavras_vazias_nao_chama_o_jira() -> None:
 
     assert jira_cloud(s).buscar("qual é o de que", 5) == []
     assert s.requisicoes == []
+
+
+def test_busca_entrega_descricao_longa_inteira_sem_corte() -> None:
+    texto = "Alçada do comitê. " + "Regra de exceção do rating. " * 20 + "Rating E ou pior sobe uma alçada."
+    assert len(texto) > 280
+    adf = {"type": "doc", "version": 1, "content": [{"type": "paragraph", "content": [{"type": "text", "text": texto}]}]}
+    s = Servidor(ok({"issues": [{"id": "1", "key": "CRED-7", "fields": {"summary": "Alçadas", "description": adf}}]}))
+
+    (resultado,) = jira_cloud(s).buscar("alçada do rating", 5)
+
+    assert resultado.trecho == texto

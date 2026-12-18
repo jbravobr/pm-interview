@@ -23,7 +23,7 @@ from estudio.servicos import CRIAR, AcessoNegado, Estudio, Ocupado, expira_em, p
 from estudio.store.conversas import ConversaIlegivel
 from estudio.store.workspace import NaoEncontrado
 from estudio.tarefas import PedidoTurno, Resultado, SituacaoTurno, UltimoTurno
-from estudio.web.apresentacao import ROTULOS_ETAPAS
+from estudio.web.apresentacao import ROTULOS_ETAPAS, TEXTOS_DA_CONVERSA
 from estudio.web.base import (
     EntrevistaId,
     EstudioDep,
@@ -37,7 +37,12 @@ from estudio.web.base import (
 )
 from estudio.web.conversa_visao import em_rodadas
 from estudio.web.formularios import Descarte, Enquadrar, Fala, NovaConversa, Versao, skills
-from estudio.web.rotas.entrevistas import ETAPAS, propor_verdades_em_segundo_plano, resultado_da_analise
+from estudio.web.rotas.entrevistas import (
+    ETAPAS,
+    propor_skill_em_segundo_plano,
+    propor_verdades_em_segundo_plano,
+    resultado_da_analise,
+)
 
 router = APIRouter(prefix="/projetos/{projeto_id}")
 
@@ -45,6 +50,7 @@ router = APIRouter(prefix="/projetos/{projeto_id}")
 EVENTO_DO_FIM = {
     TipoEntrevista.NEGOCIO: "analisar_conversa",
     TipoEntrevista.FUNDACAO: "propor_verdades_da_conversa",
+    TipoEntrevista.SKILL: "propor_skill_da_conversa",
 }
 
 
@@ -157,13 +163,18 @@ def _analisar(
     return ir(url_tarefa(t.id))
 
 
+_TRABALHO_DO_FIM = {
+    TipoEntrevista.NEGOCIO: _analisar,
+    TipoEntrevista.FUNDACAO: propor_verdades_em_segundo_plano,
+    TipoEntrevista.SKILL: propor_skill_em_segundo_plano,
+}
+
+
 def _depois_do_fim(
     request: Request, usuario: Usuario, estudio: Estudio, projeto_id: str, entrevista_id: str
 ) -> Response:
-    """A conversa encerrada vira análise de requisitos na entrevista de negócio e proposta de verdades na fundação."""
-    if estudio.workspace(projeto_id).ler_entrevista(entrevista_id).tipo is TipoEntrevista.FUNDACAO:
-        return propor_verdades_em_segundo_plano(request, usuario, estudio, projeto_id, entrevista_id)
-    return _analisar(request, usuario, estudio, projeto_id, entrevista_id)
+    tipo = estudio.workspace(projeto_id).ler_entrevista(entrevista_id).tipo
+    return _TRABALHO_DO_FIM[tipo](request, usuario, estudio, projeto_id, entrevista_id)
 
 
 @router.post("/conversas")
@@ -186,8 +197,12 @@ def ciclo(
     exigir_projeto_livre(request, projeto_id)
     f: NovaConversa = campos(request, NovaConversa)
     anterior = estudio.workspace(projeto_id).ler_entrevista(entrevista_id)
-    if anterior.tipo is TipoEntrevista.FUNDACAO:
-        entrevista = estudio.criar_fundacao(
+    do_projeto = {
+        TipoEntrevista.FUNDACAO: estudio.criar_fundacao,
+        TipoEntrevista.SKILL: estudio.mudar_skill,
+    }.get(anterior.tipo)
+    if do_projeto:
+        entrevista = do_projeto(
             usuario,
             projeto_id,
             entrevistados=anterior.entrevistados,
@@ -286,7 +301,7 @@ def conversa(
             "pode_analisar": c.status is StatusConversa.SUFICIENTE
             and tarefa_ativa is None
             and _evento_do_fim(ent) in maquina(ent).eventos(ent.status, usuario.papeis),
-            "fundacao": ent.tipo is TipoEntrevista.FUNDACAO,
+            "textos": TEXTOS_DA_CONVERSA[ent.tipo],
         },
     )
 

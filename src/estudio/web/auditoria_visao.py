@@ -45,6 +45,7 @@ FAMILIAS: dict[str, Familia] = {
         Familia("decisao", "Decisão", "scale", "alerta"),
         Familia("requisito", "Requisito", "list-checks", "sucesso"),
         Familia("verdade", "Verdade do projeto", "milestone", "marca"),
+        Familia("skill", "Skill do projeto", "notebook-text", "marca"),
         Familia("conversa", "Conversa por chat", "messages-square", "info"),
         Familia("llm", "Modelo de linguagem", "bot", "acento"),
         Familia("config", "Configuração", "settings", "neutro"),
@@ -73,6 +74,8 @@ ACOES: dict[str, str] = {
     "entrevista.propor_verdades": "Verdades propostas",
     "verdade.vigente": "Verdade passou a valer",
     "verdade.encerrada": "Verdade deixou de valer",
+    "entrevista.propor_skill": "Skill do projeto proposta",
+    "skill.vigente": "Versão da skill passou a valer",
     "conversa.turno": "Turno da conversa",
     "conversa.turno_descartado": "Turno da conversa descartado",
     "conversa.apagada": "Conversa apagada",
@@ -296,9 +299,25 @@ def _verdade_encerrada(d: Mapping[str, object], e: EventoAuditoria) -> str:
     return f"Substituída por {', '.join(_ids(d, 'substituida_por')) or 'nenhuma'}"
 
 
+def _propor_skill(d: Mapping[str, object], e: EventoAuditoria) -> str:
+    return (
+        f"{d.get('skill', '—')} {d.get('versao', '—')} · "
+        f"{_plural(int(d.get('itens') or 0), 'item', 'itens')} · "  # type: ignore[call-overload]
+        f"{_plural(int(d.get('retirados') or 0), 'retirado', 'retirados')} · "  # type: ignore[call-overload]
+        f"{_plural(int(d.get('descartes') or 0), 'descartado', 'descartados')}"  # type: ignore[call-overload]
+    )
+
+
+def _skill_vigente(d: Mapping[str, object], e: EventoAuditoria) -> str:
+    itens = _plural(int(d.get("itens") or 0), "item", "itens")  # type: ignore[call-overload]
+    return f"{_curto(d.get('nome', '—'))} {d.get('versao', '—')} · {itens}"
+
+
 def _aceitar(d: Mapping[str, object], e: EventoAuditoria) -> str:
     if "verdades" in d:
         return _aceitar_verdades(d)
+    if "skill" in d:
+        return f"Skill {d['skill']} {d.get('versao', '—')} vigente · tag {d.get('tag', '—')}"
     partes = [_plural(len(_ids(d, "aprovados")), "requisito aprovado", "requisitos aprovados")]
     if sem_dona := len(_ids(d, "sem_dona")):
         partes.append(f"{milhar(sem_dona)} sem entrevista dona, fora do aceite")
@@ -404,6 +423,8 @@ RESUMOS: dict[str, Callable[[Mapping[str, object], EventoAuditoria], str]] = {
     "entrevista.propor_verdades": _propor_verdades,
     "verdade.vigente": _verdade_vigente,
     "verdade.encerrada": _verdade_encerrada,
+    "entrevista.propor_skill": _propor_skill,
+    "skill.vigente": _skill_vigente,
     "transcricao.carregar": _transcricao,
     "questionamento.iniciar": _questionamento_iniciar,
     "questionamento.rodada": _rodada,

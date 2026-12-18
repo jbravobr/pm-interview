@@ -1,7 +1,14 @@
 from __future__ import annotations
 
 from estudio.connectors.base import ItemTrabalho, PaginaWiki
-from estudio.connectors.fake import FonteFake, PaginaFake, RastreadorFake, WikiFake, fonte_fake
+from estudio.connectors.fake import (
+    PAGINAS_CONFLUENCE,
+    FonteFake,
+    PaginaFake,
+    RastreadorFake,
+    WikiFake,
+    fonte_fake,
+)
 from estudio.domain.models import Requisito
 
 
@@ -64,3 +71,11 @@ def test_wiki_fake_cria_e_atualiza_pelo_caminho() -> None:
 
     assert primeira == segunda == PaginaWiki("credito-pj/RF-0001", "memoria://wiki/credito-pj/RF-0001")
     assert wiki.paginas == {"credito-pj/RF-0001": PaginaFake("RF-0001 novo", "v2", 2)}
+
+
+def test_busca_entrega_o_documento_de_alcadas_inteiro_sem_corte() -> None:
+    resultado = FonteFake(PAGINAS_CONFLUENCE).buscar("como o rating muda a alçada de crédito", 1)[0]
+
+    assert "Rating E ou pior sobe uma alçada" in resultado.trecho
+    assert "quórum mínimo de três membros." in resultado.trecho
+    assert "…" not in resultado.trecho

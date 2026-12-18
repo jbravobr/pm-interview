@@ -101,7 +101,7 @@
     {% elif e.status.value == "em_entrevista" %}
     {{ ent.vazio("messages-square", "A conversa não chegou a abrir", "A intenção não foi gravada. A entrevista volta a aceitar uma conversa quando esta expirar, em " ~ expira_em.strftime("%d/%m/%Y às %H:%M") ~ " UTC.") }}
     {% else %}
-    {{ ent.vazio("messages-square", "A conversa ainda não começou", "Conte ao entrevistador o que você quer que mude ou passe a existir. Ele propõe o enquadramento e pergunta até vocês concordarem que basta.") }}
+    {{ ent.vazio("messages-square", "A conversa ainda não começou", textos.convite) }}
     {% endif %}
 
     <div class="conversa-rodape">
@@ -124,7 +124,7 @@
       {% if pode_iniciar %}
       <form method="post" action="{{ conversa }}/iniciar" class="conversa-form">
         {{ csrf_input(csrf) }}
-        <div class="campo"><label for="intencao">O que você quer que mude ou passe a existir?</label>
+        <div class="campo"><label for="intencao">{{ textos.pergunta }}</label>
           <textarea id="intencao" name="intencao" rows="4" required minlength="10" maxlength="2000" aria-describedby="intencao-ajuda"></textarea>
           <p class="ajuda" id="intencao-ajuda">Dados pessoais, como CPF, e-mail e telefone, saem antes de gravar e antes do modelo. A conversa fica fora do repositório até a análise.</p>
         </div>
@@ -148,8 +148,8 @@
 
       {% if pode_encerrar %}
       <div class="aviso aviso-info conversa-encerrar" role="status">{{ ic("circle-check") }}<div>
-        <p><strong>O entrevistador propõe encerrar.</strong> Se você concorda, a conversa vira a transcrição desta entrevista: as suas falas são a fonte, e as perguntas do entrevistador ficam como contexto. {% if fundacao %}A proposta das verdades roda em segundo plano.{% else %}A análise roda em segundo plano.{% endif %} Se falta algo, responda abaixo e a conversa continua.</p>
-        <form method="post" action="{{ conversa }}/encerrar">{{ csrf_input(csrf) }}<input type="hidden" name="versao" value="{{ c.versao }}"><button class="botao" type="submit"{% if tarefa_ativa %} disabled aria-describedby="aviso-tarefa"{% endif %}>{{ ic("sparkles") }}{{ "Concordo: encerrar e propor as verdades" if fundacao else "Concordo: encerrar e analisar" }}</button></form>
+        <p><strong>O entrevistador propõe encerrar.</strong> Se você concorda, a conversa vira a transcrição desta entrevista: as suas falas são a fonte, e as perguntas do entrevistador ficam como contexto. {{ textos.roda }} Se falta algo, responda abaixo e a conversa continua.</p>
+        <form method="post" action="{{ conversa }}/encerrar">{{ csrf_input(csrf) }}<input type="hidden" name="versao" value="{{ c.versao }}"><button class="botao" type="submit"{% if tarefa_ativa %} disabled aria-describedby="aviso-tarefa"{% endif %}>{{ ic("sparkles") }}{{ textos.encerrar }}</button></form>
         {% call aviso_custo(llm, base ~ "/custo") %}A análise chama o modelo várias vezes.{% endcall %}
       </div></div>
       {% elif rodadas.aberta %}
@@ -181,9 +181,9 @@
 
       {% if c.status.value == "suficiente" %}
       <div class="aviso aviso-sucesso" role="status">{{ ic("circle-check") }}<div>
-        <p>A conversa terminou. {% if e.status.value == "em_entrevista" %}{% if fundacao %}As suas falas viram a proposta das verdades do projeto, que valem depois do aceite.{% else %}A análise transforma as falas em requisitos, diagramas e perguntas.{% endif %}{% else %}Ela virou a transcrição da entrevista: as falas da área são a fonte, e as perguntas do entrevistador ficam como contexto.{% endif %}</p>
+        <p>A conversa terminou. {% if e.status.value == "em_entrevista" %}{{ textos.depois }}{% else %}Ela virou a transcrição da entrevista: as falas da área são a fonte, e as perguntas do entrevistador ficam como contexto.{% endif %}</p>
         {% if pode_analisar %}
-        <form method="post" action="{{ conversa }}/analisar">{{ csrf_input(csrf) }}<button class="botao pequeno" type="submit">{{ ic("sparkles") }}{{ "Propor as verdades" if fundacao else "Analisar a conversa" }}</button></form>
+        <form method="post" action="{{ conversa }}/analisar">{{ csrf_input(csrf) }}<button class="botao pequeno" type="submit">{{ ic("sparkles") }}{{ textos.disparar }}</button></form>
         {% else %}
         <a class="botao pequeno secundario" href="{{ base }}">{{ ic("arrow-right") }}Ver a entrevista</a>
         {% endif %}

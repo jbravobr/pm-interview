@@ -148,8 +148,8 @@ PROMPTS_ANTES_DA_SKILL = {
         "6a059aeeed2ea38c",
     ),
     "resolver_fato": (
-        "resolver_fato@1.0.1+comum@1.2.0+dominio:bancario@1.2.0",
-        "0a85828bce4cd097",
+        "resolver_fato@1.0.2+comum@1.2.0+dominio:bancario@1.2.0",
+        "5becfcf7ca879b01",
     ),
     "avaliar_impacto": (
         "avaliar_impacto@1.0.0+comum@1.2.0+dominio:bancario@1.2.0",
@@ -167,6 +167,10 @@ PROMPTS_ANTES_DA_SKILL = {
         "entrevistar_fundacao@1.0.0+comum@1.2.0+dominio:bancario@1.2.0+metodo:grilling@1.0.0",
         "1b801498b7b8371c",
     ),
+    "entrevistar_skill": (
+        "entrevistar_skill@1.0.0+comum@1.2.0+dominio:bancario@1.2.0+metodo:grilling@1.0.0",
+        "4e5441b979774b92",
+    ),
     "ilustrar": (
         "ilustrar@1.0.0+comum@1.2.0+dominio:bancario@1.2.0",
         "766ce3f1bf9a5e5a",
@@ -174,6 +178,10 @@ PROMPTS_ANTES_DA_SKILL = {
     "verdades": (
         "verdades@1.0.0+comum@1.2.0+dominio:bancario@1.2.0",
         "acc3468f750fbbab",
+    ),
+    "skill_projeto": (
+        "skill_projeto@1.0.0+comum@1.2.0+dominio:bancario@1.2.0",
+        "89a7f918d3a023b6",
     ),
     "aceite_processos": (
         "aceite_processos@1.0.0+processos@1.0.1+comum@1.2.0+dominio:bancario@1.2.0",

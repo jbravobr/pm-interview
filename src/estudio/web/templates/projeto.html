@@ -84,6 +84,40 @@
   {% endif %}
 </section>
 
+<section class="cartao" id="skills" aria-labelledby="t-skills">
+  <div class="cartao-cabeca"><h2 id="t-skills">{{ ic("notebook-text") }}Skills do projeto</h2></div>
+  <p class="nota">Uma skill ensina ao entrevistador um assunto do seu negócio: os termos, as regras, as exceções e o que ele sempre deve perguntar. As entrevistas deste projeto podem escolhê-la.</p>
+  {% if skills_do_projeto %}
+  <ul class="lista-itens">
+    {% for s in skills_do_projeto %}
+    {% set dona = raiz ~ "/entrevistas/" ~ s.entrevista_id %}
+    <li>
+      <p><a href="{{ dona }}#skill">{{ s.skill.nome }}</a> {{ selo("versão " ~ s.skill.versao) }}</p>
+      <p class="nota">{{ s.skill.descricao }}</p>
+      {% if s.mudanca_id %}<p class="nota">{{ ic("refresh-cw", "icone-sm") }}Mudança em andamento na <a href="{{ raiz }}/entrevistas/{{ s.mudanca_id }}">{{ s.mudanca_id }}</a>. A versão atual vale até o aceite.</p>
+      {% elif pode_criar %}<a class="botao pequeno secundario" href="{{ dona }}#novo-ciclo">{{ ic("pencil") }}Mudar<span class="sr"> a skill {{ s.skill.nome }}</span></a>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="vazio">O projeto ainda não tem skills.</p>
+  {% endif %}
+  {% if pode_criar %}
+  <details class="form-entrevista" id="nova-skill">
+    <summary>{{ ic("plus") }}Criar uma skill por entrevista</summary>
+    <p class="nota">Você dá o nome do assunto e conversa com o entrevistador, ou carrega as transcrições de uma conversa. Ele propõe o que aprendeu, com o trecho de cada item. A skill vale depois do aceite de engenharia ou arquitetura.</p>
+    <form method="post" action="{{ raiz }}/skills" class="grade-form">
+      {{ csrf_input(csrf) }}
+      <div class="campo"><label for="ns-nome">Nome do assunto</label><input id="ns-nome" name="nome" required minlength="3" maxlength="80" aria-describedby="ns-nome-ajuda">
+        <p class="ajuda" id="ns-nome-ajuda">Curto, como a área fala: cobrança, garantias, portabilidade. Ele não muda depois.</p></div>
+      <div class="campo"><label for="ns-entrevistado">Quem conhece o assunto <span class="opcional">(opcional)</span></label><input id="ns-entrevistado" name="entrevistado" maxlength="120" autocomplete="off" aria-describedby="ns-entrevistado-ajuda">
+        <p class="ajuda" id="ns-entrevistado-ajuda">Em branco, a entrevista fica no seu nome.</p></div>
+      <div class="form-rodape"><button class="botao" type="submit">{{ ic("plus") }}Criar a entrevista da skill</button></div>
+    </form>
+  </details>
+  {% endif %}
+</section>
+
 <section id="entrevistas" aria-labelledby="t-entrevistas">
   <div class="secao-cabeca">
     <h2 id="t-entrevistas">{{ ic("messages-square") }}Entrevistas</h2>

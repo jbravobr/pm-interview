@@ -8,6 +8,7 @@ from pydantic import Field, field_validator, model_validator
 
 from estudio.domain.models import (
     DiagramaSequencia,
+    Fonte,
     Id,
     ItemRodada,
     Jornada,
@@ -17,8 +18,10 @@ from estudio.domain.models import (
     ProcessoBPMN,
     Requisito,
     RNFSugerido,
+    SecaoSkill,
     SituacaoTema,
     TermoGlossario,
+    UmaLinha,
     VerdadeProposta,
     VeredictoImpacto,
     Workflow,
@@ -61,6 +64,18 @@ class Ligacao(Modelo):
 class SaidaVerdades(Modelo):
     verdades: list[VerdadeProposta] = Field(default_factory=list)
     revogadas: list[Id] = Field(default_factory=list)
+
+
+class ItemSkillExtraido(Modelo):
+    secao: SecaoSkill
+    texto: UmaLinha = Field(min_length=3, max_length=600)
+    fontes: list[Fonte] = Field(default_factory=list)
+    substitui: str | None = None  # o id de um item vigente, como foi no contexto
+
+
+class SaidaSkill(Modelo):
+    itens: list[ItemSkillExtraido] = Field(default_factory=list)
+    retirados: list[str] = Field(default_factory=list)
 
 
 class SaidaPerguntas(Modelo):

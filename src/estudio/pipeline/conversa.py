@@ -11,13 +11,16 @@ from estudio.domain.models import (
     FALANTE_ENTREVISTADOR,
     Enquadramento,
     Entrevista,
+    IdentidadeSkill,
     ItemRodada,
     Papel,
     Projeto,
     Requisito,
     SegmentoTranscricao,
     SituacaoTema,
+    SkillProjeto,
     StatusConversa,
+    TipoEntrevista,
     Transcricao,
     Turno,
     TurnoAbertura,
@@ -33,9 +36,10 @@ from estudio.domain.models import (
 from estudio.domain.states import CONVERSA, TransicaoInvalida
 from estudio.llm import LLM, gerar_validado
 from estudio.pipeline.analisar import Renderizador, contexto_vigentes
+from estudio.pipeline.skill_projeto import contexto_vigente
 from estudio.pipeline.tarefas import SaidaEntrevistar, SaidaIlustrar
 from estudio.prompts import (
-    ROTEIRO_FUNDACAO,
+    ROTEIROS,
     ItemChecklist,
     SelecaoSkills,
     carregar,
@@ -291,10 +295,24 @@ def entrevistar_fundacao(
     verdades: Sequence[Verdade] = (),
 ) -> SaidaEntrevistar:
     """F5b-2: a conversa da entrevista de fundação, pelos temas do roteiro de fundação."""
+    temas = checklist_do_roteiro(ROTEIROS[TipoEntrevista.FUNDACAO])
     contexto = {"verdades_vigentes": [{"id": v.id, "texto": v.texto} for v in verdades]}
-    return _conduzir(
-        llm, "entrevistar_fundacao", c, projeto, dominio, checklist_do_roteiro(ROTEIRO_FUNDACAO), contexto
-    )
+    return _conduzir(llm, "entrevistar_fundacao", c, projeto, dominio, temas, contexto)
+
+
+def entrevistar_skill(
+    llm: LLM,
+    c: Conversa,
+    projeto: Projeto,
+    *,
+    dominio: str | SelecaoSkills,
+    alvo: IdentidadeSkill,
+    vigente: SkillProjeto | None = None,
+) -> SaidaEntrevistar:
+    """F7: a conversa que ensina um assunto, pelos temas do roteiro de skill do projeto."""
+    temas = checklist_do_roteiro(ROTEIROS[TipoEntrevista.SKILL])
+    contexto = {"skill": {"nome": alvo.nome}, "itens_vigentes": contexto_vigente(vigente)}
+    return _conduzir(llm, "entrevistar_skill", c, projeto, dominio, temas, contexto)
 
 
 def _conduzir(

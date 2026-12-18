@@ -52,7 +52,7 @@ def pontuar(termos_consulta: list[str], texto: str) -> int:
     return sum(1 for t in termos_consulta if _inicio_de_palavra(t).search(alvo))
 
 
-def trecho(texto: str, termos_consulta: list[str], tamanho: int = 280) -> str:
+def trecho(texto: str, termos_consulta: list[str], tamanho: int = 4000) -> str:
     plano = " ".join(texto.split())
     alvo = normalizar(plano)
     posicoes = [m.start() for t in termos_consulta if (m := _inicio_de_palavra(t).search(alvo))]
