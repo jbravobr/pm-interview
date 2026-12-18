@@ -1,0 +1,4 @@
+/* Pele TUI (fase 2 da reconstrução do layout; protótipo em prototipos/layout/tui.css).
+   Carregada sempre, depois das folhas da cabine; cada regra fica escopada em [data-layout="tui"], que o cedo.js
+   põe no <html> antes da pintura quando a pessoa escolhe TUI no menu Exibir. Por enquanto vazia: com TUI
+   escolhido, a tela segue igual à cabine. */

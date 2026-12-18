@@ -40,8 +40,7 @@
   padding: var(--e-4) var(--e-5); border-radius: var(--raio-2); border: 1px solid var(--cor-borda);
   background: linear-gradient(135deg, var(--cor-marca-suave) 0%, var(--cor-superficie-2) 70%); }
 .passo-icone { width: 3rem; height: 3rem; border-radius: var(--raio-2); display: grid; place-items: center;
-  background: var(--cor-marca); color: var(--cor-sobre-marca); box-shadow: var(--sombra-2); }
-@media (prefers-color-scheme: dark) { .passo-icone { background: var(--cor-marca-forte); } }
+  background: var(--cor-marca); color: var(--cor-sobre-marca); }
 .passo-texto { min-width: 0; }
 .passo-texto h3 { margin: 0 0 var(--e-1); }
 .passo-texto p { margin: 0; }
