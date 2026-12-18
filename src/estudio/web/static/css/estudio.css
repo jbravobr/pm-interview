@@ -227,6 +227,17 @@ a.selo-llm:hover, a.selo-llm:focus-visible { text-decoration: underline; }
 .migalhas a { color: var(--cor-texto-2); text-decoration: none; }
 .migalhas a:hover { color: var(--cor-marca); text-decoration: underline; }
 .topo-acoes { display: flex; align-items: center; gap: var(--e-2); margin-left: auto; }
+.exibir { position: relative; }
+.exibir[hidden], .exibir-painel[hidden] { display: none; }
+.exibir-painel { position: absolute; right: 0; top: calc(100% + var(--e-2)); z-index: 80; min-width: 15rem; padding: var(--e-2) 0;
+  border: 1px solid var(--cor-borda-forte); background: var(--cor-superficie); box-shadow: var(--sombra-3); }
+.exibir-grupo { border: 0; border-radius: 0; margin: 0; padding: var(--e-3) var(--e-4); background: none; }
+.exibir-grupo + .exibir-grupo { border-top: 1px solid var(--cor-borda); }
+.exibir-rotulo { padding: 0; margin-bottom: var(--e-1); font-size: var(--t-xs); font-weight: 600; color: var(--cor-texto-3); }
+.exibir label { display: flex; gap: var(--e-3); align-items: center; padding: .375rem var(--e-2); font-size: var(--t-sm);
+  color: var(--cor-texto); cursor: pointer; }
+.exibir label:hover { color: var(--cor-marca); }
+.exibir input { margin: 0; }
 .conta { display: flex; align-items: center; gap: var(--e-3); }
 .conta form { margin: 0; }
 .avatar { width: 2.1rem; height: 2.1rem; border-radius: 50%; display: grid; place-items: center; flex: none; font-weight: 650;

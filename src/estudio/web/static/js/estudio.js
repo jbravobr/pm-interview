@@ -104,6 +104,39 @@
     });
   }
 
+  // ---------- menu Exibir: layout e tema, aplicados na hora e guardados neste navegador (cedo.js os lê) ----------
+  var exibir = document.querySelector("[data-exibir-menu]");
+  if (exibir) {
+    var botaoExibir = exibir.querySelector("[data-exibir]");
+    var painelExibir = document.getElementById(botaoExibir.getAttribute("aria-controls"));
+    var raiz = document.documentElement;
+
+    var abrirExibir = function (aberto) {
+      botaoExibir.setAttribute("aria-expanded", aberto ? "true" : "false");
+      painelExibir.hidden = !aberto;
+      if (aberto) painelExibir.querySelector("input:checked").focus();
+    };
+
+    exibir.hidden = false;
+    botaoExibir.addEventListener("click", function () { abrirExibir(painelExibir.hidden); });
+    document.addEventListener("click", function (evento) {
+      if (!painelExibir.hidden && !exibir.contains(evento.target)) abrirExibir(false);
+    });
+    document.addEventListener("keydown", function (evento) {
+      if (evento.key !== "Escape" || painelExibir.hidden) return;
+      abrirExibir(false);
+      botaoExibir.focus();
+    });
+    painelExibir.querySelectorAll("[data-exibir-atributo]").forEach(function (opcao) {
+      var atributo = opcao.getAttribute("data-exibir-atributo");
+      opcao.checked = raiz.getAttribute("data-" + atributo) === opcao.value;
+      opcao.addEventListener("change", function () {
+        raiz.setAttribute("data-" + atributo, opcao.value);
+        try { window.localStorage.setItem("estudio." + atributo, opcao.value); } catch (e) {}
+      });
+    });
+  }
+
   // ---------- diálogo de confirmação ----------
   var dialogo = document.getElementById("dialogo-confirmar");
 
