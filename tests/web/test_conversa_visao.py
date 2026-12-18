@@ -21,7 +21,9 @@ INICIO = datetime(2026, 12, 1, 9, 0, tzinfo=UTC)
 ENQ = Enquadramento(
     titulo="Renovação de capital de giro", area="Crédito PJ", produto="capital de giro", segmento=Segmento.PJ
 )
-ABERTURA = TurnoAbertura(ts=INICIO, por="ana", nome="Ana Souza", texto="Quero renovar capital de giro no app.")
+ABERTURA = TurnoAbertura(
+    ts=INICIO, por="ana", nome="Ana Souza", texto="Quero renovar capital de giro no app."
+)
 PROPOSTA = TurnoProposta(ts=INICIO, enquadramento=ENQ)
 CONFIRMA = TurnoEnquadramento(ts=INICIO, por="ana", enquadramento=ENQ)
 
@@ -35,10 +37,16 @@ def _fala(texto: str) -> TurnoFala:
 
 
 def _ilustracao(legenda: str) -> TurnoIlustracao:
-    return TurnoIlustracao(ts=INICIO + timedelta(minutes=3), legenda=legenda, diagrama=workflow_proposta_credito())
+    return TurnoIlustracao(
+        ts=INICIO + timedelta(minutes=3), legenda=legenda, diagrama=workflow_proposta_credito()
+    )
 
 
-P1, P2, P3 = _pergunta("Quem participa?"), _pergunta("Que prazos valem?"), _pergunta("Posso encerrar?", propoe_encerrar=True)
+P1, P2, P3 = (
+    _pergunta("Quem participa?"),
+    _pergunta("Que prazos valem?"),
+    _pergunta("Posso encerrar?", propoe_encerrar=True),
+)
 F1, F2 = _fala("O gerente e o Crédito."), _fala("Dois dias úteis.")
 
 
