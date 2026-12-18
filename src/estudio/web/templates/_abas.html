@@ -1,34 +1,33 @@
 {# Abas de navegação entre páginas irmãs. Cada aba é um link com URL própria: a aba ativa leva aria-current. #}
-{% from "_macros.html" import ic %}
 
 {% macro abas_entrevista(projeto, e, ativa) -%}
 {% set base = "/projetos/" ~ projeto.id ~ "/entrevistas/" ~ e.id %}
 <nav class="abas" aria-label="Partes da entrevista {{ e.id }}">
-  {% for chave, href, texto, icone in [
-    ("visao", base, "Visão geral", "layout-grid"),
-    ("conversa", base ~ "/conversa", "Conversa", "messages-square"),
-    ("questionamento", base ~ "/questionamento", "Questionamento", "message-circle-question"),
-    ("arvore", base ~ "/arvore", "Árvore de decisão", "network"),
-    ("respostas", base ~ "/respostas", "Perguntas e respostas", "messages-square"),
-    ("custo", base ~ "/custo", "Custo", "coins"),
-    ("publicar", base ~ "/publicar", "Publicação", "rocket"),
+  {% for chave, href, texto in [
+    ("visao", base, "Visão geral"),
+    ("conversa", base ~ "/conversa", "Conversa"),
+    ("questionamento", base ~ "/questionamento", "Questionamento"),
+    ("arvore", base ~ "/arvore", "Árvore de decisão"),
+    ("respostas", base ~ "/respostas", "Perguntas e respostas"),
+    ("custo", base ~ "/custo", "Custo"),
+    ("publicar", base ~ "/publicar", "Publicação"),
   ] %}
-  <a href="{{ href }}"{% if ativa == chave %} aria-current="page"{% endif %}>{{ ic(icone) }}{{ texto }}</a>
+  <a href="{{ href }}"{% if ativa == chave %} aria-current="page"{% endif %}>{{ texto }}</a>
   {% endfor %}
 </nav>
 {%- endmacro %}
 
 {% macro abas_configuracoes(ativa) -%}
 <nav class="abas" aria-label="Partes da configuração">
-  {% for chave, href, texto, icone in [
-    ("llm", "/configuracoes/llm", "Modelo de linguagem", "bot"),
-    ("conexoes", "/configuracoes/conexoes", "Fontes e publicação", "plug"),
-    ("repositorio", "/configuracoes/repositorio", "Repositório Git", "git-branch"),
-    ("permissoes", "/configuracoes/permissoes", "Permissões", "users"),
-    ("custos", "/configuracoes/custos", "Preços e câmbio", "coins"),
-    ("auditoria", "/configuracoes/auditoria", "Auditoria global", "shield-check"),
+  {% for chave, href, texto in [
+    ("llm", "/configuracoes/llm", "Modelo de linguagem"),
+    ("conexoes", "/configuracoes/conexoes", "Fontes e publicação"),
+    ("repositorio", "/configuracoes/repositorio", "Repositório Git"),
+    ("permissoes", "/configuracoes/permissoes", "Permissões"),
+    ("custos", "/configuracoes/custos", "Preços e câmbio"),
+    ("auditoria", "/configuracoes/auditoria", "Auditoria global"),
   ] %}
-  <a href="{{ href }}"{% if ativa == chave %} aria-current="page"{% endif %}>{{ ic(icone) }}{{ texto }}</a>
+  <a href="{{ href }}"{% if ativa == chave %} aria-current="page"{% endif %}>{{ texto }}</a>
   {% endfor %}
 </nav>
 {%- endmacro %}
