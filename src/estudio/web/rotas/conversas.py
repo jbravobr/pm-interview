@@ -35,6 +35,7 @@ from estudio.web.base import (
     pagina,
     url_tarefa,
 )
+from estudio.web.conversa_visao import em_rodadas
 from estudio.web.formularios import Descarte, Enquadrar, Fala, NovaConversa, Versao, skills
 from estudio.web.rotas.entrevistas import ETAPAS, propor_verdades_em_segundo_plano, resultado_da_analise
 
@@ -260,6 +261,7 @@ def conversa(
             "secao": "entrevistas",
             "e": ent,
             "c": c,
+            "rodadas": em_rodadas(c),
             "ilegivel": ilegivel,
             "temas": estudio.temas_da_conversa(projeto_id, entrevista_id, c),
             "expira_em": expira_em(c, ent, estudio.prazo_conversa),

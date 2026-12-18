@@ -17,6 +17,7 @@ TELAS = [
     ("projeto", "ana", "/projetos/{projeto}"),
     ("entrevista", "ana", "/projetos/{projeto}/entrevistas/{entrevista}"),
     ("questionamento", "bruno", "/projetos/{projeto}/entrevistas/{entrevista}/questionamento"),
+    ("conversa", "ana", "/projetos/{projeto}/entrevistas/{conversa}/conversa"),
     ("confirmacao", "bruno", "/projetos/{projeto}/entrevistas/{entrevista}/confirmar"),
     (
         "rodadas-anteriores",
@@ -85,3 +86,38 @@ def test_login_acessivel(bancada):
     pagina.goto(f"{s.base}/entrar")
     assert rolagem_horizontal(pagina) == 0
     assert not graves(axe(pagina))
+
+
+_MEDIDAS_DA_CONVERSA = """() => {
+  const ret = el => { const r = el.getBoundingClientRect(); return {top: r.top, bottom: r.bottom, left: r.left, right: r.right}; };
+  const rolagem = document.querySelector('[data-rolagem]');
+  const aberta = document.getElementById('pergunta-aberta');
+  const r = aberta.getBoundingClientRect();
+  const pontos = [[r.left + 4, r.top + 4], [(r.left + r.right) / 2, (r.top + r.bottom) / 2], [r.right - 4, r.bottom - 4]];
+  return {
+    aberta: ret(aberta), rolagem: ret(rolagem), rodape: ret(document.querySelector('.conversa-rodape')),
+    topo: ret(document.querySelector('.topo')), janela: innerHeight, paginaRolada: scrollY,
+    rolaPorDentro: rolagem.scrollHeight > rolagem.clientHeight,
+    ultimaFala: [...document.querySelectorAll('.fala')].at(-1) === aberta,
+    porCima: pontos.map(([x, y]) => document.elementFromPoint(x, y)).filter(e => !e || !aberta.contains(e)).map(e => e ? e.outerHTML.slice(0, 80) : 'fora da janela'),
+  };
+}"""
+
+
+@pytest.mark.parametrize("tema", ["light", "dark"])
+def test_conversa_em_1366x768_mostra_a_pergunta_em_aberto_inteira_e_o_campo_nao_a_cobre(bancada, tema):
+    s, navegador = bancada
+    pagina = entrar(navegador, s.base, "ana", tema=tema, largura=1366)
+    pagina.set_viewport_size({"width": 1366, "height": 768})
+    pagina.goto(f"{s.base}/projetos/{s.ids['projeto']}/entrevistas/{s.ids['conversa']}/conversa")
+    pagina.wait_for_load_state("networkidle")
+    m = pagina.evaluate(_MEDIDAS_DA_CONVERSA)
+    a, r, pe = m["aberta"], m["rolagem"], m["rodape"]
+    assert m["rolaPorDentro"], "a conversa do cenário passa da altura da área das falas"
+    assert m["ultimaFala"], "a pergunta em aberto é a última fala"
+    assert m["paginaRolada"] == 0
+    assert r["top"] - 0.5 <= a["top"] and a["bottom"] <= r["bottom"] + 0.5, f"inteira na área das falas: {m}"
+    assert m["topo"]["bottom"] <= a["top"] and a["bottom"] <= m["janela"], f"inteira na janela: {m}"
+    assert a["bottom"] <= pe["top"], f"o rodapé com o campo de resposta não a cobre: {m}"
+    assert m["porCima"] == [], f"nada por cima da pergunta: {m['porCima']}"
+    pagina.context.close()
