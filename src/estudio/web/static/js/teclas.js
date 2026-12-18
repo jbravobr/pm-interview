@@ -69,6 +69,14 @@
     botao.addEventListener("click", function () { acionar(botao, false); });
   });
 
+  // O que precisa ficar acima da barra (a conversa em tela larga, a barra de envio) usa a altura dela, que muda
+  // quando os botões quebram linha em tela estreita.
+  if (window.ResizeObserver) {
+    new ResizeObserver(function () {
+      raiz.style.setProperty("--status-altura", barra.offsetHeight + "px");
+    }).observe(barra);
+  }
+
   document.addEventListener("keydown", function (evento) {
     var botao = porTecla[evento.key];
     if (!botao || raiz.getAttribute("data-layout") !== "tui" || evento.ctrlKey || evento.altKey || evento.metaKey) return;

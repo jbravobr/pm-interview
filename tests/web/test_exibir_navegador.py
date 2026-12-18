@@ -79,8 +79,6 @@ def test_menu_exibir_troca_layout_e_tema_sem_navegar_e_a_escolha_fica_depois_de_
     assert painel.is_visible() and botao.get_attribute("aria-expanded") == "true"
     pagina.evaluate("window.__mesmaPagina = true")
 
-    pagina.get_by_role("radio", name="TUI").check()
-    assert pagina.evaluate(f"{raiz}.layout") == "tui"
     pagina.get_by_role("radio", name="Escuro").focus()
     pagina.get_by_role("radio", name="Escuro").check()
     assert pagina.evaluate(f"{raiz}.tema") == "escuro"
@@ -88,6 +86,8 @@ def test_menu_exibir_troca_layout_e_tema_sem_navegar_e_a_escolha_fica_depois_de_
     assert pagina.evaluate(f"{raiz}.tema") == "claro", "a seta troca o tema pelo teclado"
     pagina.keyboard.press("ArrowUp")
     assert pagina.evaluate(f"{raiz}.tema") == "escuro"
+    pagina.get_by_role("radio", name="TUI").check()
+    assert pagina.evaluate(f"{raiz}.layout") == "tui"
     assert pagina.evaluate("window.__mesmaPagina") is True, "a troca não navega"
 
     pagina.keyboard.press("Escape")
@@ -98,7 +98,7 @@ def test_menu_exibir_troca_layout_e_tema_sem_navegar_e_a_escolha_fica_depois_de_
     assert _ao_nascer(pagina) == {"layout": "tui", "tema": "escuro"}
     botao.click()
     assert pagina.get_by_role("radio", name="TUI").is_checked()
-    assert pagina.get_by_role("radio", name="Escuro").is_checked()
+    assert pagina.get_by_role("radio", name="Escuro", include_hidden=True).is_checked(), "guardado para a cabine"
     pagina.mouse.click(5, 700)
     assert painel.is_hidden(), "clique fora fecha o menu"
     assert pagina.erros == []
