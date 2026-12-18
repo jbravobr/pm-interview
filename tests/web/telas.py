@@ -89,6 +89,41 @@ def _responder_tudo(est: Estudio, usuario, projeto: str, ent: str) -> None:
         est.responder_perguntas(usuario, projeto, ent, {p.id: "sim" for p in abertas})
 
 
+INTENCAO_CHAT = (
+    "Quero renovar o limite de capital de giro PJ sem copiar dados entre telas. Hoje o gerente monta a proposta "
+    "à mão e o cliente espera dias pela resposta do Crédito."
+)
+FALAS_CHAT = (
+    (
+        "O gerente da conta monta a proposta, o analista de crédito confere os documentos e roda o rating, e a "
+        "alçada aprova: gerente geral, regional ou comitê acima de 500 mil reais."
+    ),
+    (
+        "O aviso de vencimento sai 60 dias antes. O parecer do Crédito deve sair em 5 dias úteis, contados do envio "
+        "com todos os documentos anexados."
+    ),
+    (
+        "Quando o rating cai abaixo de B, a garantia mínima sobe para 120% do limite e só o comitê pode abrir exceção, "
+        "registrando o motivo na proposta."
+    ),
+)
+
+
+def _conversar(est: Estudio, usuario, projeto: str) -> str:
+    """Entrevista por chat com três rodadas respondidas, um diagrama pedido na segunda e a quarta pergunta (a
+    proposta de encerrar) em aberto."""
+    e = est.iniciar_conversa(usuario, projeto, INTENCAO_CHAT)
+    est.responder_conversa(usuario, projeto, e.id)
+    est.confirmar_enquadramento(usuario, projeto, e.id, est.conversa(projeto, e.id).proposta)
+    est.responder_conversa(usuario, projeto, e.id)
+    for n, fala in enumerate(FALAS_CHAT):
+        est.falar(usuario, projeto, e.id, fala)
+        est.responder_conversa(usuario, projeto, e.id)
+        if n == 0:
+            est.ilustrar_conversa(usuario, projeto, e.id)
+    return e.id
+
+
 def _configurar_instalacao(est: Estudio) -> None:
     """Repositório Git do Azure Repos sem envio automático e duas permissões salvas na tela, além das de
     `ESTUDIO_USUARIOS_DEV`."""
@@ -115,7 +150,8 @@ def _configurar_instalacao(est: Estudio) -> None:
 
 
 def montar_cenario(est: Estudio) -> dict[str, str]:
-    """Crédito PJ com ENT-0001 em questionamento (rascunho pendente) e ENT-0002 analisada; Cartões PF com ENT-0001
+    """Crédito PJ com ENT-0001 em questionamento (rascunho pendente), ENT-0002 analisada e ENT-0003 em entrevista por
+    chat, com a quarta rodada em aberto (`_conversar`); Cartões PF com ENT-0001
     devolvida uma vez, aceita e publicada, com o envio ao remoto pendente; ENT-0002 confirmada à espera do aceite;
     e ENT-0003 confirmada, com um requisito que mudou depois da confirmação: o desfecho diverge. No fim, o
     repositório Git e as permissões das Configurações (`_configurar_instalacao`)."""
@@ -255,6 +291,7 @@ def montar_cenario(est: Estudio) -> dict[str, str]:
             mudou.model_copy(update={"titulo": "Limite emergencial só com rating B ou melhor"})
         )
 
+    conversa = _conversar(est, ana, a.id)
     _configurar_instalacao(est)
     requisito = est.workspace(a.id).listar_requisitos()[0].id
     diagrama = est.workspace(a.id).listar_diagramas()[0].id
@@ -270,6 +307,7 @@ def montar_cenario(est: Estudio) -> dict[str, str]:
         "entrevista_c": ec.id,
         "requisito_c": requisito_c,
         "entrevista_d": ed.id,
+        "conversa": conversa,
     }
 
 
