@@ -17,8 +17,8 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
-from functools import cache
+from dataclasses import dataclass, replace
+from functools import cache, lru_cache
 from pathlib import Path
 from types import MappingProxyType
 
@@ -91,7 +91,8 @@ METODOS = {"entrevistar": "grilling", "entrevistar_fundacao": "grilling", "pergu
 
 @dataclass(frozen=True)
 class ItemChecklist:
-    """Um tema de negócio que a entrevista precisa cobrir (F4). O id é `<skill>#<posição>`."""
+    """Um tema de negócio que a entrevista precisa cobrir (F4). O id é `<skill>#<posição>`; numa skill do projeto,
+    `<skill>@<versão>#<posição>`."""
 
     id: str
     texto: str
@@ -99,9 +100,10 @@ class ItemChecklist:
 
 @dataclass(frozen=True)
 class Skill:
-    """Uma skill do app no formato padrão. O perfil preenche os marcadores; a de conhecimento vira seção própria.
+    """Uma skill no formato padrão. O perfil preenche os marcadores; a de conhecimento vira seção própria.
 
-    A seção `## checklist` sai do corpo e vira `checklist`: ela guia a cobertura, não é texto do prompt.
+    A seção `## checklist` sai do corpo e vira `checklist`: ela guia a cobertura, não é texto do prompt. As do app
+    vêm de `src/estudio/skills`; as do projeto, do repositório dele (`ler_skills_do_projeto`).
     """
 
     id: str
@@ -111,14 +113,19 @@ class Skill:
     descricao: str
     corpo: str
     checklist: tuple[ItemChecklist, ...] = ()
+    do_projeto: bool = False
 
 
 @dataclass(frozen=True)
 class SelecaoSkills:
-    """As skills de uma entrevista: exatamente um perfil e as de conhecimento, na ordem escolhida."""
+    """As skills de uma entrevista: exatamente um perfil e as de conhecimento, na ordem escolhida.
+
+    A do app vem pelo id. A do projeto vem já lida: o conteúdo dela é parte da chave do cache de `carregar`, então a
+    versão nova vale na chamada seguinte e duas skills de mesmo id, de projetos diferentes, não se misturam.
+    """
 
     perfil: str
-    conhecimento: tuple[str, ...] = ()
+    conhecimento: tuple[str | Skill, ...] = ()
 
 
 def _raiz(diretorio: Path | None) -> Path:
@@ -163,7 +170,7 @@ def _separar_checklist(skill_id: str, corpo: str) -> tuple[str, tuple[ItemCheckl
 def checklist(dominio: str | SelecaoSkills) -> tuple[ItemChecklist, ...]:
     """Os temas de negócio da entrevista: os do perfil, depois os de cada skill de conhecimento, na ordem."""
     selecao = dominio if isinstance(dominio, SelecaoSkills) else SelecaoSkills(dominio)
-    return tuple(i for s in (selecao.perfil, *selecao.conhecimento) for i in _ler_skill(s).checklist)
+    return tuple(i for s in (selecao.perfil, *selecao.conhecimento) for i in _lida(s).checklist)
 
 
 def checklist_do_roteiro(roteiro_id: str) -> tuple[ItemChecklist, ...]:
@@ -177,6 +184,24 @@ def checklist_do_roteiro(roteiro_id: str) -> tuple[ItemChecklist, ...]:
 def skills_disponiveis(diretorio: Path | None = None) -> list[Skill]:
     """As skills instaladas no app, uma por pasta `<id>/SKILL.md`."""
     return [_ler_skill(p.parent.name, diretorio) for p in sorted(_raiz(diretorio).glob("*/SKILL.md"))]
+
+
+def ler_skills_do_projeto(diretorio: Path) -> list[Skill]:
+    """As skills aceitas de um projeto (F7), lidas do repositório dele a cada chamada.
+
+    O id do tema leva a versão: a posição muda quando um tema sai, e a conversa em andamento daria por respondido um
+    tema que ninguém perguntou.
+    """
+    return [
+        replace(
+            s,
+            do_projeto=True,
+            checklist=tuple(
+                ItemChecklist(f"{s.id}@{s.versao}#{n}", i.texto) for n, i in enumerate(s.checklist, start=1)
+            ),
+        )
+        for s in skills_disponiveis(diretorio)
+    ]
 
 
 def dominios(diretorio: Path | None = None) -> list[str]:
@@ -236,14 +261,19 @@ def compor(tarefa: str, perfil: PerfilDominio) -> Prompt:
 _TITULO_MD = re.compile(r"^(#{1,4}) ", re.MULTILINE)
 
 
-def _conhecimento(skill_id: str) -> Skill:
-    skill = _ler_skill(skill_id)
+def _lida(s: str | Skill) -> Skill:
+    return s if isinstance(s, Skill) else _ler_skill(s)
+
+
+def _conhecimento(s: str | Skill) -> Skill:
+    skill = _lida(s)
     if skill.tipo != "conhecimento":
-        raise DominioInvalido(f"skill {skill_id} não é de conhecimento: é {skill.tipo}")
+        raise DominioInvalido(f"skill {skill.id} não é de conhecimento: é {skill.tipo}")
     return skill
 
 
-@cache
+# Com limite: cada versão de uma skill de projeto é uma chave nova.
+@lru_cache(maxsize=512)
 def carregar(tarefa: str, dominio: str | SelecaoSkills) -> Prompt:
     """O prompt da tarefa com o perfil e, numa seção própria no fim, as skills de conhecimento (F3)."""
     selecao = dominio if isinstance(dominio, SelecaoSkills) else SelecaoSkills(dominio)
