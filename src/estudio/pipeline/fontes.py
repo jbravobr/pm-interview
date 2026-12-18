@@ -61,6 +61,11 @@ class IndiceTranscricoes:
         return None
 
 
+def fontes_verificadas(indice: IndiceTranscricoes, fontes: Iterable[Fonte]) -> list[Fonte]:
+    """As fontes cujo trecho existe na transcrição, sem repetição. Vazia quando nenhuma confere."""
+    return list(dict.fromkeys(f for f in map(indice.localizar, fontes) if f is not None))
+
+
 def verificar_requisitos(
     requisitos: Iterable[Requisito],
     transcricoes: Iterable[Transcricao],

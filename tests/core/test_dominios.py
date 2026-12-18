@@ -175,6 +175,10 @@ PROMPTS_ANTES_DA_SKILL = {
         "verdades@1.0.0+comum@1.2.0+dominio:bancario@1.2.0",
         "acc3468f750fbbab",
     ),
+    "skill_projeto": (
+        "skill_projeto@1.0.0+comum@1.2.0+dominio:bancario@1.2.0",
+        "89a7f918d3a023b6",
+    ),
     "aceite_processos": (
         "aceite_processos@1.0.0+processos@1.0.1+comum@1.2.0+dominio:bancario@1.2.0",
         "d134cbb6209cfcf0",

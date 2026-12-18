@@ -45,6 +45,7 @@ _COM_ARQUIVO = (
     "entrevistar_fundacao",
     "ilustrar",
     "verdades",
+    "skill_projeto",
 )
 TAREFAS = (*_COM_ARQUIVO, *ACEITE)
 

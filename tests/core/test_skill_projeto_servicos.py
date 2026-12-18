@@ -57,11 +57,11 @@ class LLMDaSkill(LLMFake):
     def __init__(self):
         super().__init__()
         self.saida: dict | None = None
-        self.chamadas: list[tuple[str, str, str]] = []
+        self.guardadas: list[tuple[str, str, str]] = []
         self.antes_de_responder = lambda tarefa: None
 
     def gerar_json(self, tarefa, sistema, usuario, schema):
-        self.chamadas.append((tarefa, sistema, usuario))
+        self.guardadas.append((tarefa, sistema, usuario))
         self.antes_de_responder(tarefa)
         resposta = super().gerar_json(tarefa, sistema, usuario, schema)
         if tarefa == "skill_projeto" and self.saida is not None:
@@ -70,7 +70,7 @@ class LLMDaSkill(LLMFake):
         return resposta
 
     def da_tarefa(self, tarefa):
-        return [(s, u) for t, s, u in self.chamadas if t == tarefa]
+        return [(s, u) for t, s, u in self.guardadas if t == tarefa]
 
 
 @pytest.fixture
@@ -274,7 +274,7 @@ def test_o_aceite_publica_a_skill_com_auditoria_hash_commit_e_tag(estudio, llm, 
     assert aceite.detalhes["skill"] == "cobranca" and aceite.detalhes["versao"] == "1.0.0"
     assert aceite.detalhes["desfecho_sha256"] == r.aceite.desfecho_sha256
     assert r.aceite.auditoria_hash == aceite.hash
-    assert log.verificar_cadeia().integra
+    assert log.verificar_integridade().ok
     (s,) = estudio.skills_do_projeto(pid)
     assert (s.skill.id, s.skill.versao, s.entrevista_id, s.mudanca_id) == ("cobranca", "1.0.0", ent.id, None)
 
@@ -422,7 +422,7 @@ def test_troca_sem_trecho_verificado_deixa_o_item_vigente_no_lugar(estudio, llm,
 
 @pytest.mark.parametrize(
     ("substitui", "retirados", "motivo"),
-    [("I9", [], "I9"), (None, ["I9"], "I9"), ("I2", ["I2"], "mais de uma vez")],
+    [("I9", [], "I9"), (None, ["I9"], "I9"), ("I2", ["I2"], "mais de uma troca")],
 )
 def test_troca_de_item_que_nao_e_vigente_e_recusada(
     estudio, llm, ana, aprovador, pid, substitui, retirados, motivo

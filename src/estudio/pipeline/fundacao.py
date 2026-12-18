@@ -22,17 +22,16 @@ from estudio.domain.models import (
 )
 from estudio.llm import LLM, LLMInfo, gerar_validado
 from estudio.pipeline.analisar import contexto_entrevista
-from estudio.pipeline.fontes import IndiceTranscricoes
+from estudio.pipeline.fontes import IndiceTranscricoes, fontes_verificadas
 from estudio.pipeline.tarefas import SaidaVerdades
 from estudio.prompts import SelecaoSkills, carregar, montar_usuario
 
 
-def erros_da_troca(saida: SaidaVerdades, vigentes: Collection[str]) -> list[str]:
-    trocadas = [v.substitui for v in saida.verdades if v.substitui] + saida.revogadas
-    erros = [
-        f"{t}: não é uma verdade vigente do projeto" for t in dict.fromkeys(trocadas) if t not in vigentes
-    ]
-    erros += [f"{t}: trocada mais de uma vez" for t in dict.fromkeys(trocadas) if trocadas.count(t) > 1]
+def erros_da_troca(trocados: Sequence[str], vigentes: Collection[str], o_que: str) -> list[str]:
+    """Só se troca o que está vigente, e uma vez só. Vale para as verdades e para os itens de uma skill (F7)."""
+    ids = list(dict.fromkeys(trocados))
+    erros = [f"{t}: não é {o_que}" for t in ids if t not in vigentes]
+    erros += [f"{t}: aparece em mais de uma troca" for t in ids if trocados.count(t) > 1]
     return erros
 
 
@@ -63,14 +62,17 @@ def propor(
         prompt.texto,
         montar_usuario(contexto, transcricoes),
         SaidaVerdades,
-        lambda s: erros_da_troca(s, ids),
+        lambda s: erros_da_troca(
+            [v.substitui for v in s.verdades if v.substitui] + s.revogadas,
+            ids,
+            "uma verdade vigente do projeto",
+        ),
     )
     indice = IndiceTranscricoes(transcricoes)
     aceitas: list[VerdadeProposta] = []
     descartes: list[str] = []
     for v in saida.verdades:
-        fontes = list(dict.fromkeys(f for f in (indice.localizar(f) for f in v.fontes) if f is not None))
-        if fontes:
+        if fontes := fontes_verificadas(indice, v.fontes):
             aceitas.append(v.model_copy(update={"fontes": fontes}))
         else:
             descartes.append(f"{v.texto}: nenhum trecho citado existe na transcrição")

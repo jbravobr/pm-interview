@@ -562,6 +562,32 @@ def _verdades(ctx: dict, linhas: list[Linha]) -> dict:
     }
 
 
+# A primeira seção cujo gatilho aparece fica com a frase: a exceção e o papel citam a regra que qualificam.
+_GATILHOS_SKILL = (
+    ("pergunta", ("pergunte", "perguntar")),
+    ("uso", ("use este guia", "use quando", "serve para")),
+    ("termo", ("quer dizer", "significa", "e a sigla")),
+    ("erro_comum", ("erro comum", "confund", "costuma errar")),
+    ("excecao", ("exceto", "salvo", "a nao ser", "excecao")),
+    ("papel", ("quem decide", "quem aprova", "decide se", "responsavel por")),
+    ("regra", _GATILHOS_VERDADE),
+)
+
+
+def _skill_projeto(ctx: dict, linhas: list[Linha]) -> dict:
+    """Um item por frase que traz um gatilho; o fake não troca nem retira os vigentes."""
+    vigentes = {_norm(i["texto"]) for i in ctx.get("itens_vigentes", [])}
+    itens = []
+    for linha, frase in _frases(linhas):
+        n = _norm(frase)
+        secao = next((s for s, gatilhos in _GATILHOS_SKILL if any(g in n for g in gatilhos)), None)
+        if secao is None or n in vigentes:
+            continue
+        fonte = {"transcricao_id": linha.transcricao_id, "segmento": linha.segmento.n, "trecho": frase}
+        itens.append({"secao": secao, "texto": frase, "fontes": [fonte]})
+    return {"itens": itens, "retirados": []}
+
+
 def _ilustrar(ctx: dict, linhas: list[Linha]) -> dict:
     produto = ctx.get("enquadramento", {}).get("produto") or "produto"
     (processo,) = _processos({**ctx, "produto": produto, "requisitos": []}, linhas)["processos"]
@@ -615,5 +641,6 @@ _TAREFAS: dict[str, Callable[[dict, list[Linha]], dict]] = {
     "entrevistar_fundacao": _entrevistar,
     "ilustrar": _ilustrar,
     "verdades": _verdades,
+    "skill_projeto": _skill_projeto,
     "teste_conexao": lambda ctx, linhas: {"ok": True},
 }
