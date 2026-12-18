@@ -404,8 +404,15 @@ fieldset.sem-borda { border: 0; padding: 0; margin: 0; background: none; }
 .aberta-rotulo { font-weight: 600; color: var(--ciano); }
 .fala-esperando { display: flex; align-items: center; gap: var(--e-2); margin: 0; color: var(--cor-texto-2); }
 .conversa-form .campo { margin-bottom: var(--e-2); }
-.temas { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--e-2); overflow-wrap: anywhere; }
-.temas .selo { margin-right: var(--e-1); }
+.cobertura { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 3px; margin: var(--e-4) 0; }
+.cobertura i { height: 14px; border: 1px solid var(--borda-forte); }
+.cobertura .coberto { background: var(--verde); border-color: var(--verde); }
+.cobertura .nao_sabe { background: repeating-linear-gradient(135deg, var(--ambar) 0 2px, transparent 2px 5px);
+  border-color: var(--ambar); }
+.temas { list-style: none; margin: 0; padding: 0; overflow-wrap: anywhere; }
+.temas li { display: grid; grid-template-columns: 7rem minmax(0, 1fr); gap: var(--e-3); align-items: baseline;
+  padding: var(--e-3) 0; border-top: 1px solid var(--borda); font-size: .875rem; line-height: 1.5; }
+.temas .selo { justify-self: start; }
 .conversa-ilustrar { display: grid; gap: var(--e-2); justify-items: start; }
 .conversa-ilustrar:not(:has(.nota, .botao)) { display: none; }
 .conversa-ilustrar .nota { margin: 0; display: flex; align-items: center; gap: .35rem; }
