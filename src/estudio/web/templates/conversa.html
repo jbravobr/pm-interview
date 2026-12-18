@@ -20,16 +20,53 @@
 </dl>
 {%- endmacro %}
 
+{% macro fala(f, conversa) -%}
+{% set t = f.turno %}
+{% if t.tipo in ("abertura", "fala", "enquadramento", "encerramento") %}
+<li class="fala fala-pessoa">
+  <p class="fala-autor"><b>{{ t.nome if t.nome is defined else t.por }}</b>{% if t.tipo == "abertura" %} · intenção{% endif %}</p>
+  <div class="fala-corpo">
+    {% if t.tipo == "enquadramento" %}
+    <p>{{ selo("Enquadramento confirmado", "sucesso", "check") }}</p>
+    {{ enquadramento_lista(t.enquadramento) }}
+    {% elif t.tipo == "encerramento" %}
+    <p>Concordo: a conversa basta para a análise.</p>
+    {% else %}
+    <p class="fala-texto">{{ t.texto }}</p>
+    {% endif %}
+  </div>
+</li>
+{% else %}
+<li class="fala fala-entrevistador{% if f.em_aberto %} fala-atual{% endif %}"{% if f.em_aberto %} id="pergunta-aberta" tabindex="-1"{% endif %}>
+  <p class="fala-autor"><b>Entrevistador</b></p>
+  <div class="fala-corpo">
+    {% if t.tipo == "proposta" %}
+    <p>Proponho este enquadramento. Confirme ou corrija abaixo.</p>
+    {{ enquadramento_lista(t.enquadramento) }}
+    {% elif t.tipo == "pergunta" %}
+    <p class="fala-texto">{{ t.texto }}</p>
+    {% else %}
+    <p>{{ ic("workflow", "icone-sm") }}Diagrama {{ f.diagrama }}: {{ t.legenda }} <a href="{{ conversa }}?ilustracao={{ f.diagrama }}#ilustracao">Ver o diagrama {{ f.diagrama }}</a></p>
+    {% endif %}
+  </div>
+</li>
+{% endif %}
+{%- endmacro %}
+
+{% macro quantas(falas) %}{{ falas|length }} {{ "fala" if falas|length == 1 else "falas" }}{% endmacro %}
+
 {% block conteudo %}
-{{ ent.cabecalho(e, e.titulo, "Entrevista por chat", projeto) }}
-{{ etapas_entrevista(e.status) }}
-{{ abas_entrevista(projeto, e, "conversa") }}
+<div class="conversa-tela" id="fala">
+<div class="cabeca-tela">
+  {{ ent.cabecalho(e, e.titulo, "Entrevista por chat", projeto) }}
+  {{ abas_entrevista(projeto, e, "conversa") }}
+</div>
 {{ ent.aviso_tarefa(tarefa_ativa) }}
 
 <div class="grade-lateral conversa-grade" data-conversa="{{ conversa }}?formato=json" data-versao="{{ vez.versao }}"{% if vez.situacao.value == "ocupado" %} data-esperando{% endif %}>
   <section class="cartao conversa" aria-labelledby="t-conversa">
-    <div class="cartao-cabeca">
-      <h2 id="t-conversa">{{ ic("messages-square") }}Conversa com o entrevistador</h2>
+    <div class="conversa-cabeca">
+      <h2 id="t-conversa">Conversa com o entrevistador</h2>
       {% if ilegivel %}{{ selo("Conversa ilegível", "erro", "triangle-alert") }}{% elif c.turnos %}{{ selo_status(c.status) }}{% endif %}
     </div>
     {% if ilegivel %}
@@ -38,44 +75,29 @@
       <p>Enquanto o arquivo não puder ser lido, a conversa não continua nem vira transcrição.</p>
     </div></div>
     {% elif c.turnos %}
-    {% set n = namespace(ilustracao=0) %}
-    <ol class="falas" aria-label="Falas da conversa">
-      {% for t in c.turnos %}
-      {% if t.tipo in ("abertura", "fala", "enquadramento", "encerramento") %}
-      <li class="fala fala-pessoa">
-        <p class="fala-autor">{{ ic("user", "icone-sm") }}{{ t.nome if t.nome is defined else t.por }}{% if t.tipo == "abertura" %} · intenção{% endif %}</p>
-        {% if t.tipo == "enquadramento" %}
-        <p>Enquadramento confirmado:</p>
-        {{ enquadramento_lista(t.enquadramento) }}
-        {% elif t.tipo == "encerramento" %}
-        <p>Concordo: a conversa basta para a análise.</p>
-        {% else %}
-        <p class="fala-texto">{{ t.texto }}</p>
+    <div class="falas-rolagem" tabindex="0" role="region" aria-label="Falas da conversa, da mais antiga à mais recente" data-rolagem>
+      <ol class="blocos">
+        {% if rodadas.abertura %}
+        <li class="abertura">
+          <h3 class="bloco-cabeca"><span class="abertura-marca" aria-hidden="true">&#9670;</span>Abertura · Enquadramento<span class="sr">, </span><span class="bloco-qtd">{{ quantas(rodadas.abertura) }}</span></h3>
+          <ol class="falas">{% for f in rodadas.abertura %}{{ fala(f, conversa) }}{% endfor %}</ol>
+        </li>
         {% endif %}
-      </li>
-      {% else %}
-      <li class="fala fala-entrevistador">
-        <p class="fala-autor">{{ ic("bot", "icone-sm") }}Entrevistador</p>
-        {% if t.tipo == "proposta" %}
-        <p>Proponho este enquadramento. Confirme ou corrija abaixo.</p>
-        {{ enquadramento_lista(t.enquadramento) }}
-        {% elif t.tipo == "pergunta" %}
-        <p class="fala-texto">{{ t.texto }}</p>
-        {% else %}
-        {% set n.ilustracao = n.ilustracao + 1 %}
-        <p>{{ ic("workflow", "icone-sm") }}Diagrama {{ n.ilustracao }}: {{ t.legenda }} <a href="{{ conversa }}?ilustracao={{ n.ilustracao }}#ilustracao">Ver o diagrama {{ n.ilustracao }}</a></p>
-        {% endif %}
-      </li>
-      {% endif %}
-      {% endfor %}
-    </ol>
+        {% for r in rodadas.rodadas %}
+        <li class="rodada{% if r.em_aberto %} rodada-aberta{% endif %}">
+          <h3 class="bloco-cabeca">Rodada <span class="rodada-n">{{ r.numero }}</span>{% if r.em_aberto %}<span class="bloco-estado">em aberto</span>{% endif %}<span class="sr">, </span><span class="bloco-qtd">{{ quantas(r.falas) }}</span></h3>
+          <ol class="falas">{% for f in r.falas %}{{ fala(f, conversa) }}{% endfor %}</ol>
+        </li>
+        {% endfor %}
+      </ol>
+    </div>
     {% elif e.status.value == "em_entrevista" %}
     {{ ent.vazio("messages-square", "A conversa não chegou a abrir", "A intenção não foi gravada. A entrevista volta a aceitar uma conversa quando esta expirar, em " ~ expira_em.strftime("%d/%m/%Y às %H:%M") ~ " UTC.") }}
     {% else %}
     {{ ent.vazio("messages-square", "A conversa ainda não começou", "Conte ao entrevistador o que você quer que mude ou passe a existir. Ele propõe o enquadramento e pergunta até vocês concordarem que basta.") }}
     {% endif %}
 
-    <div id="fala" class="conversa-rodape">
+    <div class="conversa-rodape">
       {% if vez.situacao.value == "ocupado" %}
       <p class="fala-esperando" role="status">{{ ic("loader-circle", "girando") }}O entrevistador está escrevendo. A resposta aparece aqui sozinha.</p>
       {% elif vez.situacao.value == "sem_resposta" %}
@@ -123,24 +145,30 @@
         <form method="post" action="{{ conversa }}/encerrar">{{ csrf_input(csrf) }}<input type="hidden" name="versao" value="{{ c.versao }}"><button class="botao" type="submit"{% if tarefa_ativa %} disabled aria-describedby="aviso-tarefa"{% endif %}>{{ ic("sparkles") }}{{ "Concordo: encerrar e propor as verdades" if fundacao else "Concordo: encerrar e analisar" }}</button></form>
         {% call aviso_custo(llm, base ~ "/custo") %}A análise chama o modelo várias vezes.{% endcall %}
       </div></div>
+      {% elif rodadas.aberta %}
+      <p class="aberta" data-aberta hidden><span class="aberta-rotulo">Em aberto, rodada {{ rodadas.aberta.numero }}:</span> {{ rodadas.aberta.falas[0].turno.texto }} <a href="#pergunta-aberta" data-ver-aberta>Ver a pergunta</a></p>
       {% endif %}
 
       {% if pode_ilustrar %}
-      <form method="post" action="{{ conversa }}/ilustrar" class="conversa-ilustrar">
+      <form method="post" action="{{ conversa }}/ilustrar" class="conversa-ilustrar" id="pedir-diagrama">
         {{ csrf_input(csrf) }}<input type="hidden" name="versao" value="{{ c.versao }}">
         {% if c.turnos[-1].tipo == "pergunta" and c.turnos[-1].ilustrar %}<p class="nota">{{ ic("lightbulb", "icone-sm") }}O entrevistador sugere um diagrama do que entendeu até aqui, para você conferir.</p>{% endif %}
-        <button class="botao secundario pequeno" type="submit">{{ ic("workflow") }}Pedir um diagrama do que foi dito</button>
+        {% if not pode_falar %}<button class="botao secundario pequeno" type="submit">{{ ic("workflow") }}Pedir um diagrama do que foi dito</button>{% endif %}
       </form>
       {% endif %}
 
       {% if pode_falar %}
-      <form method="post" action="{{ conversa }}/falas" class="conversa-form">
+      <form method="post" action="{{ conversa }}/falas" class="conversa-form compor">
         {{ csrf_input(csrf) }}<input type="hidden" name="versao" value="{{ c.versao }}">
-        <div class="campo"><label for="texto">Sua resposta</label>
-          <textarea id="texto" name="texto" rows="3" required maxlength="4000" data-fala-texto aria-describedby="texto-ajuda"></textarea>
-          <p class="ajuda" id="texto-ajuda">Ctrl+Enter envia. Dados pessoais saem antes de gravar.</p>
+        <label for="texto">Sua resposta</label>
+        <div class="compor-linha">
+          <textarea id="texto" name="texto" rows="1" required maxlength="4000" data-fala-texto aria-describedby="texto-ajuda"></textarea>
+          <div class="compor-acoes">
+            {% if pode_ilustrar %}<button class="botao secundario" type="submit" form="pedir-diagrama">{{ ic("workflow") }}Pedir um diagrama</button>{% endif %}
+            <button class="botao" type="submit">{{ ic("send") }}Enviar</button>
+          </div>
         </div>
-        <div class="form-rodape"><button class="botao" type="submit">{{ ic("send") }}Enviar</button></div>
+        <p class="ajuda" id="texto-ajuda">Ctrl+Enter envia. Dados pessoais saem antes de gravar.</p>
       </form>
       {% endif %}
 
@@ -175,6 +203,10 @@
       <ul class="temas">{% for tema, situacao in temas %}<li><span class="selo {{ selos[situacao][0] }}">{{ selos[situacao][1] }}</span> {{ tema.texto }}</li>{% endfor %}</ul>
     </section>
     {% endif %}
+    <section class="cartao" aria-labelledby="t-etapas">
+      <div class="cartao-cabeca"><h2 id="t-etapas">{{ ic("milestone") }}Etapas da entrevista</h2></div>
+      {{ etapas_entrevista(e.status) }}
+    </section>
     {% if pode_descartar %}
     <section class="cartao" aria-labelledby="t-descartar">
       <div class="cartao-cabeca"><h2 id="t-descartar">{{ ic("trash-2") }}Descartar a conversa</h2></div>
@@ -189,6 +221,7 @@
     </section>
     {% endif %}
   </aside>
+</div>
 </div>
 
 {% if ilustracao %}

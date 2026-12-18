@@ -35,6 +35,10 @@ class ConversaEmRodadas:
     abertura: tuple[Fala, ...]
     rodadas: tuple[Rodada, ...]
 
+    @property
+    def aberta(self) -> Rodada | None:
+        return next((r for r in self.rodadas if r.em_aberto), None)
+
 
 def em_rodadas(c: Conversa) -> ConversaEmRodadas:
     aberta = c.ultima_pergunta if c.status is StatusConversa.ELICITANDO and not c.aguardando else None
