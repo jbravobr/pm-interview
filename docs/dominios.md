@@ -4,7 +4,9 @@ Este guia cria uma skill nova para o entrevistador do Estúdio. Ele cobre dois t
 
 Uma entrevista usa um perfil e zero ou mais skills de conhecimento, que a área escolhe antes da análise. `ESTUDIO_DOMINIO` define o perfil padrão da instalação, para a entrevista que não escolheu outro. O segmento PF, PJ ou AMBOS e a remoção de PII com dados brasileiros não mudam com a skill.
 
-O Estúdio tem também skills de outros dois tipos, o método `grilling` e o roteiro `fundacao`. Elas entram sozinhas em algumas tarefas e não aparecem no seletor. Este guia não as cria.
+O Estúdio tem também skills de outros dois tipos, o método `grilling` e os roteiros `fundacao` e `skill-projeto`. Elas entram sozinhas em algumas tarefas e não aparecem no seletor. Este guia não as cria.
+
+Este guia cria skills do aplicativo, que valem para todos os projetos e pedem um arquivo no código. Para ensinar um assunto a um projeto só, a pessoa de negócio cria uma skill do projeto por entrevista, pela tela. Veja [Criar uma skill do projeto, no manual](manual/MANUAL.md#criar-uma-skill-do-projeto).
 
 Rode cada comando na raiz do repositório.
 
@@ -108,6 +110,8 @@ Uma skill de conhecimento dá ao entrevistador o vocabulário de um negócio, co
 	mkdir src/estudio/skills/credito-pj
 	```
 
+	Se um projeto já tem uma skill própria com esse id, nele continua valendo a do projeto.
+
 2. Escreva o cabeçalho. O campo `metadata.tipo` com o valor `conhecimento` faz a diferença: sem ele, o Estúdio trata a skill como perfil.
 
 	```
@@ -131,15 +135,15 @@ Uma skill de conhecimento dá ao entrevistador o vocabulário de um negócio, co
 	```
 
 	Sem saída, a skill está válida. Se o comando falha, a última linha traz o erro. Uma skill sem `metadata.tipo: conhecimento` falha com "não é de conhecimento".
-6. Numa entrevista que ainda não foi analisada, abra o seletor **Skills do entrevistador**. O grupo **Conhecimento** passa a aparecer, com uma caixa para **Crédito PJ**. Marque a caixa e clique em **Salvar as skills**. Na entrevista nova, o seletor está no formulário. As telas leem toda skill da pasta, então só abra o seletor depois da conferência do passo anterior.
-7. Depois da análise, a versão de cada prompt em `analise.md` termina em `+skills:credito-pj@1.0.0`. Sem skill de conhecimento instalada, o grupo **Conhecimento** não aparece.
+6. Numa entrevista que ainda não foi analisada, abra o seletor **Skills do entrevistador**. O grupo **Conhecimento** mostra uma caixa para **Crédito PJ**. Marque a caixa e clique em **Salvar as skills**. Na entrevista nova, o seletor está no formulário. As telas leem toda skill da pasta, então só abra o seletor depois da conferência do passo anterior.
+7. Depois da análise, a versão de cada prompt em `analise.md` termina em `+skills:credito-pj@1.0.0`. Sem skill de conhecimento no aplicativo nem no projeto, o grupo **Conhecimento** não aparece.
 
 ## Mudar um perfil ou uma skill em uso
 
 1. Edite os trechos do perfil ou o texto da skill de conhecimento. No `## checklist`, acrescente o tema novo no fim da lista. Inserir ou apagar um tema no meio muda o id dos temas seguintes, e uma conversa em andamento e as perguntas já gravadas passam a apontar para outro tema.
 2. Suba `metadata.versao` no cabeçalho do `SKILL.md`. Assim, cada versão no `analise.md` e na auditoria aponta para um texto só. A regra vale para o checklist: ele não muda o texto do prompt, e a versão da skill é o único rastro da mudança.
 3. Rode a conferência do passo 6 de [Escrever o perfil](#escrever-o-perfil) ou do passo 5 de [Escrever uma skill de conhecimento](#escrever-uma-skill-de-conhecimento).
-4. Reinicie o servidor. O Estúdio guarda os prompts compostos na memória, e uma skill editada só vale depois do reinício.
+4. Reinicie o servidor. O Estúdio guarda os prompts compostos na memória, e uma skill editada só vale depois do reinício. A skill de um projeto não segue estes passos: ela muda por um ciclo novo da entrevista dela e vale logo depois do aceite.
 
 As entrevistas já analisadas guardam a versão antiga no `analise.md`. As entrevistas ainda não analisadas passam a usar o texto novo.
 
