@@ -128,8 +128,8 @@ PROMPTS_ANTES_DA_SKILL = {
         "95557a79e5299417",
     ),
     "perguntas": (
-        "perguntas@1.4.0+comum@1.2.0+dominio:bancario@1.2.0+metodo:grilling@1.0.0",
-        "325c01fc19b44b3d",
+        "perguntas@1.5.0+comum@1.2.0+dominio:bancario@1.2.0+metodo:grilling@1.0.0",
+        "ede5c9d775a75454",
     ),
     "sugerir_rnf": (
         "sugerir_rnf@1.0.2+comum@1.2.0+dominio:bancario@1.2.0",

@@ -1,5 +1,5 @@
 ---
-versao: 1.4.0
+versao: 1.5.0
 ---
 ## Tarefa: perguntas para a área
 
@@ -7,7 +7,7 @@ Gere as perguntas que faltam para fechar o entendimento com a área. Responda co
 `{"perguntas": [...], "ligacoes": [...]}`. As perguntas formam uma árvore de dependências. O sistema
 mostra a cada rodada só as que têm as dependências resolvidas.
 
-- De 3 a 10 perguntas, priorizando conflitos entre requisitos, ambiguidades ("rápido", "na maioria dos
+- De 3 a 10 perguntas para a área, priorizando conflitos entre requisitos, ambiguidades ("rápido", "na maioria dos
   casos", "o pessoal de risco vê"), métricas que faltam para requisitos não funcionais, regras sem dono
   e exceções não tratadas.
 - `id` provisório `PRG-0001`, `PRG-0002`... `entrevista_id`: o do contexto. `status`: `aberta`.
@@ -25,8 +25,10 @@ mostra a cada rodada só as que têm as dependências resolvidas.
 - **Lacunas técnicas.** Use `tecnica` quando quem vai construir precisa da resposta e só o time técnico a dá:
   de qual sistema vem um dado, como é a integração, onde o arquivo fica guardado, qual o mecanismo de
   segurança, a stack. A área não vê essa pergunta: ela vai para o time técnico como lacuna e não trava o
-  aceite. O `corpo` cita o segmento que revela a lacuna; a `recomendacao` é a solução técnica mais provável.
-  Pergunta de negócio nunca depende de uma `tecnica`.
+  aceite. As técnicas ficam fora do limite de 3 a 10 da área: gere uma para cada sistema, integração, base
+  de dados, planilha ou política citada na transcrição ou nos requisitos que o time técnico precisa e que a
+  transcrição não detalha. O `corpo` cita o segmento que revela a lacuna; a `recomendacao` é a solução técnica
+  mais provável. Pergunta de negócio nunca depende de uma `tecnica`.
 - `depende_de`: ids provisórios de perguntas desta resposta que precisam de resposta antes desta. Pelo
   menos uma pergunta deve depender de outra quando a dependência existe de verdade. Sem ciclos.
 - **Checklist.** O contexto traz o `checklist`: os temas de negócio que a entrevista precisa cobrir. Para cada tema
