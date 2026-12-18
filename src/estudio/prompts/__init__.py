@@ -24,7 +24,7 @@ from types import MappingProxyType
 
 import yaml
 
-from estudio.domain.models import SegmentoTranscricao, Transcricao
+from estudio.domain.models import SegmentoTranscricao, TipoEntrevista, Transcricao
 
 ACEITE = {f"aceite_{t}": t for t in ("processos", "sequencias", "workflows", "jornadas")}
 _COM_ARQUIVO = (
@@ -43,6 +43,7 @@ _COM_ARQUIVO = (
     "enquadrar",
     "entrevistar",
     "entrevistar_fundacao",
+    "entrevistar_skill",
     "ilustrar",
     "verdades",
     "skill_projeto",
@@ -84,10 +85,11 @@ class PerfilDominio:
 
 
 TIPOS_SKILL = ("perfil", "conhecimento", "metodo", "roteiro")
-# O roteiro de um tipo de entrevista: os temas que ela cobre. Como o método, ninguém o escolhe.
-ROTEIRO_FUNDACAO = "fundacao"
+# O roteiro de um tipo de entrevista: os temas que ela cobre. Como o método, ninguém o escolhe. O tipo sem roteiro
+# cobre os temas das skills escolhidas.
+ROTEIROS = {TipoEntrevista.FUNDACAO: "fundacao", TipoEntrevista.SKILL: "skill-projeto"}
 # O método de condução das tarefas que fazem perguntas. Ninguém o escolhe: ele entra sozinho nessas tarefas.
-METODOS = {"entrevistar": "grilling", "entrevistar_fundacao": "grilling", "perguntas": "grilling"}
+METODOS = dict.fromkeys(("entrevistar", "entrevistar_fundacao", "entrevistar_skill", "perguntas"), "grilling")
 
 
 @dataclass(frozen=True)

@@ -639,6 +639,7 @@ _TAREFAS: dict[str, Callable[[dict, list[Linha]], dict]] = {
     "enquadrar": _enquadrar,
     "entrevistar": _entrevistar,
     "entrevistar_fundacao": _entrevistar,
+    "entrevistar_skill": _entrevistar,
     "ilustrar": _ilustrar,
     "verdades": _verdades,
     "skill_projeto": _skill_projeto,

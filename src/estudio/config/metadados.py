@@ -76,6 +76,7 @@ TAREFAS_LLM: dict[str, str] = {
     "enquadrar": "Enquadrar a entrevista por chat",
     "entrevistar": "Conduzir a entrevista por chat",
     "entrevistar_fundacao": "Conduzir a entrevista de fundação por chat",
+    "entrevistar_skill": "Conduzir a entrevista de skill do projeto por chat",
     "ilustrar": "Ilustrar a conversa com um diagrama",
     "verdades": "Propor as verdades do projeto",
     "skill_projeto": "Propor os itens de uma skill do projeto",

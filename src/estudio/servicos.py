@@ -82,6 +82,7 @@ from estudio.pipeline.conversa import (
     enquadrar,
     entrevistar,
     entrevistar_fundacao,
+    entrevistar_skill,
     exigir_ilustravel,
     exigir_versao,
     ilustrar,
@@ -140,7 +141,7 @@ from estudio.pipeline.redact import Redacao, Redator, RedatorRegexBR, redigir_se
 from estudio.progresso import notificar
 from estudio.prompts import (
     ACEITE,
-    ROTEIRO_FUNDACAO,
+    ROTEIROS,
     TAREFAS,
     DominioInvalido,
     ItemChecklist,
@@ -798,8 +799,8 @@ class Estudio:
         return situacao_dos_temas(c, self._temas(ws, ws.ler_entrevista(entrevista_id)))
 
     def _temas(self, ws: Workspace, entrevista: Entrevista) -> tuple[ItemChecklist, ...]:
-        if entrevista.tipo is TipoEntrevista.FUNDACAO:
-            return checklist_do_roteiro(ROTEIRO_FUNDACAO)
+        if roteiro := ROTEIROS.get(entrevista.tipo):
+            return checklist_do_roteiro(roteiro)
         return checklist(self._dominio(ws, entrevista.id))
 
     def _dominio(self, ws: Workspace, entrevista_id: str) -> SelecaoSkills:
@@ -1418,8 +1419,8 @@ class Estudio:
                 },
             )
         self._turno(ws, usuario, entrevista.id, abertura)
-        if entrevista.tipo is TipoEntrevista.FUNDACAO:
-            # Título, área e produto vêm da fundação: o enquadramento é o da entrevista, sem pedir ao modelo.
+        if entrevista.tipo is not TipoEntrevista.NEGOCIO:
+            # Título, área e produto já vêm da criação: o enquadramento é o da entrevista, sem pedir ao modelo.
             enquadramento = Enquadramento.model_validate(
                 entrevista.model_dump(include={"titulo", "area", "produto", "segmento"})
             )
@@ -1505,11 +1506,15 @@ class Estudio:
             turno = TurnoProposta(ts=self.relogio(), enquadramento=proposta)
         else:
             dominio = self._dominio(ws, entrevista_id)
-            s = (
-                entrevistar_fundacao(llm, c, ws.ler_projeto(), dominio=dominio, verdades=ws.verdades_vigentes())
-                if entrevista.tipo is TipoEntrevista.FUNDACAO
-                else entrevistar(llm, c, ws.ler_projeto(), dominio=dominio, vigentes=vigentes)
-            )
+            projeto = ws.ler_projeto()
+            match entrevista:
+                case Entrevista(tipo=TipoEntrevista.FUNDACAO):
+                    s = entrevistar_fundacao(llm, c, projeto, dominio=dominio, verdades=ws.verdades_vigentes())
+                case Entrevista(skill_alvo=IdentidadeSkill() as alvo):
+                    vigente = self._skill_vigente(ws, entrevista)
+                    s = entrevistar_skill(llm, c, projeto, dominio=dominio, alvo=alvo, vigente=vigente)
+                case _:
+                    s = entrevistar(llm, c, projeto, dominio=dominio, vigentes=vigentes)
 
             def redigir(texto: str) -> str:  # vai à transcrição: o LLM pode ecoar PII
                 return self.redator.redigir(texto).texto
