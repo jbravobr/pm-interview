@@ -21,7 +21,7 @@
   <ul role="tree" aria-labelledby="t-arvore" class="arvore" data-arvore>
     {% for g in grupos %}
     <li role="treeitem" aria-level="1" aria-expanded="true" class="grupo-rodada">
-      <span class="grupo-rotulo"><span class="alternar" aria-hidden="true"></span>{% if g.rodada %}{{ ic("history") }}Rodada {{ g.rodada }}{% else %}{{ ic("database") }}Sem rodada: resolvidas pelas fontes antes da rodada 1, ou ainda não perguntadas{% endif %}</span>
+      <span class="grupo-rotulo"><span class="alternar" aria-hidden="true"></span>{% if g.rodada %}{{ ic("history") }}Rodada {{ g.rodada }}{% else %}{{ ic("database") }}Sem rodada: resolvidas pelas fontes antes da rodada 1, ainda não perguntadas, ou lacunas técnicas, que não vão à área{% endif %}</span>
       <ul role="group">
       {% for n in g.nos recursive %}
         {% set p = n.pergunta %}

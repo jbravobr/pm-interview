@@ -6,7 +6,7 @@ Este manual é para quem usa o Estúdio de Requisitos no banco: a área de negó
 - Os [guias de tarefa](#guias-de-tarefa) resolvem uma tarefa de cada vez, para quem já conhece o fluxo.
 - A [referência](#referência) lista os papéis, os estados e as telas.
 
-As imagens vêm da aplicação real, com o modelo de linguagem de demonstração. Por isso, as perguntas, os textos e os números das imagens são os do modelo de demonstração. Com um modelo real, eles mudam. O script `scripts/capturar_manual.py` gera as imagens de novo, e o [índice das imagens](img/INDICE.md) traz a rota e a pessoa de cada uma. As imagens ficam no Git LFS. Se uma imagem não abrir, rode `git lfs pull` na raiz do repositório. Algumas telas ainda não têm imagem: a entrevista de fundação, as verdades do projeto, o seletor de skills em foco, as rodadas com recomendação do chat e o cartão **Conecte o modelo de linguagem**. Os guias as descrevem em texto.
+As imagens vêm da aplicação real, com o modelo de linguagem de demonstração. Por isso, as perguntas, os textos e os números das imagens são os do modelo de demonstração. Com um modelo real, eles mudam. O script `scripts/capturar_manual.py` gera as imagens de novo, e o [índice das imagens](img/INDICE.md) traz a rota e a pessoa de cada uma. As imagens ficam no Git LFS. Se uma imagem não abrir, rode `git lfs pull` na raiz do repositório. Algumas telas ainda não têm imagem: a entrevista de fundação, as verdades do projeto, o seletor de skills em foco, as rodadas com recomendação do chat, o cartão **Lacunas técnicas** e o cartão **Conecte o modelo de linguagem**. Os guias as descrevem em texto.
 
 ## Sumário
 
@@ -43,6 +43,7 @@ As imagens vêm da aplicação real, com o modelo de linguagem de demonstração
 	- [Ler o custo do modelo de linguagem](#ler-o-custo-do-modelo-de-linguagem)
 	- [Ler a auditoria e o histórico](#ler-a-auditoria-e-o-histórico)
 	- [Usar o projeto com Claude Code e outros agentes](#usar-o-projeto-com-claude-code-e-outros-agentes)
+	- [Levar as lacunas técnicas ao time técnico](#levar-as-lacunas-técnicas-ao-time-técnico)
 - [Referência](#referência)
 	- [Papéis](#papéis)
 	- [Estados da entrevista](#estados-da-entrevista)
@@ -185,7 +186,7 @@ Para seguir sem custo, suba o Estúdio com `ESTUDIO_LLM_PROVEDOR=fake`. A variá
 
 1. Clique em **Sair**, no topo da página. Entre como **Bruno Lima**.
 2. Abra a entrevista e clique em **Abrir o questionamento**.
-	A aba **Questionamento** abre. **Andamento das perguntas** mostra quantas perguntas estão respondidas, abertas e suspensas. Abaixo, a rodada atual traz as perguntas cujas dependências já têm resposta.
+	A aba **Questionamento** abre. **Andamento das perguntas** mostra quantas perguntas estão respondidas, abertas e suspensas. Abaixo, a rodada atual traz as perguntas cujas dependências já têm resposta. O andamento e a rodada deixam de fora as lacunas técnicas, as perguntas que só o time técnico responde.
 
 	![Aba Questionamento com o andamento das perguntas e a rodada 1](img/19-questionamento.png)
 
@@ -207,12 +208,12 @@ Para seguir sem custo, suba o Estúdio com `ESTUDIO_LLM_PROVEDOR=fake`. A variá
 	![Tarefa Registrar respostas em andamento, com as etapas](img/25-rodada-andamento.png)
 
 7. Quando a tarefa terminar, clique em **Ver o resultado** e responda à rodada seguinte.
-	A última rodada traz as perguntas "RNF sugerido pelo modelo", com o selo **Sugerido pelo modelo**. Nessas perguntas, **Aceitar a recomendação** adota o requisito não funcional sugerido. O guia [Decidir um requisito não funcional sugerido](#decidir-um-requisito-não-funcional-sugerido) explica as opções. Repita até a aba **Questionamento** mostrar "Fronteira vazia".
+	A última rodada traz as perguntas "RNF sugerido pelo modelo", com o selo **Sugerido pelo modelo**. Nessas perguntas, **Aceitar a recomendação** adota o requisito não funcional sugerido. O guia [Decidir um requisito não funcional sugerido](#decidir-um-requisito-não-funcional-sugerido) explica as opções. Repita até a aba **Questionamento** mostrar "Fronteira vazia". O cartão **Lacunas técnicas**, se aparecer, fica de fora: você não responde a essas perguntas. O guia [Levar as lacunas técnicas ao time técnico](#levar-as-lacunas-técnicas-ao-time-técnico) explica o destino delas.
 
 ### 9. Confirme o entendimento
 
 1. Com a fronteira vazia, vá até **Portão de confirmação**.
-	O portão lista o que ainda impede a confirmação: pergunta aberta ou suspensa, conflito entre dois requisitos e requisito funcional sem critério de aceite. Na imagem, dois requisitos estão em conflito.
+	O portão lista o que ainda impede a confirmação: pergunta aberta ou suspensa, conflito entre dois requisitos e requisito funcional sem critério de aceite. A lacuna técnica aberta não entra na lista. Na imagem, dois requisitos estão em conflito.
 
 	![Fronteira vazia e o Portão de confirmação com um conflito entre RF-0002 e RF-0009 a resolver](img/27-portao-bloqueado.png)
 
@@ -803,7 +804,7 @@ Com o papel admin, a aba **Auditoria global** de **Configurações** mostra os e
 
 Cada projeto é um repositório Git em `data/workspaces/<projeto>/`. A variável `ESTUDIO_DADOS` muda a pasta `data/`. O repositório traz dois arquivos para agentes:
 
-- `AGENTS.md`: explica como ler o repositório, lista as convenções para agentes e indexa entrevistas, requisitos, diagramas, perguntas abertas, perguntas suspensas e decisões. A seção **Pronto para desenvolvimento** diz que o insumo de desenvolvimento são só as entrevistas aceitas, lidas na tag do aceite. A tabela de diagramas tem a coluna **Situação**, que diz se cada diagrama é `definitivo`, com a tag do aceite, ou `não é insumo`. O arquivo também diz que só a verdade com status vigente vale. O Estúdio regenera o arquivo em todo commit. Não edite o arquivo à mão.
+- `AGENTS.md`: explica como ler o repositório, lista as convenções para agentes e indexa entrevistas, requisitos, diagramas, perguntas abertas, lacunas técnicas, perguntas suspensas e decisões. A seção **Pronto para desenvolvimento** diz que o insumo de desenvolvimento são só as entrevistas aceitas, lidas na tag do aceite. A tabela de diagramas tem a coluna **Situação**, que diz se cada diagrama é `definitivo`, com a tag do aceite, ou `não é insumo`. O arquivo também diz que só a verdade com status vigente vale. O Estúdio regenera o arquivo em todo commit. Não edite o arquivo à mão.
 - `CLAUDE.md`: contém só a linha `@AGENTS.md`. O Claude Code importa o `AGENTS.md` por essa linha.
 
 1. Para ler o `AGENTS.md` na tela, clique em **Histórico** e abra um commit. Abra **Todos os arquivos nesta revisão** e clique em `AGENTS.md`.
@@ -832,11 +833,25 @@ Cada projeto é um repositório Git em `data/workspaces/<projeto>/`. A variável
 
 Para ver o histórico de um artefato, rode `git log --follow -- requisitos/RF-0001.md` dentro do repositório do projeto.
 
+### Levar as lacunas técnicas ao time técnico
+
+Use este guia quando a aba **Questionamento** mostrar o cartão **Lacunas técnicas**. Uma lacuna técnica é uma pergunta que só o time técnico responde, como a origem de um dado, a integração com um sistema, o lugar onde ficam os arquivos, o mecanismo de segurança ou a stack. No MVP, o time técnico trabalha fora do Estúdio.
+
+1. Abra a aba **Questionamento** da entrevista e leia o cartão **Lacunas técnicas**.
+	Cada lacuna traz o id, o título e a **Proposta do modelo**. O id abre a pergunta na árvore de decisão, com o contexto e os itens que ela afeta.
+2. Para reunir as lacunas de todas as entrevistas do projeto, abra o `AGENTS.md` e vá à seção **Lacunas técnicas**. O guia [Usar o projeto com Claude Code e outros agentes](#usar-o-projeto-com-claude-code-e-outros-agentes) mostra como abrir o arquivo.
+	A tabela traz **Id**, **Entrevista**, **Título**, **Recomendação** e **Afeta**. O id é um link para `perguntas/<id>.yaml`, que guarda o corpo da pergunta e o segmento da entrevista que revela a lacuna.
+3. Entregue ao time técnico o `AGENTS.md` e os arquivos `perguntas/<id>.yaml` das lacunas.
+	O time os leva para o próprio ciclo de desenvolvimento com um modelo de linguagem.
+4. Diga ao time que a **Recomendação** é a proposta do modelo, ainda não decidida. O time técnico decide.
+
+O Estúdio não recebe a resposta do time técnico. A lacuna continua aberta no cartão e no `AGENTS.md`. Ela não aparece em nenhuma rodada, não conta no **Andamento das perguntas** e não bloqueia a confirmação nem o aceite.
+
 ## Referência
 
 ### Papéis
 
-Todo usuário logado vê todas as telas dos projetos. As ações dependem do papel. As máquinas de estado de `src/estudio/domain/states.py` e as constantes `CRIAR` e `RESPONDER` de `src/estudio/servicos.py` definem as permissões. Uma pessoa pode ter mais de um papel. Nas telas, o papel `area` aparece como "Área de negócio". Na tela **Permissões**, ele aparece como **Área**.
+Todo usuário logado vê todas as telas dos projetos. As ações dependem do papel. As máquinas de estado de `src/estudio/domain/states.py` e as constantes `CRIAR` e `RESPONDER` de `src/estudio/servicos.py` definem as permissões. Uma pessoa pode ter mais de um papel. Nas telas, o papel `area` aparece como "Área de negócio". Na tela **Permissões**, ele aparece como **Área**. O Estúdio não tem papel técnico: no MVP, o time técnico trabalha fora dele, como descreve o guia [Levar as lacunas técnicas ao time técnico](#levar-as-lacunas-técnicas-ao-time-técnico).
 
 | Ação | Área de negócio (`area`) | Aprovador (`aprovador`) | Admin (`admin`) |
 | --- | --- | --- | --- |
@@ -890,7 +905,7 @@ A máquina `ENTREVISTA`, em `src/estudio/domain/states.py`, define as transiçõ
 
 Regras que valem junto com a tabela:
 
-- **Confirmar entendimento compartilhado** só libera sem bloqueio no portão: pergunta aberta ou suspensa, conflito entre requisitos ou requisito funcional sem critério de aceite.
+- **Confirmar entendimento compartilhado** só libera sem bloqueio no portão: pergunta aberta ou suspensa, conflito entre requisitos ou requisito funcional sem critério de aceite. A lacuna técnica aberta não bloqueia.
 - Com o entendimento confirmado, os requisitos da entrevista não podem ser rejeitados. O aceite, a devolução, a reabertura e a alteração de uma resposta tiram a entrevista dessa situação.
 - Uma transcrição carregada depois da análise pede uma nova análise. A nova análise substitui os requisitos em **Rascunho** que vieram só desta entrevista e descarta as perguntas abertas.
 - A entrevista aceita não aceita transcrição nova. Para mudar o que foi aceito, abra um novo ciclo ou altere uma resposta.
@@ -957,7 +972,7 @@ Regras que valem junto com a tabela:
 
 | Situação | Valor | O que quer dizer |
 | --- | --- | --- |
-| Aberta | `aberta` | Espera resposta. Entra na rodada quando as perguntas de que depende têm resposta. |
+| Aberta | `aberta` | Espera resposta. Entra na rodada quando as perguntas de que depende têm resposta. A pergunta de natureza **Técnica** nunca entra na rodada. |
 | Respondida | `respondida` | Tem resposta vigente de uma pessoa. A resposta gerou uma decisão `DEC-NNNN`. |
 | Resolvida por fonte | `resolvida_por_fonte` | Uma fonte de conhecimento respondeu, com evidência. Não gera decisão. O autor da resposta é `sistema`. |
 | Suspensa | `suspensa` | Tem resposta, mas uma pergunta de que ela depende foi reaberta. Quando o pré-requisito tem resposta de novo, o modelo decide se a resposta volta a valer ou se a pergunta reabre. |
@@ -966,7 +981,8 @@ Regras que valem junto com a tabela:
 Cada pergunta tem uma natureza:
 
 - **Fato**: o Estúdio procura a resposta nas fontes antes de perguntar à área. Sem resposta nas fontes, a pergunta vira decisão, marcada com "fato não encontrado nas fontes".
-- **Decisão**: só uma pessoa responde. As perguntas "RNF sugerido pelo modelo" e "Devolução da engenharia" são decisões.
+- **Decisão**: só uma pessoa da área responde. As perguntas "RNF sugerido pelo modelo" e "Devolução da engenharia" são decisões.
+- **Técnica**: só o time técnico responde. A pergunta vira uma lacuna técnica e nunca chega à área. Ela não conta no **Andamento das perguntas**, não bloqueia o portão nem o aceite e não trava a pergunta que dependa dela. O Estúdio não registra a resposta, então a lacuna fica **Aberta**. O selo **Técnica** aparece no painel da pergunta, na árvore de decisão.
 
 ### Estados da tarefa
 
@@ -1011,8 +1027,9 @@ Um trecho de transcrição tem o endereço `<TRN>-<número>`, como `#TRN-0001-12
 
 | Termo | Significado |
 | --- | --- |
-| Rodada | As perguntas abertas cujas dependências já têm resposta, numeradas. A rodada seguinte abre quando nenhuma pergunta da rodada atual está aberta. |
-| Fronteira vazia | Nenhuma pergunta aberta nem suspensa. Mostra o **Portão de confirmação** sem perguntas pendentes. |
+| Rodada | As perguntas abertas da área cujas dependências já têm resposta, numeradas. A rodada seguinte abre quando nenhuma pergunta da rodada atual está aberta. |
+| Fronteira vazia | Nenhuma pergunta da área aberta nem suspensa. Mostra o **Portão de confirmação** sem perguntas pendentes. A lacuna técnica não conta. |
+| Lacuna técnica | Uma pergunta que só o time técnico responde, como a origem de um dado, a integração, o lugar dos arquivos, o mecanismo de segurança ou a stack. Aparece no cartão **Lacunas técnicas** e na seção de mesmo nome do `AGENTS.md`. Não vai à área e não bloqueia a confirmação nem o aceite. |
 | Recomendação | A resposta que o modelo sugere para a pergunta. **Aceitar a recomendação** registra a recomendação como decisão. |
 | Decisão | O registro, no formato ADR, de uma resposta de pessoa a uma pergunta. Uma resposta alterada gera uma decisão nova, e a anterior fica marcada como substituída. |
 | Desfecho | O texto com o que a entrevista decidiu e os requisitos dela. A área confirma o desfecho, e o aprovador o aceita. |
@@ -1060,7 +1077,7 @@ As rotas usam `<projeto>` para o id do projeto e `<ENT>` para o id da entrevista
 | Visão geral do projeto | `/projetos/<projeto>` | Indicadores, **Verdades do projeto**, entrevistas, conversas em andamento, **Entrevistar por chat**, **Nova entrevista**, requisitos, diagramas, glossário, decisões e histórico recente. | [04](img/04-projeto-criado.png), [44](img/44-nova-conversa.png) |
 | Entrevista, aba **Visão geral** | `/projetos/<projeto>/entrevistas/<ENT>` | Ciclo da entrevista, **Próximos passos**, entrevistados, envio de transcrições, **Skills do entrevistador**, **Abrir novo ciclo**, **Relatório da análise** e **Transcrições redigidas**. Na entrevista de fundação, **Verdades propostas** ou **Verdades aceitas** ocupam o lugar do **Relatório da análise**. | [06](img/06-entrevista-criada.png), [08](img/08-transcricao-carregada.png), [12](img/12-relatorio.png), [37](img/37-entrevista-aceita.png), [52](img/52-novo-ciclo.png) |
 | Conversa | `/projetos/<projeto>/entrevistas/<ENT>/conversa` | Enquadramento, falas, as rodadas de perguntas com **Recomendação**, **O que já foi levantado**, **Temas do negócio**, o diagrama da conversa, **Propor as verdades** na fundação e, para o admin, **Descartar a conversa**. | [45](img/45-conversa-enquadramento.png), [47](img/47-conversa-elicitando.png), [48](img/48-conversa-ilustracao.png), [49](img/49-conversa-encerrar.png), [55](img/55-descartar-conversa.png) |
-| Questionamento | `/projetos/<projeto>/entrevistas/<ENT>/questionamento` | **Andamento das perguntas**, **Rodada atual**, **Rodadas anteriores**, suspensas, **Portão de confirmação** e **Fatos resolvidos pelas fontes**. | [19](img/19-questionamento.png), [17](img/17-fatos-resolvidos.png), [27](img/27-portao-bloqueado.png), [89](img/89-rodadas-anteriores.png) |
+| Questionamento | `/projetos/<projeto>/entrevistas/<ENT>/questionamento` | **Andamento das perguntas**, **Rodada atual**, **Rodadas anteriores**, suspensas, **Lacunas técnicas**, **Portão de confirmação** e **Fatos resolvidos pelas fontes**. | [19](img/19-questionamento.png), [17](img/17-fatos-resolvidos.png), [27](img/27-portao-bloqueado.png), [89](img/89-rodadas-anteriores.png) |
 | Confirmação | `/projetos/<projeto>/entrevistas/<ENT>/confirmar` | O **Desfecho** e **Concordar com o desfecho**. | [30](img/30-desfecho.png) |
 | Aceite | `/projetos/<projeto>/entrevistas/<ENT>/aceitar` | O **Desfecho**, **O que mudou desde a confirmação**, **Aceitar**, **Devolver à área** e, depois do aceite, **Pronto para desenvolvimento**. | [33](img/33-aceitar.png), [36](img/36-aceite-pronto.png), [56](img/56-devolver.png), [58](img/58-desfecho-divergente.png), [59](img/59-envio-falhou.png) |
 | Árvore de decisão | `/projetos/<projeto>/entrevistas/<ENT>/arvore` | Perguntas por rodada e por dependência. O painel da pergunta selecionada mostra a resposta vigente, o histórico, as decisões e os itens afetados. | [83](img/83-arvore.png), [84](img/84-arvore-no.png) |

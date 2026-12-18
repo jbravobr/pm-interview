@@ -373,6 +373,16 @@ def _perguntas(ctx: dict, linhas: list[Linha]) -> dict:
                 afeta=(r["id"],),
             )
         )
+    perguntas.append(
+        p(
+            len(perguntas) + 1,
+            f"De qual sistema vêm os dados do cliente que a área de {area} hoje copia de uma tela para outra?",
+            "A entrevista cita a cópia manual de dados sem dizer a origem; a área só sabe o nome do sistema.",
+            "Ler os dados do cliente do sistema de cadastro corporativo, por integração, sem cópia manual.",
+            "tecnica",
+            afeta=afeta1,
+        )
+    )
     ligacoes = []
     for linha, frase in _frases(linhas):
         v = _vigente_citado(ctx, frase)

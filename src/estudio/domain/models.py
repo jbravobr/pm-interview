@@ -532,6 +532,7 @@ Turno = Annotated[
 class NaturezaPergunta(StrEnum):
     FATO = "fato"  # resolvido pelo sistema consultando fontes (Confluence, Wiki, Jira, Databricks)
     DECISAO = "decisao"  # só um humano da área decide
+    TECNICA = "tecnica"  # F6: só o time técnico responde; vira lacuna técnica, nunca vai à área de negócio
 
 
 class StatusPergunta(StrEnum):

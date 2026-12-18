@@ -30,12 +30,12 @@ from estudio.domain.models import (
 from estudio.llm import TAREFA_TESTE
 from estudio.llm.porta import LLMInfo
 from estudio.pipeline.questionamento import (
-    PENDENTES,
     Bloqueio,
     ConflitoAberto,
     PerguntaPendente,
     SemCriterio,
     aceita_recomendacao,
+    trava,
 )
 from estudio.servicos import Envio, EstadoEnvio
 from estudio.tarefas import EstadoEtapa, EstadoTarefa
@@ -91,6 +91,7 @@ ROTULOS: dict[object, str] = {
     StatusPergunta.SUSPENSA: "Suspensa",
     NaturezaPergunta.FATO: "Fato",
     NaturezaPergunta.DECISAO: "Decisão",
+    NaturezaPergunta.TECNICA: "Técnica",
     EstadoTarefa.NA_FILA: "Na fila",
     EstadoTarefa.RODANDO: "Em andamento",
     EstadoTarefa.CONCLUIDA: "Concluída",
@@ -137,6 +138,7 @@ ICONES: dict[object, str] = {
     TipoRequisito.REGRA_NEGOCIO: "scale",
     NaturezaPergunta.FATO: "database",
     NaturezaPergunta.DECISAO: "scale",
+    NaturezaPergunta.TECNICA: "plug",
     EstadoTarefa.NA_FILA: "hourglass",
     EstadoTarefa.RODANDO: "loader-circle",
     EstadoTarefa.CONCLUIDA: "circle-check",
@@ -233,7 +235,7 @@ def arvore(perguntas: Sequence[Pergunta]) -> list[GrupoRodada]:
             p,
             [no(f, caminho | {p.id}) for f in filhos.get(p.id, []) if f.id not in caminho],
             [d for d in deps if d != pai[p.id]],
-            [d for d in deps if vivas[d].status in PENDENTES],
+            [d for d in deps if trava(vivas[d])],
         )
 
     grupos: dict[int | None, list[NoArvore]] = {}

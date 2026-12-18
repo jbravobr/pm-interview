@@ -71,6 +71,8 @@ Depois da análise e antes do questionamento, a área pode carregar outra transc
 - `aprovador` aceita, devolve, publica e reenvia o aceite ao remoto. Na entrevista de fundação, ele aceita as verdades.
 - `admin` muda as **Configurações**, descarta conversas e dispara qualquer transição.
 
+Não existe papel `tecnico`. No MVP, o time técnico trabalha fora do Estúdio. Veja **Lacunas técnicas**, em [Questionamento](#questionamento).
+
 Os valores antigos `analista` e `area_negocio` viram `area` em toda leitura de texto externo, como `ESTUDIO_USUARIOS_DEV` e `ESTUDIO_ENTRA_PAPEIS`.
 
 Quem participou de uma entrevista não a aceita. A função `participantes`, em `src/estudio/servicos.py`, reúne o usuário de cada evento da entrevista no log do projeto. Ela deixa de fora o usuário `sistema` e as ações do aprovador: aceitar, publicar, devolver, enviar e as chamadas ao LLM do aceite. Rejeitar um requisito conta como participação na entrevista dona dele: `transicionar_requisito` grava o evento com o id da dona. `Estudio.onde_participou` estende a regra às outras entrevistas de onde vem uma decisão de algum requisito do desfecho, aprovado ou rejeitado. Quem revogou por decisão um requisito de outra entrevista não aceita a dona dele. Na entrevista de fundação, não há desfecho nem decisão, e participar é ter agido nela. A regra vale também para o `admin`. A violação levanta `ParticipouDaEntrevista`, e a tela de aceite mostra o motivo no lugar do botão.
@@ -177,6 +179,7 @@ Os eventos de auditoria são `verdade.vigente`, `verdade.encerrada`, `requisito.
 - Um `ErroProvedor` (rede, HTTP, recusa ou resposta truncada) para a análise em qualquer tarefa.
 - As tarefas de diagrama e de perguntas recebem a lista dos requisitos aceitos, para ligar os itens a eles.
 - A tarefa `perguntas` também recebe o `checklist` das skills da entrevista, com `id` e `tema` de cada item. Para um tema que a transcrição não responde e cuja resposta muda um requisito ou um fluxo, o modelo gera uma pergunta e grava o id do tema no campo `tema` de `Pergunta`. Uma pergunta que não nasce de um tema fica sem `tema`. O Estúdio troca por vazio o `tema` que não está no checklist. O prompt pede de 3 a 10 perguntas.
+- A tarefa `perguntas` separa o detalhe técnico das perguntas de negócio. O que só o time técnico responde sai como pergunta de natureza `tecnica`. Veja **Lacunas técnicas**, em [Questionamento](#questionamento).
 - A tarefa `sugerir_rnf` recebe os requisitos aceitos, os RNF vigentes da cadeia de ciclos, as sugestões já recusadas na cadeia e os títulos das perguntas. Ela propõe requisitos não funcionais que a entrevista não citou, a partir da lista base da seção `rnf_base` do perfil de domínio. Nada vira requisito sem uma decisão da área. Veja **RNF sugerido**, em [Questionamento](#questionamento).
 - O Estúdio zera o que o LLM não decide: o status do requisito volta a `rascunho`, `publicacoes` volta vazio, e os campos de resposta das perguntas ficam vazios.
 
@@ -218,9 +221,9 @@ A nova análise aloca os ids antes de remover os itens antigos. Por isso os ids 
 
 O questionamento adapta as skills `grilling`, `to-questionnaire` e `domain-modeling` de [mattpocock/skills](https://github.com/mattpocock/skills), de licença MIT. A `grilling` é a única que vive no repositório como skill: `src/estudio/skills/grilling/` guarda a versão adaptada, o original em `ORIGINAL.md` e a licença em `LICENSE`. Veja [Skills e perfil de domínio](#skills-e-perfil-de-domínio). O código do questionamento fica em `src/estudio/pipeline/questionamento.py`.
 
-**Árvore e rodadas.** As perguntas formam uma árvore pelo campo `depende_de`. A fronteira é o conjunto das perguntas abertas cujas dependências não estão abertas. Cada rodada pega a fronteira inteira, numerada, e cada pergunta traz uma recomendação. A próxima rodada abre quando nenhuma pergunta da rodada atual está aberta. Você pode responder parte da rodada.
+**Árvore e rodadas.** As perguntas formam uma árvore pelo campo `depende_de`. A fronteira é o conjunto das perguntas abertas da área cujas dependências não estão abertas nem suspensas. A lacuna técnica fica fora da fronteira e não conta como dependência pendente. Cada rodada pega a fronteira inteira, numerada, e cada pergunta traz uma recomendação. A próxima rodada abre quando nenhuma pergunta da rodada atual está aberta. Você pode responder parte da rodada.
 
-**Fatos e decisões.** Uma pergunta de natureza `fato` passa pelas fontes antes de chegar à área. Só uma pessoa responde a uma pergunta de natureza `decisao`.
+**Natureza da pergunta.** A natureza diz quem responde. Uma pergunta de natureza `fato` passa pelas fontes antes de chegar à área. Só uma pessoa da área responde a uma pergunta de natureza `decisao`. Só o time técnico responde a uma pergunta de natureza `tecnica`, e ela nunca chega à área. Veja **Lacunas técnicas**, adiante.
 
 **Busca de fatos nos conectores.** O caminho entre a configuração e a resposta é este:
 
@@ -233,6 +236,21 @@ O questionamento adapta as skills `grilling`, `to-questionnaire` e `domain-model
 6. O laço repete enquanto a fronteira tiver fatos, porque resolver um fato pode liberar outro.
 
 Uma exceção de fonte que não é `ErroConector` é defeito e sobe.
+
+**Lacunas técnicas.** Uma lacuna técnica é uma pergunta de natureza `tecnica`: algo que quem vai construir precisa saber e só o time técnico sabe. Ela cobre, por exemplo, de qual sistema vem um dado, como é a integração, onde o arquivo fica guardado, qual o mecanismo de segurança e qual a stack. O prompt `perguntas.md`, na versão 1.4.0, manda gerar essa natureza. O `corpo` cita o segmento que revela a lacuna, e a `recomendacao` é a solução técnica mais provável. O prompt também proíbe a pergunta de negócio de depender de uma `tecnica`.
+
+A lacuna é uma `Pergunta` com id `PRG-NNNN`, `afeta` e o arquivo `perguntas/<id>.yaml`. Não existe modelo novo. Duas funções de `src/estudio/pipeline/questionamento.py` concentram a regra:
+
+- `da_area` devolve as perguntas que a área responde: todas, menos as `tecnica`. `fronteira`, `progresso` e a contagem de pendentes do painel partem dela. A lacuna nunca entra numa rodada, no questionário exportado nem no andamento das perguntas.
+- `trava` diz se uma pergunta trava: ela está `aberta` ou `suspensa` e não é `tecnica`. `bloqueios`, `fronteira`, a cascata do impacto, a árvore de decisão e a tela do questionamento usam essa função. Uma lacuna aberta não bloqueia o portão de confirmação nem o aceite, e não trava a pergunta de negócio que dependa dela.
+
+A lacuna aparece em três lugares:
+
+- Na seção **Lacunas técnicas** do `AGENTS.md`, a porta de entrada do agente que constrói. Veja [Workspace versionado](#workspace-versionado-fonte-de-verdade-dos-artefatos).
+- No cartão **Lacunas técnicas** da tela **Questionamento**, com o selo **Técnica** e o ícone `plug`.
+- Na árvore de decisão. A lacuna não tem rodada, então, quando não depende de outra pergunta, fica no grupo **Sem rodada**.
+
+**O técnico fica fora do Estúdio no MVP.** A decisão do MVP é não criar o papel `tecnico` nem uma entrevista técnica. O técnico leva o `AGENTS.md` e as lacunas para o próprio ciclo de desenvolvimento com um modelo de linguagem. O artefato já entrega o valor que importa, que é chegar a quem constrói, sem uma máquina de estados nova. O custo é que o Estúdio não recebe a resposta. Depois que o questionamento começa, nenhum caso de uso responde, fecha ou descarta uma lacuna. Ela continua `aberta` no `AGENTS.md` e na tela. Veja [Lacunas abertas](ROADMAP.md#o-time-técnico-não-responde-às-lacunas-técnicas-dentro-do-estúdio).
 
 **Respostas.** `responder` aceita três formas. "sim" e variantes como "ok" e "de acordo" aceitam a recomendação. Um número escolhe a opção. Qualquer outro texto é a resposta. Cada resposta vira uma `Decisao` no formato ADR, em `decisoes/DEC-NNNN.md`.
 
@@ -263,7 +281,7 @@ Quando a pessoa sai da página, `rascunho.js` manda o texto pendente por `sendBe
 
 **Questionário.** Ao abrir uma rodada com perguntas, o Estúdio grava `questionarios/<ENT>-rodada-NN.md` no workspace. A tela oferece o download para resposta assíncrona. O Estúdio não importa o arquivo respondido.
 
-**Portão de confirmação.** `bloqueios`, em `src/estudio/pipeline/questionamento.py`, lista o que impede a confirmação: pergunta aberta ou suspensa, conflito entre dois requisitos que não estão rejeitados e requisito funcional sem critério de aceite. Sem bloqueio, `confirmar_entendimento` grava o desfecho em `entrevistas/<ENT>/desfecho.md`. O desfecho lista o que a entrevista decidiu e os requisitos de que ela é dona. O evento `entrevista.confirmar` guarda o sha256 do desfecho e uma impressão digital do conteúdo de cada requisito. Com o entendimento confirmado, a rejeição dos requisitos da entrevista fica travada. `rejeicao_travada` confere só o estado da dona, `ESPERA_O_ACEITE`, então a trava cai quando o aceite, a devolução, a reabertura ou a alteração de uma resposta tiram a entrevista desse estado.
+**Portão de confirmação.** `bloqueios`, em `src/estudio/pipeline/questionamento.py`, lista o que impede a confirmação: pergunta aberta ou suspensa, conflito entre dois requisitos que não estão rejeitados e requisito funcional sem critério de aceite. Só a pergunta que `trava` conta, então a lacuna técnica aberta não bloqueia. Sem bloqueio, `confirmar_entendimento` grava o desfecho em `entrevistas/<ENT>/desfecho.md`. O desfecho lista o que a entrevista decidiu e os requisitos de que ela é dona. O evento `entrevista.confirmar` guarda o sha256 do desfecho e uma impressão digital do conteúdo de cada requisito. Com o entendimento confirmado, a rejeição dos requisitos da entrevista fica travada. `rejeicao_travada` confere só o estado da dona, `ESPERA_O_ACEITE`, então a trava cai quando o aceite, a devolução, a reabertura ou a alteração de uma resposta tiram a entrevista desse estado.
 
 **Dona do requisito.** O aceite e a publicação valem só para os requisitos de que a entrevista é dona. `entrevista_dona`, em `src/estudio/servicos.py`, decide a dona pelas fontes. Sem fonte, pelas decisões da sugestão de RNF e, por último, pelas outras decisões. Um rascunho que vem desta e de outra entrevista fica sem dona, e nenhum aceite o aprova. A tela da entrevista avisa esses casos.
 
@@ -408,7 +426,7 @@ Um workspace depois de uma entrevista aceita e de uma entrevista de fundação a
 
 Para listar os arquivos de um workspace real, rode `git -C data/workspaces/<projeto> ls-files`.
 
-- `AGENTS.md` é o índice para agentes. `transacao` o regenera em todo commit. Ele lista as perguntas abertas e as suspensas. Uma pergunta suspensa tem resposta guardada, mas um pré-requisito dela foi reaberto. A tabela de diagramas tem a coluna **Situação**: `definitivo`, com a tag do aceite, ou `não é insumo`, para o diagrama da análise ou de um aceite anterior. O arquivo também diz que só a verdade de `verdades/<VRD>.md` com status vigente vale. `CLAUDE.md` tem só a linha `@AGENTS.md`.
+- `AGENTS.md` é o índice para agentes. `transacao` o regenera em todo commit. Ele lista as perguntas abertas da área, as lacunas técnicas abertas e as suspensas. A seção **Lacunas técnicas** traz, de cada lacuna, o id com link para `perguntas/<id>.yaml`, a entrevista, o título, a recomendação e o que ela afeta. A tabela **Perguntas abertas** não repete as lacunas. Uma pergunta suspensa tem resposta guardada, mas um pré-requisito dela foi reaberto. A tabela de diagramas tem a coluna **Situação**: `definitivo`, com a tag do aceite, ou `não é insumo`, para o diagrama da análise ou de um aceite anterior. O arquivo também diz que só a verdade de `verdades/<VRD>.md` com status vigente vale. `CLAUDE.md` tem só a linha `@AGENTS.md`.
 - `desfecho.md` é o que a área confirmou, gravado na confirmação. `aceite.yaml` é o registro do aceite, com a tag. Veja [Aceite](#aceite).
 - As tags `aceite/<ENT>` marcam os commits de aceite. Para listar, rode `git -C data/workspaces/<projeto> tag --list "aceite/*"`.
 - `TRN-NNNN.md` é a transcrição redigida, um segmento numerado por linha. O front matter traz os metadados.
@@ -662,7 +680,7 @@ Dentro de uma entrevista, os caminhos começam em `/projetos/{projeto_id}/entrev
 
 | Caminho | Tela | Conteúdo |
 | --- | --- | --- |
-| `/questionamento` | `questionamento.html` | Rodada atual com recomendação, opções e rascunho, perguntas suspensas, fatos resolvidos por fonte com a evidência e o portão de confirmação. Com `aba=anteriores`, as rodadas anteriores. |
+| `/questionamento` | `questionamento.html` | Rodada atual com recomendação, opções e rascunho, perguntas suspensas, lacunas técnicas, fatos resolvidos por fonte com a evidência e o portão de confirmação. Com `aba=anteriores`, as rodadas anteriores. |
 | `/questionamento/rodadas/{numero}` | nenhuma | Download do questionário Markdown da rodada. |
 | `/arvore` | `arvore.html` | Árvore de decisão: cada pergunta abaixo da primeira de que depende. Com `no=PRG-NNNN`, o painel da pergunta mostra o histórico de respostas, as decisões, os itens afetados e o link para alterar a resposta. |
 | `/perguntas/{pergunta_id}/alterar` | `alterar.html` | Formulário da nova resposta e do motivo. Com `avaliacao=<token>`, a prévia do impacto, sem nada gravado, e o botão **Confirmar alteração**. |

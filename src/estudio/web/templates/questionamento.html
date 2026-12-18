@@ -152,6 +152,21 @@
 </section>
 {% endif %}
 
+{% if lacunas %}
+<section class="cartao" aria-labelledby="t-lacunas">
+  <div class="cartao-cabeca"><h2 id="t-lacunas">{{ ic("plug") }}Lacunas técnicas</h2><span class="selo selo-plano">{{ lacunas|length }}</span></div>
+  <p class="nota">Perguntas que só o time técnico responde, como integração, origem dos dados e stack. Elas não entram nas rodadas da área e não travam a confirmação nem o aceite. Vão para o time técnico no <code>AGENTS.md</code> do projeto.</p>
+  <ul class="lista-itens">
+    {% for p in lacunas %}
+    <li>
+      <p>{{ id_artefato(p.id, base ~ "/arvore?no=" ~ p.id ~ "#painel") }} <strong>{{ p.titulo }}</strong></p>
+      <p class="nota">Proposta do modelo: {{ p.recomendacao }}</p>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
 <section class="cartao portao{% if pode_confirmar %} destacado{% endif %}" aria-labelledby="t-confirmar">
   <span class="portao-icone">{{ ic("badge-check", "icone-lg") }}</span>
   <div class="portao-texto">

@@ -17,7 +17,7 @@ from datetime import datetime
 
 from estudio.domain.models import Pergunta, Requisito, StatusEntrevista, StatusPergunta, VeredictoImpacto
 from estudio.llm import LLM, gerar_validado
-from estudio.pipeline.questionamento import COM_RESPOSTA, PENDENTES, reabrir
+from estudio.pipeline.questionamento import COM_RESPOSTA, reabrir, trava
 from estudio.pipeline.tarefas import SaidaAvaliacaoImpacto
 from estudio.prompts import carregar, montar_usuario
 
@@ -220,7 +220,7 @@ def aplicar_impacto(
         p = por_id[pid]
         if p.status not in COM_RESPOSTA:
             continue
-        pendente = any(por_id[d].status in PENDENTES for d in p.depende_de if d in por_id)
+        pendente = any(trava(por_id[d]) for d in p.depende_de if d in por_id)
         if pendente:
             if p.status is not StatusPergunta.SUSPENSA:
                 por_id[pid] = p.model_copy(

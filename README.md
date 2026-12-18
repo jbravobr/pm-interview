@@ -20,6 +20,7 @@ Estas são as capacidades que o código desta branch entrega:
 - **Verdades do projeto.** Uma entrevista de fundação, por chat ou por transcrição, levanta as verdades e os mandatos que valem para o projeto inteiro. O aprovador as aceita, e toda análise do projeto passa a recebê-las. Para trocar uma verdade, a área abre um novo ciclo da fundação. No aceite do ciclo, os requisitos aprovados que citam a verdade trocada voltam a rascunho.
 - **Análise.** O LLM lê as transcrições redigidas e gera requisitos, diagramas, perguntas e termos de glossário. O Estúdio confere cada trecho citado contra a transcrição e descarta o requisito que fica sem fonte.
 - **Questionamento por rodadas.** As perguntas formam uma árvore de dependências. Cada rodada traz as perguntas abertas cujas dependências já têm resposta, cada uma com uma recomendação. Uma pergunta de fato passa antes pelas fontes configuradas. Cada resposta vira uma decisão `DEC-NNNN` e uma nova versão dos itens que ela afeta. Uma decisão também pode tirar um requisito do escopo, e ele passa a rejeitado.
+- **Lacunas técnicas.** A análise separa as perguntas que só o time técnico responde, como a origem dos dados, a integração e a stack. Elas não entram nas rodadas da área e não travam a confirmação nem o aceite. O cartão **Lacunas técnicas**, na tela **Questionamento**, e a seção de mesmo nome no `AGENTS.md` as listam. No MVP, o time técnico trabalha fora do Estúdio: o Estúdio não tem papel técnico e não recebe a resposta.
 - **Requisitos não funcionais sugeridos.** Na análise, o modelo compara os requisitos com a lista base de requisitos não funcionais do domínio e propõe até 5 que faltam. Cada proposta chega à área como uma pergunta, na última rodada. Nada vira requisito sem a decisão da área.
 - **Árvore de decisão.** A aba mostra cada pergunta abaixo da pergunta de que depende, com o histórico de respostas. Para alterar uma resposta, o Estúdio mostra antes a prévia do impacto: as perguntas que reabrem, as que mantêm a resposta, as que ficam suspensas, as novas e os requisitos que perdem a aprovação. Nada é gravado antes da confirmação.
 - **Rascunho e retomada.** A tela do questionamento salva o que a pessoa marca ou escreve antes do envio. O painel lista as entrevistas em questionamento para continuar, primeiro as que têm um rascunho seu.
@@ -217,7 +218,7 @@ A análise, o início do questionamento, o envio de respostas, a alteração de 
 	- Um fato sem resposta nas fontes vira pergunta de decisão, marcada com "fato não encontrado nas fontes". Sem nenhuma fonte configurada, a marca é "nenhuma fonte de conhecimento configurada; confirme ou corrija a recomendação".
 	- No fim, a página da tarefa mostra "Rodada 1 aberta" e o número de perguntas.
 9. Entre como **Bruno Lima**, abra a entrevista e clique em **Abrir o questionamento**.
-	A tela **Questionamento** mostra a rodada atual: todas as perguntas abertas cujas dependências já têm resposta. Cada pergunta traz uma recomendação.
+	A tela **Questionamento** mostra a rodada atual: todas as perguntas abertas da área cujas dependências já têm resposta. Cada pergunta traz uma recomendação. As lacunas técnicas ficam fora da rodada, no cartão **Lacunas técnicas**.
 10. Em cada pergunta, escolha **Aceitar a recomendação**, uma das opções ou **Outra resposta**. Depois, clique em **Registrar respostas**.
 	- O que você marca ou escreve fica salvo como rascunho antes do envio. Se você sair, o rascunho volta quando você abre a tela de novo.
 	- Na tarefa, cada resposta vira uma decisão `DEC-NNNN` e gera uma nova versão dos requisitos e diagramas afetados.
@@ -225,7 +226,7 @@ A análise, o início do questionamento, o envio de respostas, a alteração de 
 	- A última rodada traz as perguntas "RNF sugerido pelo modelo", com o selo **Sugerido pelo modelo**. Adotar cria o requisito não funcional em rascunho, e **Aceitar a recomendação** também adota. Não adotar o deixa de fora. Uma resposta em texto livre passa pelo modelo, que decide se adota e com que valores.
 	- Para mandar a rodada a uma pessoa fora do Estúdio, clique em **Exportar questionário (Markdown)**. O Estúdio não importa o arquivo respondido. Registre as respostas recebidas nesta mesma tela.
 11. Quando a tela **Questionamento** mostrar "Fronteira vazia", resolva os bloqueios do **Portão de confirmação**.
-	O portão bloqueia por pergunta aberta ou suspensa, por conflito entre dois requisitos e por requisito funcional sem critério de aceite. Para resolver um conflito, abra um dos requisitos, clique em **Rejeitar**, em **Ações**, e confirme. A rejeição é definitiva.
+	O portão bloqueia por pergunta aberta ou suspensa, por conflito entre dois requisitos e por requisito funcional sem critério de aceite. A lacuna técnica aberta não bloqueia. Para resolver um conflito, abra um dos requisitos, clique em **Rejeitar**, em **Ações**, e confirme. A rejeição é definitiva.
 12. Clique em **Revisar o desfecho e confirmar**. Leia o **Desfecho** e clique em **Confirmar entendimento compartilhado**.
 	A entrevista passa a `entendimento_confirmado`, e o Estúdio grava `entrevistas/ENT-0001/desfecho.md`. Nesse estado, os requisitos da entrevista não podem ser rejeitados. Para voltar a perguntar, use **Reabrir questionamento** na tela da entrevista. A reabertura também libera a rejeição.
 13. Entre como **Carla Aprovadora**, abra a entrevista e clique em **Aceitar entrevista**. Leia o desfecho, clique em **Aceitar entrevista** e confirme no diálogo.
@@ -288,7 +289,7 @@ Um workspace tem esta estrutura:
 
 | Caminho | Conteúdo |
 | --- | --- |
-| `AGENTS.md` | Índice para agentes, regenerado a cada commit. A tabela de diagramas diz se cada um é definitivo, com a tag do aceite, ou se não é insumo. |
+| `AGENTS.md` | Índice para agentes, regenerado a cada commit. A tabela de diagramas diz se cada um é definitivo, com a tag do aceite, ou se não é insumo. A seção **Lacunas técnicas** lista as perguntas que só o time técnico responde. |
 | `CLAUDE.md` | Uma linha: `@AGENTS.md`. |
 | `projeto.yaml` | Dados do projeto. |
 | `GLOSSARY.md` | Termos preferidos da área e sinônimos a evitar. |
@@ -304,7 +305,7 @@ Um workspace tem esta estrutura:
 | `sequencias/SEQ-NNNN.json`, `.mmd` e `.md` | Diagrama de sequência: modelo, Mermaid e página. |
 | `workflows/WFL-NNNN.json`, `.mmd` e `.md` | Workflow de estados: modelo, Mermaid e página. |
 | `jornadas/JOR-NNNN.json`, `.mmd` e `.md` | Jornada do cliente: modelo, Mermaid e página. |
-| `perguntas/PRG-NNNN.yaml` | Pergunta do questionamento, com status, rodada, resposta e, quando um tema do checklist a motivou, o id do tema. Quando uma fala contradiz uma verdade do projeto, guarda o id da verdade. |
+| `perguntas/PRG-NNNN.yaml` | Pergunta do questionamento, com status, natureza (`fato`, `decisao` ou `tecnica`), rodada, resposta e, quando um tema do checklist a motivou, o id do tema. Quando uma fala contradiz uma verdade do projeto, guarda o id da verdade. |
 | `decisoes/DEC-NNNN.md` | Decisão no formato ADR, ligada à pergunta de origem. Guarda a recomendação da pergunta e os requisitos que a decisão tirou do escopo. |
 | `questionarios/<ENT>-rodada-NN.md` | Rodada exportada para resposta assíncrona. |
 | `auditoria/eventos.jsonl` | Log de auditoria do projeto, só de acréscimo e encadeado por hash, com os eventos de cada operação e de cada chamada ao LLM. |
@@ -326,7 +327,7 @@ A seção [Workspace versionado](docs/ARCHITECTURE.md#workspace-versionado-fonte
 
 Cada workspace traz dois arquivos para agentes:
 
-- `AGENTS.md`: o Estúdio regenera este arquivo em todo commit. Ele explica como ler o repositório, lista as convenções para agentes e indexa entrevistas, requisitos, diagramas, perguntas abertas, perguntas suspensas e decisões. A seção **Pronto para desenvolvimento** lista as entrevistas aceitas. Ela diz ao agente que o insumo de desenvolvimento são só essas entrevistas, lidas na tag do aceite: os requisitos aprovados, o desfecho e os diagramas definitivos. Não edite o arquivo à mão, porque a próxima operação o sobrescreve.
+- `AGENTS.md`: o Estúdio regenera este arquivo em todo commit. Ele explica como ler o repositório, lista as convenções para agentes e indexa entrevistas, requisitos, diagramas, perguntas abertas, lacunas técnicas, perguntas suspensas e decisões. A seção **Pronto para desenvolvimento** lista as entrevistas aceitas. Ela diz ao agente que o insumo de desenvolvimento são só essas entrevistas, lidas na tag do aceite: os requisitos aprovados, o desfecho e os diagramas definitivos. Não edite o arquivo à mão, porque a próxima operação o sobrescreve.
 - `CLAUDE.md`: contém só a linha `@AGENTS.md`. O Claude Code lê o `CLAUDE.md` e importa o `AGENTS.md` por essa linha. Outros agentes que seguem a convenção `AGENTS.md` leem o arquivo direto.
 
 Para abrir o Claude Code num projeto, entre no workspace e rode `claude`:

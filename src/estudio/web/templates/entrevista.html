@@ -231,7 +231,7 @@
   <div class="kpis kpis-analise">
     {{ kpi("Requisitos gerados", resumo.total_requisitos, "list-checks", href="/projetos/" ~ projeto.id ~ "/requisitos", rodape=req.get("RF", 0) ~ " funcionais · " ~ req.get("RNF", 0) ~ " não funcionais · " ~ req.get("RN", 0) ~ " regras") }}
     {{ kpi("Diagramas", resumo.total_diagramas, "workflow", href="/projetos/" ~ projeto.id ~ "/diagramas", classe="acento", rodape="processos " ~ dg.get("processos", 0) ~ " · sequências " ~ dg.get("sequencias", 0) ~ " · ciclos de vida " ~ dg.get("workflows", 0) ~ " · jornadas " ~ dg.get("jornadas", 0)) }}
-    {{ kpi("Perguntas para a área", resumo.perguntas, "message-circle-question", href=base ~ "/arvore", classe="roxo", rodape=resumo.glossario ~ " termos de glossário") }}
+    {{ kpi("Perguntas para a área", resumo.perguntas, "message-circle-question", href=base ~ "/arvore", classe="roxo", rodape=resumo.glossario ~ " termos de glossário" ~ (" · " ~ resumo.lacunas_tecnicas ~ " lacunas técnicas" if resumo.lacunas_tecnicas else "")) }}
     {{ kpi("Descartados", resumo.descartes, "archive", classe="alerta" if resumo.descartes else "sucesso", rodape="itens sem fonte verificável" if resumo.descartes else "nenhum item descartado") }}
     {{ kpi("Falhas do modelo", resumo.falhas_de_tarefa|length, "circle-x" if resumo.falhas_de_tarefa else "circle-check", classe="erro" if resumo.falhas_de_tarefa else "sucesso", rodape="tarefas sem resposta válida" if resumo.falhas_de_tarefa else "todas as tarefas responderam") }}
   </div>

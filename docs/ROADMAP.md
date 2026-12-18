@@ -2,7 +2,7 @@
 
 Esta lista reúne o que falta no Estúdio de Requisitos e os riscos que o código aceita hoje. Cada item traz o contexto e a origem. A origem é o arquivo de código onde a lacuna está e, quando existe, a linha do registro de decisões que a anotou. As linhas do registro aparecem pelo carimbo da coluna `ts`. O desenho do sistema está em [Arquitetura do Estúdio de Requisitos](ARCHITECTURE.md).
 
-A revisão da arquitetura acrescentou dois itens achados no código. O texto de cada um diz isso. A revisão de 2026-12-03 trouxe para cá as pendências abertas das fases F4 a F7 da branch `feat/entrevista-por-chat`. A revisão de 2026-12-17 conferiu a lista contra o código da branch `feat/plano-melhoria-f0-f1`. Ela tirou um item que o código resolveu. Os três itens achados na mesma revisão, o envio do aceite das verdades ao remoto, o botão de encerrar a conversa de fundação e dois textos de tela sobre a transcrição do chat, foram resolvidos no mesmo dia.
+A revisão da arquitetura acrescentou dois itens achados no código. O texto de cada um diz isso. A revisão de 2026-12-03 trouxe para cá as pendências abertas das fases F4 a F7 da branch `feat/entrevista-por-chat`. A revisão de 2026-12-17 conferiu a lista contra o código da branch `feat/plano-melhoria-f0-f1`. Ela tirou um item que o código resolveu. Os três itens achados na mesma revisão, o envio do aceite das verdades ao remoto, o botão de encerrar a conversa de fundação e dois textos de tela sobre a transcrição do chat, foram resolvidos no mesmo dia. A F6a acrescentou o último item da seção **Questionamento e análise**.
 
 ## Custo do LLM
 
@@ -80,6 +80,16 @@ Quando uma alteração reabre uma pergunta de fato e a fonte a resolve na confir
 `responder_perguntas` confere se cada pergunta está na fronteira, não na rodada atual. Pela tela isso não acontece, porque a rodada só lista as perguntas dela. Uma chamada direta ao `POST` em `.../questionamento/responder` responde a uma pergunta que entrou na fronteira depois que a rodada abriu.
 
 - **Origem:** `src/estudio/servicos.py` (`responder_perguntas`) e `decisions.tsv`, linha `F5-revisao` de `2026-12-01T14:16:01Z`.
+
+### O time técnico não responde às lacunas técnicas dentro do Estúdio
+
+A análise separa as perguntas de natureza `tecnica` e as entrega como lacunas ao time técnico, na seção **Lacunas técnicas** do `AGENTS.md` e no cartão de mesmo nome da tela **Questionamento**. A decisão do MVP é que o time técnico trabalha fora do Estúdio. O Estúdio não tem papel `tecnico` nem entrevista técnica, e o técnico leva o `AGENTS.md` e as lacunas para o próprio ciclo com um modelo de linguagem.
+
+O custo dessa decisão é que o Estúdio não recebe a resposta. Depois que o questionamento começa, nenhum caso de uso responde, fecha ou descarta uma lacuna. Ela continua `aberta` no cartão e no `AGENTS.md`, mesmo depois que o time técnico a resolve por fora, e o Estúdio não guarda a resposta do time. Quem lê o `AGENTS.md` não distingue a lacuna resolvida da pendente. Uma entrevista técnica com o papel `tecnico` fecharia a lacuna dentro do Estúdio. Ela não está no MVP e não tem escopo definido.
+
+Só o LLM fake gerou a natureza `tecnica` até hoje. O prompt `perguntas.md`, na versão 1.4.0, não rodou contra um modelo real. Não há medida de quantas lacunas o modelo gera nem de quanto ele separa o detalhe técnico da pergunta de negócio.
+
+- **Origem:** `src/estudio/pipeline/questionamento.py` (`da_area` e `trava`), `src/estudio/store/workspace.py` (`_agents_md`), `src/estudio/domain/models.py` (`NaturezaPergunta`) e `decisions.tsv`, linha `F6` de `2026-12-18T01:07:36Z`.
 
 ## Aceite, publicação e workspace
 

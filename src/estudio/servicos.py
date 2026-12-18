@@ -110,7 +110,6 @@ from estudio.pipeline.questionamento import (
     ADOTAR,
     COM_RESPOSTA,
     NAO_ADOTAR,
-    PENDENTES,
     Bloqueio,
     PerguntaFechada,
     Progresso,
@@ -119,6 +118,7 @@ from estudio.pipeline.questionamento import (
     alterar,
     base_da_adocao,
     bloqueios,
+    da_area,
     eventos_da_decisao,
     fronteira,
     incorporar,
@@ -130,6 +130,7 @@ from estudio.pipeline.questionamento import (
     resolver_fatos,
     responder,
     rnf_adotado,
+    trava,
     validar_alteracao,
 )
 from estudio.pipeline.redact import Redacao, Redator, RedatorRegexBR, redigir_segmentos
@@ -1044,7 +1045,7 @@ class Estudio:
             )
         for pid in cascata.suspensas:
             p = por_id[pid]
-            aguarda = [d for d in p.depende_de if d in por_id and por_id[d].status in PENDENTES]
+            aguarda = [d for d in p.depende_de if d in por_id and trava(por_id[d])]
             self._registrar(
                 w,
                 usuario,
@@ -1777,7 +1778,8 @@ class Estudio:
                             "workflows": len(r.workflows),
                             "jornadas": len(r.jornadas),
                         },
-                        "perguntas": len(r.perguntas),
+                        "perguntas": len(da_area(r.perguntas)),
+                        "lacunas_tecnicas": len(r.perguntas) - len(da_area(r.perguntas)),
                         "glossario": len(r.glossario),
                         "descartes": len(bruto.descartes),
                         "correcoes_de_fonte": len(bruto.correcoes),

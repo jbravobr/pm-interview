@@ -35,6 +35,7 @@ from estudio.domain.models import (
     DiagramaSequencia,
     Entrevista,
     Jornada,
+    NaturezaPergunta,
     Pergunta,
     ProcessoBPMN,
     Projeto,
@@ -972,7 +973,9 @@ class Workspace:
         entrevistas = self.listar_entrevistas()
         requisitos = self.listar_requisitos()
         perguntas = self.listar_perguntas()
-        abertas = [p for p in perguntas if p.status is StatusPergunta.ABERTA]
+        tecnicas = [p for p in perguntas if p.natureza is NaturezaPergunta.TECNICA]
+        abertas = [p for p in perguntas if p.status is StatusPergunta.ABERTA and p not in tecnicas]
+        lacunas = [p for p in tecnicas if p.status is StatusPergunta.ABERTA]
         suspensas = [p for p in perguntas if p.status is StatusPergunta.SUSPENSA]
         aceitas = {e.id for e in entrevistas if e.status is StatusEntrevista.ACEITA}
         definitivos = {
@@ -1113,6 +1116,28 @@ class Workspace:
                             p.titulo,
                         ]
                         for p in abertas
+                    ],
+                ),
+                "",
+                "### Lacunas técnicas",
+                "",
+                (
+                    "Perguntas que só o time técnico responde, como integração, origem dos dados e stack. A área de "
+                    "negócio não as responde e elas não travam o aceite. A recomendação é a proposta do modelo, "
+                    "ainda não decidida; o contexto está no arquivo da pergunta."
+                ),
+                "",
+                tabela(
+                    ["Id", "Entrevista", "Título", "Recomendação", "Afeta"],
+                    [
+                        [
+                            Markdown(f"[{p.id}](perguntas/{p.id}.yaml)"),
+                            p.entrevista_id,
+                            p.titulo,
+                            p.recomendacao,
+                            ", ".join(p.afeta) or "—",
+                        ]
+                        for p in lacunas
                     ],
                 ),
                 "",

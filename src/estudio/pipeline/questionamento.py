@@ -95,18 +95,29 @@ class Progresso:
     rascunhos: int
 
 
+def da_area(perguntas: Sequence[Pergunta]) -> list[Pergunta]:
+    """As perguntas que a área de negócio responde. A técnica (F6) é lacuna para o time técnico: fica fora da
+    rodada, do progresso e do portão de confirmação, e não trava a pergunta de negócio que dependa dela."""
+    return [p for p in perguntas if p.natureza is not NaturezaPergunta.TECNICA]
+
+
+def trava(p: Pergunta) -> bool:
+    """Pendente da área: trava as dependentes e o portão de confirmação. A técnica aberta não trava."""
+    return p.status in PENDENTES and p.natureza is not NaturezaPergunta.TECNICA
+
+
 def fronteira(perguntas: Sequence[Pergunta]) -> list[Pergunta]:
-    status = {p.id: p.status for p in perguntas}
+    por_id = {p.id: p for p in perguntas}
     return [
         p
-        for p in perguntas
+        for p in da_area(perguntas)
         if p.status is StatusPergunta.ABERTA
-        and all(status.get(dep, StatusPergunta.RESPONDIDA) not in PENDENTES for dep in p.depende_de)
+        and not any(trava(por_id[d]) for d in p.depende_de if d in por_id)
     ]
 
 
 def progresso(perguntas: Sequence[Pergunta]) -> Progresso:
-    vivas = [p for p in perguntas if p.status is not StatusPergunta.DESCARTADA]
+    vivas = [p for p in da_area(perguntas) if p.status is not StatusPergunta.DESCARTADA]
     return Progresso(
         total=len(vivas),
         respondidas=sum(p.status in RESPONDIDAS for p in vivas),
@@ -167,7 +178,7 @@ def bloqueios(
             if outro in vivos and outro != r.id:
                 conflitos.setdefault(frozenset((r.id, outro)), ConflitoAberto(r.id, outro))
     return [
-        *(PerguntaPendente(p.id, p.status) for p in perguntas if p.status in PENDENTES),
+        *(PerguntaPendente(p.id, p.status) for p in perguntas if trava(p)),
         *conflitos.values(),
         *(
             SemCriterio(r.id)

@@ -35,7 +35,7 @@ from estudio.domain.models import (
 )
 from estudio.llm import LLM, LLMInfo, SaidaInvalida, gerar_validado
 from estudio.pipeline.fontes import Descarte, normalizar, verificar_requisitos
-from estudio.pipeline.questionamento import pergunta_de_rnf
+from estudio.pipeline.questionamento import da_area, pergunta_de_rnf
 from estudio.pipeline.tarefas import (
     DIAGRAMAS,
     Ligacao,
@@ -113,7 +113,9 @@ def contexto_entrevista(entrevista: Entrevista, transcricoes: Sequence[Transcric
         "area": entrevista.area,
         "produto": entrevista.produto,
         "segmento": entrevista.segmento.value,
-        "entrevistados": [{"nome": e.nome, "cargo": e.cargo, "area": e.area} for e in entrevista.entrevistados],
+        "entrevistados": [
+            {"nome": e.nome, "cargo": e.cargo, "area": e.area} for e in entrevista.entrevistados
+        ],
         "data": entrevista.data,
         "transcricoes": [t.id for t in transcricoes],
     }
@@ -166,7 +168,9 @@ def podar_ligacoes(
         ficam = [v for v in lig.vigentes if v in vigentes]
         fora = list(dict.fromkeys(v for v in lig.vigentes if v not in vigentes))
         if lig.pergunta not in perguntas:
-            molde = f"ligação de {lig.pergunta} (id provisório) descartada: a pergunta não está nesta resposta"
+            molde = (
+                f"ligação de {lig.pergunta} (id provisório) descartada: a pergunta não está nesta resposta"
+            )
             podas.append(LigacaoPodada(lig.pergunta, molde))
         elif not ficam:
             molde = f"ligação de {{pergunta}} descartada: {', '.join(fora)} fora de requisitos_vigentes"
@@ -406,9 +410,7 @@ def remapear_ids(
         )
         for novo, p in novas_prg
     ]
-    avisos += [
-        p.molde.format(pergunta=mapa_prg.get(p.pergunta)) for p in podas
-    ]
+    avisos += [p.molde.format(pergunta=mapa_prg.get(p.pergunta)) for p in podas]
     return requisitos_finais, diagramas_finais, perguntas_finais, avisos
 
 
@@ -480,7 +482,7 @@ def consolidar(
 ) -> Analise:
     sugeridas = [
         pergunta_de_rnf(
-            f"{PREFIXO_SUGERIDA}-{i:04d}", bruto.entrevista.id, s, [p.id for p in bruto.perguntas]
+            f"{PREFIXO_SUGERIDA}-{i:04d}", bruto.entrevista.id, s, [p.id for p in da_area(bruto.perguntas)]
         )
         for i, s in enumerate(bruto.sugestoes[:MAX_SUGESTOES], start=1)
     ]

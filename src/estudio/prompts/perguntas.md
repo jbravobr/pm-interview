@@ -1,5 +1,5 @@
 ---
-versao: 1.3.0
+versao: 1.4.0
 ---
 ## Tarefa: perguntas para a área
 
@@ -22,12 +22,17 @@ mostra a cada rodada só as que têm as dependências resolvidas.
 - `natureza`: `fato` quando a resposta já existe em política, documentação, sistema ou base de dados e
   pode ser consultada (o sistema tenta resolver sozinho nas fontes de conhecimento); `decisao` quando só
   a área pode escolher. Pergunte o fato antes da decisão que depende dele.
+- **Lacunas técnicas.** Use `tecnica` quando quem vai construir precisa da resposta e só o time técnico a dá:
+  de qual sistema vem um dado, como é a integração, onde o arquivo fica guardado, qual o mecanismo de
+  segurança, a stack. A área não vê essa pergunta: ela vai para o time técnico como lacuna e não trava o
+  aceite. O `corpo` cita o segmento que revela a lacuna; a `recomendacao` é a solução técnica mais provável.
+  Pergunta de negócio nunca depende de uma `tecnica`.
 - `depende_de`: ids provisórios de perguntas desta resposta que precisam de resposta antes desta. Pelo
   menos uma pergunta deve depender de outra quando a dependência existe de verdade. Sem ciclos.
 - **Checklist.** O contexto traz o `checklist`: os temas de negócio que a entrevista precisa cobrir. Para cada tema
   que a transcrição não responde e cuja resposta muda um requisito ou um fluxo, gere uma pergunta com as palavras
   do dia a dia da área e ponha o `id` do tema em `tema`. Quando a mesma resposta fecha dois temas, faça uma
-  pergunta só. A área é de negócio: sobre sistemas, pergunte só o nome e quem cuida dele, nunca detalhe técnico.
+  pergunta só. A área é de negócio: sobre sistemas, pergunte só o nome e quem cuida dele; o detalhe técnico vira `tecnica`.
   A pergunta que não nasce de um tema fica sem `tema`.
 - **Verdades do projeto.** O contexto pode trazer `verdades`: as regras e os mandatos que todo o projeto respeita.
   Quando uma fala contradiz uma verdade, gere uma pergunta de `decisao` e ponha o `id` da verdade em `verdade`. O

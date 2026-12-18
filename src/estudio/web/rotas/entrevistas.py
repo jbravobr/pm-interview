@@ -13,6 +13,7 @@ from starlette.datastructures import FormData, UploadFile
 from estudio.domain.models import (
     Aceite,
     Entrevista,
+    NaturezaPergunta,
     Pergunta,
     PropostaVerdades,
     StatusEntrevista,
@@ -25,7 +26,7 @@ from estudio.domain.states import maquina
 from estudio.pipeline.analisar import Analise
 from estudio.pipeline.desfecho import diferencas, sha256
 from estudio.pipeline.ingest import EXTENSOES
-from estudio.pipeline.questionamento import PENDENTES, RESPONDIDAS, progresso
+from estudio.pipeline.questionamento import RESPONDIDAS, progresso, trava
 from estudio.prompts import ACEITE, skills_disponiveis
 from estudio.servicos import (
     ANTES_DA_ANALISE,
@@ -113,6 +114,7 @@ class ResumoAnalise(BaseModel):
     requisitos: dict[str, int] = {}
     diagramas: dict[str, int] = {}
     perguntas: int = 0
+    lacunas_tecnicas: int = 0
     glossario: int = 0
     descartes: int = 0
     correcoes_de_fonte: int = 0
@@ -472,6 +474,11 @@ def questionamento(
             "anteriores": sorted(anteriores.items(), reverse=True),
             "aba": aba,
             "suspensas": [p for p in perguntas if p.status is StatusPergunta.SUSPENSA],
+            "lacunas": [
+                p
+                for p in perguntas
+                if p.natureza is NaturezaPergunta.TECNICA and p.status is StatusPergunta.ABERTA
+            ],
             "progresso": progresso(perguntas),
             "pela_area": sum(p.status is StatusPergunta.RESPONDIDA for p in perguntas),
             "rascunhos": {p.id: escolha_do_rascunho(p) for p in da_rodada},
@@ -480,7 +487,7 @@ def questionamento(
             "pode_alterar": EVENTO_ALTERAR in maquina(ent).eventos(ent.status, usuario.papeis),
             "pode_responder": em_questionamento and permitido(usuario, RESPONDER),
             **_portao(estudio, ws, ent, usuario),
-            "fronteira_vazia": em_questionamento and not any(p.status in PENDENTES for p in perguntas),
+            "fronteira_vazia": em_questionamento and not any(trava(p) for p in perguntas),
             "tem_questionario": atual > 0
             and f"questionarios/{entrevista_id}-rodada-{atual:02d}.md" in ws.arquivos(),
             "tarefa_ativa": request.app.state.tarefas.ativa(projeto_id),
@@ -592,14 +599,14 @@ def arvore_decisao(
         raise NaoEncontrado(no)
     painel = None
     if sel is not None:
-        status = {q.id: q.status for q in perguntas}
+        por_id = {q.id: q for q in perguntas}
         afetados = [estudio.ler_item(ws, i) for i in sel.afeta]
         painel = {
             "decisoes": sorted(
                 (d for d in ws.listar_decisoes() if d.pergunta_id == sel.id), key=lambda d: d.id
             ),
             "afetados": [a for a in afetados if a is not None],
-            "aguarda": [d for d in sel.depende_de if status.get(d) in PENDENTES],
+            "aguarda": [d for d in sel.depende_de if d in por_id and trava(por_id[d])],
         }
     return pagina(
         request,

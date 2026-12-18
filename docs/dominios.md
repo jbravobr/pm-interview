@@ -52,7 +52,7 @@ Rode cada comando na raiz do repositório.
 	Siga estas regras:
 
 	- Escreva um tema por linha, no formato `- <tema>`. Um tema que ocupa duas linhas faz o perfil falhar com `DominioInvalido`.
-	- Escreva cada tema como uma pergunta de negócio, que a área responde com o que sabe do dia a dia, como no `bancario`. O entrevistador e a tarefa `perguntas` não pedem detalhe técnico.
+	- Escreva cada tema como uma pergunta de negócio, que a área responde com o que sabe do dia a dia, como no `bancario`. O entrevistador não pede detalhe técnico à área, e a tarefa `perguntas` manda o detalhe técnico para o time técnico, como lacuna técnica.
 	- Liste só o tema cuja resposta muda um requisito ou um fluxo. O entrevistador só propõe encerrar quando nenhum tema fica pendente, então cada tema a mais pode alongar a conversa.
 
 	O id de cada tema é `<id>#<posição>`, como `seguros#1`. Veja os ids no passo 6.
