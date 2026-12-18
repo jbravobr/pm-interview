@@ -198,7 +198,7 @@ def test_o_agents_md_cita_as_skills_do_projeto(ws, ana):
     agents = ws.ler_texto("AGENTS.md")
     assert "- `skills/<id>/SKILL.md`: " in agents
     assert (
-        "| [cobranca](skills/cobranca/SKILL.md) | Cobrança | 1.2.0 | "
+        "| [cobranca](skills/cobranca/SKILL.md) | Cobrança | `1.2.0` | "
         "Use quando a conversa tratar de parcela em atraso. | ENT-0002 |"
     ) in agents
 

@@ -11,7 +11,7 @@ from datetime import datetime
 from enum import StrEnum
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, field_validator, model_validator
 from pydantic.json_schema import SkipJsonSchema
 
 Id = Annotated[str, Field(pattern=r"^[A-Z]{2,5}-\d{4}$")]
@@ -28,6 +28,14 @@ def numero_da_tag_aceite(tag: str, entrevista_id: str) -> int | None:
     return int(m[2] or 1) if m and m[1] == entrevista_id else None
 Slug = Annotated[str, Field(pattern=r"^[a-z0-9][a-z0-9-]{1,62}$")]
 Timestamp = Annotated[str, Field(pattern=r"^\d{2}:\d{2}:\d{2}$")]
+
+
+def _numa_linha(v: object) -> object:
+    return " ".join(v.split()) if isinstance(v, str) else v
+
+
+# O texto que vira item de lista ou cabeçalho de um arquivo gerado: uma quebra de linha nele abriria outra seção.
+UmaLinha = Annotated[str, BeforeValidator(_numa_linha)]
 
 
 class Modelo(BaseModel):
@@ -78,10 +86,12 @@ class StatusEntrevista(StrEnum):
 
 
 class TipoEntrevista(StrEnum):
-    """`negocio` levanta requisitos; `fundacao` levanta as verdades do projeto (F5)."""
+    """`negocio` levanta requisitos; `fundacao` levanta as verdades do projeto (F5); `skill` escreve uma skill do
+    projeto (F7)."""
 
     NEGOCIO = "negocio"
     FUNDACAO = "fundacao"
+    SKILL = "skill"
 
 
 class Entrevistado(Modelo):
@@ -104,6 +114,13 @@ class SkillsEntrevista(Modelo):
         return [self.perfil, *self.conhecimento]
 
 
+class IdentidadeSkill(Modelo):
+    """O id e o nome de uma skill do projeto. O id sai do nome e os dois valem para todas as versões dela (F7)."""
+
+    id: Slug
+    nome: UmaLinha = Field(min_length=3, max_length=80)
+
+
 class Entrevista(Modelo):
     id: Id  # ENT-0001
     titulo: str
@@ -120,6 +137,7 @@ class Entrevista(Modelo):
     ciclo_de: Id | None = None
     skills: SkillsEntrevista | None = None  # None: entrevista de antes da F3, usa o perfil da instalação
     tipo: TipoEntrevista = TipoEntrevista.NEGOCIO
+    skill_alvo: IdentidadeSkill | None = None  # F7: a skill do projeto que a entrevista de tipo `skill` escreve
 
     @field_validator("entrevistados", mode="before")
     @classmethod
@@ -138,6 +156,12 @@ class Entrevista(Modelo):
     def _ciclo_de_anterior(self) -> Entrevista:
         if self.ciclo_de is not None and self.ciclo_de >= self.id:
             raise ValueError(f"ciclo_de {self.ciclo_de} não é anterior a {self.id}")
+        return self
+
+    @model_validator(mode="after")
+    def _skill_alvo_so_na_de_skill(self) -> Entrevista:
+        if (self.tipo is TipoEntrevista.SKILL) != (self.skill_alvo is not None):
+            raise ValueError("skill_alvo é obrigatória na entrevista de skill e proibida nas demais")
         return self
 
 
@@ -644,6 +668,52 @@ class PropostaVerdades(Modelo):
     entrevista_id: Id
     verdades: list[VerdadeProposta] = []
     revogadas: list[Id] = []
+    descartes: list[str] = []
+
+
+class SecaoSkill(StrEnum):
+    """O que um item da skill do projeto traz. `pergunta` é um tema do checklist; as outras são conhecimento."""
+
+    USO = "uso"
+    TERMO = "termo"
+    REGRA = "regra"
+    EXCECAO = "excecao"
+    PAPEL = "papel"
+    ERRO_COMUM = "erro_comum"
+    PERGUNTA = "pergunta"
+
+
+class ItemSkill(Modelo):
+    """Um item da skill do projeto (F7), com os trechos da transcrição que o sustentam. Sem trecho, não existe."""
+
+    secao: SecaoSkill
+    texto: UmaLinha = Field(min_length=3, max_length=600)
+    fontes: list[Fonte] = Field(min_length=1)
+
+
+DESCRICAO_MAX = 1024  # o limite de `description` no formato de Agent Skills
+
+
+class SkillProjeto(IdentidadeSkill):
+    """Uma versão da skill do projeto: de conhecimento, escolhível só nas entrevistas dele. `skills/<id>/SKILL.md` é
+    gerado dela no aceite da entrevista que a escreveu."""
+
+    versao: str = Field(pattern=r"^\d+\.\d+\.\d+$")
+    entrevista_id: Id
+    itens: list[ItemSkill]
+
+    @property
+    def descricao(self) -> str:
+        uso = " ".join(i.texto for i in self.itens if i.secao is SecaoSkill.USO)
+        texto = uso or f"Conhecimento do projeto sobre {self.nome}."
+        return texto if len(texto) <= DESCRICAO_MAX else texto[: DESCRICAO_MAX - 1].rstrip() + "…"
+
+
+class PropostaSkill(Modelo):
+    """A proposta da entrevista de skill, em `entrevistas/<ENT>/skill.yaml`: a skill como fica depois do aceite."""
+
+    skill: SkillProjeto
+    retirados: list[str] = []  # o texto dos itens da versão vigente que saem ou dão lugar a outro
     descartes: list[str] = []
 
 

@@ -39,12 +39,16 @@ from estudio.domain.models import (
     Pergunta,
     ProcessoBPMN,
     Projeto,
+    PropostaSkill,
     PropostaVerdades,
     Requisito,
+    SecaoSkill,
     SegmentoTranscricao,
+    SkillProjeto,
     StatusEntrevista,
     StatusPergunta,
     TermoGlossario,
+    TipoEntrevista,
     Transcricao,
     Usuario,
     Verdade,
@@ -63,6 +67,17 @@ DIAGRAMAS: dict[str, tuple[str, type[BaseModel]]] = {
     "SEQ": ("sequencias", DiagramaSequencia),
     "WFL": ("workflows", Workflow),
     "JOR": ("jornadas", Jornada),
+}
+
+# A ordem das seções no SKILL.md. `checklist` é o título que o carregador de skills separa do corpo.
+SECOES_SKILL = {
+    SecaoSkill.USO: "Quando usar",
+    SecaoSkill.TERMO: "Termos e siglas",
+    SecaoSkill.REGRA: "Regras que sempre valem",
+    SecaoSkill.EXCECAO: "Exceções",
+    SecaoSkill.PAPEL: "Papéis e quem decide",
+    SecaoSkill.ERRO_COMUM: "Erros comuns",
+    SecaoSkill.PERGUNTA: "checklist",
 }
 
 SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{1,62}$")
@@ -651,6 +666,12 @@ class Workspace:
     def ler_proposta_verdades(self, entrevista_id: str) -> PropostaVerdades:
         return self._ler_yaml(f"entrevistas/{self._id(entrevista_id)}/verdades.yaml", PropostaVerdades)
 
+    def salvar_proposta_skill(self, proposta: PropostaSkill) -> None:
+        self._salvar_yaml(f"entrevistas/{proposta.skill.entrevista_id}/skill.yaml", proposta)
+
+    def ler_proposta_skill(self, entrevista_id: str) -> PropostaSkill:
+        return self._ler_yaml(f"entrevistas/{self._id(entrevista_id)}/skill.yaml", PropostaSkill)
+
     def salvar_aceite(self, aceite: Aceite) -> None:
         self._salvar_yaml(f"entrevistas/{aceite.entrevista_id}/aceite.yaml", aceite)
 
@@ -892,6 +913,33 @@ class Workspace:
     def verdades_vigentes(self) -> list[Verdade]:
         return [v for v in self.listar_verdades() if v.vigente]
 
+    @property
+    def dir_skills(self) -> Path:
+        """As skills aceitas do projeto, uma por pasta, no formato que `estudio.prompts` lê."""
+        return self.dir / "skills"
+
+    def salvar_skill(self, s: SkillProjeto) -> str:
+        """Grava o `SKILL.md` gerado da skill aceita e devolve o caminho. Cada texto já vem numa linha só
+        (`UmaLinha`), então nenhum abre seção nem fecha o cabeçalho."""
+        frente = {
+            "name": s.id,
+            "description": s.descricao,
+            "metadata": {
+                "versao": s.versao,
+                "nome": s.nome,
+                "tipo": "conhecimento",
+                "entrevista": s.entrevista_id,
+            },
+        }
+        corpo: list[str] = []
+        for secao, titulo in SECOES_SKILL.items():
+            itens = [f"- {i.texto}" for i in s.itens if i.secao is secao]
+            if itens or secao is SecaoSkill.PERGUNTA:
+                corpo += [f"## {titulo}", "", *itens, ""]
+        caminho = f"skills/{s.id}/SKILL.md"
+        self._salvar_md(caminho, frente, "\n".join(corpo))
+        return caminho
+
     def ler_decisao(self, decisao_id: str) -> Decisao:
         frente, _ = self._ler_md(f"decisoes/{self._id(decisao_id)}.md")
         return Decisao.model_validate(frente)
@@ -930,7 +978,9 @@ class Workspace:
     def _pronto_para_desenvolvimento(self, entrevistas: Sequence[Entrevista]) -> list[str]:
         aceites = {a.entrevista_id: a for a in self.listar_aceites()}
         prontas = [
-            (e, aceites[e.id]) for e in entrevistas if e.status is StatusEntrevista.ACEITA and e.id in aceites
+            (e, aceites[e.id])
+            for e in entrevistas
+            if e.tipo is TipoEntrevista.NEGOCIO and e.status is StatusEntrevista.ACEITA and e.id in aceites
         ]
         linhas = [
             "## Pronto para desenvolvimento",
@@ -966,6 +1016,16 @@ class Workspace:
                 ),
                 "",
             ]
+        return linhas
+
+    def _linhas_das_skills(self) -> list[list[object]]:
+        linhas = []
+        for arquivo in self._listar("skills/*/SKILL.md"):
+            caminho = arquivo.relative_to(self.dir).as_posix()
+            frente, _ = self._ler_md(caminho)
+            meta = frente["metadata"]
+            link, versao = Markdown(f"[{frente['name']}]({caminho})"), Markdown(f"`{meta['versao']}`")
+            linhas.append([link, meta["nome"], versao, frente["description"], meta["entrevista"]])
         return linhas
 
     def _agents_md(self) -> str:
@@ -1032,6 +1092,12 @@ class Workspace:
                     "- `verdades/<VRD>.md`: as verdades e os mandatos do projeto, que todo requisito respeita. Só vale "
                     "a de status vigente; todo requisito que se apoia numa verdade lista o id dela em `verdades`."
                 ),
+                (
+                    "- `skills/<id>/SKILL.md`: as skills do projeto, no formato de Agent Skills. Cada uma traz os "
+                    "termos, as regras, as exceções e os papéis de um assunto do negócio. Leia a do assunto antes de "
+                    "construir o que ela cobre. O trecho que sustenta cada item está em `entrevistas/<ENT>/skill.yaml`, "
+                    "da entrevista citada no cabeçalho dela."
+                ),
                 "- `questionarios/`: rodadas exportadas para resposta assíncrona.",
                 "- `GLOSSARY.md`: use o termo preferido e evite os sinônimos listados.",
                 (
@@ -1068,6 +1134,10 @@ class Workspace:
                         for e in entrevistas
                     ],
                 ),
+                "",
+                "### Skills do projeto",
+                "",
+                tabela(["Id", "Nome", "Versão", "Quando usar", "Entrevista"], self._linhas_das_skills()),
                 "",
                 "### Requisitos",
                 "",
