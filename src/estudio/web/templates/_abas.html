@@ -1,7 +1,15 @@
 {# Abas de navegação entre páginas irmãs. Cada aba é um link com URL própria: a aba ativa leva aria-current. #}
+{% from "_macros.html" import etapas_entrevista %}
 
+{# Antes das abas, o cabeçalho da janela de conteúdo da pele TUI (prototipos/layout/tui.html): o ID e o título sobre a
+   borda e a régua de etapas. Toda tela de entrevista passa por aqui; a cabine o esconde (estudio.css), porque o
+   cabeçalho de cada tela já diz o ID e o título, e a régua da cabine fica na visão geral e na lateral da conversa. #}
 {% macro abas_entrevista(projeto, e, ativa) -%}
 {% set base = "/projetos/" ~ projeto.id ~ "/entrevistas/" ~ e.id %}
+<div class="janela-cabeca">
+  <p class="janela-titulo" aria-hidden="true">{{ e.id }} {{ e.titulo }}</p>
+  {{ etapas_entrevista(e.status) }}
+</div>
 <nav class="abas" aria-label="Partes da entrevista {{ e.id }}">
   {% for chave, href, texto in [
     ("visao", base, "Visão geral"),

@@ -187,9 +187,37 @@
   background: var(--tui-azul); border: 4px double var(--tui-branco); box-shadow: 2ch .75em 0 var(--tui-preto); }
 [data-layout="tui"] :is(main > .cabecalho, .conversa-tela > .cabeca-tela) { margin: calc(-1 * var(--janela-py)) calc(-1 * var(--janela-px)) 1em;
   padding: .75em var(--janela-px) .5em; background: var(--tui-preto); border-bottom: 2px solid var(--tui-ciano); }
-[data-layout="tui"] main > .cabecalho:has(+ .abas) { margin-bottom: 0; padding-bottom: .25em; border-bottom: 0; }
-[data-layout="tui"] main > .cabecalho + .abas { margin: 0 calc(-1 * var(--janela-px)) 1em; padding: 0 var(--janela-px) .25em;
-  background: var(--tui-preto); border-bottom: 2px solid var(--tui-ciano); }
+[data-layout="tui"] main > .cabecalho:is(:has(+ .abas), :has(~ .janela-cabeca)) { margin-bottom: 0; padding-bottom: .25em;
+  border-bottom: 0; }
+[data-layout="tui"] main > :is(.cabecalho, .janela-cabeca) + .abas { margin: 0 calc(-1 * var(--janela-px)) 1em;
+  padding: 0 var(--janela-px) .25em; background: var(--tui-preto); border-bottom: 2px solid var(--tui-ciano); }
+
+/* telas de entrevista (_abas.html): o ID e o título sobre a borda da janela, e a régua de etapas numa linha antes das
+   abas, como no protótipo; a régua da cabine (visão geral e lateral da conversa) sai, para não aparecer duas vezes */
+[data-layout="tui"] .janela-cabeca { display: block; }
+[data-layout="tui"] main > .janela-cabeca { margin: 0 calc(-1 * var(--janela-px)); padding: 0 var(--janela-px) .25em;
+  background: var(--tui-preto); }
+[data-layout="tui"] :is(main > .etapas, .conversa-lado .cartao:has(> .etapas)) { display: none; }
+[data-layout="tui"] .janela-titulo { position: absolute; top: calc(-.75em - 2px); left: 50%; transform: translateX(-50%); z-index: 1;
+  max-width: calc(100% - 4ch); margin: 0; padding: 0 1ch; background: var(--tui-branco); color: var(--tui-azul); font-weight: 700;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+[data-layout="tui"] .janela-cabeca .etapas { display: flex; flex-wrap: wrap; gap: 0 1ch; margin: 0; color: var(--tui-cinza); }
+[data-layout="tui"] .janela-cabeca .etapa { display: block; padding: 0; font-size: 1rem; font-weight: 400; text-align: left;
+  color: inherit; white-space: nowrap; }
+[data-layout="tui"] .janela-cabeca .etapa::before { content: "─ " / ""; position: static; width: auto; height: auto; background: none; }
+[data-layout="tui"] .janela-cabeca .etapa:first-child::before { content: none; }
+[data-layout="tui"] .janela-cabeca .etapa-marca { display: none; }
+[data-layout="tui"] .janela-cabeca .etapa-texto { max-width: none; line-height: 1.5; }
+[data-layout="tui"] .janela-cabeca .etapa.feita { color: var(--tui-branco); }
+[data-layout="tui"] .janela-cabeca .etapa.feita .etapa-texto::before { content: "[✓] " / ""; }
+[data-layout="tui"] .janela-cabeca .etapa.atual .etapa-texto { padding: 0 1ch; background: var(--tui-branco); color: var(--tui-azul);
+  font-weight: 700; }
+[data-layout="tui"] .janela-cabeca .etapa.atual .etapa-texto::before { content: "► " / ""; }
+/* tela estreita: régua compacta, a etapa feita mostra só [✓] e o nome dela fica para o leitor de tela */
+@media (max-width: 40rem) {
+  [data-layout="tui"] .janela-cabeca .etapa.feita .etapa-texto { font-size: 0; }
+  [data-layout="tui"] .janela-cabeca .etapa.feita .etapa-texto::before { content: "[✓]" / ""; font-size: 1rem; }
+}
 [data-layout="tui"] :is(.cabecalho, .cabeca-tela) :is(.sobretitulo, .lead, .meta-linha, .nota) { color: var(--tui-cinza); font-size: 1rem; }
 [data-layout="tui"] .cabecalho .lead { margin-top: .25em; }
 [data-layout="tui"] .rodape { padding: 0 3ch 1em 0; border: 0; font-size: 1rem; color: var(--tui-cinza); }
@@ -359,7 +387,13 @@
   /* a janela, menos a barra de cima, a de status, as margens e o recuo da janela de conteúdo e a borda dupla dela */
   [data-layout="tui"] .conversa-tela { height: calc(100vh - var(--topo-altura) - var(--status-altura) - 1.75rem - 2 * var(--janela-py) - 8px); }
   [data-layout="tui"] .conversa-tela .conversa-lado { padding: .9em 1ch 0 0; margin-top: -.9em; }
+  /* o título e a etapa já estão na faixa sobre a borda e na régua: o h1 e o selo saem da vista, como no protótipo, e a
+     linha que eles ocupavam fica para a régua, sem empurrar a pergunta em aberto */
+  [data-layout="tui"] .conversa-tela .titulo-linha { position: absolute; width: 1px; height: 1px; overflow: hidden;
+    clip-path: inset(50%); white-space: nowrap; }
+  [data-layout="tui"] .conversa-tela .cabecalho { padding-bottom: 0; }
 }
+[data-layout="tui"] .conversa-tela .cabeca-tela { display: block; }
 [data-layout="tui"] .conversa-tela .cabeca-tela .abas { margin: 0; }
 [data-layout="tui"] .conversa-tela .abas a { padding: 0 1ch; }
 [data-layout="tui"] .conversa-tela h1 { font-size: 1.125rem; }

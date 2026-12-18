@@ -237,6 +237,8 @@ main { padding: var(--e-7) var(--e-7) 4rem; width: 100%; max-width: var(--conteu
 .cortina { display: none; }
 /* a barra de status das teclas F e a ajuda delas são da pele TUI (layout-tui.css) */
 .status { display: none; }
+/* o ID e o título sobre a borda da janela e a régua no cabeçalho dela também (_abas.html) */
+.janela-cabeca { display: none; }
 
 /* gaveta: abaixo de 64rem o trilho sai da grade e entra por cima, pelo botão de menu */
 @media (max-width: 63.99rem) {
