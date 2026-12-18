@@ -554,6 +554,6 @@ Fora de `src/`:
 - `scripts/demo_diagramas.py` grava diagramas de exemplo em `data/demo_diagramas/`.
 - `scripts/verificar_visual.py` e `scripts/verificar_telas.py` rodam as verificações visuais. `scripts/capturar_manual.py` captura as imagens do manual. Veja [Verificação visual](#verificação-visual).
 - `scripts/gerar_icones.py` gera o sprite de ícones do Lucide.
-- `scripts/regua/medir.py` roda a régua de construibilidade: um agente planeja a construção a partir de um workspace aceito, e o script conta as lacunas do relatório dele. `--repo` e `--saida` chamam o Claude Code e têm custo. `--contar RELATORIO.md` só conta um relatório que já existe. O prompt fixo do agente fica em `scripts/regua/prompt.md`.
+- `scripts/regua/medir.py` roda a régua de construibilidade: um agente planeja a construção a partir de um workspace aceito, e o script conta as lacunas do relatório dele. `--repo` e `--saida` chamam o Claude Code e têm custo. `--contar RELATORIO.md` só conta um relatório que já existe. Com `--repo` no workspace medido, a contagem separa as lacunas registradas, que citam uma pergunta ainda aberta no workspace. O prompt fixo do agente fica em `scripts/regua/prompt.md`, e `scripts/regua/gerar.py` gera o workspace a medir. As [medições já feitas](docs/medicoes/README.md) trazem os números e a linha de base.
 - `scripts/video/` grava e monta o vídeo do tour. A [página do vídeo](docs/video/README.md) explica como regravar.
 - `tests/web/telas.py` é a bancada das telas no Edge: servidor real, cenário de demonstração e medições.
