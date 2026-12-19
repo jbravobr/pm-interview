@@ -131,7 +131,7 @@
     <li class="cartao cartao-entrevista">
       <div class="cartao-entrevista-topo">{{ id_artefato(e.id, url) }}{{ selo_status(e.status) }}</div>
       <h3><a href="{{ url }}">{{ e.titulo }}</a></h3>
-      {{ ciclo_mini(e.status) }}
+      {{ ciclo_mini(e) }}
       <dl class="mini-dados">
         <div><dt>Área</dt><dd>{{ e.area }}</dd></div>
         <div><dt>Produto</dt><dd>{{ e.produto }}</dd></div>

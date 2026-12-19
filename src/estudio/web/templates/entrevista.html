@@ -27,7 +27,7 @@
 
 {% block conteudo %}
 {{ ent.cabecalho(e, e.titulo, "Entrevista", projeto, ciclo_seguinte) }}
-{{ etapas_entrevista(e.status) }}
+{{ etapas_entrevista(e) }}
 {{ abas_entrevista(projeto, e, "visao") }}
 {{ ent.aviso_tarefa(tarefa_ativa) }}
 

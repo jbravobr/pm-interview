@@ -16,6 +16,7 @@ from markupsafe import Markup
 from estudio.config import TAREFAS_LLM
 from estudio.domain.models import (
     CategoriaRNF,
+    Entrevista,
     NaturezaPergunta,
     Papel,
     Pergunta,
@@ -29,6 +30,7 @@ from estudio.domain.models import (
     TipoEntrevista,
     TipoRequisito,
 )
+from estudio.domain.states import maquina
 from estudio.llm import TAREFA_TESTE
 from estudio.llm.porta import LLMInfo
 from estudio.pipeline.questionamento import (
@@ -190,9 +192,33 @@ MESMA_ETAPA = {StatusEntrevista.EM_ENTREVISTA: StatusEntrevista.TRANSCRICOES_CAR
 CICLO_ENTREVISTA = [s for s in StatusEntrevista if s not in MESMA_ETAPA]
 
 
-def ciclo_entrevista(atual: StatusEntrevista) -> list[StatusEntrevista]:
-    porta = MESMA_ETAPA.get(atual)
-    return [atual if s is porta else s for s in CICLO_ENTREVISTA]
+def ciclo_entrevista(e: Entrevista) -> list[StatusEntrevista]:
+    usados = maquina(e).estados
+    porta = MESMA_ETAPA.get(e.status)
+    return [e.status if s is porta else s for s in CICLO_ENTREVISTA if s in usados]
+
+
+ABAS_ENTREVISTA = (
+    ("visao", "", "Visão geral"),
+    ("conversa", "/conversa", "Conversa"),
+    ("questionamento", "/questionamento", "Questionamento"),
+    ("arvore", "/arvore", "Árvore de decisão"),
+    ("respostas", "/respostas", "Perguntas e respostas"),
+    ("custo", "/custo", "Custo"),
+    ("publicar", "/publicar", "Publicação"),
+)
+# O evento da máquina de estados sem o qual a aba nunca tem o que mostrar.
+EVENTO_DA_ABA = {
+    "questionamento": "iniciar_questionamento",
+    "arvore": "iniciar_questionamento",
+    "respostas": "iniciar_questionamento",
+    "publicar": "publicar",
+}
+
+
+def abas_entrevista(e: Entrevista) -> list[tuple[str, str, str]]:
+    m = maquina(e)
+    return [a for a in ABAS_ENTREVISTA if a[0] not in EVENTO_DA_ABA or m.tem_evento(EVENTO_DA_ABA[a[0]])]
 
 
 def etapa(status: StatusEntrevista) -> int:

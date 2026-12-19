@@ -8,19 +8,11 @@
 {% set base = "/projetos/" ~ projeto.id ~ "/entrevistas/" ~ e.id %}
 <div class="janela-cabeca">
   <p class="janela-titulo" aria-hidden="true">{{ e.id }} {{ e.titulo }}</p>
-  {{ etapas_entrevista(e.status) }}
+  {{ etapas_entrevista(e) }}
 </div>
 <nav class="abas" aria-label="Partes da entrevista {{ e.id }}">
-  {% for chave, href, texto in [
-    ("visao", base, "Visão geral"),
-    ("conversa", base ~ "/conversa", "Conversa"),
-    ("questionamento", base ~ "/questionamento", "Questionamento"),
-    ("arvore", base ~ "/arvore", "Árvore de decisão"),
-    ("respostas", base ~ "/respostas", "Perguntas e respostas"),
-    ("custo", base ~ "/custo", "Custo"),
-    ("publicar", base ~ "/publicar", "Publicação"),
-  ] %}
-  <a href="{{ href }}"{% if ativa == chave %} aria-current="page"{% endif %}>{{ texto }}</a>
+  {% for chave, caminho, texto in abas_da_entrevista(e) %}
+  <a href="{{ base }}{{ caminho }}"{% if ativa == chave %} aria-current="page"{% endif %}>{{ texto }}</a>
   {% endfor %}
 </nav>
 {%- endmacro %}
