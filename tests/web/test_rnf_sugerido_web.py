@@ -149,7 +149,6 @@ def test_previa_mostra_o_rnf_que_sai_da_aprovacao_ou_pode_ser_rejeitado_e_quem_f
     assert "; 1 podem ser rejeitados, conforme a leitura da resposta" in rascunho and kpi(rascunho) == "0"
 
     rejeitar_conflitos(estudio, bruno, projeto, ent)
-    estudio.confirmar_entendimento(bruno, projeto, ent)
     estudio.aceitar(carla, projeto, ent)
     assert ws.ler_requisito(rnf.id).status is StatusRequisito.APROVADO
 

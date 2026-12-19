@@ -203,6 +203,7 @@ def executar_tarefas(
     rnf_vigentes: Sequence[Requisito] = (),
     recusadas: Sequence[RNFSugerido] = (),
     verdades: Sequence[Verdade] = (),
+    glossario: Sequence[TermoGlossario] = (),
 ) -> Bruto:
     versoes: dict[str, str] = {}
     falhas: list[Falha] = []
@@ -235,6 +236,10 @@ def executar_tarefas(
             return None
 
     ctx = contexto_entrevista(entrevista, transcricoes)
+    if glossario:
+        ctx["glossario_do_projeto"] = [
+            {"termo": t.termo, "definicao": t.definicao, "evitar": t.evitar} for t in glossario
+        ]
     vigentes = {"requisitos_vigentes": contexto_vigentes(requisitos_vigentes)}
     ids_vigentes = {r.id for r in requisitos_vigentes}
     ctx_verdades = {"verdades": [{"id": v.id, "texto": v.texto} for v in verdades]} if verdades else {}
@@ -304,7 +309,10 @@ def executar_tarefas(
     }
     saida_s = tarefa("sugerir_rnf", SaidaSugerirRNF, ctx_rnf)
     saida_g = tarefa("glossario", SaidaGlossario, ctx)
-    glossario = [t.model_copy(update={"fonte": entrevista.id}) for t in (saida_g.termos if saida_g else [])]
+    termos = [
+        t.model_copy(update={"fonte": entrevista.id, "cadastrado": False})
+        for t in (saida_g.termos if saida_g else [])
+    ]
 
     return Bruto(
         entrevista=entrevista,
@@ -314,7 +322,7 @@ def executar_tarefas(
         perguntas=perguntas,
         ligacoes=saida_p.ligacoes if saida_p else [],
         sugestoes=saida_s.sugestoes if saida_s else [],
-        glossario=glossario,
+        glossario=termos,
         descartes=verificacao.descartes,
         correcoes=verificacao.correcoes,
         falhas=falhas,

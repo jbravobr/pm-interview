@@ -1,6 +1,6 @@
 """Casos de uso do Estúdio de Requisitos, chamados pela camada web.
 
-Cada caso de uso aplica `estudio.domain.states` com os papéis do usuário e grava no workspace em um
+Cada caso de uso aplica `estudio.domain.states` e grava no workspace em um
 único commit. As dependências externas (LLM, renderização de diagramas, fontes de conhecimento,
 rastreador e wiki) chegam por injeção.
 """
@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import NamedTuple, Protocol
 
 from estudio.config import ConfiguracaoStore
+from estudio.config.metadados import nome_da_fonte
 from estudio.config.repositorio import Repositorio
 from estudio.connectors import (
     Conectores,
@@ -40,7 +41,6 @@ from estudio.domain.models import (
     Entrevistado,
     EventoAuditoria,
     IdentidadeSkill,
-    Papel,
     Pergunta,
     Projeto,
     PropostaSkill,
@@ -68,13 +68,17 @@ from estudio.domain.models import (
     TurnoProposta,
     UsoLLM,
     Usuario,
+    Verdade,
+    VerdadeProposta,
 )
-from estudio.domain.states import ESPERA_O_ACEITE, REQUISITO, TransicaoInvalida, maquina
+from estudio.domain.states import REQUISITO, TransicaoInvalida, maquina
 from estudio.llm import LLM, ConfiguracaoLLM, ErroLLM, ErroProvedor, RespostaLLM, SaidaInvalida, criar_llm
 from estudio.pipeline import definitivos, fundacao, skill_projeto
 from estudio.pipeline.analisar import Analise, Diagrama, Numerador, Renderizador, consolidar, executar_tarefas
 from estudio.pipeline.conversa import (
+    Conhecimento,
     Conversa,
+    Pesquisa,
     TurnoForaDeOrdem,
     aplicar,
     cobertura_somada,
@@ -87,13 +91,12 @@ from estudio.pipeline.conversa import (
     exigir_versao,
     ilustrar,
     situacao_dos_temas,
+    temas_da,
     transcricao_da_conversa,
 )
 from estudio.pipeline.desfecho import (
     Desfecho,
-    Impressao,
     Mudanca,
-    diferencas,
     escrever,
     impressao,
     mudancas,
@@ -128,7 +131,6 @@ from estudio.pipeline.questionamento import (
     incorporar,
     materializar_rnf,
     nova_rodada,
-    pergunta_de_devolucao,
     progresso,
     questionario_md,
     resolver_fatos,
@@ -140,7 +142,6 @@ from estudio.pipeline.questionamento import (
 from estudio.pipeline.redact import Redacao, Redator, RedatorRegexBR, redigir_segmentos
 from estudio.progresso import notificar
 from estudio.prompts import (
-    ACEITE,
     ROTEIROS,
     TAREFAS,
     DominioInvalido,
@@ -175,7 +176,6 @@ from estudio.store.rascunhos import Pendentes, RascunhoPendente
 from estudio.store.workspace import SLUG, ErroWorkspace, NaoEncontrado, Origin, Workspace, sem_credencial
 
 log = logging.getLogger(__name__)
-A = Papel.AREA
 # Eventos do requisito que só rodam dentro de outro caso de uso, nunca por `transicionar_requisito`.
 SO_NO_CASO_DE_USO = {
     "aprovar": "um requisito só é aprovado pelo aceite da entrevista",
@@ -187,10 +187,7 @@ VALIDADE_AVALIACAO = timedelta(minutes=30)
 INTERVALO_RASCUNHO = timedelta(seconds=30)  # no máximo um commit de rascunho por pergunta nesse intervalo
 INTERVALO_FORCADO = timedelta(seconds=5)  # no máximo um commit forçado por usuário e pergunta nesse intervalo
 PRAZO_CONVERSA = timedelta(days=7)
-SISTEMA = Usuario(login="sistema", nome="Estúdio", papeis=frozenset({Papel.ADMIN}))
-# A cascata de um aceite de verdades revisa requisitos e devolve entrevistas que a área conduz: quem a autoriza é o
-# aceite, já conferido; as transições da cascata não pedem de novo o papel da área.
-CASCATA_DO_ACEITE = frozenset({Papel.ADMIN})
+SISTEMA = Usuario(login="sistema", nome="Estúdio")
 # Requisito que uma resposta muda, ou cuja decisão ela revoga, perde a aprovação e volta a rascunho pelo `revisar`.
 REVISAR_NA_ALTERACAO = frozenset({StatusRequisito.APROVADO})
 APROVADOS = frozenset({StatusRequisito.APROVADO})
@@ -200,10 +197,6 @@ ACAO_DA_TRANSICAO = {
     "rejeitar": "requisito.transicionar",
     "restaurar": "requisito.restaurado",
 }
-
-
-class AcessoNegado(PermissionError):
-    pass
 
 
 # As skills travam na análise: os artefatos que saem dela dependem do conhecimento com que a entrevista foi lida.
@@ -225,30 +218,18 @@ class SkillDoProjeto:
     mudanca_id: str | None  # o ciclo em andamento, que ainda não foi aceito
 
 
+class AcessoNegado(PermissionError):
+    pass
+
+
 class LLMNaoEscolhido(RuntimeError):
     """A jornada começa pela conexão com o modelo de linguagem: sem provedor escolhido, nada de projeto."""
-
-
-class ParticipouDaEntrevista(AcessoNegado):
-    """Separação de funções: quem participou da entrevista não dá o aceite dela, nem com o papel admin."""
 
 
 class ConfirmacaoBloqueada(Exception):
     def __init__(self, entrevista_id: str, bloqueios: Sequence[Bloqueio]):
         self.bloqueios = list(bloqueios)
         super().__init__(f"{entrevista_id}: {'; '.join(map(str, self.bloqueios))}")
-
-
-class DesfechoDivergente(Exception):
-    def __init__(self, entrevista_id: str, mudancas: Sequence[str]):
-        self.mudancas = list(mudancas)
-        resumo = "; ".join(self.mudancas[:5]) + (
-            f"; e mais {len(self.mudancas) - 5}" if len(self.mudancas) > 5 else ""
-        )
-        super().__init__(
-            f"{entrevista_id}: o desfecho mudou depois que a área o confirmou ({resumo}). O aceite fica bloqueado: "
-            "devolva à área para ela revisar e confirmar de novo."
-        )
 
 
 class DesfechoDesatualizado(Exception):
@@ -279,42 +260,6 @@ class Publicacao:
     itens: list[str]
     paginas: list[str]
     envio: Envio
-
-
-@dataclass(frozen=True)
-class DesfechoConfirmado:
-    texto: str
-    mudancas: list[Mudanca]
-
-    @property
-    def divergencias(self) -> list[str]:
-        return [str(m) for m in self.mudancas]
-
-
-@dataclass(frozen=True)
-class DesfechoSemImpressao:
-    """Legado: confirmada antes da impressão. Compara o texto do desfecho.md, glossário incluído."""
-
-    texto: str
-    diff: list[str]
-
-    @property
-    def divergencias(self) -> list[str]:
-        return self.diff
-
-
-@dataclass(frozen=True)
-class DesfechoMontado:
-    """Legado: confirmada antes de o Estúdio gravar o desfecho. O aceite grava este, montado agora."""
-
-    texto: str
-
-    @property
-    def divergencias(self) -> list[str]:
-        return []
-
-
-DesfechoDoAceite = DesfechoConfirmado | DesfechoSemImpressao | DesfechoMontado
 
 
 class EstadoEnvio(StrEnum):
@@ -435,19 +380,6 @@ def expira_em(c: Conversa, entrevista: Entrevista, prazo: timedelta) -> datetime
     return (c.ultima_atividade or entrevista.criada_em) + prazo
 
 
-CRIAR = frozenset({A})  # projeto e entrevista
-RESPONDER = frozenset({A})  # perguntas da rodada
-
-
-def permitido(usuario: Usuario, permitidos: frozenset[Papel]) -> bool:
-    return bool(usuario.papeis & (permitidos | {Papel.ADMIN}))
-
-
-def _exigir(usuario: Usuario, permitidos: frozenset[Papel]) -> None:
-    if not permitido(usuario, permitidos):
-        raise AcessoNegado(f"{usuario.login} não tem nenhum dos papéis {sorted(permitidos)}")
-
-
 def slug(nome: str) -> str:
     ascii_ = unicodedata.normalize("NFKD", nome).encode("ascii", "ignore").decode().lower()
     return re.sub(r"[^a-z0-9]+", "-", ascii_).strip("-")[:63].rstrip("-")
@@ -500,21 +432,6 @@ def substituidos_na_reanalise(
 
 ACAO_ENVIAR = "entrevista.enviar"
 ACAO_TROCAR_ORIGIN = "projeto.trocar_origin"
-ACOES_DO_APROVADOR = frozenset(
-    {"entrevista.aceitar", "entrevista.publicar", "entrevista.devolver", ACAO_ENVIAR}
-)
-
-
-def _do_aprovador(e: EventoAuditoria) -> bool:
-    return e.acao in ACOES_DO_APROVADOR or (e.acao == ACAO_LLM and e.alvo in ACEITE)
-
-
-def participantes(eventos: Iterable[EventoAuditoria], entrevista_id: str) -> frozenset[str]:
-    return frozenset(
-        e.usuario
-        for e in eventos
-        if e.entrevista_id == entrevista_id and e.usuario != "sistema" and not _do_aprovador(e)
-    )
 
 
 class Ligacoes(NamedTuple):
@@ -793,10 +710,16 @@ class Estudio:
             return SkillsEntrevista(perfil=self.dominio)
         return entrevista.skills
 
-    def temas_da_conversa(self, projeto_id: str, entrevista_id: str, c: Conversa) -> list[tuple[ItemChecklist, str]]:
+    def temas_da_conversa(
+        self, projeto_id: str, entrevista_id: str, c: Conversa
+    ) -> list[tuple[ItemChecklist, str]]:
         """F4: cada tema do checklist das skills da entrevista, com a situação dele na conversa."""
         ws = self.workspace(projeto_id)
-        return situacao_dos_temas(c, self._temas(ws, ws.ler_entrevista(entrevista_id)))
+        return situacao_dos_temas(c, temas_da(c, self._temas(ws, ws.ler_entrevista(entrevista_id))))
+
+    def nomes_das_skills(self, ws: Workspace, entrevista: Entrevista) -> list[str]:
+        nomes = {s.id: s.nome for s in self.skills_para_escolher(ws.slug)}
+        return [nomes.get(i, i) for i in self.skills_da_entrevista(entrevista).ids]
 
     def _temas(self, ws: Workspace, entrevista: Entrevista) -> tuple[ItemChecklist, ...]:
         if roteiro := ROTEIROS.get(entrevista.tipo):
@@ -846,7 +769,6 @@ class Estudio:
         self, usuario: Usuario, projeto_id: str, entrevista_id: str, skills: Sequence[str]
     ) -> Entrevista:
         """Troca as skills da entrevista. Depois da análise a escolha trava: os artefatos já saíram dela."""
-        _exigir(usuario, CRIAR)
         escolha = self._escolher_skills(projeto_id, skills)
         ws = self.workspace(projeto_id)
         with ws.exclusivo():
@@ -868,6 +790,9 @@ class Estudio:
                     detalhes={"antes": antes.model_dump(), "depois": escolha.model_dump()},
                 )
         return nova
+
+    def nomes_das_fontes(self) -> list[str]:
+        return [nome_da_fonte(f.nome) for f in self.conectores.fontes]
 
     def _fontes(self) -> list[FonteConhecimento]:
         return [FonteRedigida(f, self.redator) for f in self.conectores.fontes]
@@ -990,10 +915,9 @@ class Estudio:
         usuario: Usuario,
         origem: str,
         mudaram: Sequence[str],
-        papeis: frozenset[Papel] | None = None,
     ) -> None:
         """O aceite vale para a situação de cada requisito: a dona aceita de um requisito que uma decisão revisou,
-        revogou ou restaurou volta a `entendimento_confirmado`, para um novo aceite. A própria `origem` segue o evento
+        revogou ou restaurou volta ao questionamento, para ser concluída de novo. A própria `origem` segue o evento
         `alterar_resposta`."""
         if not mudaram:
             return
@@ -1007,7 +931,7 @@ class Estudio:
             entrevista = w.ler_entrevista(dona)
             if entrevista.status is not StatusEntrevista.ACEITA:
                 continue
-            novo = maquina(entrevista).disparar(entrevista.status, "requisito_revisado", papeis or usuario.papeis)
+            novo = maquina(entrevista).destino(entrevista.status, "requisito_revisado")
             w.salvar_entrevista(entrevista.model_copy(update={"status": novo}))
             self._registrar(
                 w,
@@ -1129,7 +1053,6 @@ class Estudio:
     def criar_projeto(
         self, usuario: Usuario, *, nome: str, descricao: str, segmento: Segmento, produtos: list[str]
     ) -> Projeto:
-        _exigir(usuario, CRIAR)
         if not self.llm_escolhido:
             raise LLMNaoEscolhido("conecte o modelo de linguagem em Configurações antes de criar o projeto")
         projeto = Projeto(
@@ -1172,7 +1095,6 @@ class Estudio:
         tipo: TipoEntrevista = TipoEntrevista.NEGOCIO,
         skill_alvo: IdentidadeSkill | None = None,
     ) -> Entrevista:
-        _exigir(usuario, CRIAR)
         escolha = self._escolher_skills(projeto_id, skills)
         ws = self.workspace(projeto_id)
         with ws.exclusivo():
@@ -1221,7 +1143,7 @@ class Estudio:
     @staticmethod
     def _anterior_do_ciclo(ws: Workspace, usuario: Usuario, entrevista_id: str) -> Entrevista:
         anterior = ws.ler_entrevista(entrevista_id)
-        maquina(anterior).disparar(anterior.status, "novo_ciclo", usuario.papeis)
+        maquina(anterior).destino(anterior.status, "novo_ciclo")
         if seguinte := ciclo_seguinte(anterior.id, ws.listar_entrevistas()):
             raise TransicaoInvalida(
                 f"{anterior.id} já tem o ciclo {seguinte}: cada entrevista tem um ciclo seguinte só"
@@ -1237,7 +1159,9 @@ class Estudio:
         if not arquivos:
             raise ValueError("nenhum arquivo enviado")
         ws = self.workspace(projeto_id)
-        maquina(ws.ler_entrevista(entrevista_id)).disparar(ws.ler_entrevista(entrevista_id).status, "carregar_transcricao", usuario.papeis)
+        maquina(ws.ler_entrevista(entrevista_id)).destino(
+            ws.ler_entrevista(entrevista_id).status, "carregar_transcricao"
+        )
         if por_chat(ws.listar_transcricoes(entrevista_id)):
             raise TransicaoInvalida(
                 f"{entrevista_id} é uma entrevista por chat: a conversa é a transcrição dela, e ela não recebe "
@@ -1266,7 +1190,7 @@ class Estudio:
             mensagem = f"transcricoes({entrevista_id}): carrega {', '.join(t.id for t in transcricoes)} ({total} PII removidas)"
             with ws.transacao(usuario, mensagem) as w:
                 entrevista = w.ler_entrevista(entrevista_id)
-                novo = maquina(entrevista).disparar(entrevista.status, "carregar_transcricao", usuario.papeis)
+                novo = maquina(entrevista).destino(entrevista.status, "carregar_transcricao")
                 for t, (arquivo, _) in zip(transcricoes, lidos, strict=True):
                     w.salvar_transcricao(t)
                     self._registrar(
@@ -1325,7 +1249,7 @@ class Estudio:
                     "descartada"
                 )
             exigir_versao(atual, versao)
-            c = aplicar(atual, turno, usuario.papeis)
+            c = aplicar(atual, turno)
             self.conversas.acrescentar(ws, usuario.login, entrevista_id, turno)
         return c
 
@@ -1344,7 +1268,6 @@ class Estudio:
         ciclo_de: str | None = None,
         skills: Sequence[str] = (),
     ) -> Entrevista:
-        _exigir(usuario, CRIAR)
         escolha = self._escolher_skills(projeto_id, skills)
         abertura = self._abertura(usuario, intencao)
         ws = self.workspace(projeto_id)
@@ -1379,7 +1302,6 @@ class Estudio:
     def abrir_conversa(
         self, usuario: Usuario, projeto_id: str, entrevista_id: str, intencao: str
     ) -> Entrevista:
-        _exigir(usuario, CRIAR)
         abertura = self._abertura(usuario, intencao)
         ws = self.workspace(projeto_id)
         with ws.exclusivo():
@@ -1398,11 +1320,11 @@ class Estudio:
     def _abrir(
         self, ws: Workspace, usuario: Usuario, entrevista: Entrevista, abertura: TurnoAbertura, *, nova: bool
     ) -> Entrevista:
-        novo = maquina(entrevista).disparar(entrevista.status, "conversar", usuario.papeis)
+        novo = maquina(entrevista).destino(entrevista.status, "conversar")
         if self.conversas.existe(ws, entrevista.id):
             log.warning("conversa órfã de %s/%s apagada antes de abrir outra", ws.slug, entrevista.id)
             self.conversas.apagar(ws, SISTEMA.login, entrevista.id, motivo="órfã: a entrevista estava criada")
-        aplicar(self._conversa(ws, entrevista.id), abertura, usuario.papeis)
+        aplicar(self._conversa(ws, entrevista.id), abertura)
         entrevista = entrevista.model_copy(update={"status": novo})
         with ws.transacao(usuario, f"entrevista({entrevista.id}): abre a conversa com o entrevistador") as w:
             w.salvar_entrevista(entrevista)
@@ -1424,7 +1346,9 @@ class Estudio:
             enquadramento = Enquadramento.model_validate(
                 entrevista.model_dump(include={"titulo", "area", "produto", "segmento"})
             )
-            self._turno(ws, usuario, entrevista.id, TurnoProposta(ts=self.relogio(), enquadramento=enquadramento))
+            self._turno(
+                ws, usuario, entrevista.id, TurnoProposta(ts=self.relogio(), enquadramento=enquadramento)
+            )
             self._turno(
                 ws,
                 usuario,
@@ -1445,6 +1369,7 @@ class Estudio:
             {
                 **enquadramento.model_dump(),
                 **{c: self._redigir(getattr(enquadramento, c)).texto for c in ("titulo", "area", "produto")},
+                "temas": [self._redigir(t).texto for t in enquadramento.temas],
             }
         )
         ws = self.workspace(projeto_id)
@@ -1452,7 +1377,7 @@ class Estudio:
         with ws.exclusivo():
             atual = self._conversa(ws, entrevista_id)
             exigir_versao(atual, versao)
-            aplicar(atual, turno, usuario.papeis)
+            aplicar(atual, turno)
             entrevista = ws.ler_entrevista(entrevista_id).model_copy(
                 update=enquadramento.model_dump(include={"titulo", "area", "produto", "segmento"})
             )
@@ -1487,6 +1412,7 @@ class Estudio:
     ) -> Turno | None:
         ws = self.workspace(projeto_id)
         c = self.conversa(projeto_id, entrevista_id)
+        conhecimento = Conhecimento(ws.verdades_vigentes(), ws.ler_glossario())
         exigir_versao(c, versao)
         if not c.aguardando:
             return None
@@ -1502,19 +1428,39 @@ class Estudio:
                 entrevista,
                 dominio=self._dominio(ws, entrevista_id),
                 vigentes=vigentes,
+                conhecimento=conhecimento,
             )
             turno = TurnoProposta(ts=self.relogio(), enquadramento=proposta)
         else:
             dominio = self._dominio(ws, entrevista_id)
             projeto = ws.ler_projeto()
+            pesquisa = Pesquisa(self._fontes(), c.fatos)
             match entrevista:
                 case Entrevista(tipo=TipoEntrevista.FUNDACAO):
-                    s = entrevistar_fundacao(llm, c, projeto, dominio=dominio, verdades=ws.verdades_vigentes())
+                    s = entrevistar_fundacao(
+                        llm, c, projeto, dominio=dominio, conhecimento=conhecimento, pesquisa=pesquisa
+                    )
                 case Entrevista(skill_alvo=IdentidadeSkill() as alvo):
-                    vigente = self._skill_vigente(ws, entrevista)
-                    s = entrevistar_skill(llm, c, projeto, dominio=dominio, alvo=alvo, vigente=vigente)
+                    s = entrevistar_skill(
+                        llm,
+                        c,
+                        projeto,
+                        dominio=dominio,
+                        alvo=alvo,
+                        vigente=self._skill_vigente(ws, entrevista),
+                        conhecimento=conhecimento,
+                        pesquisa=pesquisa,
+                    )
                 case _:
-                    s = entrevistar(llm, c, projeto, dominio=dominio, vigentes=vigentes)
+                    s = entrevistar(
+                        llm,
+                        c,
+                        projeto,
+                        dominio=dominio,
+                        vigentes=vigentes,
+                        conhecimento=conhecimento,
+                        pesquisa=pesquisa,
+                    )
 
             def redigir(texto: str) -> str:  # vai à transcrição: o LLM pode ecoar PII
                 return self.redator.redigir(texto).texto
@@ -1524,7 +1470,11 @@ class Estudio:
                 redigir(s.pergunta),
                 [
                     i.model_copy(
-                        update={"titulo": redigir(i.titulo), "corpo": redigir(i.corpo), "recomendacao": redigir(i.recomendacao)}
+                        update={
+                            "titulo": redigir(i.titulo),
+                            "corpo": redigir(i.corpo),
+                            "recomendacao": redigir(i.recomendacao),
+                        }
                     )
                     for i in s.rodada
                 ],
@@ -1532,6 +1482,8 @@ class Estudio:
                 cobertura=cobertura_somada(c, s),
                 propoe_encerrar=s.basta,
                 ilustrar=s.ilustrar,
+                fatos=pesquisa.novos,
+                fontes_sem_resposta=pesquisa.sem_resposta,
             )
         self._turno(ws, usuario, entrevista_id, turno, base=c)
         return turno
@@ -1539,7 +1491,6 @@ class Estudio:
     def ilustrar_conversa(
         self, usuario: Usuario, projeto_id: str, entrevista_id: str, versao: str | None = None
     ) -> TurnoIlustracao:
-        _exigir(usuario, CRIAR)
         ws = self.workspace(projeto_id)
         c = self.conversa(projeto_id, entrevista_id)
         exigir_versao(c, versao)
@@ -1600,7 +1551,7 @@ class Estudio:
             fim = expira_em(c, entrevista, self.prazo_conversa)
             if fim is None or fim > agora or entrevista.status is not StatusEntrevista.EM_ENTREVISTA:
                 return False
-            novo = maquina(entrevista).disparar(entrevista.status, "expirar_conversa", SISTEMA.papeis)
+            novo = maquina(entrevista).destino(entrevista.status, "expirar_conversa")
             self.conversas.apagar(ws, SISTEMA.login, entrevista_id, motivo="expirou")
             with ws.transacao(
                 SISTEMA, f"entrevista({entrevista_id}): a conversa expirou sem chegar ao fim"
@@ -1633,7 +1584,7 @@ class Estudio:
         ws = self.workspace(projeto_id)
         with ws.exclusivo():
             entrevista = ws.ler_entrevista(entrevista_id)
-            novo = maquina(entrevista).disparar(entrevista.status, "descartar_conversa", usuario.papeis)
+            novo = maquina(entrevista).destino(entrevista.status, "descartar_conversa")
             if ocupado(projeto_id, entrevista_id):
                 raise TransicaoInvalida(
                     "Há uma tarefa do projeto ou uma resposta do entrevistador em andamento nesta conversa. "
@@ -1672,11 +1623,13 @@ class Estudio:
     def analisar_conversa(self, usuario: Usuario, projeto_id: str, entrevista_id: str) -> Analise:
         ws = self.workspace(projeto_id)
         entrevista = ws.ler_entrevista(entrevista_id)
-        maquina(entrevista).disparar(entrevista.status, "analisar_conversa", usuario.papeis)
+        maquina(entrevista).destino(entrevista.status, "analisar_conversa")
         trn = self._transcricao_da_conversa_encerrada(ws, usuario, entrevista_id)
         return self._analisar(usuario, ws, entrevista_id, "analisar_conversa", trn)
 
-    def _transcricao_da_conversa_encerrada(self, ws: Workspace, usuario: Usuario, entrevista_id: str) -> Transcricao:
+    def _transcricao_da_conversa_encerrada(
+        self, ws: Workspace, usuario: Usuario, entrevista_id: str
+    ) -> Transcricao:
         with ws.exclusivo():
             integridade = self.auditoria(ws.slug).verificar_integridade()
             if not integridade.ok:
@@ -1689,7 +1642,9 @@ class Estudio:
                 raise TransicaoInvalida(
                     "a conversa ainda não terminou: a análise começa quando você concorda em encerrar"
                 )
-            return transcricao_da_conversa(c, ws.proximo_id("TRN"), entrevista_id, usuario.login, self.relogio())
+            return transcricao_da_conversa(
+                c, ws.proximo_id("TRN"), entrevista_id, usuario.login, self.relogio()
+            )
 
     def _com_transcricoes(
         self, w: Workspace, usuario: Usuario, entrevista: Entrevista, novas: Sequence[Transcricao]
@@ -1732,7 +1687,7 @@ class Estudio:
         da_conversa: Transcricao | None = None,
     ) -> Analise:
         entrevista = ws.ler_entrevista(entrevista_id)
-        maquina(entrevista).disparar(entrevista.status, evento, usuario.papeis)
+        maquina(entrevista).destino(entrevista.status, evento)
         novas = [da_conversa] if da_conversa else []
         # Só decisão de pergunta desta entrevista sustenta requisito sem fonte: todo requisito novo é dela.
         perguntas = {p.id for p in ws.listar_perguntas(entrevista_id)}
@@ -1745,6 +1700,7 @@ class Estudio:
             decisoes_validas=frozenset(d.id for d in ws.listar_decisoes() if d.pergunta_id in perguntas),
             requisitos_vigentes=vigentes,
             verdades=ws.verdades_vigentes(),
+            glossario=ws.ler_glossario(),
             rnf_vigentes=[
                 r
                 for r in self._vigentes(ws, entrevista, NAO_REJEITADOS)
@@ -1777,7 +1733,7 @@ class Estudio:
                 mensagem += f"; a conversa vira {da_conversa.id}"
             with ws.transacao(usuario, mensagem) as w:
                 entrevista = w.ler_entrevista(entrevista_id)
-                novo = maquina(entrevista).disparar(entrevista.status, evento, usuario.papeis)
+                novo = maquina(entrevista).destino(entrevista.status, evento)
                 entrevista = self._com_transcricoes(w, usuario, entrevista, novas)
                 for velho in velhos_req:
                     w.remover_requisito(velho)
@@ -1838,7 +1794,9 @@ class Estudio:
 
     def iniciar_questionamento(self, usuario: Usuario, projeto_id: str, entrevista_id: str) -> Rodada:
         ws = self.workspace(projeto_id)
-        maquina(ws.ler_entrevista(entrevista_id)).disparar(ws.ler_entrevista(entrevista_id).status, "iniciar_questionamento", usuario.papeis)
+        maquina(ws.ler_entrevista(entrevista_id)).destino(
+            ws.ler_entrevista(entrevista_id).status, "iniciar_questionamento"
+        )
         antes = ws.listar_perguntas(entrevista_id)
         perguntas = resolver_fatos(
             antes,
@@ -1856,7 +1814,7 @@ class Estudio:
         notificar("gravar")
         with ws.transacao(usuario, mensagem) as w:
             entrevista = w.ler_entrevista(entrevista_id)
-            novo = maquina(entrevista).disparar(entrevista.status, "iniciar_questionamento", usuario.papeis)
+            novo = maquina(entrevista).destino(entrevista.status, "iniciar_questionamento")
             entrevista = entrevista.model_copy(update={"status": novo})
             for p in perguntas:
                 w.salvar_pergunta(p)
@@ -1882,7 +1840,6 @@ class Estudio:
         self, usuario: Usuario, projeto_id: str, entrevista_id: str, respostas: Mapping[str, str]
     ) -> Rodada | None:
         """Responde perguntas da fronteira. Fechada a rodada atual, abre a próxima (ou None, se não houver)."""
-        _exigir(usuario, RESPONDER)
         if not respostas:
             raise ValueError("nenhuma resposta enviada")
         # Texto livre do usuário: redigido uma vez, aqui, antes de virar pergunta, decisão, evento ou prompt.
@@ -2080,7 +2037,7 @@ class Estudio:
                 continue
             status = r.status
             for evento in eventos:
-                status = REQUISITO.disparar(status, evento, usuario.papeis)
+                status = REQUISITO.destino(status, evento)
             if a.id in revogados and ("rejeitar" in eventos or a.id in devolver):
                 revoga.append(a.id)
             if a.id in revoga or "restaurar" in eventos:
@@ -2124,7 +2081,6 @@ class Estudio:
             vivo,
             entrevista=entrevista,
             novo_id=lambda: numerar("RNF"),
-            papeis=usuario.papeis,
         )
         if rnf is None:
             return []
@@ -2200,7 +2156,7 @@ class Estudio:
         ws = self.workspace(projeto_id)
         p = ws.ler_pergunta(pergunta_id)
         entrevista = ws.ler_entrevista(p.entrevista_id)
-        maquina(entrevista).disparar(entrevista.status, EVENTO_ALTERAR, usuario.papeis)
+        maquina(entrevista).destino(entrevista.status, EVENTO_ALTERAR)
         decidido = validar_alteracao(p, nova)
         perguntas = ws.listar_perguntas(p.entrevista_id)
         abaixo = descendentes(perguntas, p.id)
@@ -2288,7 +2244,7 @@ class Estudio:
         ws = self.workspace(projeto_id)
         with _fase_longa(ws) as travar_se_inalterado:
             entrevista = ws.ler_entrevista(av.entrevista_id)
-            novo = maquina(entrevista).disparar(entrevista.status, EVENTO_ALTERAR, usuario.papeis)
+            novo = maquina(entrevista).destino(entrevista.status, EVENTO_ALTERAR)
             perguntas = ws.listar_perguntas(av.entrevista_id)
             if assinatura(perguntas, ws.listar_requisitos(), entrevista.status) != av.assinatura:
                 raise AvaliacaoInvalida(
@@ -2398,7 +2354,6 @@ class Estudio:
         `forcar` (saída da página) grava já, com no máximo um commit por usuário e pergunta a cada 5 s.
         O excesso de `forcar` fica pendente fora do Git, até o próximo commit de rascunho ou o envio da
         resposta. Texto vazio apaga o rascunho."""
-        _exigir(usuario, RESPONDER)
         texto = self.redator.redigir(texto).texto.strip()[:2000]
         ws = self.workspace(projeto_id)
         chave = (projeto_id, pergunta_id)
@@ -2487,98 +2442,6 @@ class Estudio:
         except NaoEncontrado:
             return None
 
-    def confirmar_entendimento(
-        self, usuario: Usuario, projeto_id: str, entrevista_id: str, desfecho_sha256: str | None = None
-    ) -> Entrevista:
-        ws = self.workspace(projeto_id)
-        with ws.exclusivo():
-            entrevista = ws.ler_entrevista(entrevista_id)
-            novo = maquina(entrevista).disparar(entrevista.status, "confirmar_entendimento", usuario.papeis)
-            perguntas = ws.listar_perguntas(entrevista_id)
-            if pendentes := self.bloqueios(ws, entrevista):
-                raise ConfirmacaoBloqueada(entrevista_id, pendentes)
-            d = self._desfecho(ws, entrevista)
-            desfecho = escrever(d)
-            if desfecho_sha256 is not None and desfecho_sha256 != sha256(desfecho):
-                raise DesfechoDesatualizado(entrevista_id)
-            entrevista = entrevista.model_copy(update={"status": novo})
-            with ws.transacao(usuario, f"confirmar({entrevista_id}): entendimento confirmado") as w:
-                w.salvar_entrevista(entrevista)
-                w.salvar_desfecho(entrevista_id, desfecho)
-                self._registrar(
-                    w,
-                    usuario,
-                    "entrevista.confirmar",
-                    entrevista_id=entrevista_id,
-                    alvo=entrevista_id,
-                    detalhes={
-                        "perguntas": len(perguntas),
-                        "desfecho_sha256": sha256(desfecho),
-                        "impressao": impressao(d),
-                    },
-                )
-        return entrevista
-
-    def reabrir_questionamento(self, usuario: Usuario, projeto_id: str, entrevista_id: str) -> Entrevista:
-        ws = self.workspace(projeto_id)
-        with ws.exclusivo():
-            entrevista = ws.ler_entrevista(entrevista_id)
-            novo = maquina(entrevista).disparar(entrevista.status, "reabrir", usuario.papeis)
-            entrevista = entrevista.model_copy(update={"status": novo})
-            with ws.transacao(usuario, f"reabrir({entrevista_id}): volta ao questionamento") as w:
-                w.salvar_entrevista(entrevista)
-                self._registrar(
-                    w, usuario, "entrevista.reabrir", entrevista_id=entrevista_id, alvo=entrevista_id
-                )
-        return entrevista
-
-    def devolver(
-        self,
-        usuario: Usuario,
-        projeto_id: str,
-        entrevista_id: str,
-        motivo: str,
-        afeta: Sequence[str] = (),
-    ) -> Pergunta:
-        motivo = self.redator.redigir(motivo).texto.strip()
-        if not motivo:
-            raise ValueError(f"{entrevista_id}: informe o motivo da devolução")
-        ws = self.workspace(projeto_id)
-        with ws.exclusivo():
-            entrevista = ws.ler_entrevista(entrevista_id)
-            novo = maquina(entrevista).disparar(entrevista.status, "devolver", usuario.papeis)
-            fora = sorted(set(afeta) - {r.id for r in self.requisitos_da_entrevista(ws, entrevista)})
-            if fora:
-                raise ValueError(f"requisitos fora da entrevista {entrevista_id}: {', '.join(fora)}")
-            pergunta = pergunta_de_devolucao(
-                Numerador(ws.proximo_id)("PRG"), entrevista_id, motivo, usuario, afeta
-            )
-            rodada, _ = nova_rodada([*ws.listar_perguntas(entrevista_id), pergunta])
-            pergunta = next(p for p in rodada.perguntas if p.id == pergunta.id)
-            entrevista = entrevista.model_copy(update={"status": novo})
-            mensagem = f"devolver({entrevista_id}): {pergunta.id} para a área na rodada {rodada.numero}"
-            with ws.transacao(usuario, mensagem) as w:
-                for p in rodada.perguntas:
-                    w.salvar_pergunta(p)
-                self._salvar_rodada(w, entrevista, rodada, usuario)
-                w.salvar_entrevista(entrevista)
-                self._registrar(
-                    w,
-                    usuario,
-                    "entrevista.devolver",
-                    entrevista_id=entrevista_id,
-                    alvo=entrevista_id,
-                    detalhes={
-                        "de": StatusEntrevista.ENTENDIMENTO_CONFIRMADO.value,
-                        "para": novo.value,
-                        "motivo": motivo,
-                        "pergunta": pergunta.id,
-                        "afeta": pergunta.afeta,
-                        "rodada": rodada.numero,
-                    },
-                )
-        return pergunta
-
     # ---------- aceite e publicação ----------
 
     def transicionar_requisito(
@@ -2590,13 +2453,10 @@ class Estudio:
         with ws.exclusivo():
             r = ws.ler_requisito(requisito_id)
             anterior = r.status
-            novo = REQUISITO.disparar(r.status, evento, usuario.papeis)
-            if evento == "rejeitar" and (travada := self.rejeicao_travada(ws, r)):
-                raise TransicaoInvalida(travada)
+            novo = REQUISITO.destino(r.status, evento)
             r = r.model_copy(update={"status": novo})
             with ws.transacao(usuario, f"requisito({requisito_id}): {evento} -> {novo.value}") as w:
                 w.salvar_requisito(r)
-                # na entrevista dona, rejeitar conta como participação: quem rejeitou não dá o aceite
                 self._registrar(
                     w,
                     usuario,
@@ -2606,16 +2466,6 @@ class Estudio:
                     detalhes={"evento": evento, "de": anterior.value, "para": novo.value},
                 )
         return r
-
-    def rejeicao_travada(self, ws: Workspace, requisito: Requisito) -> str | None:
-        dona = entrevista_dona(requisito, *self._origens(ws))
-        if dona is None or ws.ler_entrevista(dona).status not in ESPERA_O_ACEITE:
-            return None
-        return (
-            f"{requisito.id} não pode ser rejeitado com a entrevista dona {dona} no entendimento confirmado: o "
-            "desfecho confirmado não muda até o aceite. Para rejeitar, a área reabre o questionamento ou o aprovador "
-            "devolve a entrevista."
-        )
 
     @staticmethod
     def _origens(ws: Workspace) -> tuple[dict[str, str], dict[str, str], dict[str, str]]:
@@ -2638,65 +2488,33 @@ class Estudio:
             entrevista, ws.listar_entrevistas(), ws.listar_requisitos(), self._origens(ws), situacoes
         )
 
-    def onde_participou(self, ws: Workspace, entrevista: Entrevista, login: str) -> list[str]:
-        if entrevista.tipo is not TipoEntrevista.NEGOCIO:
-            # A fundação e a de skill não têm desfecho de requisitos nem decisões: participar é ter agido nela.
-            eventos = log_do_projeto(ws).consultar(usuario=login)
-            return [entrevista.id] if login in participantes(eventos, entrevista.id) else []
-        por_decisao = self._origens(ws)[1]
-        desfecho = self._desfecho(ws, entrevista)
-        das_decisoes = {
-            por_decisao[d]
-            for r in (*desfecho.requisitos, *desfecho.rejeitados)  # revogar por decisão também é participar
-            for d in r.decisoes
-            if d in por_decisao
-        }
-        eventos = log_do_projeto(ws).consultar(usuario=login)
-        return [
-            e
-            for e in (entrevista.id, *sorted(das_decisoes - {entrevista.id}))
-            if login in participantes(eventos, e)
-        ]
-
     def _verificar_aceite(
-        self, ws: Workspace, usuario: Usuario, entrevista: Entrevista, desfecho_sha256: str | None
-    ) -> tuple[StatusEntrevista, DesfechoDoAceite]:
-        novo = maquina(entrevista).disparar(entrevista.status, "aceitar", usuario.papeis)
-        if onde := self.onde_participou(ws, entrevista, usuario.login):
-            raise ParticipouDaEntrevista(
-                f"{usuario.login} participou de {', '.join(onde)}: quem participou da entrevista não pode aceitá-la, "
-                "nem quem participou de outra de onde vem decisão do desfecho dela"
-            )
-        desfecho = self.desfecho_do_aceite(ws, entrevista)
-        if desfecho.divergencias:
-            raise DesfechoDivergente(entrevista.id, desfecho.divergencias)
-        if desfecho_sha256 is not None and desfecho_sha256 != sha256(desfecho.texto):
+        self, ws: Workspace, entrevista: Entrevista, desfecho_sha256: str | None
+    ) -> tuple[StatusEntrevista, str]:
+        novo = maquina(entrevista).destino(entrevista.status, "aceitar")
+        if pendentes := self.bloqueios(ws, entrevista):
+            raise ConfirmacaoBloqueada(entrevista.id, pendentes)
+        desfecho = self.desfecho(ws, entrevista)
+        if desfecho_sha256 is not None and desfecho_sha256 != sha256(desfecho):
             raise DesfechoDesatualizado(entrevista.id)
         return novo, desfecho
 
     def verificar_aceite(
-        self, usuario: Usuario, projeto_id: str, entrevista_id: str, desfecho_sha256: str | None = None
+        self, projeto_id: str, entrevista_id: str, desfecho_sha256: str | None = None
     ) -> None:
         ws = self.workspace(projeto_id)
         with ws.exclusivo():
-            self._verificar_aceite(ws, usuario, ws.ler_entrevista(entrevista_id), desfecho_sha256)
+            self._verificar_aceite(ws, ws.ler_entrevista(entrevista_id), desfecho_sha256)
 
-    def desfecho_do_aceite(self, ws: Workspace, entrevista: Entrevista) -> DesfechoDoAceite:
-        atual = self._desfecho(ws, entrevista)
-        try:
-            gravado = ws.ler_desfecho(entrevista.id)
-        except NaoEncontrado:
-            return DesfechoMontado(escrever(atual))
-        confirmada = self._impressao_confirmada(ws, entrevista)
-        if confirmada is None:
-            return DesfechoSemImpressao(gravado, diferencas(gravado, escrever(atual)))
-        return DesfechoConfirmado(gravado, mudancas(confirmada, impressao(atual)))
-
-    @staticmethod
-    def _impressao_confirmada(ws: Workspace, entrevista: Entrevista) -> Impressao | None:
-        confirmacoes = log_do_projeto(ws).consultar(acao="entrevista.confirmar", entrevista_id=entrevista.id)
-        gravada = confirmacoes[-1].detalhes.get("impressao") if confirmacoes else None
-        return {str(k): str(v) for k, v in gravada.items()} if isinstance(gravada, dict) else None
+    def mudancas_desde_o_aceite(self, ws: Workspace, entrevista: Entrevista) -> list[Mudanca]:
+        """O que mudou no desfecho desde a última conclusão; vazio na entrevista que nunca foi concluída."""
+        aceites = log_do_projeto(ws).consultar(acao="entrevista.aceitar", entrevista_id=entrevista.id)
+        gravada = aceites[-1].detalhes.get("impressao") if aceites else None
+        if not isinstance(gravada, dict):
+            return []
+        return mudancas(
+            {str(k): str(v) for k, v in gravada.items()}, impressao(self._desfecho(ws, entrevista))
+        )
 
     def _base_do_aceite(self, ws: Workspace, entrevista: Entrevista) -> tuple[Desfecho, list[Diagrama]]:
         d = self._desfecho(ws, entrevista)
@@ -2709,7 +2527,7 @@ class Estudio:
         ws = self.workspace(projeto_id)
         with ws.exclusivo():
             entrevista = ws.ler_entrevista(entrevista_id)
-            self._verificar_aceite(ws, usuario, entrevista, desfecho_sha256)
+            self._verificar_aceite(ws, entrevista, desfecho_sha256)
             base = self._base_do_aceite(ws, entrevista)
         desfecho, ilustracoes = base
         llm = self._llm_auditado(usuario, ws, entrevista_id)
@@ -2719,11 +2537,11 @@ class Estudio:
         notificar("gravar")
         with ws.exclusivo():
             entrevista = ws.ler_entrevista(entrevista_id)
-            novo, desfecho_aceito = self._verificar_aceite(ws, usuario, entrevista, desfecho_sha256)
+            novo, desfecho_aceito = self._verificar_aceite(ws, entrevista, desfecho_sha256)
             if self._base_do_aceite(ws, entrevista) != base:
                 raise ProjetoMudou(
                     f"{entrevista_id}: os requisitos, as decisões ou os diagramas da entrevista mudaram enquanto o "
-                    "modelo gerava os diagramas definitivos; nada foi aceito. Aceite de novo"
+                    "modelo gerava os diagramas definitivos; nada foi concluído. Conclua de novo"
                 )
             diagramas = definitivos.numerar(
                 gerados, (r.id for r in desfecho.requisitos), Numerador(ws.proximo_id)
@@ -2732,7 +2550,7 @@ class Estudio:
             if erros := definitivos.falhas(artefatos.items()):
                 raise SaidaInvalida("aceite", erros)
             aprovados = [
-                r.model_copy(update={"status": REQUISITO.disparar(r.status, "aprovar", usuario.papeis)})
+                r.model_copy(update={"status": REQUISITO.destino(r.status, "aprovar")})
                 for r in desfecho.requisitos
                 if r.status is StatusRequisito.RASCUNHO
             ]
@@ -2745,7 +2563,7 @@ class Estudio:
                 tag=ws.proxima_tag_aceite(entrevista_id),
                 aceito_por=usuario.login,
                 aceito_em=self.relogio(),
-                desfecho_sha256=sha256(desfecho_aceito.texto),
+                desfecho_sha256=sha256(desfecho_aceito),
                 requisitos=[r.id for r in desfecho.requisitos],
                 diagramas=[d.id for d in diagramas],
             )
@@ -2762,8 +2580,7 @@ class Estudio:
                     w.remover_diagrama(velho)
                 for d in diagramas:
                     w.salvar_diagrama(d, artefatos[d.id])
-                if isinstance(desfecho_aceito, DesfechoMontado):
-                    w.salvar_desfecho(entrevista_id, desfecho_aceito.texto)
+                w.salvar_desfecho(entrevista_id, desfecho_aceito)
                 w.salvar_entrevista(entrevista.model_copy(update={"status": novo}))
                 evento = self._registrar(
                     w,
@@ -2776,6 +2593,7 @@ class Estudio:
                         "sem_dona": sem_dona,
                         "diagramas": aceite.diagramas,
                         "desfecho_sha256": aceite.desfecho_sha256,
+                        "impressao": impressao(desfecho),
                         "tag": aceite.tag,
                     },
                 )
@@ -2822,7 +2640,7 @@ class Estudio:
         entrevista = ws.ler_entrevista(entrevista_id)
         da_conversa = entrevista.status is StatusEntrevista.EM_ENTREVISTA
         evento = f"propor_{o_que}_da_conversa" if da_conversa else f"propor_{o_que}"
-        maquina(entrevista).disparar(entrevista.status, evento, usuario.papeis)
+        maquina(entrevista).destino(entrevista.status, evento)
         novas = [self._transcricao_da_conversa_encerrada(ws, usuario, entrevista_id)] if da_conversa else []
         return entrevista, evento, novas
 
@@ -2839,21 +2657,17 @@ class Estudio:
         notificar("gravar")
         with ws.exclusivo():
             entrevista = ws.ler_entrevista(entrevista_id)
-            novo = maquina(entrevista).disparar(entrevista.status, evento, usuario.papeis)
+            novo = maquina(entrevista).destino(entrevista.status, evento)
             mensagem += "".join(f"; a conversa vira {t.id}" for t in novas)
             with ws.transacao(usuario, mensagem) as w:
                 entrevista = self._com_transcricoes(w, usuario, entrevista, novas)
                 w.salvar_entrevista(entrevista.model_copy(update={"status": novo}))
                 yield w
 
-    def _para_aceitar(self, ws: Workspace, usuario: Usuario, entrevista_id: str, evento: str) -> Entrevista:
-        """A entrevista já com o status de aceita. Quem participou dela não passa."""
+    def _para_aceitar(self, ws: Workspace, entrevista_id: str, evento: str) -> Entrevista:
+        """A entrevista já com o status de aceita."""
         entrevista = ws.ler_entrevista(entrevista_id)
-        novo = maquina(entrevista).disparar(entrevista.status, evento, usuario.papeis)
-        if self.onde_participou(ws, entrevista, usuario.login):
-            raise ParticipouDaEntrevista(
-                f"{usuario.login} participou de {entrevista_id}: quem participou da entrevista não pode aceitá-la"
-            )
+        novo = maquina(entrevista).destino(entrevista.status, evento)
         return entrevista.model_copy(update={"status": novo})
 
     def _selar_aceite(
@@ -2958,7 +2772,7 @@ class Estudio:
         entrevista de negócio."""
         ws = self.workspace(projeto_id)
         with ws.exclusivo():
-            aceita = self._para_aceitar(ws, usuario, entrevista_id, "aceitar_verdades")
+            aceita = self._para_aceitar(ws, entrevista_id, "aceitar_verdades")
             proposta = ws.ler_proposta_verdades(entrevista_id)
             troca = fundacao.aplicar(
                 proposta, ws.verdades_vigentes(), ws.listar_requisitos(), Numerador(ws.proximo_id)
@@ -2971,39 +2785,7 @@ class Estudio:
                 f"encerradas {', '.join(encerradas) or 'nenhuma'}; tag {tag}"
             )
             with ws.transacao(usuario, mensagem, tag=tag) as w:
-                for v in troca.encerradas:
-                    w.salvar_verdade(v)
-                    self._registrar(
-                        w,
-                        usuario,
-                        "verdade.encerrada",
-                        entrevista_id=entrevista_id,
-                        alvo=v.id,
-                        detalhes={"substituida_por": [n.id for n in troca.novas if n.substitui == v.id]},
-                    )
-                for v in troca.novas:
-                    w.salvar_verdade(v)
-                    self._registrar(
-                        w,
-                        usuario,
-                        "verdade.vigente",
-                        entrevista_id=entrevista_id,
-                        alvo=v.id,
-                        detalhes={"texto": v.texto, "substitui": v.substitui},
-                    )
-                for rid, vid in troca.revisar.items():
-                    r = w.ler_requisito(rid)
-                    para = REQUISITO.disparar(r.status, "revisar", CASCATA_DO_ACEITE)
-                    w.salvar_requisito(r.model_copy(update={"status": para}))
-                    self._registrar(
-                        w,
-                        usuario,
-                        ACAO_DA_TRANSICAO["revisar"],
-                        entrevista_id=entrevista_id,
-                        alvo=rid,
-                        detalhes={"evento": "revisar", "de": r.status.value, "para": para.value, "verdade_id": vid},
-                    )
-                self._devolver_donas_aceitas(w, usuario, entrevista_id, list(troca.revisar), CASCATA_DO_ACEITE)
+                self._gravar_troca(w, usuario, troca, entrevista_id)
                 aceite = self._selar_aceite(
                     w,
                     usuario,
@@ -3016,6 +2798,118 @@ class Estudio:
             aceite, novas, self._enviar(ws, usuario, entrevista_id, aceite.tag, automatico=True)
         )
 
+    def _gravar_troca(
+        self, w: Workspace, usuario: Usuario, troca: fundacao.Troca, entrevista_id: str | None
+    ) -> None:
+        for v in troca.encerradas:
+            w.salvar_verdade(v)
+            self._registrar(
+                w,
+                usuario,
+                "verdade.encerrada",
+                entrevista_id=entrevista_id,
+                alvo=v.id,
+                detalhes={"substituida_por": [n.id for n in troca.novas if n.substitui == v.id]},
+            )
+        for v in troca.novas:
+            w.salvar_verdade(v)
+            self._registrar(
+                w,
+                usuario,
+                "verdade.vigente",
+                entrevista_id=entrevista_id,
+                alvo=v.id,
+                detalhes={"texto": v.texto, "substitui": v.substitui},
+            )
+        for rid, vid in troca.revisar.items():
+            r = w.ler_requisito(rid)
+            para = REQUISITO.destino(r.status, "revisar")
+            w.salvar_requisito(r.model_copy(update={"status": para}))
+            self._registrar(
+                w,
+                usuario,
+                ACAO_DA_TRANSICAO["revisar"],
+                entrevista_id=entrevista_id,
+                alvo=rid,
+                detalhes={
+                    "evento": "revisar",
+                    "de": r.status.value,
+                    "para": para.value,
+                    "verdade_id": vid,
+                },
+            )
+        self._devolver_donas_aceitas(w, usuario, entrevista_id or "cadastro de verdades", list(troca.revisar))
+
+    # ---------- conhecimento cadastrado pela pessoa ----------
+
+    def cadastrar_verdade(
+        self, usuario: Usuario, projeto_id: str, texto: str, substitui: str | None = None
+    ) -> Verdade:
+        """Vale na hora, inclusive nas conversas abertas. Trocar uma verdade tem o mesmo efeito da fundação: o
+        requisito aprovado que se apoiava nela volta a rascunho."""
+        texto = " ".join(self._redigir(texto).texto.split())
+        nova = VerdadeProposta(texto=texto, substitui=substitui)
+        return self._mudar_verdades(usuario, projeto_id, [nova], []).novas[0]
+
+    def encerrar_verdade(self, usuario: Usuario, projeto_id: str, verdade_id: str) -> None:
+        self._mudar_verdades(usuario, projeto_id, [], [verdade_id])
+
+    def _mudar_verdades(
+        self, usuario: Usuario, projeto_id: str, novas: list[VerdadeProposta], revogadas: list[str]
+    ) -> fundacao.Troca:
+        ws = self.workspace(projeto_id)
+        with ws.exclusivo():
+            vigentes = ws.verdades_vigentes()
+            alvos = {*revogadas, *(v.substitui for v in novas if v.substitui)}
+            if fora := sorted(alvos - {v.id for v in vigentes}):
+                raise NaoEncontrado(fora[0])
+            if any(v.texto.casefold() == n.texto.casefold() for v in vigentes for n in novas):
+                raise ValueError("esta verdade já está cadastrada no projeto")
+            troca = fundacao.trocar(
+                novas, revogadas, None, vigentes, ws.listar_requisitos(), Numerador(ws.proximo_id)
+            )
+            mensagem = "; ".join(
+                f"{o_que} {', '.join(v.id for v in lista)}"
+                for o_que, lista in (("cadastra", troca.novas), ("encerra", troca.encerradas))
+                if lista
+            )
+            with ws.transacao(usuario, f"verdades: {mensagem}") as w:
+                self._gravar_troca(w, usuario, troca, None)
+        return troca
+
+    def cadastrar_termo(
+        self, usuario: Usuario, projeto_id: str, termo: str, definicao: str, evitar: Sequence[str] = ()
+    ) -> TermoGlossario:
+        """Cria o termo ou troca a definição dele. A análise não sobrescreve o que a pessoa cadastrou."""
+        novo = TermoGlossario(
+            termo=" ".join(self._redigir(termo).texto.split()),
+            definicao=" ".join(self._redigir(definicao).texto.split()),
+            evitar=[self._redigir(e).texto for e in evitar],
+            cadastrado=True,
+        )
+        ws = self.workspace(projeto_id)
+        with ws.exclusivo(), ws.transacao(usuario, f"glossário: cadastra '{novo.termo}'") as w:
+            w.atualizar_glossario([novo])
+            self._registrar(
+                w,
+                usuario,
+                "glossario.cadastrar",
+                alvo=novo.termo,
+                detalhes={"definicao": novo.definicao, "evitar": novo.evitar},
+            )
+        return novo
+
+    def remover_termo(self, usuario: Usuario, projeto_id: str, termo: str) -> None:
+        ws = self.workspace(projeto_id)
+        with ws.exclusivo():
+            termos = ws.ler_glossario()
+            ficam = [t for t in termos if t.termo.casefold() != termo.strip().casefold()]
+            if len(ficam) == len(termos):
+                raise NaoEncontrado(termo)
+            with ws.transacao(usuario, f"glossário: remove '{termo}'") as w:
+                w.salvar_glossario(ficam)
+                self._registrar(w, usuario, "glossario.remover", alvo=termo)
+
     # ---------- skills do projeto (F7) ----------
 
     def skills_do_projeto(self, projeto_id: str) -> list[SkillDoProjeto]:
@@ -3026,7 +2920,8 @@ class Estudio:
             e.skill_alvo.id: e.id for e in entrevistas if e.skill_alvo and e.status is StatusEntrevista.ACEITA
         }
         return [
-            SkillDoProjeto(s, ultima_aceita[s.id], ciclo_seguinte(ultima_aceita[s.id], entrevistas)) for s in skills
+            SkillDoProjeto(s, ultima_aceita[s.id], ciclo_seguinte(ultima_aceita[s.id], entrevistas))
+            for s in skills
         ]
 
     def criar_skill(
@@ -3039,7 +2934,6 @@ class Estudio:
         data: str,
     ) -> Entrevista:
         """Abre a entrevista que escreve uma skill nova do projeto. O id sai do nome, e nenhum dos dois muda depois."""
-        _exigir(usuario, CRIAR)
         nome = " ".join(self.redator.redigir(nome).texto.split())
         if len(slug(nome)) < 3 or len(nome) > 80:
             raise ValueError("o nome da skill precisa ter de 3 a 80 caracteres, com letras ou números")
@@ -3139,7 +3033,7 @@ class Estudio:
         poder escolhê-la. O aceite vai ao remoto como o da entrevista de negócio."""
         ws = self.workspace(projeto_id)
         with ws.exclusivo():
-            aceita = self._para_aceitar(ws, usuario, entrevista_id, "aceitar_skill")
+            aceita = self._para_aceitar(ws, entrevista_id, "aceitar_skill")
             skill = ws.ler_proposta_skill(entrevista_id).skill
             if not skill.itens:
                 raise TransicaoInvalida(
@@ -3230,7 +3124,7 @@ class Estudio:
             if automatico and not repositorio.push_no_aceite:
                 return Envio(EstadoEnvio.PENDENTE if url or ws.tem_remote() else EstadoEnvio.SEM_REMOTE)
             # A URL e a credencial vêm da mesma leitura da configuração: o push não relê o `.git/config`, que
-            # outro admin pode ter apontado para outro servidor nesse meio-tempo.
+            # outra pessoa pode ter apontado para outro servidor nesse meio-tempo.
             if not ws.push(url, credencial):
                 return Envio(EstadoEnvio.SEM_REMOTE)
             envio = Envio(EstadoEnvio.ENVIADO, em=self.relogio())
@@ -3253,7 +3147,7 @@ class Estudio:
 
     def enviar(self, usuario: Usuario, projeto_id: str, entrevista_id: str) -> Envio:
         ws = self.workspace(projeto_id)
-        maquina(ws.ler_entrevista(entrevista_id)).disparar(ws.ler_entrevista(entrevista_id).status, "enviar", usuario.papeis)
+        maquina(ws.ler_entrevista(entrevista_id)).destino(ws.ler_entrevista(entrevista_id).status, "enviar")
         notificar("enviar")
         return self._enviar(ws, usuario, entrevista_id, ws.ler_aceite(entrevista_id).tag)
 
@@ -3330,7 +3224,7 @@ class Estudio:
         ws = self.workspace(projeto_id)
         with _fase_longa(ws) as travar_se_inalterado:
             entrevista = ws.ler_entrevista(entrevista_id)
-            maquina(entrevista).disparar(entrevista.status, "publicar", usuario.papeis)
+            maquina(entrevista).destino(entrevista.status, "publicar")
             aprovados = [
                 r
                 for r in self.requisitos_da_entrevista(ws, entrevista)

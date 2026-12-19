@@ -456,6 +456,9 @@ p.nota#skills > .icone { margin-right: var(--e-2); }
     grid-template-rows: minmax(0, 1fr); align-items: stretch; gap: var(--e-5); margin-top: var(--e-4); }
   .conversa-tela .conversa { min-height: 0; }
   .conversa-tela .falas-rolagem { flex: 1; min-height: 12rem; max-height: none; }
+  /* o formulário do enquadramento repete a proposta: as falas cedem altura a ele e, se ainda faltar, ele rola */
+  .conversa-tela .conversa:has(form[action$="/enquadramento"]) .falas-rolagem { min-height: 6rem; }
+  .conversa-tela .conversa-rodape { overflow-y: auto; scrollbar-width: thin; }
   .conversa-tela .conversa-lado { min-height: 0; overflow-y: auto; scrollbar-width: thin; }
 }
 @media (min-width: 75rem) and (max-height: 51.25rem) {

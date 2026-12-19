@@ -126,15 +126,3 @@ def test_ciclo_parte_das_skills_da_entrevista_anterior(nav: Navegador, app, skil
     assert r.status_code == 303, r.text
     _esperar(app, "credito-pj/ENT-0002")
     assert _entrevista(app, "ENT-0002").skills == SkillsEntrevista(perfil="seguros")
-
-
-def test_quem_nao_cria_ve_as_skills_sem_troca_e_sem_dizer_que_travaram(nav: Navegador, app, skills):
-    nav.entrar("ana")
-    _projeto(nav)
-    nav.post(f"{BASE}/entrevistas", {**NOVA, "skills": ["seguros", "cartoes"]}, follow_redirects=False)
-    nav.entrar("carla")
-
-    pagina = nav.get(f"{BASE}/entrevistas/ENT-0001").text
-
-    assert f'action="{BASE}/entrevistas/ENT-0001/skills"' not in pagina
-    assert "Cartões 1.0.0" in pagina and "travadas" not in pagina

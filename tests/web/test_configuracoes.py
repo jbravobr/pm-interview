@@ -12,17 +12,18 @@ import pytest
 from estudio.config import DESCRITORES_CONEXAO, DESCRITORES_LLM, Campo, ConfiguracaoStore, Descritor
 from estudio.config import store as modulo_store
 from estudio.diagrams import renderizar
-from estudio.domain.models import Papel, Usuario
+from estudio.domain.models import Usuario
 from estudio.llm import LLMConfigurado, criar_llm
 from estudio.llm.anthropic import AnthropicLLM
 from estudio.servicos import Estudio
+from estudio.tarefas import Resultado
 from estudio.web.app import criar_app
 from estudio.web.config import ConfiguracaoWeb
 
 from .conftest import Navegador
 
 SEGREDO = "sk-ant-SEGREDO-DE-TESTE-123"
-ADMIN = Usuario(login="admin", nome="Administração", papeis=frozenset({Papel.ADMIN}))
+ADMIN = Usuario(login="admin", nome="Administração")
 TELAS = ["/configuracoes/llm", "/configuracoes/conexoes", "/configuracoes/custos"]
 JIRA = {"url": "https://banco.atlassian.net", "email": "svc@banco.com.br", "implantacao": "cloud"}
 
@@ -56,7 +57,12 @@ def app(tmp_path):
         dominio="bancario",
         configuracao=store,
     )
-    return criar_app(ConfiguracaoWeb(_env_file=None, dados=tmp_path, modo_dev=True), estudio=estudio)
+    return criar_app(
+        ConfiguracaoWeb(
+            _env_file=None, dados=tmp_path, modo_dev=True, usuarios_dev="ana=Ana Souza,admin=Administração"
+        ),
+        estudio=estudio,
+    )
 
 
 @pytest.fixture
@@ -101,23 +107,6 @@ POSTS = [
     ("/configuracoes/custos/precos", {"modelo": "gpt-x", "entrada": "1"}),
     ("/configuracoes/custos/precos/padrao", {"modelo": "claude-opus-5-5"}),
 ]
-
-
-@pytest.mark.parametrize("login", ["ana", "bruno", "carla"])
-def test_quem_nao_e_admin_recebe_403_amigavel(nav: Navegador, app, login):
-    antes = _store(app).arquivo.read_bytes()
-    nav.entrar(login)
-    assert 'href="/configuracoes"' not in nav.get("/projetos").text
-    for url in GETS:
-        r = nav.get(url, follow_redirects=False)
-        assert r.status_code == 403, url
-        assert "Configuração restrita à administração" in r.text and "Erro 403" in r.text, url
-    for url, dados in POSTS:
-        r = nav.post(url, dados, follow_redirects=False)
-        assert r.status_code == 403, url
-        assert "Configuração restrita à administração" in r.text, url
-    assert _store(app).arquivo.read_bytes() == antes
-    assert app.state.tarefas.recentes_de(login) == []
 
 
 def test_admin_ve_as_tres_telas_e_as_abas(admin: Navegador):
@@ -425,3 +414,31 @@ def test_precos_incluir_editar_e_voltar_ao_padrao(admin: Navegador, app):
         'aria-invalid="true"' in linha_erro
         and "Saída precisa ser um número maior ou igual a zero." in linha_erro
     )
+
+
+def test_resultado_do_teste_de_llm_so_para_quem_o_iniciou(nav, app):
+    t = app.state.tarefas.submeter(
+        tipo="testar_llm:fake",
+        titulo="Teste",
+        usuario="admin",
+        projeto_id=None,
+        entrevista_id=None,
+        etapas=[],
+        trabalho=lambda: Resultado(
+            "ok",
+            dados={
+                "ok": True,
+                "latencia_ms": 1,
+                "mensagem": "MSG-DA-ANA",
+                "causa": None,
+                "detalhe": None,
+                "uso": None,
+            },
+        ),
+    )
+    app.state.tarefas.aguardar(t.id, 5)
+    nav.entrar("admin")
+    assert "MSG-DA-ANA" in nav.get(f"/configuracoes/llm/testes/{t.id}").text
+    nav.entrar("ana")
+    r = nav.get(f"/configuracoes/llm/testes/{t.id}")
+    assert r.status_code == 404 and "MSG-DA-ANA" not in r.text

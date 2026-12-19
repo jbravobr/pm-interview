@@ -58,7 +58,7 @@ def test_perfil_em_outro_diretorio_compoe_todas_as_tarefas(tmp_path):
     for tarefa in TAREFAS:
         p = compor(tarefa, perfil)
         assert "{{" not in p.texto
-        assert p.versao.removesuffix("+metodo:grilling@1.0.0").endswith("+dominio:teste@0.1.0")
+        assert p.versao.removesuffix("+metodo:grilling@1.1.0").endswith("+dominio:teste@0.1.0")
     assert compor("requisitos", perfil).texto.startswith("Trecho de persona. Você lê transcrições")
 
 
@@ -105,105 +105,105 @@ def _skill(raiz, nome, resto):
     (raiz / nome / "SKILL.md").write_text(cabecalho + resto, encoding="utf-8")
 
 
-# F3: o hash de cada prompt composto com o perfil bancário antes da migração para skill.
-PROMPTS_ANTES_DA_SKILL = {
+# O hash de cada prompt composto com o perfil bancário: mudar o texto exige mudar a versão e este registro.
+PROMPTS_BANCARIO = {
     "requisitos": (
-        "requisitos@1.3.0+comum@1.2.0+dominio:bancario@1.2.0",
-        "5a01d2ada6809445",
+        "requisitos@1.3.0+comum@1.3.0+dominio:bancario@1.2.0",
+        "d778bc969e00ebfe",
     ),
     "processos": (
-        "processos@1.0.1+comum@1.2.0+dominio:bancario@1.2.0",
-        "07579e15f65f781f",
+        "processos@1.0.1+comum@1.3.0+dominio:bancario@1.2.0",
+        "17229beba41b7495",
     ),
     "sequencias": (
-        "sequencias@1.0.1+comum@1.2.0+dominio:bancario@1.2.0",
-        "2415e4d446b7b69a",
+        "sequencias@1.0.1+comum@1.3.0+dominio:bancario@1.2.0",
+        "2a8224aa3b1fc502",
     ),
     "workflows": (
-        "workflows@1.0.1+comum@1.2.0+dominio:bancario@1.2.0",
-        "44de009ff4a2b170",
+        "workflows@1.0.1+comum@1.3.0+dominio:bancario@1.2.0",
+        "3126b0de3af8df23",
     ),
     "jornadas": (
-        "jornadas@1.0.1+comum@1.2.0+dominio:bancario@1.2.0",
-        "95557a79e5299417",
+        "jornadas@1.0.1+comum@1.3.0+dominio:bancario@1.2.0",
+        "01d996bab1685e8d",
     ),
     "perguntas": (
-        "perguntas@1.5.0+comum@1.2.0+dominio:bancario@1.2.0+metodo:grilling@1.0.0",
-        "ede5c9d775a75454",
+        "perguntas@1.5.0+comum@1.3.0+dominio:bancario@1.2.0+metodo:grilling@1.1.0",
+        "dca00151041f37ae",
     ),
     "sugerir_rnf": (
-        "sugerir_rnf@1.0.2+comum@1.2.0+dominio:bancario@1.2.0",
-        "eb88fec219cece15",
+        "sugerir_rnf@1.0.2+comum@1.3.0+dominio:bancario@1.2.0",
+        "a0c5fa6d295252c3",
     ),
     "materializar_rnf": (
-        "materializar_rnf@1.0.1+comum@1.2.0+dominio:bancario@1.2.0",
-        "63ed98689efcf357",
+        "materializar_rnf@1.0.1+comum@1.3.0+dominio:bancario@1.2.0",
+        "1fcfd9f7070228f3",
     ),
     "glossario": (
-        "glossario@1.0.1+comum@1.2.0+dominio:bancario@1.2.0",
-        "c876c0da127441e5",
+        "glossario@1.0.1+comum@1.3.0+dominio:bancario@1.2.0",
+        "e3cdba0791646dca",
     ),
     "incorporar_resposta": (
-        "incorporar_resposta@1.2.0+comum@1.2.0+dominio:bancario@1.2.0",
-        "6a059aeeed2ea38c",
+        "incorporar_resposta@1.2.0+comum@1.3.0+dominio:bancario@1.2.0",
+        "d485628d70be5c72",
     ),
     "resolver_fato": (
-        "resolver_fato@1.0.2+comum@1.2.0+dominio:bancario@1.2.0",
-        "5becfcf7ca879b01",
+        "resolver_fato@1.0.2+comum@1.3.0+dominio:bancario@1.2.0",
+        "aa4700af3151661e",
     ),
     "avaliar_impacto": (
-        "avaliar_impacto@1.0.0+comum@1.2.0+dominio:bancario@1.2.0",
-        "bf20a791c0b72cea",
+        "avaliar_impacto@1.0.0+comum@1.3.0+dominio:bancario@1.2.0",
+        "c92e8ef33aa6d852",
     ),
     "enquadrar": (
-        "enquadrar@1.1.0+comum@1.2.0+dominio:bancario@1.2.0",
-        "af052fda387e9a44",
+        "enquadrar@1.2.0+comum@1.3.0+dominio:bancario@1.2.0",
+        "4c10fff4fb7b487c",
     ),
     "entrevistar": (
-        "entrevistar@1.3.0+comum@1.2.0+dominio:bancario@1.2.0+metodo:grilling@1.0.0",
-        "8e7d40d9caa4f3ce",
+        "entrevistar@2.0.0+comum@1.3.0+dominio:bancario@1.2.0+metodo:grilling@1.1.0",
+        "398aad129e1a90ea",
     ),
     "entrevistar_fundacao": (
-        "entrevistar_fundacao@1.0.0+comum@1.2.0+dominio:bancario@1.2.0+metodo:grilling@1.0.0",
-        "1b801498b7b8371c",
+        "entrevistar_fundacao@1.1.0+comum@1.3.0+dominio:bancario@1.2.0+metodo:grilling@1.1.0",
+        "98fa21d4bf4dab48",
     ),
     "entrevistar_skill": (
-        "entrevistar_skill@1.0.0+comum@1.2.0+dominio:bancario@1.2.0+metodo:grilling@1.0.0",
-        "4e5441b979774b92",
+        "entrevistar_skill@1.1.0+comum@1.3.0+dominio:bancario@1.2.0+metodo:grilling@1.1.0",
+        "9ee42f45008993b2",
     ),
     "ilustrar": (
-        "ilustrar@1.0.0+comum@1.2.0+dominio:bancario@1.2.0",
-        "766ce3f1bf9a5e5a",
+        "ilustrar@1.0.0+comum@1.3.0+dominio:bancario@1.2.0",
+        "bbc1415457b76069",
     ),
     "verdades": (
-        "verdades@1.0.0+comum@1.2.0+dominio:bancario@1.2.0",
-        "acc3468f750fbbab",
+        "verdades@1.0.0+comum@1.3.0+dominio:bancario@1.2.0",
+        "b07e78569b9589ec",
     ),
     "skill_projeto": (
-        "skill_projeto@1.0.0+comum@1.2.0+dominio:bancario@1.2.0",
-        "89a7f918d3a023b6",
+        "skill_projeto@1.0.0+comum@1.3.0+dominio:bancario@1.2.0",
+        "d94a05f7c012e322",
     ),
     "aceite_processos": (
-        "aceite_processos@1.0.0+processos@1.0.1+comum@1.2.0+dominio:bancario@1.2.0",
-        "d134cbb6209cfcf0",
+        "aceite_processos@1.0.1+processos@1.0.1+comum@1.3.0+dominio:bancario@1.2.0",
+        "b1776ba30d161150",
     ),
     "aceite_sequencias": (
-        "aceite_sequencias@1.0.0+sequencias@1.0.1+comum@1.2.0+dominio:bancario@1.2.0",
-        "c47f3539b99ea4d8",
+        "aceite_sequencias@1.0.1+sequencias@1.0.1+comum@1.3.0+dominio:bancario@1.2.0",
+        "efabaefd7f7ebe51",
     ),
     "aceite_workflows": (
-        "aceite_workflows@1.0.0+workflows@1.0.1+comum@1.2.0+dominio:bancario@1.2.0",
-        "f65db6527d75496e",
+        "aceite_workflows@1.0.1+workflows@1.0.1+comum@1.3.0+dominio:bancario@1.2.0",
+        "7ddcae73139a4fd6",
     ),
     "aceite_jornadas": (
-        "aceite_jornadas@1.0.0+jornadas@1.0.1+comum@1.2.0+dominio:bancario@1.2.0",
-        "6fd5f39a8143e231",
+        "aceite_jornadas@1.0.1+jornadas@1.0.1+comum@1.3.0+dominio:bancario@1.2.0",
+        "0bab54d3a8d87555",
     ),
 }
 
 
-def test_skill_bancario_compoe_os_mesmos_prompts_de_antes():
-    """F3: migrar o perfil para skill não muda nenhum prompt que vai ao LLM."""
+def test_prompt_bancario_so_muda_com_a_versao():
+    """Nenhum prompt que vai ao LLM muda sem querer."""
     agora = {
         t: (
             carregar(t, "bancario").versao,
@@ -211,7 +211,7 @@ def test_skill_bancario_compoe_os_mesmos_prompts_de_antes():
         )
         for t in TAREFAS
     }
-    assert agora == PROMPTS_ANTES_DA_SKILL
+    assert agora == PROMPTS_BANCARIO
 
 
 def test_bancario_e_uma_skill_no_formato_padrao():

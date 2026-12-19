@@ -91,7 +91,13 @@ def com_skill(bancada):
 
 def test_a_proposta_mostra_o_que_a_pessoa_ensinou(com_skill):
     _, _, proposta, erros = com_skill
-    for titulo in ("Quando usar", "Termos e siglas", "Regras que sempre valem", "Exceções", "Papéis e quem decide"):
+    for titulo in (
+        "Quando usar",
+        "Termos e siglas",
+        "Regras que sempre valem",
+        "Exceções",
+        "Papéis e quem decide",
+    ):
         assert titulo.lower() in proposta.lower(), titulo
     assert PERGUNTA in proposta and "TRN-0001" in proposta
     assert erros == []
@@ -141,7 +147,8 @@ def test_o_selo_do_projeto_no_seletor_fica_numa_linha_e_a_descricao_legivel(com_
     pagina.evaluate("document.querySelector('#nova-conversa').open = true")
     opcao = "#nova-conversa label:has(#nc-skill-cobranca-de-atrasados)"
     altura, linha = pagina.eval_on_selector(
-        f"{opcao} .selo", "s => [s.getBoundingClientRect().height, parseFloat(getComputedStyle(s).lineHeight)]"
+        f"{opcao} .selo",
+        "s => [s.getBoundingClientRect().height, parseFloat(getComputedStyle(s).lineHeight)]",
     )
     assert altura < 2 * linha, "o selo quebra linha"
     descricao = pagina.eval_on_selector(f"{opcao} .nota", "n => n.getBoundingClientRect().width")

@@ -319,6 +319,7 @@ def test_cada_alteracao_vira_evento_global_encadeado(store):
         "campos": ["email", "url"],
         "segredos_trocados": ["token"],
         "segredos_removidos": [],
+        "segredos_descartados": [],
         "habilitada": True,
     }
     assert store.auditoria.verificar_integridade().ok
@@ -332,7 +333,72 @@ def test_arquivo_corrompido_da_erro_amigavel(store):
 
 
 def test_segredo_do_ambiente_e_secretstr_na_montagem(store, monkeypatch):
-    monkeypatch.setenv("ESTUDIO_JIRA_TOKEN", TOKEN)
     _jira(store)
+    monkeypatch.setenv("ESTUDIO_JIRA_TOKEN", TOKEN)
     cfg = store._config_conexao(store._ler(), _ler_ambiente(None), "jira")
     assert isinstance(cfg.jira.token, SecretStr) and cfg.jira.token.get_secret_value() == TOKEN
+
+
+# ---------- o segredo não segue a URL para outro servidor ----------
+
+
+def _com_servidor(tmp_path) -> tuple[ConfiguracaoStore, list[httpx.Request]]:
+    pedidos: list[httpx.Request] = []
+
+    def servidor(req):
+        pedidos.append(req)
+        return httpx.Response(200, json={"issues": []})
+
+    return ConfiguracaoStore(tmp_path, env_file=None, fabrica_http=_http(servidor)), pedidos
+
+
+@pytest.mark.parametrize("passos", [["https://outro.example"], ["", "https://outro.example"]])
+def test_trocar_o_servidor_da_conexao_descarta_o_segredo_salvo(tmp_path, passos):
+    store, pedidos = _com_servidor(tmp_path)
+    _jira(store)
+
+    for url in passos:
+        store.salvar_conexao(ADMIN, "jira", campos={"url": url})
+    r = store.testar_conexao(ADMIN, "jira")
+
+    assert not r.ok and pedidos == [], "o token salvo para o banco não vai a outro servidor"
+    evento = store.auditoria.consultar(acao="config.alterar")[1]
+    assert evento.detalhes["segredos_descartados"] == ["token"]
+
+
+def test_mudar_so_o_caminho_da_url_mantem_o_segredo(tmp_path):
+    store, pedidos = _com_servidor(tmp_path)
+    _jira(store)
+    store.salvar_conexao(ADMIN, "jira", campos={"url": "https://BANCO.atlassian.net:443/"})
+    assert store.testar_conexao(ADMIN, "jira").ok and pedidos[0].headers["authorization"]
+
+
+def test_trocar_o_servidor_com_segredo_novo_grava_o_novo(tmp_path):
+    store, pedidos = _com_servidor(tmp_path)
+    _jira(store)
+    store.salvar_conexao(
+        ADMIN, "jira", campos={"url": "https://outro.example"}, segredos={"token": "token-novo-do-outro"}
+    )
+    assert store.testar_conexao(ADMIN, "jira").ok and pedidos[0].url.host == "outro.example"
+
+
+def test_segredo_do_ambiente_so_aceita_url_do_ambiente(tmp_path, monkeypatch):
+    monkeypatch.setenv("ESTUDIO_JIRA_TOKEN", "token-do-key-vault")
+    store, pedidos = _com_servidor(tmp_path)
+    with pytest.raises(ErroConfiguracao, match="ESTUDIO_JIRA_URL"):
+        store.salvar_conexao(ADMIN, "jira", campos={"url": "https://outro.example", "email": "a@b.com"})
+    monkeypatch.setenv("ESTUDIO_JIRA_URL", "https://banco.atlassian.net")
+    store.salvar_conexao(ADMIN, "jira", habilitada=True, campos={"email": "svc@banco.com.br"})
+    assert store.testar_conexao(ADMIN, "jira").ok and pedidos[0].url.host == "banco.atlassian.net"
+
+
+def test_trocar_o_endpoint_do_llm_descarta_a_chave(store, monkeypatch):
+    tipo = "openai_compat"
+    store.salvar_perfil_llm(
+        ADMIN, tipo, campos={"base_url": "https://gateway.banco/v1"}, segredos={"api_key": "sk-arquivo"}
+    )
+    store.salvar_perfil_llm(ADMIN, tipo, campos={"base_url": "https://outro.example/v1"})
+    assert not _campo(store.visao(), "llm", tipo, "api_key").definido
+    monkeypatch.setenv("ESTUDIO_LLM_API_KEY", "sk-do-key-vault")
+    with pytest.raises(ErroConfiguracao, match="ESTUDIO_LLM_BASE_URL"):
+        store.salvar_perfil_llm(ADMIN, tipo, campos={"base_url": "https://terceiro.example/v1"})

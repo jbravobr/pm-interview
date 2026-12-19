@@ -56,7 +56,7 @@
 {% set com_falta = habilitadas|selectattr("faltando")|list|length %}
 <div class="cabecalho">
   <div class="cabecalho-texto">
-    <p class="sobretitulo">{{ ic("shield-check") }}Configurações · só administração</p>
+    <p class="sobretitulo">{{ ic("shield-check") }}Configurações</p>
     <h1>Fontes e publicação</h1>
     <p class="lead">As fontes respondem às perguntas de fato durante o questionamento. O rastreador e a wiki recebem os requisitos publicados.</p>
   </div>
@@ -68,13 +68,13 @@
   <div class="fluxo-no">
     <p class="fluxo-rotulo">{{ ic("search") }}Fontes de fatos</p>
     {% if visao.fontes %}<ul class="fluxo-itens">{% for f in visao.fontes %}<li>{{ rotulos.get(f, f) }}</li>{% endfor %}</ul>
-    {% else %}<p class="nota">Nenhuma fonte: as perguntas de fato vão todas para a área de negócio.</p>{% endif %}
+    {% else %}<p class="nota">Nenhuma fonte: as perguntas de fato vão todas para você.</p>{% endif %}
     <p class="fluxo-origem">{{ selo_origem(visao.fontes_origem) }}</p>
   </div>
   <span class="fluxo-seta" aria-hidden="true">{{ ic("arrow-right") }}</span>
   <div class="fluxo-no fluxo-centro">
     <p class="fluxo-rotulo">{{ ic("sparkles") }}Estúdio</p>
-    <p class="nota">Resolve fatos nas fontes antes de perguntar à área e publica o que foi aprovado.</p>
+    <p class="nota">Resolve fatos nas fontes antes de perguntar a você e publica o que foi aprovado.</p>
     <p class="fluxo-contagem"><strong>{{ habilitadas|length }}</strong> de {{ cartoes|length }} conectores habilitados{% if com_falta %} · <span class="fluxo-falta">{{ ic("triangle-alert", "icone-sm") }}{{ com_falta }} com campo faltando</span>{% endif %}</p>
   </div>
   <span class="fluxo-seta" aria-hidden="true">{{ ic("arrow-right") }}</span>
@@ -110,7 +110,7 @@
 
 <section class="cartao config-publicacao" id="publicacao" aria-labelledby="t-publicacao">
   <div class="cartao-cabeca"><h2 id="t-publicacao">{{ ic("rocket") }}Destino da publicação</h2></div>
-  <p>Quando a área aprova e alguém publica, o Estúdio cria o item no rastreador e a página na wiki escolhidos aqui. Só aparecem conectores habilitados que servem ao papel.</p>
+  <p>Quando a entrevista está concluída e você publica, o Estúdio cria o item no rastreador e a página na wiki escolhidos aqui. Só aparecem conectores habilitados que servem ao papel.</p>
   {% if erro_publicacao %}
   <div class="aviso aviso-erro" role="alert" id="publicacao-erro">{{ ic("circle-x") }}<div><p><strong>Nada foi salvo.</strong> {{ erro_publicacao.mensagem }}</p></div></div>
   {% endif %}

@@ -7,8 +7,8 @@ from fastapi import APIRouter, Query, Request
 from fastapi.responses import Response
 
 from estudio.connectors.fake import SEMENTES
-from estudio.domain.models import Papel, Segmento, TipoEntrevista
-from estudio.servicos import CRIAR, Estudio, permitido, slug
+from estudio.domain.models import Segmento, TipoEntrevista
+from estudio.servicos import Estudio, slug
 from estudio.store.auditoria import ACAO_LLM, ErroAuditoria
 from estudio.store.custos import resumir
 from estudio.store.workspace import NaoEncontrado
@@ -19,13 +19,23 @@ from estudio.web.base import (
     PerguntaId,
     ProjetoId,
     UsuarioDep,
+    VerdadeId,
     avisar,
     campos,
     exigir_projeto_livre,
     ir,
     pagina,
 )
-from estudio.web.formularios import NovaEntrevista, NovaSkill, NovoProjeto, entrevistados, skills
+from estudio.web.formularios import (
+    NovaEntrevista,
+    NovaSkill,
+    NovaVerdade,
+    NovoProjeto,
+    NovoTermo,
+    RemoverTermo,
+    entrevistados,
+    skills,
+)
 from estudio.web.rotas.diagramas import TIPOS
 
 router = APIRouter()
@@ -75,9 +85,8 @@ def projetos(request: Request, usuario: UsuarioDep, estudio: EstudioDep) -> Resp
             "painel": resumo,
             "grafico": painel.colunas(resumo.custo.dias),
             "retomadas": estudio.retomadas(usuario),
-            "pode_criar": permitido(usuario, CRIAR) and estudio.llm_escolhido,
+            "pode_criar": estudio.llm_escolhido,
             "setup_llm": not estudio.llm_escolhido,
-            "pode_configurar": Papel.ADMIN in usuario.papeis,
             "segmentos": list(Segmento),
             "secao": "painel",
         },
@@ -130,15 +139,60 @@ def projeto(request: Request, projeto_id: ProjetoId, usuario: UsuarioDep, estudi
             "glossario": [(t, slug(t.termo)) for t in ws.ler_glossario()],
             "decisoes": ws.listar_decisoes(),
             "commits": ws.historico()[:8],
-            "pode_criar": permitido(usuario, CRIAR),
             "segmentos": list(Segmento),
             "skills": estudio.skills_para_escolher(projeto_id),
             "skills_padrao": estudio.skills_da_entrevista(None).ids,
             "verdades": ws.verdades_vigentes(),
+            "fontes": estudio.nomes_das_fontes(),
             "skills_do_projeto": estudio.skills_do_projeto(projeto_id),
             "fundacao": next((e for e in reversed(entrevistas) if e.tipo is TipoEntrevista.FUNDACAO), None),
         },
     )
+
+
+@router.post("/projetos/{projeto_id}/verdades")
+def cadastrar_verdade(
+    request: Request, projeto_id: ProjetoId, usuario: UsuarioDep, estudio: EstudioDep
+) -> Response:
+    exigir_projeto_livre(request, projeto_id)
+    f: NovaVerdade = campos(request, NovaVerdade)
+    v = estudio.cadastrar_verdade(usuario, projeto_id, f.texto, f.substitui or None)
+    avisar(
+        request, f"Verdade {v.id} cadastrada. O entrevistador já a respeita, também nas conversas abertas."
+    )
+    return ir(f"/projetos/{projeto_id}#verdades")
+
+
+@router.post("/projetos/{projeto_id}/verdades/{verdade_id}/encerrar")
+def encerrar_verdade(
+    request: Request, projeto_id: ProjetoId, verdade_id: VerdadeId, usuario: UsuarioDep, estudio: EstudioDep
+) -> Response:
+    exigir_projeto_livre(request, projeto_id)
+    estudio.encerrar_verdade(usuario, projeto_id, verdade_id)
+    avisar(request, f"{verdade_id} deixou de valer. O histórico do projeto a guarda.")
+    return ir(f"/projetos/{projeto_id}#verdades")
+
+
+@router.post("/projetos/{projeto_id}/glossario")
+def cadastrar_termo(
+    request: Request, projeto_id: ProjetoId, usuario: UsuarioDep, estudio: EstudioDep
+) -> Response:
+    exigir_projeto_livre(request, projeto_id)
+    f: NovoTermo = campos(request, NovoTermo)
+    t = estudio.cadastrar_termo(usuario, projeto_id, f.termo, f.definicao, f.evitar)
+    avisar(request, f"“{t.termo}” está no glossário. O entrevistador já usa o termo.")
+    return ir(f"/projetos/{projeto_id}#glossario")
+
+
+@router.post("/projetos/{projeto_id}/glossario/remover")
+def remover_termo(
+    request: Request, projeto_id: ProjetoId, usuario: UsuarioDep, estudio: EstudioDep
+) -> Response:
+    exigir_projeto_livre(request, projeto_id)
+    f: RemoverTermo = campos(request, RemoverTermo)
+    estudio.remover_termo(usuario, projeto_id, f.termo)
+    avisar(request, f"“{f.termo}” saiu do glossário.")
+    return ir(f"/projetos/{projeto_id}#glossario")
 
 
 @router.post("/projetos/{projeto_id}/fundacao")

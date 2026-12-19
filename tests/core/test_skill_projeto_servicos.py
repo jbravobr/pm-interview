@@ -7,13 +7,13 @@ import pytest
 
 from estudio.connectors import Conectores
 from estudio.connectors.fake import RastreadorFake, WikiFake
-from estudio.domain.models import Papel, SecaoSkill, StatusEntrevista, TipoEntrevista, Usuario
+from estudio.domain.models import SecaoSkill, StatusEntrevista, TipoEntrevista, Usuario
 from estudio.domain.states import TransicaoInvalida
 from estudio.llm import SaidaInvalida
 from estudio.llm.fake import LLMFake
 from estudio.pipeline.desfecho import sha256
 from estudio.prompts import DominioInvalido, ler_usuario
-from estudio.servicos import AcessoNegado, Arquivo, EstadoEnvio, Estudio, ParticipouDaEntrevista
+from estudio.servicos import Arquivo, EstadoEnvio, Estudio
 
 from .conftest import renderizar_falso
 from .test_aceite import _git
@@ -92,7 +92,7 @@ def estudio(tmp_path, llm, skills):
 
 @pytest.fixture
 def admin():
-    return Usuario(login="adriana", nome="Adriana", papeis=frozenset({Papel.ADMIN}))
+    return Usuario(login="adriana", nome="Adriana")
 
 
 def _projeto(estudio, ana, nome="Crédito PJ"):
@@ -182,11 +182,6 @@ def test_nome_que_nao_da_um_id_e_recusado(estudio, ana, pid, nome):
 def test_o_nome_passa_pela_remocao_de_dados_pessoais(estudio, ana, pid):
     ent = _criar(estudio, ana, pid, "Cobrança do 529.982.247-25")
     assert "529" not in ent.skill_alvo.nome and "529" not in ent.skill_alvo.id and "529" not in ent.titulo
-
-
-def test_so_a_area_cria_skill(estudio, aprovador, pid):
-    with pytest.raises(AcessoNegado):
-        _criar(estudio, aprovador, pid)
 
 
 def test_a_entrevista_de_skill_nao_vira_requisito_e_a_de_negocio_nao_propoe_skill(estudio, llm, ana, pid):
@@ -279,9 +274,7 @@ def test_o_aceite_publica_a_skill_com_auditoria_hash_commit_e_tag(estudio, llm, 
     assert (s.skill.id, s.skill.versao, s.entrevista_id, s.mudanca_id) == ("cobranca", "1.0.0", ent.id, None)
 
 
-def test_o_aceite_da_skill_vai_ao_remoto_como_o_das_verdades(
-    estudio, llm, ana, aprovador, pid, tmp_path
-):
+def test_o_aceite_da_skill_vai_ao_remoto_como_o_das_verdades(estudio, llm, ana, aprovador, pid, tmp_path):
     remoto = tmp_path / "remoto.git"
     _git(tmp_path, "init", "--bare", str(remoto))
     _git(estudio.workspace(pid).dir, "remote", "add", "origin", str(remoto))
@@ -292,21 +285,6 @@ def test_o_aceite_da_skill_vai_ao_remoto_como_o_das_verdades(
 
     assert r.envio.estado is EstadoEnvio.ENVIADO
     assert f"aceite/{ent.id}" in _git(remoto, "tag")
-
-
-def test_quem_participou_da_entrevista_de_skill_nao_a_aceita(estudio, llm, admin, pid):
-    ent = _criar(estudio, admin, pid)
-    _propor(estudio, llm, admin, pid, ent)
-    with pytest.raises(ParticipouDaEntrevista, match="participou"):
-        estudio.aceitar_skill(admin, pid, ent.id)
-    assert estudio.skills_do_projeto(pid) == []
-
-
-def test_a_area_nao_aceita_skill(estudio, llm, ana, pid):
-    ent = _criar(estudio, ana, pid)
-    _propor(estudio, llm, ana, pid, ent)
-    with pytest.raises(TransicaoInvalida, match="não podem disparar"):
-        estudio.aceitar_skill(ana, pid, ent.id)
 
 
 def test_proposta_sem_nenhum_item_nao_vira_skill(estudio, llm, ana, aprovador, pid):
@@ -335,9 +313,7 @@ def test_a_skill_aceita_guia_a_entrevista_que_a_escolhe_e_aparece_na_auditoria(
     assert "Conhecimento das skills" not in sem_skill
     temas = estudio.temas_da_conversa(pid, com.id, estudio.conversa(pid, com.id))
     assert ("cobranca@1.0.0#1", PERGUNTA) in [(t.id, t.texto) for t, _ in temas]
-    (uso,) = [
-        e.uso_llm for e in estudio.auditoria(pid).consultar(acao="llm.chamada", entrevista_id=com.id)
-    ]
+    (uso,) = [e.uso_llm for e in estudio.auditoria(pid).consultar(acao="llm.chamada", entrevista_id=com.id)]
     assert uso.prompt_versao.endswith("+skills:cobranca@1.0.0,cartoes@1.0.0")
 
 
@@ -377,7 +353,10 @@ def _mudar(estudio, ana, pid, ent):
     return estudio.mudar_skill(ana, pid, entrevistados=["Rui Prates"], data="2026-12-01", ciclo_de=ent.id)
 
 
-NOVA_FALA = ["Agora a cobrança começa no décimo dia de atraso.", "Não avisamos mais o cliente antes de negativar."]
+NOVA_FALA = [
+    "Agora a cobrança começa no décimo dia de atraso.",
+    "Não avisamos mais o cliente antes de negativar.",
+]
 
 
 def test_mudar_a_skill_e_um_ciclo_que_parte_do_vigente_e_sobe_a_versao(estudio, llm, ana, aprovador, pid):
@@ -385,7 +364,9 @@ def test_mudar_a_skill_e_um_ciclo_que_parte_do_vigente_e_sobe_a_versao(estudio, 
     ciclo = _mudar(estudio, ana, pid, ent)
     assert ciclo.skill_alvo == ent.skill_alvo and ciclo.ciclo_de == ent.id
     assert [(s.entrevista_id, s.mudanca_id) for s in estudio.skills_do_projeto(pid)] == [(ent.id, ciclo.id)]
-    novo = _item("regra", "A cobrança começa no décimo dia de atraso.", NOVA_FALA[0], "I2", transcricao="TRN-0002")
+    novo = _item(
+        "regra", "A cobrança começa no décimo dia de atraso.", NOVA_FALA[0], "I2", transcricao="TRN-0002"
+    )
 
     p = _propor(estudio, llm, ana, pid, ciclo, [novo], ["I3"], NOVA_FALA)
 
@@ -397,7 +378,9 @@ def test_mudar_a_skill_e_um_ciclo_que_parte_do_vigente_e_sobe_a_versao(estudio, 
     assert p.skill.versao == "1.1.0" and p.skill.id == "cobranca"
     assert [i.texto for i in p.skill.itens] == [ITENS[0]["texto"], novo["texto"], PERGUNTA]
     assert p.retirados == [ITENS[1]["texto"], ITENS[2]["texto"]]
-    assert "quinto dia" in estudio.workspace(pid).ler_texto("skills/cobranca/SKILL.md"), "a vigente vale até o aceite"
+    assert "quinto dia" in estudio.workspace(pid).ler_texto("skills/cobranca/SKILL.md"), (
+        "a vigente vale até o aceite"
+    )
 
     em_uso = _negocio(estudio, ana, pid, ["cobranca"])
     estudio.aceitar_skill(aprovador, pid, ciclo.id)
@@ -453,9 +436,7 @@ def test_a_auditoria_guarda_a_versao_que_foi_ao_modelo(estudio, llm, ana, aprova
 
     ((sistema, _),) = llm.da_tarefa("enquadrar")
     assert "avisa o cliente antes de negativar" in sistema
-    (uso,) = [
-        e.uso_llm for e in estudio.auditoria(pid).consultar(acao="llm.chamada", entrevista_id=ent.id)
-    ]
+    (uso,) = [e.uso_llm for e in estudio.auditoria(pid).consultar(acao="llm.chamada", entrevista_id=ent.id)]
     assert uso.prompt_versao.endswith("+skills:cobranca@1.0.0")
 
 

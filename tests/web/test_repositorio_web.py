@@ -9,12 +9,12 @@ from html import unescape
 
 from core.servidor_git import servidor_git
 
-from estudio.domain.models import Papel, Usuario
+from estudio.domain.models import Usuario
 
 TOKEN = "pat-da-tela-77aa88bb"
 BASIC = "Basic " + base64.b64encode(f":{TOKEN}".encode()).decode()
 AZURE = "https://dev.azure.com/minha-org/requisitos/_git/{projeto}"
-ANA = Usuario(login="ana", nome="Ana", papeis=frozenset({Papel.AREA}))
+ANA = Usuario(login="ana", nome="Ana")
 
 
 def _form(**kw: str) -> dict[str, str]:
@@ -23,12 +23,6 @@ def _form(**kw: str) -> dict[str, str]:
 
 def _projeto(app, nome: str = "Crédito PJ") -> str:
     return app.state.estudio.criar_projeto(ANA, nome=nome, descricao="x", segmento="PJ", produtos=["giro"]).id
-
-
-def test_so_admin_abre_e_salva_o_repositorio(nav):
-    nav.entrar("carla")
-    assert nav.get("/configuracoes/repositorio").status_code == 403
-    assert nav.post("/configuracoes/repositorio", _form()).status_code == 403
 
 
 def test_salvar_guarda_a_credencial_sem_mostrar_e_alinha_os_projetos(app, nav):

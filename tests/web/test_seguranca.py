@@ -2,17 +2,24 @@
 
 from __future__ import annotations
 
+import base64
+import json
+import re
+from importlib import import_module
+from pkgutil import iter_modules
+
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
 from estudio.connectors import ConfiguracaoConectores
 from estudio.llm import ConfiguracaoLLM
+from estudio.web import rotas
 from estudio.web.app import criar_app
 from estudio.web.config import ConfiguracaoInvalida, ConfiguracaoWeb, usuarios_dev
 from estudio.web.seguranca import CSP
 
-from .conftest import SAMPLES, Navegador, token
+from .conftest import Navegador, token
 
 CSP_PEDIDA = (
     "default-src 'self'",
@@ -87,15 +94,10 @@ def test_post_sem_csrf_ou_com_csrf_errado_e_recusado(nav: Navegador, projeto: st
     )
 
 
-def test_papel_errado_recebe_4xx_amigavel(nav: Navegador, projeto: str, entrevista: str):
+def test_acao_fora_de_hora_recebe_409_amigavel(nav: Navegador, projeto: str, entrevista: str):
     nav.entrar("carla")
-    r = nav.post("/projetos", {"nome": "Da engenharia", "segmento": "PF"})
-    assert r.status_code == 403 and "Acesso negado" in r.text and "Traceback" not in r.text
     r = nav.post(f"/projetos/{projeto}/entrevistas/{entrevista}/analisar")
-    assert r.status_code == 409 and "Ação não permitida agora" in r.text
-    arquivos = [("arquivos", ("a.txt", (SAMPLES / "a-capital-giro-pj.txt").read_bytes(), "text/plain"))]
-    r = nav.post(f"/projetos/{projeto}/entrevistas/{entrevista}/transcricoes", files=arquivos)
-    assert r.status_code == 409 and "não podem disparar" in r.text
+    assert r.status_code == 409 and "Ação não permitida agora" in r.text and "Traceback" not in r.text
 
 
 def test_extensao_proibida_e_recusada_sem_gravar(nav: Navegador, projeto: str, entrevista: str, app):
@@ -182,14 +184,12 @@ def test_segredo_obrigatorio_fora_do_modo_dev(tmp_path, monkeypatch):
         )
 
 
-def test_usuarios_dev_configuraveis():
-    usuarios = usuarios_dev("ana=area+aprovador, dora=admin")
-    assert {p.value for p in usuarios["ana"].papeis} == {"area", "aprovador"}
-    assert usuarios["dora"].nome == "Dora"
-    antigos = usuarios_dev("ana=analista,bruno=area_negocio+aprovador")
-    assert {p.value for p in antigos["ana"].papeis} == {"area"}
-    assert {p.value for p in antigos["bruno"].papeis} == {"area", "aprovador"}
-    for ruim in ("ana=chefe", "ana=", "Ana Maria=area", ""):
+def test_usuarios_dev_configuraveis(monkeypatch):
+    usuarios = usuarios_dev("ana=Ana Souza, dora")
+    assert {u.login: u.nome for u in usuarios.values()} == {"ana": "Ana Souza", "dora": "Dora"}
+    monkeypatch.setattr("getpass.getuser", lambda: "Maria Silva")
+    assert [(u.login, u.nome) for u in usuarios_dev("").values()] == [("maria-silva", "Maria Silva")]
+    for ruim in ("Ana Maria=Ana", ","):
         with pytest.raises(ConfiguracaoInvalida):
             usuarios_dev(ruim)
 
@@ -208,3 +208,46 @@ def test_erro_de_configuracao_nao_ecoa_segredo():
     with pytest.raises(ValidationError) as erro:
         ConfiguracaoLLM(provedor="anthropic", api_key="sk-segredo-llm", timeout="lento")
     assert "sk-segredo-llm" not in str(erro.value)
+
+
+ROTAS = [
+    (m, r.path)
+    for mod in iter_modules(rotas.__path__)
+    for r in import_module(f"{rotas.__name__}.{mod.name}").router.routes
+    for m in sorted(r.methods)
+]
+PUBLICAS = {
+    ("GET", "/"),
+    ("GET", "/entrar"),
+    ("GET", "/auth/callback"),
+    ("POST", "/entrar"),
+    ("POST", "/sair"),
+}
+IDS = {
+    "projeto_id": "seguro",
+    "entrevista_id": "ENT-0001",
+    "requisito_id": "RF-0001",
+    "diagrama_id": "PRC-0001",
+    "decisao_id": "DEC-0001",
+    "verdade_id": "VRD-0001",
+    "pergunta_id": "PRG-0001",
+    "sha": "0" * 40,
+    "tarefa_id": "0" * 32,
+    "tipo": "fake",
+    "numero": "1",
+}
+
+
+def test_toda_rota_exige_sessao_e_todo_post_exige_csrf(app):
+    assert len(ROTAS) > 80
+    for metodo, caminho in ROTAS:
+        url = re.sub(r"\{(\w+)\}", lambda m: IDS[m[1]], caminho)
+        c = TestClient(app)
+        if metodo == "POST":
+            assert c.post(url, follow_redirects=False).status_code == 403, url
+        if (metodo, caminho) in PUBLICAS:
+            continue
+        c.get("/entrar")
+        csrf = json.loads(base64.b64decode(c.cookies["estudio_sessao"].split(".")[0]))["csrf"]
+        r = c.request(metodo, url, headers={"x-csrf-token": csrf}, follow_redirects=False)
+        assert (r.status_code, r.headers.get("location")) == (303, "/entrar"), (metodo, url)

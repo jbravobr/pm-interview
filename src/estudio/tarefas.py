@@ -503,14 +503,12 @@ class Executor:
                 return self._aplicar(tarefa.id, Falhou(NAO_INICIADA))
         return tarefa
 
-    def cancelar(self, tarefa_id: str, usuario_login: str, admin: bool) -> Tarefa:
+    def cancelar(self, tarefa_id: str, usuario_login: str) -> Tarefa:
         """Na fila, cancela na hora. Rodando, pede o cancelamento, que vale na próxima etapa."""
         with self._mudou:
             t = self.obter(tarefa_id)
-            if t.usuario != usuario_login and not admin:
-                raise PermissionError(
-                    f"Só quem iniciou a tarefa ({t.usuario}) ou um administrador pode cancelá-la."
-                )
+            if t.usuario != usuario_login:
+                raise PermissionError(f"Só quem iniciou a tarefa ({t.usuario}) pode cancelá-la.")
             evento = Cancelou() if t.estado is EstadoTarefa.NA_FILA else PediuCancelamento()
             return self._guardar(aplicar(t, evento, self._relogio(), self._rotulos))
 

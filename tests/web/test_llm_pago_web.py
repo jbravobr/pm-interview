@@ -39,7 +39,7 @@ def test_llm_pago_mostra_selo_e_media_por_analise(nav: Navegador, app):
     base = _entrevista_carregada(nav)
     _pagar(app)
     pagina = nav.get(base).text
-    assert SELO_PAGO in pagina and 'href="/configuracoes/llm"' not in pagina
+    assert SELO_PAGO in pagina
     assert "Claude Code (claude-opus-5-5) gera custo real." in pagina
     assert "Ainda não há análise com este provedor" in pagina
 

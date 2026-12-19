@@ -3,7 +3,6 @@ import pytest
 from estudio.diagrams.exemplos import workflow_proposta_credito
 from estudio.domain.models import (
     Enquadramento,
-    Papel,
     StatusConversa,
     StatusEntrevista,
     TurnoAbertura,
@@ -18,29 +17,25 @@ from estudio.pipeline.conversa import Conversa, aplicar, conversa_de
 
 from .conftest import AGORA, fala
 
-AREA, APROVADOR = frozenset({Papel.AREA}), frozenset({Papel.APROVADOR})
 C = StatusConversa
 E = StatusEntrevista
 
 
 def test_entrevista_tem_a_porta_do_chat_ao_lado_da_do_upload():
-    assert ENTREVISTA.disparar(E.CRIADA, "conversar", AREA) is E.EM_ENTREVISTA
-    assert ENTREVISTA.disparar(E.EM_ENTREVISTA, "analisar_conversa", AREA) is E.ANALISADA
-    assert ENTREVISTA.disparar(E.CRIADA, "carregar_transcricao", AREA) is E.TRANSCRICOES_CARREGADAS
+    assert ENTREVISTA.destino(E.CRIADA, "conversar") is E.EM_ENTREVISTA
+    assert ENTREVISTA.destino(E.EM_ENTREVISTA, "analisar_conversa") is E.ANALISADA
+    assert ENTREVISTA.destino(E.CRIADA, "carregar_transcricao") is E.TRANSCRICOES_CARREGADAS
     for evento in ("carregar_transcricao", "analisar", "iniciar_questionamento"):
         with pytest.raises(TransicaoInvalida, match="inválido no estado"):
-            ENTREVISTA.disparar(E.EM_ENTREVISTA, evento, AREA)
-    with pytest.raises(TransicaoInvalida, match="não podem disparar"):
-        ENTREVISTA.disparar(E.CRIADA, "conversar", APROVADOR)
+            ENTREVISTA.destino(E.EM_ENTREVISTA, evento)
 
 
 def test_tabela_da_conversa():
-    assert {s: sorted(CONVERSA.eventos(s, AREA)) for s in C} == {
+    assert {s: sorted(CONVERSA.eventos(s)) for s in C} == {
         C.ENQUADRANDO: ["confirmar_enquadramento"],
         C.ELICITANDO: ["encerrar", "falar"],
         C.SUFICIENTE: [],
     }
-    assert all(not CONVERSA.eventos(s, APROVADOR) for s in C)
 
 
 ENQ = Enquadramento(
@@ -51,7 +46,7 @@ ENQ = Enquadramento(
 def _turnos(*turnos):
     c = Conversa()
     for t in turnos:
-        c = aplicar(c, t, AREA)
+        c = aplicar(c, t)
     return c
 
 
@@ -72,16 +67,16 @@ def _pergunta(propoe_encerrar=False) -> TurnoPergunta:
 def test_conversa_segue_enquadrando_elicitando_suficiente():
     c = _turnos(ABERTURA)
     assert (c.status, c.aguardando, c.proposta) == (C.ENQUADRANDO, True, None)
-    c = aplicar(c, PROPOSTA, AREA)
+    c = aplicar(c, PROPOSTA)
     assert (c.aguardando, c.proposta) == (False, ENQ)
-    c = aplicar(c, CONFIRMA, AREA)
+    c = aplicar(c, CONFIRMA)
     assert (c.status, c.aguardando, c.enquadramento) == (C.ELICITANDO, True, ENQ)
-    c = aplicar(c, _pergunta(), AREA)
+    c = aplicar(c, _pergunta())
     assert (c.aguardando, c.levantado, c.propoe_encerrar) == (False, ["renovação pelo app"], False)
-    c = aplicar(c, fala("O gerente aprova até a alçada."), AREA)
-    c = aplicar(c, _pergunta(propoe_encerrar=True), AREA)
+    c = aplicar(c, fala("O gerente aprova até a alçada."))
+    c = aplicar(c, _pergunta(propoe_encerrar=True))
     assert c.propoe_encerrar
-    c = aplicar(c, TurnoEncerramento(ts=AGORA, por="ana"), AREA)
+    c = aplicar(c, TurnoEncerramento(ts=AGORA, por="ana"))
     assert c.status is C.SUFICIENTE and len(c.turnos) == 7
 
 
@@ -111,25 +106,16 @@ def test_conversa_segue_enquadrando_elicitando_suficiente():
 def test_turno_fora_de_ordem_e_recusado(antes, turno):
     c = _turnos(*antes)
     with pytest.raises(TransicaoInvalida):
-        aplicar(c, turno, AREA)
-
-
-def test_so_a_area_fala_confirma_e_encerra():
-    c = _turnos(ABERTURA, PROPOSTA)
-    with pytest.raises(TransicaoInvalida, match="não podem disparar"):
-        aplicar(c, CONFIRMA, APROVADOR)
-    c = _turnos(ABERTURA, PROPOSTA, CONFIRMA, _pergunta())
-    with pytest.raises(TransicaoInvalida, match="não podem disparar"):
-        aplicar(c, fala("Fala do aprovador."), APROVADOR)
+        aplicar(c, turno)
 
 
 def test_ilustracao_nao_muda_quem_fala_agora():
     diagrama = workflow_proposta_credito()
     c = _turnos(ABERTURA, PROPOSTA, CONFIRMA, _pergunta())
-    c = aplicar(c, TurnoIlustracao(ts=AGORA, legenda="Como o fluxo está hoje", diagrama=diagrama), AREA)
+    c = aplicar(c, TurnoIlustracao(ts=AGORA, legenda="Como o fluxo está hoje", diagrama=diagrama))
     assert not c.aguardando and len(c.ilustracoes) == 1
     with pytest.raises(TransicaoInvalida):
-        aplicar(_turnos(ABERTURA), TurnoIlustracao(ts=AGORA, legenda="x", diagrama=diagrama), AREA)
+        aplicar(_turnos(ABERTURA), TurnoIlustracao(ts=AGORA, legenda="x", diagrama=diagrama))
 
 
 def test_conversa_gravada_e_lida_de_volta_pelo_mesmo_redutor(ws, conversas):

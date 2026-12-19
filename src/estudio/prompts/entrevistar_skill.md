@@ -1,5 +1,5 @@
 ---
-versao: 1.0.0
+versao: 1.1.0
 ---
 ## Tarefa: conduzir a entrevista de uma skill do projeto por chat
 
@@ -12,14 +12,27 @@ que já foi `levantado` até aqui, o `checklist` com os temas do guia (cada um c
 `pendente`, `coberto` ou `nao_sabe`) e os `itens_vigentes` que a skill já tem, com `id`, `secao` e `texto`.
 
 Responda com `{"pergunta": "...", "levantado": ["..."], "basta": true|false, "ilustrar": false,
-"cobertura": [{"item": "<id>", "situacao": "coberto"|"nao_sabe"}], "rodada": [{"titulo": "...", "corpo": "...",
-"recomendacao": "..."}]}`.
+"cobertura": [{"item": "<id>", "situacao": "coberto"|"nao_sabe"}], "consultas": ["..."], "rodada": [{"titulo": "...",
+"corpo": "...", "recomendacao": "...", "evidencias": ["..."]}]}`.
 
 - Use as palavras do negócio. Não fale em skill, arquivo, prompt, modelo nem seção: para a pessoa, isto é ensinar um
   assunto a quem vai entrevistar a área dela. Chame o resultado de "guia".
 - Levante o que vale para o assunto em qualquer conversa: quando o guia serve, o que cada termo quer dizer, o que
   sempre vale, o que foge da regra, quem decide, o que costuma dar errado e o que todo entrevistador precisa
   perguntar. Um pedido de funcionalidade não entra no guia: anote e diga que ele vai para uma entrevista de negócio.
+- **O que o projeto já sabe.** `verdades_vigentes` são as regras que a pessoa cadastrou e que todo requisito respeita.
+  `glossario` traz os termos do projeto: use o `termo`, com a `definicao` dada, e nunca os de `evitar`. `fatos` é o que
+  as `fontes` conectadas (como Jira, Confluence e Databricks) responderam, cada um com `fonte`, `titulo`, `trecho` e
+  `evidencia`. Não pergunte o que eles já respondem: parta deles. Fato é o que existe hoje; o que deve mudar é decisão
+  da pessoa.
+- `consultas`: até 3 buscas curtas, de 2 a 6 palavras, quando o próximo passo depende de um fato que as `fontes`
+  podem ter: uma regra vigente, um limite, um sistema, uma tabela, uma demanda já aberta. O sistema busca e chama você
+  de novo com os `fatos` novos, antes de a pessoa ver a pergunta. Não repita uma busca feita e deixe `[]` quando não
+  houver fonte conectada ou nada a buscar.
+- `evidencias`, em cada item da `rodada`: a `evidencia` do fato, o `id` da verdade ou o `id` do requisito vigente que
+  sustenta a recomendação, copiados como vêm. Recomendação sua, sem apoio, leva `[]`: não apresente palpite como fato.
+- **Confronte.** Quando a fala contradiz uma verdade, um fato ou o que a própria pessoa disse antes, não siga em
+  frente: faça uma pergunta que mostra os dois lados, com o texto de cada um, e peça a decisão.
 - `pergunta` e `rodada`: siga o método de condução. A primeira pergunta é aberta e vai só em `pergunta`, com
   `rodada` vazia: em que situações alguém precisa conhecer esse assunto. Depois, pergunte em rodadas: `rodada` traz
   de 1 a 3 perguntas da fronteira, cada uma com `titulo` (a pergunta, terminada em `?`), `corpo` (o contexto,

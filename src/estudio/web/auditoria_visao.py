@@ -14,7 +14,7 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, time
 from urllib.parse import quote, urlencode
 
-from estudio.domain.models import EventoAuditoria, Papel, StatusRequisito
+from estudio.domain.models import EventoAuditoria, StatusRequisito
 from estudio.store.auditoria import ACAO_LLM, RespostaAuditada
 from estudio.store.custos import LinhaCusto
 from estudio.web.apresentacao import ROTULOS_ETAPAS, evidencia_href, milhar, rotulo
@@ -45,6 +45,7 @@ FAMILIAS: dict[str, Familia] = {
         Familia("decisao", "Decisão", "scale", "alerta"),
         Familia("requisito", "Requisito", "list-checks", "sucesso"),
         Familia("verdade", "Verdade do projeto", "milestone", "marca"),
+        Familia("glossario", "Glossário", "book-open", "marca"),
         Familia("skill", "Skill do projeto", "notebook-text", "marca"),
         Familia("conversa", "Conversa por chat", "messages-square", "info"),
         Familia("llm", "Modelo de linguagem", "bot", "acento"),
@@ -61,9 +62,9 @@ ACOES: dict[str, str] = {
     "entrevista.analisar": "Transcrições analisadas",
     "entrevista.confirmar": "Entendimento confirmado",
     "entrevista.reabrir": "Questionamento reaberto",
-    "entrevista.aceitar": "Entrevista aceita",
+    "entrevista.aceitar": "Entrevista concluída",
     "entrevista.devolver": "Entrevista devolvida à área",
-    "entrevista.requisito_revisado": "Aceite desfeito por requisito revisado",
+    "entrevista.requisito_revisado": "Conclusão desfeita por requisito revisado",
     "entrevista.publicar": "Publicação no rastreador e na wiki",
     "entrevista.enviar": "Envio ao repositório remoto",
     "entrevista.skills": "Skills da entrevista trocadas",
@@ -74,6 +75,8 @@ ACOES: dict[str, str] = {
     "entrevista.propor_verdades": "Verdades propostas",
     "verdade.vigente": "Verdade passou a valer",
     "verdade.encerrada": "Verdade deixou de valer",
+    "glossario.cadastrar": "Termo do glossário cadastrado",
+    "glossario.remover": "Termo do glossário removido",
     "entrevista.propor_skill": "Skill do projeto proposta",
     "skill.vigente": "Versão da skill passou a valer",
     "conversa.turno": "Turno da conversa",
@@ -320,7 +323,7 @@ def _aceitar(d: Mapping[str, object], e: EventoAuditoria) -> str:
         return f"Skill {d['skill']} {d.get('versao', '—')} vigente · tag {d.get('tag', '—')}"
     partes = [_plural(len(_ids(d, "aprovados")), "requisito aprovado", "requisitos aprovados")]
     if sem_dona := len(_ids(d, "sem_dona")):
-        partes.append(f"{milhar(sem_dona)} sem entrevista dona, fora do aceite")
+        partes.append(f"{milhar(sem_dona)} sem entrevista dona, fora da conclusão")
     if "diagramas" in d:
         partes.append(_plural(len(_ids(d, "diagramas")), "diagrama definitivo", "diagramas definitivos"))
     if d.get("tag"):
@@ -341,7 +344,7 @@ def _devolver(d: Mapping[str, object], e: EventoAuditoria) -> str:
 def _requisito_revisado(d: Mapping[str, object], e: EventoAuditoria) -> str:
     requisitos: list[str] = list(d.get("requisitos") or [])  # type: ignore[call-overload]
     voltou = "voltou" if len(requisitos) == 1 else "voltaram"
-    return f"{', '.join(requisitos)} {voltou} a rascunho por decisão da {d.get('origem', '—')}; falta um novo aceite"
+    return f"{', '.join(requisitos)} {voltou} a rascunho por mudança em {d.get('origem', '—')}; falta concluir de novo"
 
 
 def _publicar(d: Mapping[str, object], e: EventoAuditoria) -> str:
@@ -389,8 +392,7 @@ def _config_teste(d: Mapping[str, object], e: EventoAuditoria) -> str:
 
 
 def _login(d: Mapping[str, object], e: EventoAuditoria) -> str:
-    papeis = ", ".join(_enum(Papel, p) for p in d.get("papeis") or [])  # type: ignore[union-attr]
-    return f"Papéis: {papeis or '—'}"
+    return "Sessão aberta pela pessoa"
 
 
 def _login_falhou(d: Mapping[str, object], e: EventoAuditoria) -> str:
@@ -483,7 +485,6 @@ _ABA_CONFIG = {
     "publicacao": "conexoes",
     "custos": "custos",
     "repositorio": "repositorio",
-    "permissoes": "permissoes",
 }
 _RELACIONADOS = (
     "decisao_id",
@@ -838,7 +839,7 @@ def _limite_para_linha(todos: Sequence[EventoAuditoria], linha: int | None) -> i
 # ---------- perguntas e respostas ----------
 
 ORIGENS_RESPOSTA: dict[str, tuple[str, str, str]] = {
-    "area": ("Resposta da área", "sucesso", "users"),
+    "area": ("Resposta registrada", "sucesso", "users"),
     "fonte": ("Resolvida pelas fontes", "info", "database"),
     "alteracao": ("Resposta alterada", "alerta", "pencil"),
     "reabertura": ("Reaberta", "roxo", "rotate-ccw"),

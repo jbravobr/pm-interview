@@ -1,9 +1,9 @@
-"""Gera o workspace que a régua mede: o projeto Capital de Giro PJ, da transcrição ao aceite, pelos serviços.
+"""Gera o workspace que a régua mede: o projeto Capital de Giro PJ, da transcrição à conclusão, pelos serviços.
 
 Roda o mesmo roteiro em qualquer commit que tenha a API de serviços atual, para comparar duas versões do código
 com a mesma entrada: cria o projeto e a entrevista, carrega `samples/transcricoes/a-capital-giro-pj.txt`, analisa,
-responde "sim" a toda pergunta da área (aceita a recomendação), rejeita o maior id de cada conflito, confirma e
-aceita. Sem chat e sem ciclo: o roteiro é determinístico do lado humano.
+responde "sim" a toda pergunta da área (aceita a recomendação), rejeita o maior id de cada conflito, e
+conclui. Sem chat e sem ciclo: o roteiro é determinístico do lado humano.
 
 Uso:
     uv run python scripts/regua/gerar.py --dados PASTA_NOVA [--provedor claude_code|fake]
@@ -27,13 +27,12 @@ RODADAS_MAX = 15
 def gerar(dados: Path, provedor: str) -> Path:
     from estudio.connectors import ConfiguracaoConectores
     from estudio.diagrams import renderizar
-    from estudio.domain.models import Entrevistado, Segmento, StatusPergunta
+    from estudio.domain.models import Entrevistado, Segmento, StatusPergunta, Usuario
     from estudio.llm import ConfiguracaoLLM
     from estudio.pipeline.questionamento import ConflitoAberto, fronteira
     from estudio.servicos import Arquivo, Estudio
-    from estudio.web.config import USUARIOS_DEV_PADRAO, usuarios_dev
 
-    u = usuarios_dev(USUARIOS_DEV_PADRAO)
+    ana = Usuario(login="ana", nome="Ana Souza")
     est = Estudio.configurado(
         dados,
         renderizar,
@@ -42,14 +41,14 @@ def gerar(dados: Path, provedor: str) -> Path:
         conectores=ConfiguracaoConectores(_env_file=None),
     )
     projeto = est.criar_projeto(
-        u["ana"],
+        ana,
         nome="Capital de Giro PJ",
         descricao="Renovação do limite de capital de giro de pessoa jurídica, do pedido do gerente à alçada.",
         segmento=Segmento.PJ,
         produtos=["capital de giro"],
     )
     e = est.criar_entrevista(
-        u["ana"],
+        ana,
         projeto.id,
         titulo="Renovação de capital de giro PJ",
         area="Crédito PJ",
@@ -62,25 +61,22 @@ def gerar(dados: Path, provedor: str) -> Path:
         segmento=Segmento.PJ,
         data="2026-11-17",
     )
-    est.carregar_transcricoes(
-        u["ana"], projeto.id, e.id, [Arquivo(TRANSCRICAO.name, TRANSCRICAO.read_bytes())]
-    )
-    est.analisar_entrevista(u["ana"], projeto.id, e.id)
-    est.iniciar_questionamento(u["ana"], projeto.id, e.id)
+    est.carregar_transcricoes(ana, projeto.id, e.id, [Arquivo(TRANSCRICAO.name, TRANSCRICAO.read_bytes())])
+    est.analisar_entrevista(ana, projeto.id, e.id)
+    est.iniciar_questionamento(ana, projeto.id, e.id)
     ws = est.workspace(projeto.id)
     for _ in range(RODADAS_MAX):
         abertas = [p for p in fronteira(ws.listar_perguntas(e.id)) if p.status is StatusPergunta.ABERTA]
         if not abertas:
             break
-        est.responder_perguntas(u["bruno"], projeto.id, e.id, {p.id: "sim" for p in abertas})
+        est.responder_perguntas(ana, projeto.id, e.id, {p.id: "sim" for p in abertas})
     else:
         raise RuntimeError(f"o questionamento não convergiu em {RODADAS_MAX} rodadas")
     while conflito := next(
         (b for b in est.bloqueios(ws, ws.ler_entrevista(e.id)) if isinstance(b, ConflitoAberto)), None
     ):
-        est.transicionar_requisito(u["bruno"], projeto.id, max(conflito.requisito, conflito.com), "rejeitar")
-    est.confirmar_entendimento(u["bruno"], projeto.id, e.id)
-    est.aceitar(u["carla"], projeto.id, e.id)
+        est.transicionar_requisito(ana, projeto.id, max(conflito.requisito, conflito.com), "rejeitar")
+    est.aceitar(ana, projeto.id, e.id)
     return ws.dir
 
 

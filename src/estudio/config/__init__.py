@@ -10,7 +10,6 @@ from estudio.config.metadados import (
 from estudio.config.store import (
     CampoVisao,
     ConexaoVisao,
-    ConfiguracaoNegada,
     ConfiguracaoStore,
     PerfilVisao,
     PrecoVisao,
@@ -28,7 +27,6 @@ __all__ = [
     "CampoVisao",
     "Cofre",
     "ConexaoVisao",
-    "ConfiguracaoNegada",
     "ConfiguracaoStore",
     "Descritor",
     "ErroConfiguracao",

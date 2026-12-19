@@ -107,9 +107,7 @@ def test_o_ciclo_por_chat_parte_dos_itens_vigentes(estudio, llm, ana, aprovador,
     estudio.propor_skill(ana, pid, ent.id)
     estudio.aceitar_skill(aprovador, pid, ent.id)
 
-    ciclo = estudio.mudar_skill(
-        ana, pid, entrevistados=["Ana Souza"], data="2026-12-01", ciclo_de=ent.id
-    )
+    ciclo = estudio.mudar_skill(ana, pid, entrevistados=["Ana Souza"], data="2026-12-01", ciclo_de=ent.id)
     _conversar(estudio, ana, pid, ciclo)
 
     ctx, _ = ler_usuario(llm.guardadas[-1][2])

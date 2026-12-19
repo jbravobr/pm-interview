@@ -13,14 +13,14 @@
   </div>
   <div class="cabecalho-acoes">
     {{ copiar_link(raiz) }}
-    {% if pode_criar %}<a class="botao secundario" href="#nova-conversa">{{ ic("messages-square") }}Entrevistar por chat</a><a class="botao" href="#nova-entrevista">{{ ic("plus") }}Nova entrevista</a>{% endif %}
+    <a class="botao" href="#nova-conversa">{{ ic("messages-square") }}Entrevistar por chat</a><a class="botao secundario" href="#nova-entrevista">{{ ic("plus") }}Nova entrevista</a>
   </div>
 </div>
 
 <section aria-labelledby="t-indicadores">
   <h2 id="t-indicadores" class="sr">Indicadores do projeto</h2>
   <div class="kpis kpis-5">
-    {{ kpi("Entrevistas", resumo.entrevistas.total, "messages-square", "#entrevistas", "acento", resumo.entrevistas["em_questionamento"] ~ " em questionamento · " ~ resumo.entrevistas["aceita"] ~ " aceita(s)") }}
+    {{ kpi("Entrevistas", resumo.entrevistas.total, "messages-square", "#entrevistas", "acento", resumo.entrevistas["em_questionamento"] ~ " em questionamento · " ~ resumo.entrevistas["aceita"] ~ " concluída(s)") }}
     {{ kpi("Requisitos", resumo.requisitos.total, "list-checks", raiz ~ "/requisitos", "sucesso", resumo.requisitos["aprovado"] ~ " aprovado(s) · " ~ resumo.requisitos["rascunho"] ~ " em rascunho") }}
     {{ kpi("Perguntas abertas", resumo.pendentes.abertas, "message-circle-question", None, "alerta" if resumo.pendentes.abertas else "", resumo.pendentes.suspensas ~ " suspensa(s)") }}
     {{ kpi("Diagramas", total_diagramas, "workflow", raiz ~ "/diagramas", "", decisoes|length ~ " decisão(ões) registrada(s)") }}
@@ -59,18 +59,42 @@
     <h2 id="t-verdades">{{ ic("milestone") }}Verdades do projeto</h2>
     {% if fundacao %}<a href="{{ raiz }}/entrevistas/{{ fundacao.id }}">Entrevista de fundação {{ fundacao.id }}</a>{% endif %}
   </div>
+  <p class="nota">O que vale para o projeto inteiro: regras, normas, sistemas obrigatórios, limites de escopo. O entrevistador parte delas em toda conversa, não pergunta de novo o que elas dizem e avisa quando uma resposta as contradiz.</p>
   {% if verdades %}
   <ul class="lista-simples lista-verdades">
-    {% for v in verdades %}<li><p>{{ id_artefato(v.id, raiz ~ "/entrevistas/" ~ v.entrevista_id ~ "#verdades") }} {{ v.texto }}</p></li>{% endfor %}
+    {% for v in verdades %}
+    <li>
+      <p>{{ id_artefato(v.id, raiz ~ "/entrevistas/" ~ v.entrevista_id ~ "#verdades" if v.entrevista_id else None) }} {{ v.texto }}</p>
+      <details class="edicao-inline">
+        <summary>{{ ic("pencil", "icone-sm") }}Mudar<span class="sr"> {{ v.id }}</span></summary>
+        <form method="post" action="{{ raiz }}/verdades">
+          {{ csrf_input(csrf) }}<input type="hidden" name="substitui" value="{{ v.id }}">
+          <div class="campo"><label for="vm-{{ v.id }}">Novo texto</label><textarea id="vm-{{ v.id }}" name="texto" rows="2" required minlength="5" maxlength="500">{{ v.texto }}</textarea></div>
+          <p class="ajuda">Requisito aprovado que se apoia nela volta a rascunho.</p>
+          <button class="botao pequeno" type="submit">{{ ic("check") }}Trocar a verdade</button>
+        </form>
+        <form method="post" action="{{ raiz }}/verdades/{{ v.id }}/encerrar">{{ csrf_input(csrf) }}<button class="botao pequeno perigo" type="submit" data-confirmar="{{ v.id }} deixa de valer para o projeto. Requisito aprovado que se apoia nela volta a rascunho." data-confirmar-titulo="Encerrar {{ v.id }}?" data-confirmar-acao="Encerrar" data-perigo>{{ ic("archive") }}Encerrar</button></form>
+      </details>
+    </li>
+    {% endfor %}
   </ul>
-  <p class="nota">Toda análise do projeto recebe estas verdades. Para mudar uma delas, abra um novo ciclo da entrevista de fundação.</p>
   {% else %}
-  <div class="aviso aviso-alerta" role="status">{{ ic("triangle-alert") }}<p>O projeto ainda não tem verdades aceitas. As entrevistas de negócio podem começar, mas a análise não terá as regras que valem para o projeto inteiro.</p></div>
+  <p class="vazio">Nenhuma verdade ainda. Cadastre as que você já sabe ou levante-as numa entrevista de fundação.</p>
   {% endif %}
-  {% if pode_criar and not fundacao %}
+  <details class="form-entrevista" id="nova-verdade"{% if not verdades %} open{% endif %}>
+    <summary>{{ ic("plus") }}Cadastrar uma verdade</summary>
+    <form method="post" action="{{ raiz }}/verdades">
+      {{ csrf_input(csrf) }}
+      <div class="campo"><label for="nv-texto">O que vale para o projeto inteiro</label>
+        <textarea id="nv-texto" name="texto" rows="2" required minlength="5" maxlength="500" aria-describedby="nv-ajuda"></textarea>
+        <p class="ajuda" id="nv-ajuda">Uma regra por vez, numa frase completa. Ex.: Toda contratação exige assinatura digital dos sócios.</p></div>
+      <div class="form-rodape"><button class="botao" type="submit">{{ ic("plus") }}Cadastrar verdade</button></div>
+    </form>
+  </details>
+  {% if not fundacao %}
   <details class="form-entrevista" id="nova-fundacao">
-    <summary>{{ ic("plus") }}Começar a entrevista de fundação</summary>
-    <p class="nota">A fundação levanta as verdades e os mandatos do projeto, como alçadas, canais e normas. Depois de criada, converse por chat ou carregue as transcrições. As verdades valem depois do aceite de engenharia ou arquitetura.</p>
+    <summary>{{ ic("messages-square") }}Levantar as verdades numa entrevista de fundação (opcional)</summary>
+    <p class="nota">A fundação levanta as verdades e os mandatos do projeto, como alçadas, canais e normas. Depois de criada, converse por chat ou carregue as transcrições. As verdades valem depois que você as adotar.</p>
     <form method="post" action="{{ raiz }}/fundacao">
       {{ csrf_input(csrf) }}
       <fieldset class="entrevistados" aria-describedby="fundacao-ajuda">
@@ -94,27 +118,35 @@
     <li>
       <p><a href="{{ dona }}#skill">{{ s.skill.nome }}</a> {{ selo("versão " ~ s.skill.versao) }}</p>
       <p class="nota">{{ s.skill.descricao }}</p>
-      {% if s.mudanca_id %}<p class="nota">{{ ic("refresh-cw", "icone-sm") }}Mudança em andamento na <a href="{{ raiz }}/entrevistas/{{ s.mudanca_id }}">{{ s.mudanca_id }}</a>. A versão atual vale até o aceite.</p>
-      {% elif pode_criar %}<a class="botao pequeno secundario" href="{{ dona }}#novo-ciclo">{{ ic("pencil") }}Mudar<span class="sr"> a skill {{ s.skill.nome }}</span></a>{% endif %}
+      {% if s.mudanca_id %}<p class="nota">{{ ic("refresh-cw", "icone-sm") }}Mudança em andamento na <a href="{{ raiz }}/entrevistas/{{ s.mudanca_id }}">{{ s.mudanca_id }}</a>. A versão atual vale até você adotar a nova.</p>
+      {% else %}<a class="botao pequeno secundario" href="{{ dona }}#novo-ciclo">{{ ic("pencil") }}Mudar<span class="sr"> a skill {{ s.skill.nome }}</span></a>{% endif %}
     </li>
     {% endfor %}
   </ul>
   {% else %}
   <p class="vazio">O projeto ainda não tem skills.</p>
   {% endif %}
-  {% if pode_criar %}
   <details class="form-entrevista" id="nova-skill">
     <summary>{{ ic("plus") }}Criar uma skill por entrevista</summary>
-    <p class="nota">Você dá o nome do assunto e conversa com o entrevistador, ou carrega as transcrições de uma conversa. Ele propõe o que aprendeu, com o trecho de cada item. A skill vale depois do aceite de engenharia ou arquitetura.</p>
+    <p class="nota">Você dá o nome do assunto e conversa com o entrevistador, ou carrega as transcrições de uma conversa. Ele propõe o que aprendeu, com o trecho de cada item. A skill vale depois que você a adotar.</p>
     <form method="post" action="{{ raiz }}/skills" class="grade-form">
       {{ csrf_input(csrf) }}
       <div class="campo"><label for="ns-nome">Nome do assunto</label><input id="ns-nome" name="nome" required minlength="3" maxlength="80" aria-describedby="ns-nome-ajuda">
-        <p class="ajuda" id="ns-nome-ajuda">Curto, como a área fala: cobrança, garantias, portabilidade. Ele não muda depois.</p></div>
+        <p class="ajuda" id="ns-nome-ajuda">Curto, como vocês falam: cobrança, garantias, portabilidade. Ele não muda depois.</p></div>
       <div class="campo"><label for="ns-entrevistado">Quem conhece o assunto <span class="opcional">(opcional)</span></label><input id="ns-entrevistado" name="entrevistado" maxlength="120" autocomplete="off" aria-describedby="ns-entrevistado-ajuda">
         <p class="ajuda" id="ns-entrevistado-ajuda">Em branco, a entrevista fica no seu nome.</p></div>
       <div class="form-rodape"><button class="botao" type="submit">{{ ic("plus") }}Criar a entrevista da skill</button></div>
     </form>
   </details>
+</section>
+
+<section class="cartao" id="fontes" aria-labelledby="t-fontes">
+  <div class="cartao-cabeca"><h2 id="t-fontes">{{ ic("database") }}Fontes conectadas</h2><a href="/configuracoes/conexoes">{{ ic("settings") }}Conectar fontes</a></div>
+  {% if fontes %}
+  <ul class="chips">{% for f in fontes %}<li><span class="chip">{{ ic("plug", "icone-sm") }}{{ f }}</span></li>{% endfor %}</ul>
+  <p class="nota">Durante a entrevista, o entrevistador busca nestas fontes os fatos de que precisa, mostra de onde cada um veio e pergunta a você só o que elas não respondem.</p>
+  {% else %}
+  <p class="vazio">Nenhuma fonte conectada. O entrevistador pergunta tudo a você. Conecte o Jira, o Confluence, o Azure DevOps ou o Databricks para ele consultar o que já existe.</p>
   {% endif %}
 </section>
 
@@ -142,13 +174,8 @@
     </li>
     {% endfor %}
   </ul>
-  {% elif not pode_criar %}
-  {% call estado_vazio("messages-square", "Nenhuma entrevista ainda", "As entrevistas deste projeto aparecem aqui quando a área de negócio criar a primeira e carregar as transcrições.") %}
-  <a class="botao secundario" href="{{ raiz }}/historico">{{ ic("history") }}Ver o histórico do projeto</a>
-  {% endcall %}
   {% endif %}
 
-  {% if pode_criar %}
   <details class="cartao form-entrevista" id="nova-conversa">
     <summary>{{ ic("messages-square") }}Entrevistar por chat</summary>
     <p class="nota">Só a intenção basta. O entrevistador propõe o título, a área, o produto e o segmento, que você confirma ou corrige, e pergunta até vocês concordarem que basta. A conversa fica fora do repositório até a análise.</p>
@@ -196,7 +223,6 @@
       <div class="form-rodape"><button class="botao" type="submit">{{ ic("plus") }}Criar entrevista</button></div>
     </form>
   </details>
-  {% endif %}
 </section>
 
 <div class="grade-2">
@@ -249,13 +275,34 @@
             {% if t.evitar %}<span>Evite: {% for x in t.evitar %}<s>{{ x }}</s>{% if not loop.last %}, {% endif %}{% endfor %}</span>{% endif %}
             {% if t.fonte %}<span>Fonte: {% if t.fonte.startswith("DEC-") %}{{ id_artefato(t.fonte, raiz ~ "/decisoes/" ~ t.fonte) }}{% elif t.fonte.startswith("ENT-") %}{{ id_artefato(t.fonte, raiz ~ "/entrevistas/" ~ t.fonte) }}{% else %}{{ id_artefato(t.fonte) }}{% endif %}</span>{% endif %}
           </p>{% endif %}
+          <details class="edicao-inline">
+            <summary>{{ ic("pencil", "icone-sm") }}Mudar<span class="sr"> {{ t.termo }}</span></summary>
+            <form method="post" action="{{ raiz }}/glossario">
+              {{ csrf_input(csrf) }}<input type="hidden" name="termo" value="{{ t.termo }}">
+              <div class="campo"><label for="gm-{{ s }}">Definição</label><textarea id="gm-{{ s }}" name="definicao" rows="2" required minlength="3" maxlength="600">{{ t.definicao }}</textarea></div>
+              <div class="campo"><label for="ge-{{ s }}">Evitar</label><input id="ge-{{ s }}" name="evitar" value="{{ t.evitar|join(", ") }}"></div>
+              <button class="botao pequeno" type="submit">{{ ic("check") }}Salvar</button>
+            </form>
+            <form method="post" action="{{ raiz }}/glossario/remover">{{ csrf_input(csrf) }}<input type="hidden" name="termo" value="{{ t.termo }}"><button class="botao pequeno perigo" type="submit">{{ ic("trash-2") }}Remover</button></form>
+          </details>
         </dd>
       </div>
       {% endfor %}
     </dl>
     {% else %}
-    <p class="vazio">O glossário nasce da análise: termos do negócio com a definição combinada e os sinônimos a evitar.</p>
+    <p class="vazio">Nenhum termo ainda. Cadastre os do seu negócio; a análise das entrevistas completa a lista.</p>
     {% endif %}
+    <details class="form-entrevista" id="novo-termo">
+      <summary>{{ ic("plus") }}Cadastrar um termo</summary>
+      <p class="nota">O entrevistador usa o termo no sentido da definição, e a análise não a sobrescreve.</p>
+      <form method="post" action="{{ raiz }}/glossario" class="grade-form">
+        {{ csrf_input(csrf) }}
+        <div class="campo"><label for="ng-termo">Termo</label><input id="ng-termo" name="termo" required minlength="2" maxlength="80" autocomplete="off"></div>
+        <div class="campo"><label for="ng-evitar">Sinônimos a evitar <span class="opcional">(opcional)</span></label><input id="ng-evitar" name="evitar" autocomplete="off" aria-describedby="ng-evitar-ajuda"><p class="ajuda" id="ng-evitar-ajuda">Separe por vírgula.</p></div>
+        <div class="campo largo"><label for="ng-definicao">Definição</label><textarea id="ng-definicao" name="definicao" rows="2" required minlength="3" maxlength="600"></textarea></div>
+        <div class="form-rodape"><button class="botao" type="submit">{{ ic("plus") }}Cadastrar termo</button></div>
+      </form>
+    </details>
 </section>
 
 <div class="grade-2 grade-topo">

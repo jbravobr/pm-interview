@@ -10,7 +10,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from estudio.domain.models import EventoAuditoria, Papel, UsoLLM, Usuario
+from estudio.domain.models import EventoAuditoria, UsoLLM, Usuario
 from estudio.servicos import Arquivo
 from estudio.store.auditoria import log_do_projeto
 from estudio.web.auditoria_visao import falhou as falhou_
@@ -18,8 +18,8 @@ from estudio.web.auditoria_visao import resumo, rotulo_acao
 
 from .conftest import SAMPLES, Navegador
 
-ANA = Usuario(login="ana", nome="Ana Souza", papeis=frozenset({Papel.AREA}))
-BRUNO = Usuario(login="bruno", nome="Bruno Lima", papeis=frozenset({Papel.AREA}))
+ANA = Usuario(login="ana", nome="Ana Souza")
+BRUNO = Usuario(login="bruno", nome="Bruno Lima")
 PROJETO = "credito-pj"
 BASE = f"/projetos/{PROJETO}/auditoria"
 TOTAL = 6
@@ -138,13 +138,13 @@ def test_resumo_do_aceite_desfeito_e_dos_sem_dona():
 
     desfeito = evento(
         "entrevista.requisito_revisado",
-        {"de": "aceita", "para": "entendimento_confirmado", "requisitos": ["RF-0003"], "origem": "ENT-0002"},
+        {"de": "aceita", "para": "em_questionamento", "requisitos": ["RF-0003"], "origem": "ENT-0002"},
     )
     aceite = evento("entrevista.aceitar", {"aprovados": ["RF-0001"], "sem_dona": ["RF-0002"]})
 
-    assert rotulo_acao(desfeito.acao) == "Aceite desfeito por requisito revisado"
-    assert resumo(desfeito) == "RF-0003 voltou a rascunho por decisão da ENT-0002; falta um novo aceite"
-    assert resumo(aceite) == "1 requisito aprovado · 1 sem entrevista dona, fora do aceite"
+    assert rotulo_acao(desfeito.acao) == "Conclusão desfeita por requisito revisado"
+    assert resumo(desfeito) == "RF-0003 voltou a rascunho por mudança em ENT-0002; falta concluir de novo"
+    assert resumo(aceite) == "1 requisito aprovado · 1 sem entrevista dona, fora da conclusão"
 
 
 def test_resumo_da_transicao_cita_a_decisao_que_a_causou():
@@ -295,13 +295,6 @@ def test_lista_longa_mostra_200_e_mostrar_mais(nav: Navegador, app, projeto):
 # ---------- auditoria global ----------
 
 
-def test_auditoria_global_so_para_admin(nav: Navegador):
-    nav.entrar("ana")
-    r = nav.get("/configuracoes/auditoria")
-    assert r.status_code == 403 and "Configuração restrita à administração" in r.text
-    assert nav.get("/configuracoes/auditoria.csv").status_code == 403
-
-
 def test_admin_ve_o_login_na_auditoria_global(nav: Navegador):
     nav.entrar("bruno")
     nav.entrar("admin")
@@ -350,7 +343,7 @@ def test_perguntas_e_respostas_mostram_horario_origem_e_resposta_anterior(nav: N
     assert f'href="{url}" aria-current="page"' in html
     bloco = html.split(f'id="{alvo.id}"', 1)[1].split("</article>", 1)[0]
     assert resposta.respondida_em.strftime("%d/%m/%Y às %H:%M") in bloco
-    assert "Resposta da área" in bloco and "Resposta alterada" in bloco
+    assert "Resposta registrada" in bloco and "Resposta alterada" in bloco
     assert "Resposta anterior" in bloco and alvo.resposta in bloco
     assert "A área decidiu outra regra." in bloco and "Política revista em comitê." in bloco
     assert "bruno" in bloco and f"/projetos/{p.id}/decisoes/DEC-" in bloco

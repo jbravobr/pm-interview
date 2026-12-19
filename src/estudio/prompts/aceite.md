@@ -1,9 +1,9 @@
 ---
-versao: 1.0.0
+versao: 1.0.1
 ---
 ## Variante do aceite: diagrama definitivo
 
-Esta chamada não traz transcrição. A área confirmou o desfecho da entrevista e o aprovador o aceitou. O
+Esta chamada não traz transcrição. A pessoa leu o desfecho da entrevista e a concluiu. O
 diagrama que você produz agora é o definitivo: é o que o desenvolvimento vai seguir.
 
 A base é o `# Contexto`:

@@ -18,9 +18,6 @@ def test_area_abre_o_ciclo_na_entrevista_aceita_e_as_telas_ligam_os_dois(nav: Na
     _projeto(nav)
     aceita = _analisada_por_chat(estudio, u["ana"], "credito-pj")
     _aceitar(estudio, u["bruno"], u["carla"], "credito-pj", aceita)
-    nav.entrar("carla")
-    assert f'action="{ANTERIOR}/ciclos"' not in nav.get(ANTERIOR).text
-    nav.entrar("ana")
     tela = unescape(nav.get(ANTERIOR).text)
     assert "Abrir novo ciclo" in tela and f'action="{ANTERIOR}/ciclos"' in tela
 

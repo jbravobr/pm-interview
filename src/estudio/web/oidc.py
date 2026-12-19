@@ -7,7 +7,7 @@ O fluxo é authorization code com PKCE (S256):
 2. O Entra ID volta em `GET /auth/callback`. `concluir` confere o `state`, troca o `code` no `token_endpoint` e
    valida o `id_token`: assinatura RS256 pelo JWKS, `iss` do tenant, `aud` igual ao client_id, `exp`, `nbf` e
    `iat` com folga de relógio, `nonce` e `tid`.
-3. Os claims `groups` e `roles` viram `Papel` pelas regras de `ESTUDIO_ENTRA_PAPEIS`.
+3. Os claims `groups` e `roles` dão acesso pelas regras de `ESTUDIO_ENTRA_ACESSO`.
 
 O discovery e o JWKS ficam em cache por `VALIDADE_CACHE` segundos. Um `kid` fora do cache recarrega o JWKS uma
 vez. O Estúdio não chama o Microsoft Graph. O guia de configuração está em `docs/entra-id.md`.
@@ -24,7 +24,7 @@ import threading
 import time
 import unicodedata
 import uuid
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated, Any, Literal
@@ -37,17 +37,14 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric.rsa import RSAPrivateKey
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError
 
-from estudio.config.permissoes import Concessao
-from estudio.domain.models import Papel, Usuario
+from estudio.domain.models import Usuario
 from estudio.web.auth import (
     Entrada,
     LoginInvalido,
-    Permissoes,
     ProvedorIndisponivel,
     Redirecionar,
     SemAcesso,
     Sessao,
-    sem_permissoes,
 )
 from estudio.web.config import ConfiguracaoInvalida, ConfiguracaoWeb
 
@@ -78,35 +75,9 @@ def _guid(texto: str) -> bool:
 
 
 @dataclass(frozen=True)
-class RegraPapel:
-    claim: Literal["groups", "roles", "oid"]
+class RegraAcesso:
+    claim: Literal["groups", "roles"]
     valor: str
-    papel: Papel
-
-
-_CLAIM_DA_CONCESSAO: dict[str, Literal["groups", "roles", "oid"]] = {
-    "grupo": "groups",
-    "app_role": "roles",
-    "usuario": "oid",
-}
-_CONCESSAO_DO_CLAIM = {claim: tipo for tipo, claim in _CLAIM_DA_CONCESSAO.items()}
-
-
-def regras_das_permissoes(concessoes: Sequence[Concessao]) -> tuple[RegraPapel, ...]:
-    return tuple(
-        RegraPapel(_CLAIM_DA_CONCESSAO[c.tipo], c.valor, papel)
-        for c in concessoes
-        if c.tipo in _CLAIM_DA_CONCESSAO
-        for papel in c.papeis
-    )
-
-
-def concessoes_das_regras(regras: Sequence[RegraPapel]) -> list[Concessao]:
-    """As regras de `ESTUDIO_ENTRA_PAPEIS` como concessões, para a tela de permissões e a contagem de papéis."""
-    return [
-        Concessao(tipo=_CONCESSAO_DO_CLAIM[r.claim], valor=r.valor, papeis=frozenset({r.papel}))
-        for r in regras
-    ]
 
 
 @dataclass(frozen=True)
@@ -162,7 +133,7 @@ class ConfigEntra:
     client_id: str
     credencial: SegredoCliente | CertificadoCliente
     redirect_uri: str
-    regras: tuple[RegraPapel, ...]
+    regras: tuple[RegraAcesso, ...]
 
     @property
     def emissor(self) -> str:
@@ -175,7 +146,7 @@ def config_entra(cfg: ConfiguracaoWeb) -> ConfigEntra:
         "ESTUDIO_ENTRA_TENANT_ID": cfg.entra_tenant_id,
         "ESTUDIO_ENTRA_CLIENT_ID": cfg.entra_client_id,
         "ESTUDIO_ENTRA_REDIRECT_URI": cfg.entra_redirect_uri,
-        "ESTUDIO_ENTRA_PAPEIS": cfg.entra_papeis.strip(),
+        "ESTUDIO_ENTRA_ACESSO": cfg.entra_acesso.strip(),
         "ESTUDIO_ENTRA_CLIENT_SECRET (ou ESTUDIO_ENTRA_CERTIFICADO)": cfg.entra_client_secret
         or cfg.entra_certificado,
     }
@@ -197,7 +168,7 @@ def config_entra(cfg: ConfiguracaoWeb) -> ConfigEntra:
         else CertificadoCliente.do_arquivo(cfg.entra_certificado)
     )
     return ConfigEntra(
-        tenant, client_id, credencial, _redirect_uri(cfg.entra_redirect_uri), regras_papel(cfg.entra_papeis)
+        tenant, client_id, credencial, _redirect_uri(cfg.entra_redirect_uri), regras_acesso(cfg.entra_acesso)
     )
 
 
@@ -214,30 +185,20 @@ def _redirect_uri(texto: str) -> str:
     return uri
 
 
-def regras_papel(texto: str) -> tuple[RegraPapel, ...]:
-    """`papel=valor,...`. Um GUID casa com o claim `groups`, outro valor casa com `roles`. Um papel pode repetir.
+def regras_acesso(texto: str) -> tuple[RegraAcesso, ...]:
+    """`valor,...`: quem está num destes grupos ou tem um destes app roles entra. Um GUID casa com o claim `groups`,
+    outro valor casa com `roles`.
 
-    Separar os dois claims impede que um grupo com nome igual ao valor de um app role conceda o papel.
+    Separar os dois claims impede que um grupo com nome igual ao valor de um app role dê acesso.
     """
-    regras: list[RegraPapel] = []
-    for item in filter(None, (p.strip() for p in texto.split(","))):
-        nome, _, valor = (parte.strip() for parte in item.partition("="))
-        try:
-            papel = Papel(nome)
-        except ValueError:
-            validos = ", ".join(p.value for p in Papel)
-            raise ConfiguracaoInvalida(
-                f"ESTUDIO_ENTRA_PAPEIS: papel {nome!r} não existe; use {validos}"
-            ) from None
-        if not valor:
-            raise ConfiguracaoInvalida(f"ESTUDIO_ENTRA_PAPEIS: {nome!r} sem grupo nem app role")
-        regra = (
-            RegraPapel("groups", valor.lower(), papel) if _guid(valor) else RegraPapel("roles", valor, papel)
+    valores = [p.strip() for p in texto.split(",") if p.strip()]
+    if not valores:
+        raise ConfiguracaoInvalida("ESTUDIO_ENTRA_ACESSO não traz nenhum grupo nem app role")
+    if antigos := [v for v in valores if "=" in v]:
+        raise ConfiguracaoInvalida(
+            f"ESTUDIO_ENTRA_ACESSO: {antigos[0]!r} está no formato antigo, de papéis; deixe só o grupo ou o app role"
         )
-        regras.append(regra)
-    if not regras:
-        raise ConfiguracaoInvalida("ESTUDIO_ENTRA_PAPEIS não mapeia nenhum papel")
-    return tuple(regras)
+    return tuple(RegraAcesso("groups", v.lower()) if _guid(v) else RegraAcesso("roles", v) for v in valores)
 
 
 class Metadados(BaseModel):
@@ -272,7 +233,7 @@ class Identidade(BaseModel):
 
     def para_sessao(self, grupos_com_regra: set[str]) -> dict[str, Any]:
         """O que a sessão guarda. O cookie tem uns 4 KB e o token traz até 200 grupos: ficam só os grupos que têm
-        regra de papel no login. Um grupo que ganhe regra depois vale no próximo login de quem já está dentro."""
+        regra de acesso no login. Um grupo que ganhe regra depois vale no próximo login de quem já está dentro."""
         return {
             "oid": self.oid,
             "name": self.name,
@@ -295,31 +256,30 @@ def login_de(identidade: Identidade) -> str:
     return f"{base}-{oid.replace('-', '')[:8]}" if base else oid
 
 
-def usuario_de(identidade: Identidade, regras: tuple[RegraPapel, ...]) -> Usuario:
-    """No overage o token vem sem `groups`: valem só as regras de app role e de pessoa, e a recusa por overage
-    vem apenas quando elas não dão papel nenhum."""
+def usuario_de(identidade: Identidade, regras: tuple[RegraAcesso, ...]) -> Usuario:
+    """No overage o token vem sem `groups`: valem só as regras de app role, e a recusa por overage vem
+    apenas quando elas não dão acesso."""
     login = login_de(identidade)
     presentes = {
         "groups": {g.lower() for g in identidade.groups},
         "roles": identidade.roles,
-        "oid": {identidade.oid.lower()},
     }
-    papeis = frozenset(r.papel for r in regras if r.valor in presentes[r.claim])
-    if not papeis and identidade.overage and any(r.claim == "groups" for r in regras):
+    tem_acesso = any(r.valor in presentes[r.claim] for r in regras)
+    if not tem_acesso and identidade.overage and any(r.claim == "groups" for r in regras):
         raise SemAcesso(
             "Sua conta está em grupos demais para caber no token do Entra ID (overage de grupos), e o Estúdio "
-            "não consulta o Microsoft Graph. Peça ao administrador para dar o papel por app role "
+            "não consulta o Microsoft Graph. Peça ao administrador para dar o acesso por app role "
             "(claim roles) em vez de grupo.",
             login=login,
         )
-    if not papeis:
+    if not tem_acesso:
         raise SemAcesso(
-            "Você entrou com a conta corporativa, mas ela não tem papel no Estúdio de Requisitos. Peça ao "
-            "administrador o app role ou o grupo do papel de que precisa e tente de novo.",
+            "Você entrou com a conta corporativa, mas ela não tem acesso ao Estúdio de Requisitos. Peça ao "
+            "administrador o app role ou o grupo que dá acesso e tente de novo.",
             login=login,
         )
     nome = identidade.name or identidade.preferred_username or login
-    return Usuario(login=login, nome=nome, papeis=papeis)
+    return Usuario(login=login, nome=nome)
 
 
 @dataclass(frozen=True)
@@ -490,10 +450,9 @@ class ProvedorEntra:
 class AutenticacaoEntra:
     origem_externa = AUTORIDADE
 
-    def __init__(self, cfg: ConfigEntra, http: httpx.Client, permissoes: Permissoes = sem_permissoes):
+    def __init__(self, cfg: ConfigEntra, http: httpx.Client):
         self._cfg = cfg
         self._provedor = ProvedorEntra(cfg, http)
-        self._permissoes = permissoes
 
     def iniciar(self, sessao: Sessao) -> Redirecionar:
         autorizacao = self._provedor.metadados().authorization_endpoint
@@ -513,11 +472,8 @@ class AutenticacaoEntra:
         }
         return Redirecionar(f"{autorizacao}?{urlencode(consulta)}")
 
-    def _regras(self) -> tuple[RegraPapel, ...]:
-        return self._cfg.regras + regras_das_permissoes(self._permissoes())
-
     def usuario(self, identidade: Mapping[str, Any]) -> Usuario:
-        return usuario_de(Identidade.model_validate(identidade), self._regras())
+        return usuario_de(Identidade.model_validate(identidade), self._cfg.regras)
 
     def concluir(self, sessao: Sessao, parametros: Mapping[str, str]) -> Entrada:
         transacao = retirar_transacao(sessao, parametros.get("state", ""), time.time())
@@ -529,7 +485,7 @@ class AutenticacaoEntra:
             raise LoginInvalido("o retorno do Entra ID veio sem código de autorização")
         id_token = self._provedor.trocar_codigo(codigo, transacao.verificador)
         identidade = self._provedor.validar(id_token, transacao.nonce)
-        regras = self._regras()
+        regras = self._cfg.regras
         grupos = {r.valor for r in regras if r.claim == "groups"}
         return Entrada(usuario_de(identidade, regras), identidade.para_sessao(grupos))
 

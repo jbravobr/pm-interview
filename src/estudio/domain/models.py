@@ -26,6 +26,8 @@ def tag_aceite(entrevista_id: str, numero: int) -> str:
 def numero_da_tag_aceite(tag: str, entrevista_id: str) -> int | None:
     m = _TAG_ACEITE.match(tag)
     return int(m[2] or 1) if m and m[1] == entrevista_id else None
+
+
 Slug = Annotated[str, Field(pattern=r"^[a-z0-9][a-z0-9-]{1,62}$")]
 Timestamp = Annotated[str, Field(pattern=r"^\d{2}:\d{2}:\d{2}$")]
 
@@ -48,21 +50,9 @@ class Segmento(StrEnum):
     AMBOS = "AMBOS"
 
 
-class Papel(StrEnum):
-    AREA = "area"
-    APROVADOR = "aprovador"
-    ADMIN = "admin"
-
-    @classmethod
-    def _missing_(cls, valor: object) -> Papel | None:
-        """Os papéis antigos `analista` e `area_negocio` viram `area` em toda leitura de texto externo."""
-        return cls.AREA if valor in ("analista", "area_negocio") else None
-
-
 class Usuario(Modelo):
     login: Slug
     nome: str
-    papeis: frozenset[Papel]
 
 
 class Projeto(Modelo):
@@ -81,8 +71,10 @@ class StatusEntrevista(StrEnum):
     TRANSCRICOES_CARREGADAS = "transcricoes_carregadas"
     ANALISADA = "analisada"
     EM_QUESTIONAMENTO = "em_questionamento"
-    ENTENDIMENTO_CONFIRMADO = "entendimento_confirmado"
     ACEITA = "aceita"
+
+
+_STATUS_ENTREVISTA_ANTIGO = {"publicada": "aceita", "entendimento_confirmado": "em_questionamento"}
 
 
 class TipoEntrevista(StrEnum):
@@ -137,7 +129,9 @@ class Entrevista(Modelo):
     ciclo_de: Id | None = None
     skills: SkillsEntrevista | None = None  # None: entrevista de antes da F3, usa o perfil da instalação
     tipo: TipoEntrevista = TipoEntrevista.NEGOCIO
-    skill_alvo: IdentidadeSkill | None = None  # F7: a skill do projeto que a entrevista de tipo `skill` escreve
+    skill_alvo: IdentidadeSkill | None = (
+        None  # F7: a skill do projeto que a entrevista de tipo `skill` escreve
+    )
 
     @field_validator("entrevistados", mode="before")
     @classmethod
@@ -149,8 +143,9 @@ class Entrevista(Modelo):
     @field_validator("status", mode="before")
     @classmethod
     def _aceita_status_legado(cls, v: object) -> object:
-        """A entrevista publicada antes do aceite por entrevista vale como aceita."""
-        return "aceita" if v == "publicada" else v
+        """A publicada antes do aceite por entrevista vale como aceita. A que esperava o aceite de outra pessoa volta ao
+        questionamento, de onde quem a conduziu conclui."""
+        return _STATUS_ENTREVISTA_ANTIGO.get(v, v) if isinstance(v, str) else v
 
     @model_validator(mode="after")
     def _ciclo_de_anterior(self) -> Entrevista:
@@ -190,7 +185,9 @@ class SegmentoTranscricao(Modelo):
     falante: str | None
     inicio: Timestamp | None
     texto: str
-    contexto: bool = False  # pergunta do entrevistador: explica a resposta seguinte, nunca é fonte de requisito
+    contexto: bool = (
+        False  # pergunta do entrevistador: explica a resposta seguinte, nunca é fonte de requisito
+    )
 
     @property
     def rotulo(self) -> str | None:
@@ -451,6 +448,8 @@ class Enquadramento(Modelo):
     area: str = Field(min_length=2, max_length=140)
     produto: str = Field(min_length=2, max_length=140)
     segmento: Segmento
+    # Os temas próprios desta necessidade, que a conversa cobre além do checklist das skills.
+    temas: list[Annotated[str, Field(min_length=5, max_length=300)]] = Field(default=[], max_length=12)
 
 
 class TurnoAbertura(Modelo):
@@ -475,7 +474,16 @@ class TurnoEnquadramento(Modelo):
     enquadramento: Enquadramento
 
 
-SituacaoTema = Literal["coberto", "nao_sabe"]
+SituacaoTema = Literal["coberto", "nao_sabe", "nao_se_aplica"]
+
+
+class FatoConsultado(Modelo):
+    """O que uma fonte conectada respondeu durante a conversa, já sem dado pessoal."""
+
+    fonte: str
+    titulo: str
+    trecho: str
+    evidencia: str  # a url do resultado ou, sem ela, a referência na fonte
 
 
 class ItemRodada(Modelo):
@@ -484,6 +492,7 @@ class ItemRodada(Modelo):
     titulo: str = Field(min_length=3, max_length=300)
     corpo: str = Field(default="", max_length=1500)
     recomendacao: str = Field(min_length=3, max_length=600)
+    evidencias: list[str] = []  # o que sustenta a recomendação: fato consultado, verdade ou requisito vigente
 
 
 def texto_da_rodada(abertura: str, rodada: list[ItemRodada]) -> str:
@@ -497,7 +506,11 @@ def texto_da_rodada(abertura: str, rodada: list[ItemRodada]) -> str:
 
 def anotacao_da_rodada(rodada: list[ItemRodada]) -> str:
     """Vai no fim da fala da pessoa na transcrição: as perguntas e as recomendações a que ela respondeu."""
-    itens = "; ".join(f'{n}) {i.titulo} → recomendação: "{i.recomendacao}"' for n, i in enumerate(rodada, start=1))
+    itens = "; ".join(
+        f'{n}) {i.titulo} → recomendação: "{i.recomendacao}"'
+        + (f" (base: {', '.join(i.evidencias)})" if i.evidencias else "")
+        for n, i in enumerate(rodada, start=1)
+    )
     return f"[em resposta a: {itens}]"
 
 
@@ -510,6 +523,8 @@ class TurnoPergunta(Modelo):
     propoe_encerrar: bool = False
     ilustrar: bool = False
     rodada: list[ItemRodada] = []  # a rodada da grilling; vazia na pergunta aberta
+    fatos: list[FatoConsultado] = []  # o que as fontes responderam neste turno
+    fontes_sem_resposta: list[str] = []
 
     @classmethod
     def com_rodada(cls, ts: datetime, abertura: str, rodada: list[ItemRodada], **kw: object) -> TurnoPergunta:
@@ -564,7 +579,9 @@ class StatusPergunta(StrEnum):
     RESPONDIDA = "respondida"
     RESOLVIDA_POR_FONTE = "resolvida_por_fonte"
     DESCARTADA = "descartada"
-    SUSPENSA = "suspensa"  # tem resposta, mas um pré-requisito foi reaberto: reavaliar quando ele for respondido
+    SUSPENSA = (
+        "suspensa"  # tem resposta, mas um pré-requisito foi reaberto: reavaliar quando ele for respondido
+    )
 
 
 class RespostaRegistrada(Modelo):
@@ -643,13 +660,14 @@ class Decisao(Modelo):
 
 
 class Verdade(Modelo):
-    """Uma verdade ou um mandato do projeto (F5): o que toda entrevista do projeto respeita. Nasce do aceite da
-    entrevista de fundação; trocada, ganha outro id e a anterior deixa de valer (o arquivo nunca é apagado)."""
+    """Uma verdade ou um mandato do projeto (F5): o que toda entrevista do projeto respeita. A pessoa a cadastra no
+    projeto ou a adota da entrevista de fundação; trocada, ganha outro id e a anterior deixa de valer (o arquivo
+    nunca é apagado)."""
 
     id: Id  # VRD-0001
     texto: str = Field(min_length=5)
     fontes: list[Fonte] = []
-    entrevista_id: Id  # a entrevista de fundação que a propôs
+    entrevista_id: Id | None = None  # a entrevista de fundação que a propôs; None na cadastrada à mão
     substitui: Id | None = None
     vigente: bool = True
 
@@ -722,6 +740,7 @@ class TermoGlossario(Modelo):
     definicao: str
     evitar: list[str] = []  # sinônimos ambíguos a não usar
     fonte: Id | None = None  # entrevista ou decisão de origem
+    cadastrado: bool = False  # escrito pela pessoa: a análise não o sobrescreve
 
 
 class VeredictoImpacto(Modelo):

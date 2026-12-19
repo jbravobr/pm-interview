@@ -16,7 +16,6 @@ from estudio.domain.models import (
     DiagramaSequencia,
     Entrevistado,
     Mensagem,
-    Papel,
     Participante,
     UsoLLM,
     Usuario,
@@ -29,7 +28,7 @@ from estudio.tarefas import Resultado
 from .conftest import Navegador
 from .test_fluxo import _criar_ate_analisada
 
-ANA = Usuario(login="ana", nome="Ana Souza", papeis=frozenset({Papel.AREA}))
+ANA = Usuario(login="ana", nome="Ana Souza")
 ENTREVISTA = {
     "titulo": "Renovação de limite",
     "area": "Crédito PJ",
@@ -276,9 +275,6 @@ def test_painel_sem_projetos_explica_e_convida_a_criar(nav: Navegador):
     nav.entrar("ana")
     html = nav.get("/projetos").text
     assert "<h1>Painel</h1>" in html and "Nenhum projeto ainda" in html and 'href="#novo-projeto"' in html
-    nav.entrar("carla")
-    html = nav.get("/projetos").text
-    assert "Peça à área de negócio" in html and 'id="novo-projeto"' not in html
 
 
 def test_painel_mostra_graficos_custo_do_mes_e_cartoes_de_projeto(nav: Navegador, app):
@@ -306,9 +302,7 @@ def test_painel_mostra_graficos_custo_do_mes_e_cartoes_de_projeto(nav: Navegador
     assert f'<a href="/projetos/{projeto}">Atendimento Integrado</a>' in html
     assert "R$" not in html.split('id="custo-mes"')[1].split("</section>")[0], "sem taxa, só dólar"
 
-    estudio.configuracao.definir_taxa_usd_brl(
-        Usuario(login="admin", nome="Admin", papeis=frozenset({Papel.ADMIN})), 5.0
-    )
+    estudio.configuracao.definir_taxa_usd_brl(Usuario(login="admin", nome="Admin"), 5.0)
     html = nav.get("/projetos").text
     assert "R$ 6,25" in html
 
@@ -321,6 +315,6 @@ def test_visao_do_projeto_tem_ancoras_de_termo_e_cartoes_de_entrevista(nav: Nave
     assert termos, "a análise fake gera glossário"
     for t in termos:
         assert f'id="termo-{slug(t.termo)}"' in html and f'href="#termo-{slug(t.termo)}"' in html
-    assert f'href="/projetos/{projeto}/entrevistas/{ent}"' in html and "Etapa 3 de 6" in html
+    assert f'href="/projetos/{projeto}/entrevistas/{ent}"' in html and "Etapa 3 de 5" in html
     assert f'href="/projetos/{projeto}/custo"' in html
     assert 'class="linha-tempo"' in html

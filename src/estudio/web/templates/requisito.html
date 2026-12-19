@@ -25,7 +25,7 @@
       {% if r.categoria_rnf %}
       <div class="metrica-bloco">
         <span class="metrica-rotulo">Métrica</span>
-        {% if metrica %}<span class="metrica-destaque">{{ metrica }}</span>{% else %}{{ selo("Sem métrica explícita", "alerta", "triangle-alert") }}<span class="nota">Confirme o número com a área antes de aprovar.</span>{% endif %}
+        {% if metrica %}<span class="metrica-destaque">{{ metrica }}</span>{% else %}{{ selo("Sem métrica explícita", "alerta", "triangle-alert") }}<span class="nota">Confirme o número antes de concluir.</span>{% endif %}
       </div>
       {% endif %}
       {% if r.dados or r.regulatorio %}
@@ -60,7 +60,7 @@
         {% endfor %}
       </ol>
       {% else %}
-      <p class="vazio">{% if sugerido %}Não foi dito na entrevista: o modelo sugeriu este requisito, e as decisões da área sobre ele estão abaixo.{% else %}Sem trecho de transcrição: este requisito é sustentado só por decisão.{% endif %}</p>
+      <p class="vazio">{% if sugerido %}Não foi dito na entrevista: o modelo sugeriu este requisito, e as decisões sobre ele estão abaixo.{% else %}Sem trecho de transcrição: este requisito é sustentado só por decisão.{% endif %}</p>
       {% endif %}
     </section>
 
@@ -69,10 +69,10 @@
       <div class="cartao-cabeca"><h2 id="t-verdades">{{ ic("milestone") }}Verdades do projeto que o sustentam</h2></div>
       <ul class="lista-simples lista-verdades">
         {% for v in verdades %}
-        <li><p>{{ id_artefato(v.id, raiz ~ "/entrevistas/" ~ v.entrevista_id ~ "#verdades") }} {{ v.texto }}{% if not v.vigente %} {{ selo("Trocada", "plano", "history") }}{% endif %}</p></li>
+        <li><p>{{ id_artefato(v.id, raiz ~ ("/entrevistas/" ~ v.entrevista_id if v.entrevista_id else "") ~ "#verdades") }} {{ v.texto }}{% if not v.vigente %} {{ selo("Trocada", "plano", "history") }}{% endif %}</p></li>
         {% endfor %}
       </ul>
-      <p class="nota">Se uma destas verdades for trocada no aceite de um novo ciclo da fundação, este requisito volta a rascunho.</p>
+      <p class="nota">Se uma destas verdades for trocada num novo ciclo da fundação, este requisito volta a rascunho.</p>
     </section>
     {% endif %}
 
@@ -99,7 +99,7 @@
       <ul class="chips">
         {% for c, existe in conflitos %}<li>{% if existe %}<a class="id" href="{{ raiz }}/requisitos/{{ c }}">{{ c }}</a>{% else %}<span class="chip">{{ c }} · substituído</span>{% endif %}</li>{% endfor %}
       </ul>
-      <p class="nota">A análise encontrou textos que podem se contradizer. Leia os dois antes de aprovar.</p>
+      <p class="nota">A análise encontrou textos que podem se contradizer. Leia os dois antes de concluir.</p>
       {% else %}
       <p class="vazio">Nenhum candidato a conflito.</p>
       {% endif %}
@@ -138,16 +138,14 @@
         <form method="post" action="{{ url }}/transicoes">
           {{ csrf_input(csrf) }}
           <input type="hidden" name="evento" value="{{ evento }}">
-          <button class="botao perigo" type="submit" data-confirmar="{{ r.id }} fica fora do aceite da entrevista e não será publicado. A rejeição é definitiva e fica no histórico." data-confirmar-titulo="Rejeitar {{ r.id }}?" data-confirmar-acao="Rejeitar" data-perigo>{{ ic("ban") }}{{ texto }}</button>
+          <button class="botao perigo" type="submit" data-confirmar="{{ r.id }} fica fora da conclusão da entrevista e não será publicado. A rejeição é definitiva e fica no histórico." data-confirmar-titulo="Rejeitar {{ r.id }}?" data-confirmar-acao="Rejeitar" data-perigo>{{ ic("ban") }}{{ texto }}</button>
         </form>
       {% endfor %}
       </div>
-      {% elif travada %}
-      <p class="nota">{{ ic("lock", "icone-sm") }}{{ travada }}</p>
       {% else %}
-      <p class="nota">Nenhuma ação disponível para os seus papéis nesta situação.</p>
+      <p class="nota">Nenhuma ação disponível nesta situação.</p>
       {% endif %}
-      <p class="nota">A aprovação vem do aceite da entrevista, que aprova de uma vez os requisitos dela em rascunho.</p>
+      <p class="nota">Concluir a entrevista aprova de uma vez os requisitos dela em rascunho.</p>
     </section>
 
     <section id="publicacoes" class="cartao" aria-labelledby="t-publicacoes">
@@ -159,7 +157,7 @@
       {% endfor %}
       </ul>
       {% else %}
-      <p class="vazio">Ainda não publicado. Depois do aceite da entrevista, publicar no rastreador e na wiki é opcional.</p>
+      <p class="vazio">Ainda não publicado. Depois de concluir a entrevista, publicar no rastreador e na wiki é opcional.</p>
       {% endif %}
     </section>
   </aside>

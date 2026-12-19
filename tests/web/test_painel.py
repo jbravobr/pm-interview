@@ -123,7 +123,7 @@ def test_contagens_por_status_seguem_o_ciclo_e_levam_link_da_lista_filtrada():
 def test_entrevistas_por_etapa_usam_a_rampa_do_ciclo_inteira():
     entrevistas = [_entrevista(1, StatusEntrevista.ANALISADA), _entrevista(2, StatusEntrevista.ANALISADA)]
     dist = painel.entrevistas_por_status(entrevistas)
-    assert [f.classe for f in dist] == [f"serie-ciclo-{k}" for k in (1, 2, 2, 3, 4, 5, 6)]
+    assert [f.classe for f in dist] == [f"serie-ciclo-{k}" for k in (1, 2, 2, 3, 4, 5)]
     assert dist["analisada"] == 2 and dist["criada"] == 0 and dist.total == 2
 
 
@@ -220,9 +220,13 @@ def test_montar_painel_consolida_os_projetos_e_mantem_o_link_de_cada_um():
 def test_conversa_e_upload_sao_portas_da_mesma_etapa_do_ciclo():
     E = StatusEntrevista
     assert ciclo_entrevista(_entrevista(1, E.EM_ENTREVISTA))[:3] == [E.CRIADA, E.EM_ENTREVISTA, E.ANALISADA]
-    assert ciclo_entrevista(_entrevista(1, E.ANALISADA))[:3] == [E.CRIADA, E.TRANSCRICOES_CARREGADAS, E.ANALISADA]
-    assert len(ciclo_entrevista(_entrevista(1, E.EM_ENTREVISTA))) == 6
-    assert len(ciclo_entrevista(_entrevista(1, E.CRIADA))) == 6
+    assert ciclo_entrevista(_entrevista(1, E.ANALISADA))[:3] == [
+        E.CRIADA,
+        E.TRANSCRICOES_CARREGADAS,
+        E.ANALISADA,
+    ]
+    assert len(ciclo_entrevista(_entrevista(1, E.EM_ENTREVISTA))) == 5
+    assert len(ciclo_entrevista(_entrevista(1, E.CRIADA))) == 5
 
 
 def test_pendentes_da_area_nao_contam_a_lacuna_tecnica():

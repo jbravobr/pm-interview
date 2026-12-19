@@ -96,17 +96,30 @@ def aplicar(
     proximo_id: Callable[[str], str],
 ) -> Troca:
     """`proximo_id` aloca em sequência sem gravar (`analisar.Numerador`)."""
+    return trocar(
+        proposta.verdades, proposta.revogadas, proposta.entrevista_id, vigentes, requisitos, proximo_id
+    )
+
+
+def trocar(
+    propostas: Sequence[VerdadeProposta],
+    revogadas: Sequence[str],
+    entrevista_id: str | None,
+    vigentes: Sequence[Verdade],
+    requisitos: Sequence[Requisito],
+    proximo_id: Callable[[str], str],
+) -> Troca:
     novas = [
         Verdade(
             id=proximo_id("VRD"),
             texto=v.texto,
             fontes=v.fontes,
-            entrevista_id=proposta.entrevista_id,
+            entrevista_id=entrevista_id,
             substitui=v.substitui,
         )
-        for v in proposta.verdades
+        for v in propostas
     ]
-    trocadas = {v.substitui for v in proposta.verdades if v.substitui} | set(proposta.revogadas)
+    trocadas = {v.substitui for v in propostas if v.substitui} | set(revogadas)
     encerradas = [v.model_copy(update={"vigente": False}) for v in vigentes if v.id in trocadas]
     revisar = {
         r.id: next(v for v in r.verdades if v in trocadas)

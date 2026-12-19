@@ -8,7 +8,7 @@
     <div><strong>Estúdio de Requisitos</strong><span>Das entrevistas aos requisitos rastreáveis</span></div>
   </div>
   <h1 id="t-entrar">Entrar</h1>
-  <p class="nota">Login de desenvolvimento do sandbox: escolha quem você quer ser. No banco, a entrada é pelo Microsoft Entra ID.</p>
+  <p class="nota">Diga quem você é. O nome identifica as suas respostas no histórico e na auditoria, e todo mundo pode usar o app inteiro. Na instalação corporativa, a entrada é pelo Microsoft Entra ID.</p>
   <form method="post" action="/entrar">
     {{ csrf_input(csrf) }}
     <fieldset class="usuarios">
@@ -17,8 +17,7 @@
       <label class="usuario-opcao" for="login-{{ u.login }}">
         <input type="radio" id="login-{{ u.login }}" name="login" value="{{ u.login }}"{% if loop.first %} checked{% endif %}>
         <span class="avatar" aria-hidden="true">{{ u.nome[:1]|upper }}</span>
-        <span><strong>{{ u.nome }}</strong> <span class="nota">({{ u.login }})</span>
-          <span class="papeis-lista">{% for p in u.papeis|sort %}<span class="selo selo-papel">{{ ic("user") }}{{ rotulo(p) }}</span>{% endfor %}</span></span>
+        <span><strong>{{ u.nome }}</strong> <span class="nota">({{ u.login }})</span></span>
       </label>
       {% endfor %}
     </fieldset>

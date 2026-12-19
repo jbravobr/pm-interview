@@ -47,7 +47,9 @@ def test_a_skill_do_projeto_entra_na_secao_de_conhecimento_com_a_versao(ws, ana)
 
     assert p.texto.startswith(base.texto)
     extra = p.texto.removeprefix(base.texto)
-    assert extra.startswith("\n\n## Conhecimento das skills desta entrevista\n\n### Cobrança\n#### Quando usar")
+    assert extra.startswith(
+        "\n\n## Conhecimento das skills desta entrevista\n\n### Cobrança\n#### Quando usar"
+    )
     assert "- A cobrança começa no quinto dia de atraso." in extra
     assert PERGUNTA not in extra, "o tema vai no checklist do contexto, não no texto do prompt"
     assert p.versao == f"{base.versao}+skills:cobranca@1.0.0"
@@ -112,7 +114,9 @@ def test_texto_hostil_da_skill_nao_quebra_a_composicao_nem_abre_secao(ws, ana, t
 def test_so_skill_de_conhecimento_entra_pelo_projeto(ws, ana):
     s = _aceita(ws, ana, skill())
     arquivo = ws.dir_skills / s.id / "SKILL.md"
-    arquivo.write_text(arquivo.read_text(encoding="utf-8").replace("conhecimento", "metodo"), encoding="utf-8")
+    arquivo.write_text(
+        arquivo.read_text(encoding="utf-8").replace("conhecimento", "metodo"), encoding="utf-8"
+    )
     with pytest.raises(DominioInvalido, match="não é de conhecimento"):
         carregar("requisitos", SelecaoSkills("bancario", tuple(ler_skills_do_projeto(ws.dir_skills))))
 

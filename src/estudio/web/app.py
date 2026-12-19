@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 import secrets
 import threading
-from collections.abc import AsyncIterator, Mapping, Sequence
+from collections.abc import AsyncIterator, Mapping
 from contextlib import asynccontextmanager
 from datetime import timedelta
 from pathlib import Path
@@ -16,8 +16,6 @@ from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 
-from estudio.config import ErroConfiguracao
-from estudio.config.permissoes import Concessao
 from estudio.connectors import ConfiguracaoConectores
 from estudio.diagrams import renderizar
 from estudio.llm import ConfiguracaoLLM
@@ -29,12 +27,10 @@ from estudio.web.auth import (
     Autenticacao,
     AutenticacaoDev,
     LoginInvalido,
-    Permissoes,
     RegistrarEvento,
-    sem_permissoes,
 )
-from estudio.web.config import ConfiguracaoInvalida, ConfiguracaoWeb, ModoAuth, nome_dev, usuarios_dev
-from estudio.web.oidc import AutenticacaoEntra, concessoes_das_regras, config_entra, regras_papel
+from estudio.web.config import ConfiguracaoInvalida, ConfiguracaoWeb, ModoAuth, usuarios_dev
+from estudio.web.oidc import AutenticacaoEntra, config_entra
 from estudio.web.rotas import (
     auditoria,
     configuracoes,
@@ -54,41 +50,15 @@ INTERVALO_EXPIRACAO = timedelta(hours=1)
 _ESTATICOS = Path(__file__).parent / "static"
 
 
-def _autenticacao(
-    cfg: ConfiguracaoWeb, cliente_idp: httpx.Client | None, permissoes: Permissoes
-) -> Autenticacao:
+def _autenticacao(cfg: ConfiguracaoWeb, cliente_idp: httpx.Client | None) -> Autenticacao:
     if cfg.modo_auth is ModoAuth.ENTRA:
-        return AutenticacaoEntra(config_entra(cfg), cliente_idp or httpx.Client(timeout=10.0), permissoes)
+        return AutenticacaoEntra(config_entra(cfg), cliente_idp or httpx.Client(timeout=10.0))
     if not cfg.modo_dev:
         raise ConfiguracaoInvalida(
             "ESTUDIO_AUTH=dev só roda com ESTUDIO_MODO_DEV=true; fora do modo dev o login é pelo Entra ID "
             "(ESTUDIO_AUTH=entra)"
         )
-    return AutenticacaoDev(usuarios_dev(cfg.usuarios_dev), permissoes, nome_dev)
-
-
-def _permissoes_da_instalacao(cfg: ConfiguracaoWeb) -> list[Concessao]:
-    if cfg.modo_auth is ModoAuth.ENTRA:
-        return concessoes_das_regras(regras_papel(cfg.entra_papeis))
-    return [
-        Concessao(tipo="login", valor=u.login, papeis=u.papeis)
-        for u in usuarios_dev(cfg.usuarios_dev).values()
-    ]
-
-
-def _permissoes_salvas(estudio: Estudio, modo: ModoAuth) -> Permissoes:
-    store = estudio.configuracao
-    if store is None:
-        return sem_permissoes
-
-    def ler() -> Sequence[Concessao]:
-        try:
-            return store.permissoes(modo=modo.value)
-        except ErroConfiguracao as e:
-            log.error("permissões salvas ilegíveis; o login segue só com as da instalação: %s", e)
-            return ()
-
-    return ler
+    return AutenticacaoDev(usuarios_dev(cfg.usuarios_dev))
 
 
 def _falha(e: BaseException) -> FalhaTarefa:
@@ -155,7 +125,7 @@ def criar_app(
         conectores=conectores,
         prazo_conversa=timedelta(days=cfg.conversa_prazo_dias),
     )
-    autenticacao = _autenticacao(cfg, cliente_idp, _permissoes_salvas(estudio, cfg.modo_auth))
+    autenticacao = _autenticacao(cfg, cliente_idp)
     externo = autenticacao.origem_externa
     if cfg.secret_key is None:
         log.warning("ESTUDIO_SECRET_KEY ausente: chave de sessão aleatória; as sessões caem ao reiniciar")
@@ -166,14 +136,13 @@ def criar_app(
         docs_url=None,
         redoc_url=None,
         openapi_url=None,
-        dependencies=[Depends(protegida(cfg.max_arquivos, configuracoes.CAMPOS_POR_ROTA))],
+        dependencies=[Depends(protegida(cfg.max_arquivos))],
         lifespan=_ciclo,
     )
     app.state.estudio = estudio
     app.state.autenticacao = autenticacao
     app.state.registrar_evento = registrar_evento or _na_auditoria_global(estudio)
     app.state.cfg_web = cfg
-    app.state.permissoes_base = _permissoes_da_instalacao(cfg)
     # Análise, rodada de respostas, alteração, publicação e teste de LLM rodam aqui, fora da requisição.
     app.state.tarefas = Executor(
         ArmazemTarefas(cfg.dados / "tarefas"), trabalhadores=2, rotulos=ROTULOS_ETAPAS, descrever=_falha

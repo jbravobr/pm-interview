@@ -19,15 +19,23 @@ import os
 import threading
 import time
 from collections import deque
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal, get_args
 
-from pydantic import BaseModel, ConfigDict, Field, HttpUrl, SecretStr, TypeAdapter, ValidationError
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    HttpUrl,
+    SecretStr,
+    TypeAdapter,
+    ValidationError,
+    model_validator,
+)
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from estudio.config import permissoes as perm
 from estudio.config import repositorio as repo
 from estudio.config.cofre import Cofre, ErroConfiguracao
 from estudio.config.metadados import (
@@ -43,7 +51,6 @@ from estudio.config.metadados import (
 )
 from estudio.connectors import Conectores, ConfiguracaoConectores, ConfiguracaoInvalida, ErroConector
 from estudio.connectors.registry import FONTES, RASTREADORES, WIKIS, FabricaHttp, montar_conector
-from estudio.domain.models import Papel as PapelUsuario
 from estudio.domain.models import UsoLLM, Usuario
 from estudio.llm import (
     LLM,
@@ -90,10 +97,6 @@ _REGISTRO_POR_PAPEL: dict[Papel, dict[str, Callable[..., Any]]] = {
 _URL = TypeAdapter(HttpUrl)
 
 
-class ConfiguracaoNegada(PermissionError):
-    pass
-
-
 # ---------- documento persistido (fronteira: o arquivo) ----------
 
 
@@ -138,7 +141,12 @@ class Documento(_Base):
     wiki: str = "fake"
     custos: ConfigCustos = ConfigCustos()
     repositorio: ConfigRepositorio = ConfigRepositorio()
-    permissoes: list[perm.Concessao] = []
+
+    @model_validator(mode="before")
+    @classmethod
+    def _sem_permissoes(cls, v: object) -> object:
+        """O arquivo gravado quando o Estúdio tinha papéis traz `permissoes`, que não valem mais."""
+        return {k: x for k, x in v.items() if k != "permissoes"} if isinstance(v, dict) else v
 
     def perfil(self, tipo: str) -> PerfilLLM:
         return self.perfis.get(tipo) or PerfilLLM()  # type: ignore[call-overload]
@@ -339,11 +347,6 @@ def _vazio(valor: Any) -> bool:
     return valor is None or valor == "" or valor == [] or valor == {}
 
 
-def _exigir_admin(usuario: Usuario) -> None:
-    if PapelUsuario.ADMIN not in usuario.papeis:
-        raise ConfiguracaoNegada(f"{usuario.login} não pode mudar a configuração: só o papel admin")
-
-
 def _limpar(texto: str, segredos: Iterable[str]) -> str:
     for s in segredos:
         if len(s) >= 4:
@@ -419,7 +422,6 @@ class ConfiguracaoStore:
         os.replace(temporario, self.arquivo)
 
     def _alterar(self, usuario: Usuario, alvo: str, mudar: Callable[[Documento], dict[str, object]]) -> None:
-        _exigir_admin(usuario)
         with self._trava:
             doc = self._ler()
             detalhes = mudar(doc)
@@ -612,13 +614,6 @@ class ConfiguracaoStore:
             faltando=faltando,
         )
 
-    def permissoes(self, *, modo: str | None = None) -> list[perm.Concessao]:
-        salvas = self._ler().permissoes
-        return salvas if modo is None else perm.do_modo(salvas, modo)
-
-    def versao_permissoes(self, modo: str) -> str:
-        return perm.versao(self.permissoes(modo=modo))
-
     def repositorio(self, *, com_credencial: bool = True) -> repo.Repositorio:
         r = self._ler().repositorio
         if r.provedor == "nenhum":
@@ -722,9 +717,8 @@ class ConfiguracaoStore:
     def testar_llm(self, usuario: Usuario, tipo: str | None = None) -> ResultadoTeste:
         """Uma chamada mínima ao perfil (o ativo, sem `tipo`). Custa poucos tokens no provedor real.
 
-        Só admin, com limite de testes por minuto; cada teste vira um evento `config.testar_llm`.
+        Com limite de testes por minuto; cada teste vira um evento `config.testar_llm`.
         """
-        _exigir_admin(usuario)
         doc, amb = self._ler(), _ler_ambiente(self._env_file)
         tipo = tipo or self._ativo(doc, amb)[0]
         if tipo not in DESCRITORES_LLM:
@@ -778,9 +772,8 @@ class ConfiguracaoStore:
     def testar_conexao(self, usuario: Usuario, tipo: str) -> ResultadoTeste:
         """Uma busca de uma palavra, que só lê. Serve para os cinco conectores.
 
-        Só admin, com limite de testes por minuto; cada teste vira um evento `config.testar_conexao`.
+        Com limite de testes por minuto; cada teste vira um evento `config.testar_conexao`.
         """
-        _exigir_admin(usuario)
         if tipo not in DESCRITORES_CONEXAO:
             raise ErroConfiguracao(f"conexão desconhecida: {tipo!r}")
         doc, amb = self._ler(), _ler_ambiente(self._env_file)
@@ -818,7 +811,6 @@ class ConfiguracaoStore:
         return resultado
 
     def testar_repositorio(self, usuario: Usuario, projeto: str) -> ResultadoTeste:
-        _exigir_admin(usuario)
         resultado = self._sem_cota(usuario) or self._testar_repositorio(projeto)
         self._registrar_teste(usuario, "config.testar_repositorio", f"repositorio:{projeto}", resultado)
         return resultado
@@ -863,7 +855,7 @@ class ConfiguracaoStore:
             uso_llm=r.uso,
         )
 
-    # ---------- alterações (só admin; cada uma vira um evento config.alterar) ----------
+    # ---------- alterações (cada uma vira um evento config.alterar) ----------
 
     def ativar_llm(self, usuario: Usuario, tipo: str) -> None:
         if tipo not in DESCRITORES_LLM:
@@ -888,10 +880,12 @@ class ConfiguracaoStore:
         desc = _descritor(DESCRITORES_LLM, tipo, "perfil de LLM")
         if modelos_por_tarefa and (fora := sorted(set(modelos_por_tarefa) - set(TAREFAS_LLM))):
             raise ErroConfiguracao(f"tarefas desconhecidas: {', '.join(fora)}", campo="modelos_por_tarefa")
+        amb = _ler_ambiente(self._env_file)
+        ambiente = amb.llm if amb.llm.get("provedor") in (None, "", tipo) else {}
 
         def mudar(doc: Documento) -> dict[str, object]:
             perfil = doc.perfil(tipo)
-            detalhes = self._aplicar(desc, perfil, campos or {}, segredos or {})
+            detalhes = self._aplicar(desc, perfil, campos or {}, segredos or {}, ambiente)
             if modelos_por_tarefa is not None:
                 novos = {t: m.strip() for t, m in modelos_por_tarefa.items() if m.strip()}
                 perfil.modelos_por_tarefa = novos
@@ -911,10 +905,11 @@ class ConfiguracaoStore:
         segredos: Mapping[str, str | None] | None = None,
     ) -> None:
         desc = _descritor(DESCRITORES_CONEXAO, tipo, "conexão")
+        ambiente = _ler_ambiente(self._env_file).secoes.get(desc.secao, {})
 
         def mudar(doc: Documento) -> dict[str, object]:
             conexao = doc.conexao(tipo)
-            detalhes = self._aplicar(desc, conexao, campos or {}, segredos or {})
+            detalhes = self._aplicar(desc, conexao, campos or {}, segredos or {}, ambiente)
             if habilitada is not None:
                 destinos = [p for p, d in (("rastreador", doc.rastreador), ("wiki", doc.wiki)) if d == tipo]
                 if not habilitada and destinos:
@@ -974,33 +969,6 @@ class ConfiguracaoStore:
             return {"modelo": modelo, "preco": preco.model_dump() if preco else None}
 
         self._alterar(usuario, f"custos:preco:{modelo}", mudar)
-
-    def salvar_permissoes(
-        self,
-        usuario: Usuario,
-        concessoes: Sequence[perm.Concessao],
-        *,
-        modo: str,
-        base: Sequence[perm.Concessao],
-        linhas: Sequence[int] | None = None,
-        versao: str | None = None,
-    ) -> None:
-        """Com `versao`, a lida pela tela, recusa salvar por cima de quem salvou depois dela."""
-        _exigir_admin(usuario)
-        novas = perm.validar(concessoes, modo=modo, base=base, linhas=linhas)
-
-        def mudar(doc: Documento) -> dict[str, object]:
-            antes = perm.do_modo(doc.permissoes, modo)
-            if versao is not None and versao != perm.versao(antes):
-                raise perm.VersaoAntiga(
-                    "Outra pessoa salvou as permissões depois que você abriu esta tela. A lista abaixo é a de "
-                    "agora: refaça a sua mudança sobre ela e salve de novo",
-                    campo="versao",
-                )
-            doc.permissoes = [c for c in doc.permissoes if c not in antes] + novas
-            return {"antes": [c.resumo() for c in antes], "depois": [c.resumo() for c in novas]}
-
-        self._alterar(usuario, "permissoes", mudar)
 
     def salvar_repositorio(
         self,
@@ -1070,8 +1038,13 @@ class ConfiguracaoStore:
         alvo: PerfilLLM | Conexao,
         campos: Mapping[str, str],
         segredos: Mapping[str, str | None],
+        ambiente: Mapping[str, Any],
     ) -> dict[str, object]:
-        """Valida e aplica campos e segredos. Os detalhes de auditoria levam só os nomes dos segredos."""
+        """Valida e aplica campos e segredos. Os detalhes de auditoria levam só os nomes dos segredos.
+
+        O segredo fica preso ao servidor para o qual foi dado: quem troca a URL informa o segredo de novo. O que vem
+        do ambiente só aceita URL do ambiente, porque a tela não tem como descartá-lo."""
+        antes = _servidores(desc, alvo.campos, ambiente)
         for nome, bruto in campos.items():
             c = desc.campo(nome)
             if c is None or c.tipo == "segredo":
@@ -1082,7 +1055,19 @@ class ConfiguracaoStore:
                 alvo.campos[nome] = valor
             else:
                 alvo.campos.pop(nome, None)
-        trocados, removidos = [], []
+        trocados, removidos, descartados = [], [], []
+        if _servidores(desc, alvo.campos, ambiente) != antes:
+            do_ambiente = [c for c in desc.campos if c.tipo == "segredo" and not _vazio(ambiente.get(c.nome))]
+            if do_ambiente:
+                url = next(c for c in desc.campos if c.tipo == "url")
+                raise ErroConfiguracao(
+                    f"{desc.rotulo}: {do_ambiente[0].rotulo} vem do ambiente, então o endereço também precisa vir: "
+                    f"defina ESTUDIO_{(desc.secao or 'llm').upper()}_{url.nome.upper()}",
+                    campo=url.nome,
+                )
+            descartados = sorted(set(alvo.segredos) - {n for n, v in segredos.items() if v})
+            for nome in descartados:
+                del alvo.segredos[nome]
         for nome, valor in segredos.items():
             c = desc.campo(nome)
             if c is None or c.tipo != "segredo":
@@ -1092,7 +1077,23 @@ class ConfiguracaoStore:
                 trocados.append(nome)
             elif alvo.segredos.pop(nome, None) is not None:
                 removidos.append(nome)
-        return {"campos": sorted(campos), "segredos_trocados": trocados, "segredos_removidos": removidos}
+        return {
+            "campos": sorted(campos),
+            "segredos_trocados": trocados,
+            "segredos_removidos": removidos,
+            "segredos_descartados": descartados,
+        }
+
+
+def _servidores(
+    desc: Descritor, campos: Mapping[str, str], ambiente: Mapping[str, Any]
+) -> list[tuple[str, str, int] | None]:
+    """A origem de cada URL que a tela decide; a que vem do ambiente vence a tela e não muda por aqui."""
+    return [
+        repo.servidor(campos.get(c.nome) or c.padrao or "")
+        for c in desc.campos
+        if c.tipo == "url" and _vazio(ambiente.get(c.nome))
+    ]
 
 
 def _descritor(registro: Mapping[str, Descritor], tipo: str, nome: str) -> Descritor:

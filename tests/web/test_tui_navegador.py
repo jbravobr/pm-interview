@@ -84,7 +84,7 @@ TELAS_DA_ENTREVISTA = [
     ("visao-geral", "ana", "projeto", "entrevista", ""),
     ("conversa", "ana", "projeto", "conversa", "/conversa"),
     ("questionamento", "bruno", "projeto", "entrevista", "/questionamento"),
-    ("confirmacao", "bruno", "projeto", "entrevista", "/confirmar"),
+    ("conclusao-travada", "bruno", "projeto", "entrevista", "/aceitar"),
     ("arvore", "bruno", "projeto", "entrevista", "/arvore?no={rascunho}"),
     ("respostas", "ana", "projeto", "entrevista", "/respostas"),
     ("custo", "ana", "projeto", "entrevista", "/custo"),

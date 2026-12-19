@@ -198,7 +198,12 @@ class AzureWikiConector:
             "POST",
             self._busca.api(self._projeto, "search/wikisearchresults"),
             params={"api-version": API},
-            json={"searchText": " OR ".join(selecionadas), "$skip": 0, "$top": limite, "includeFacets": False},
+            json={
+                "searchText": " OR ".join(selecionadas),
+                "$skip": 0,
+                "$top": limite,
+                "includeFacets": False,
+            },
             idempotente=True,
         )
         termos_consulta = termos_normalizados(consulta)

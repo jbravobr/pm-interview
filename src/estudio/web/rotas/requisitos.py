@@ -131,10 +131,7 @@ def detalhe(
         except NaoEncontrado:
             continue
     existentes = {q.id for q in ws.listar_requisitos()}
-    eventos = [ev for ev in REQUISITO.eventos(r.status, usuario.papeis) if ev in EVENTOS_REQUISITO]
-    travada = estudio.rejeicao_travada(ws, r) if "rejeitar" in eventos else None
-    if travada:
-        eventos.remove("rejeitar")
+    eventos = [ev for ev in REQUISITO.eventos(r.status) if ev in EVENTOS_REQUISITO]
     return pagina(
         request,
         "requisito.html",
@@ -150,7 +147,6 @@ def detalhe(
             "verdades": [ws.ler_verdade(v) for v in r.verdades],
             "conflitos": [(c, c in existentes) for c in r.conflitos],
             "eventos": [(ev, EVENTOS_REQUISITO[ev]) for ev in eventos],
-            "travada": travada,
             "historico": historico,
             "a": a,
             "b": b,

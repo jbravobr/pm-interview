@@ -13,7 +13,7 @@
   "avaliar_alteracao": "A avaliação do impacto leva até 1 minuto.",
   "confirmar_alteracao": "Aplicar a alteração leva de 1 a 4 minutos com o modelo real.",
   "publicar": "Em geral menos de 1 minuto.",
-  "aceitar": "O aceite leva cerca de 2 minutos com o modelo real: uma chamada por tipo de diagrama definitivo.",
+  "aceitar": "A conclusão leva cerca de 2 minutos com o modelo real: uma chamada por tipo de diagrama definitivo.",
   "enviar": "Em geral menos de 1 minuto.",
 } %}
 <div class="cabecalho">
@@ -51,7 +51,7 @@
     <div class="aviso aviso-alerta">{{ ic("circle-stop") }}<div><p>Tarefa cancelada. Nada foi gravado no repositório do projeto; as chamadas ao modelo feitas até o cancelamento ficam no custo.</p></div></div>
     {% endif %}
   </div>
-  {% if restrita %}<p class="nota">{{ ic("lock", "icone-sm") }} O resultado e os detalhes ficam visíveis só para quem iniciou a tarefa e para administradores.</p>{% endif %}
+  {% if restrita %}<p class="nota">{{ ic("lock", "icone-sm") }} O resultado e os detalhes ficam visíveis só para quem iniciou a tarefa.</p>{% endif %}
 
   <div class="botoes tarefa-acoes">
     {% if dados.cancelavel %}

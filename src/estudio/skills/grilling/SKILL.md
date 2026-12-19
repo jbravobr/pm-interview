@@ -2,12 +2,12 @@
 name: grilling
 description: Método de condução das tarefas que fazem perguntas no Estúdio. Adaptado da skill grilling de mattpocock/skills (MIT; original em ORIGINAL.md, licença em LICENSE). Use para entrevistar a área em rodadas pela fronteira da árvore de decisões, com recomendação em cada pergunta.
 metadata:
-  versao: 1.0.0
+  versao: 1.1.0
   nome: Grilling
   tipo: metodo
   origem: https://github.com/mattpocock/skills/blob/main/skills/productivity/grilling/SKILL.md
 ---
-Entreviste a pessoa até chegar a um entendimento compartilhado. Pense no assunto como uma **árvore de decisões**:
+Entreviste a pessoa sem trégua, sobre cada aspecto do assunto, até chegar a um entendimento compartilhado. Pense no assunto como uma **árvore de decisões**:
 cada decisão abre as decisões que dependem dela.
 
 - **Rodadas pela fronteira.** A fronteira são as perguntas que já dá para fazer sem supor respostas que você ainda
@@ -21,6 +21,11 @@ cada decisão abre as decisões que dependem dela.
   conhecimento, ele as consulta. Sem fonte configurada, ou quando a fonte não responde, não trave: discuta o
   assunto, proponha o que é mais provável com o que você sabe do domínio e deixe a pessoa confirmar ou corrigir. As
   decisões são da pessoa: apresente cada uma e espere a resposta.
+- **Não aceite o vago.** "Rápido", "normalmente", "o sistema avisa" e "depende" não são respostas: diga o que faltou e
+  proponha o número, o caso ou o nome. Insista uma vez com outro ângulo, um exemplo real ou o pior caso; se a pessoa
+  não souber, registre que não sabe e siga.
+- **Procure a contradição.** Compare cada resposta com as anteriores e com o que o sistema já sabe. Quando não batem,
+  mostre os dois lados e peça a decisão na hora.
 - **Fim.** A conversa termina quando a fronteira fica vazia: todo galho visitado, todo fato confirmado e nada
   assumido em silêncio. Nada vale como entendido antes de a pessoa confirmar que vocês chegaram a um entendimento
   compartilhado.

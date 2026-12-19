@@ -25,9 +25,14 @@
   <div><dt>Produto</dt><dd>{{ q.produto }}</dd></div>
   <div><dt>Segmento</dt><dd>{{ rotulo(q.segmento) }}</dd></div>
 </dl>
+{% if q.temas %}<p class="nota">O que esta necessidade pede para descobrir:</p><ol class="temas-proprios">{% for t in q.temas %}<li>{{ t }}</li>{% endfor %}</ol>{% endif %}
 {%- endmacro %}
 
-{% macro fala(f, conversa) -%}
+{% macro base_citada(ev, citaveis) -%}
+{% if ev in citaveis %}{% set titulo, href = citaveis[ev] %}{% if href %}<a href="{{ href }}"{% if externo(href) %} rel="noopener noreferrer" target="_blank"{% endif %}>{{ titulo }}</a>{% else %}{{ titulo }}{% endif %}{% else %}{{ ev }}{% endif %}
+{%- endmacro %}
+
+{% macro fala(f, conversa, citaveis) -%}
 {% set t = f.turno %}
 {% if t.tipo in ("abertura", "fala", "enquadramento", "encerramento") %}
 <li class="fala fala-pessoa">
@@ -52,6 +57,10 @@
     {{ enquadramento_lista(t.enquadramento) }}
     {% elif t.tipo == "pergunta" %}
     <p class="fala-texto">{{ t.texto }}</p>
+    {% for i in t.rodada if i.evidencias %}
+    <p class="nota base-recomendacao">{{ ic("link", "icone-sm") }}Base da recomendação {{ t.rodada.index(i) + 1 }}: {% for ev in i.evidencias %}{{ base_citada(ev, citaveis) }}{% if not loop.last %}, {% endif %}{% endfor %}</p>
+    {% endfor %}
+    {% if t.fontes_sem_resposta %}<p class="nota">{{ ic("triangle-alert", "icone-sm") }}Sem resposta agora: {{ t.fontes_sem_resposta|join(", ") }}. O entrevistador seguiu sem essa consulta.</p>{% endif %}
     {% else %}
     <p>{{ ic("workflow", "icone-sm") }}Diagrama {{ f.diagrama }}: {{ t.legenda }} <a href="{{ conversa }}?ilustracao={{ f.diagrama }}#ilustracao">Ver o diagrama {{ f.diagrama }}</a></p>
     {% endif %}
@@ -87,13 +96,13 @@
         {% if rodadas.abertura %}
         <li class="abertura">
           <h3 class="bloco-cabeca"><span class="abertura-marca" aria-hidden="true">&#9670;</span>Abertura · Enquadramento<span class="sr">, </span><span class="bloco-qtd">{{ quantas(rodadas.abertura) }}</span></h3>
-          <ol class="falas">{% for f in rodadas.abertura %}{{ fala(f, conversa) }}{% endfor %}</ol>
+          <ol class="falas">{% for f in rodadas.abertura %}{{ fala(f, conversa, citaveis) }}{% endfor %}</ol>
         </li>
         {% endif %}
         {% for r in rodadas.rodadas %}
         <li class="rodada{% if r.em_aberto %} rodada-aberta{% endif %}">
           <h3 class="bloco-cabeca">Rodada <span class="rodada-n">{{ r.numero }}</span>{% if r.em_aberto %}<span class="bloco-estado">em aberto</span>{% endif %}<span class="sr">, </span><span class="bloco-qtd">{{ quantas(r.falas) }}</span></h3>
-          <ol class="falas">{% for f in r.falas %}{{ fala(f, conversa) }}{% endfor %}</ol>
+          <ol class="falas">{% for f in r.falas %}{{ fala(f, conversa, citaveis) }}{% endfor %}</ol>
         </li>
         {% endfor %}
       </ol>
@@ -142,6 +151,7 @@
         <div class="campo"><label for="eq-segmento">Segmento</label>
           <select id="eq-segmento" name="segmento">{% for s in segmentos %}<option value="{{ s.value }}"{% if s == q.segmento %} selected{% endif %}>{{ rotulo(s) }}</option>{% endfor %}</select>
         </div>
+        {% if e.tipo.value == "negocio" %}<div class="campo largo"><label for="eq-temas">O que esta necessidade pede para descobrir</label><textarea id="eq-temas" name="temas" rows="{{ [q.temas|length + 1, 4]|max }}" aria-describedby="eq-temas-ajuda">{{ q.temas|join("\n") }}</textarea><p class="ajuda" id="eq-temas-ajuda">Um tema por linha. Tire, mude ou acrescente: a entrevista só termina quando todos tiverem resposta.</p></div>{% endif %}
         <div class="form-rodape"><button class="botao" type="submit">{{ ic("check") }}Confirmar e começar a entrevista</button><p class="nota">Corrija o que estiver errado antes de confirmar.</p></div>
       </form>
       {% endif %}
@@ -181,7 +191,7 @@
 
       {% if c.status.value == "suficiente" %}
       <div class="aviso aviso-sucesso" role="status">{{ ic("circle-check") }}<div>
-        <p>A conversa terminou. {% if e.status.value == "em_entrevista" %}{{ textos.depois }}{% else %}Ela virou a transcrição da entrevista: as falas da área são a fonte, e as perguntas do entrevistador ficam como contexto.{% endif %}</p>
+        <p>A conversa terminou. {% if e.status.value == "em_entrevista" %}{{ textos.depois }}{% else %}Ela virou a transcrição da entrevista: as suas falas são a fonte, e as perguntas do entrevistador ficam como contexto.{% endif %}</p>
         {% if pode_analisar %}
         <form method="post" action="{{ conversa }}/analisar">{{ csrf_input(csrf) }}<button class="botao pequeno" type="submit">{{ ic("sparkles") }}{{ textos.disparar }}</button></form>
         {% else %}
@@ -193,14 +203,29 @@
   </section>
 
   <aside class="conversa-lado" aria-label="Apoio da conversa" tabindex="0">
+    <section class="cartao" aria-labelledby="t-sabe">
+      <div class="cartao-cabeca"><h2 id="t-sabe">{{ ic("book-open") }}O que o entrevistador já sabe</h2></div>
+      <p class="nota"><a href="/projetos/{{ projeto.id }}#verdades">{{ verdades|length }} verdade(s)</a> · <a href="/projetos/{{ projeto.id }}#glossario">{{ termos }} termo(s)</a> · skills: {{ skills_em_uso|join(", ") }}</p>
+      {% if c.fatos %}
+      <h3 class="subtitulo">Fatos achados nas fontes</h3>
+      {% set fatos = c.fatos|reverse|list %}
+      <ul class="lista-simples fatos-consultados">{% for x in fatos[:3] %}<li><p>{{ selo(x.fonte|nome_da_fonte, "info", "database") }} {{ base_citada(x.evidencia, citaveis) }}</p><p class="nota">{{ x.trecho|truncate(180) }}</p></li>{% endfor %}</ul>
+      {% if fatos|length > 3 %}<details class="edicao-inline"><summary>Mais {{ fatos|length - 3 }} fato(s)</summary><ul class="lista-simples fatos-consultados">{% for x in fatos[3:] %}<li><p>{{ selo(x.fonte|nome_da_fonte, "info", "database") }} {{ base_citada(x.evidencia, citaveis) }}</p><p class="nota">{{ x.trecho|truncate(180) }}</p></li>{% endfor %}</ul></details>{% endif %}
+      {% elif fontes %}
+      <p class="nota">Fontes conectadas: {{ fontes|join(", ") }}. O que ele achar aparece aqui.</p>
+      {% else %}
+      <p class="nota">Nenhuma fonte conectada. <a href="/configuracoes/conexoes">Conectar</a>.</p>
+      {% endif %}
+    </section>
     {% if temas %}
     {% set coberto = temas | selectattr(1, "equalto", "coberto") | list | length %}
     {% set nao_sabe = temas | selectattr(1, "equalto", "nao_sabe") | list | length %}
-    {% set falta = temas | length - coberto - nao_sabe %}
-    {% set selos = {"coberto": ("respondido", "sucesso", "check"), "nao_sabe": ("não sabe", "alerta", "circle-help"), "pendente": ("falta", "", "circle-dashed")} %}
+    {% set fora = temas | selectattr(1, "equalto", "nao_se_aplica") | list | length %}
+    {% set falta = temas | length - coberto - nao_sabe - fora %}
+    {% set selos = {"coberto": ("respondido", "sucesso", "check"), "nao_sabe": ("não sabe", "alerta", "circle-help"), "nao_se_aplica": ("não se aplica", "plano", "circle-x"), "pendente": ("falta", "", "circle-dashed")} %}
     <section class="cartao" aria-labelledby="t-temas">
       <div class="cartao-cabeca"><h2 id="t-temas">{{ ic("circle-check") }}Temas do negócio</h2></div>
-      <p class="nota"><strong>{{ coberto + nao_sabe }} de {{ temas | length }}</strong> respondidos. O entrevistador pergunta pelos que faltam antes de propor encerrar; "não sei" também conta.</p>
+      <p class="nota"><strong>{{ coberto + nao_sabe + fora }} de {{ temas | length }}</strong> resolvidos. O entrevistador pergunta pelos que faltam antes de propor encerrar; "não sei" também conta.</p>
       <div class="cobertura" role="img" aria-label="Cobertura: {{ coberto }} {{ "respondido" if coberto == 1 else "respondidos" }}, {{ nao_sabe }} com não sei, {{ "nenhum falta" if not falta else falta ~ (" falta" if falta == 1 else " faltam") }}">{% for _, situacao in temas %}<i class="{{ situacao }}"></i>{% endfor %}</div>
       <ul class="temas">{% for tema, situacao in temas %}<li>{{ selo(*selos[situacao]) }}{{ tema.texto }}</li>{% endfor %}</ul>
     </section>
@@ -220,7 +245,7 @@
     {% if pode_descartar %}
     <section class="cartao" aria-labelledby="t-descartar">
       <div class="cartao-cabeca"><h2 id="t-descartar">{{ ic("trash-2") }}Descartar a conversa</h2></div>
-      <p class="nota">Só a administração. Apaga o arquivo da conversa, registra o motivo na auditoria e devolve a entrevista a criada, para a área começar de novo.</p>
+      <p class="nota">Apaga o arquivo da conversa, registra o motivo na auditoria e devolve a entrevista a criada, para você começar de novo.</p>
       <form method="post" action="{{ conversa }}/descartar" class="conversa-form">
         {{ csrf_input(csrf) }}<input type="hidden" name="versao" value="{{ versao_registrada }}">
         <div class="campo"><label for="motivo-descarte">Motivo</label>

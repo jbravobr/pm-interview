@@ -7,11 +7,11 @@ import httpx
 import pytest
 from cryptography.fernet import Fernet
 
-from estudio.config import ConfiguracaoNegada, ConfiguracaoStore, ErroConfiguracao
+from estudio.config import ConfiguracaoStore, ErroConfiguracao
 from estudio.llm import LLMConfigurado, criar_llm
 from estudio.llm.anthropic import AnthropicLLM
 
-from .conftest import ADMIN, AREA
+from .conftest import ADMIN
 
 SEGREDO = "sk-ant-api03-segredo-que-nunca-pode-vazar-9f8e7d"
 TOKEN_JIRA = "ATATT3xFfGF0-token-jira-que-nao-pode-vazar"
@@ -141,21 +141,6 @@ def test_chave_invalida_no_ambiente(tmp_path, monkeypatch):
     with pytest.raises(ErroConfiguracao, match="inválida") as exc:
         _guardar(ConfiguracaoStore(tmp_path, env_file=None))
     assert "curta-demais" not in str(exc.value)
-
-
-def test_so_admin_altera(store):
-    with pytest.raises(ConfiguracaoNegada):
-        store.ativar_llm(AREA, "fake")
-    with pytest.raises(ConfiguracaoNegada):
-        store.salvar_conexao(AREA, "jira", habilitada=True)
-
-
-def test_testes_de_conexao_exigem_admin(store):
-    with pytest.raises(ConfiguracaoNegada):
-        store.testar_llm(AREA, "fake")
-    with pytest.raises(ConfiguracaoNegada):
-        store.testar_conexao(AREA, "fake")
-    assert not store.auditoria.arquivo.exists()
 
 
 def test_limite_de_testes_por_usuario_por_minuto(tmp_path):

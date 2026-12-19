@@ -229,7 +229,6 @@ a.selo-llm:hover, a.selo-llm:focus-visible { text-decoration: underline; }
   color: var(--ciano); border: 1px solid var(--borda-forte); }
 .conta-dados { display: flex; flex-direction: column; line-height: 1.2; min-width: 0; }
 .conta-nome { font-weight: 600; font-size: var(--t-sm); white-space: nowrap; }
-.conta-papeis { font-size: .78rem; color: var(--cor-texto-3); white-space: nowrap; }
 
 main { padding: var(--e-7) var(--e-7) 4rem; width: 100%; max-width: var(--conteudo-max); margin: 0 auto; min-width: 0; flex: 1; }
 .rodape { padding: var(--e-5) var(--e-7); font-size: .8rem; color: var(--cor-texto-3); border-top: 1px solid var(--cor-borda); }
@@ -582,7 +581,7 @@ legend { padding: 0 var(--e-2); }
 .markdown table { border-collapse: collapse; margin: 0; background: var(--cor-superficie); font-size: var(--t-sm); }
 .markdown th, .markdown td { border: 1px solid var(--cor-borda); padding: .4rem .6rem; text-align: left; vertical-align: top; min-width: 12ch; }
 .markdown th:first-child, .markdown td:first-child { min-width: 0; }
-.markdown th { background: var(--cor-superficie-2); }
+.markdown th { background: var(--cor-superficie-2); overflow-wrap: break-word; }
 .markdown h1, .markdown h2 { text-transform: none; letter-spacing: 0; }
 .markdown h1 { font-size: var(--t-xl); }
 .markdown h2 { font-size: var(--t-lg); }
@@ -701,7 +700,6 @@ main.entrada { max-width: none; min-height: 100vh; display: grid; place-items: c
 .usuario-opcao:has(input:checked) { border-color: var(--cor-marca); background: var(--cor-marca-suave); box-shadow: 0 0 0 1px var(--cor-marca); }
 .usuario-opcao:has(input:focus-visible) { outline: 2px solid var(--cor-foco); outline-offset: 2px; }
 .usuario-opcao input { position: absolute; opacity: 0; width: 1px; height: 1px; }
-.usuario-opcao .papeis-lista { display: flex; flex-wrap: wrap; gap: .3rem; margin-top: .2rem; }
 
 /* ---------- retomada e tarefas ativas ---------- */
 .retomadas { gap: var(--e-3); }

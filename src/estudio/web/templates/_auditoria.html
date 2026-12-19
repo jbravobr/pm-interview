@@ -180,7 +180,7 @@
 
 {# Tabela de custo com a participação de cada linha. Vira cartões abaixo de 48rem. #}
 {% macro tabela_custo(id, titulo, coluna, linhas, taxa, por_custo) -%}
-<div class="aud-tabela-custo">
+<div class="aud-tabela-custo tabela-rolavel" tabindex="0" role="region" aria-label="{{ titulo }}">
 <table class="tabela tabela-cartoes" id="{{ id }}">
   <caption class="sr">{{ titulo }}</caption>
   <thead>

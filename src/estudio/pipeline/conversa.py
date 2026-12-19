@@ -2,24 +2,27 @@ from __future__ import annotations
 
 import hashlib
 from collections.abc import Callable, Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from functools import reduce
 from typing import Literal
 
+from estudio.connectors.base import FonteConhecimento
+from estudio.connectors.busca_fatos import buscar_em_todas
 from estudio.domain.models import (
     FALANTE_ENTREVISTADOR,
     Enquadramento,
     Entrevista,
+    FatoConsultado,
     IdentidadeSkill,
     ItemRodada,
-    Papel,
     Projeto,
     Requisito,
     SegmentoTranscricao,
     SituacaoTema,
     SkillProjeto,
     StatusConversa,
+    TermoGlossario,
     TipoEntrevista,
     Transcricao,
     Turno,
@@ -49,11 +52,71 @@ from estudio.prompts import (
 )
 
 C = StatusConversa
+MAX_BUSCAS = 2  # voltas que o modelo pode dar às fontes num turno
+MAX_FATOS = 30  # os mais recentes que voltam ao contexto
 _PEDEM_RESPOSTA = (TurnoAbertura, TurnoEnquadramento, TurnoFala)
 
 
 class TurnoForaDeOrdem(TransicaoInvalida):
     pass
+
+
+@dataclass(frozen=True)
+class Conhecimento:
+    """O que o projeto já sabe e o entrevistador respeita em toda conversa."""
+
+    verdades: Sequence[Verdade] = ()
+    glossario: Sequence[TermoGlossario] = ()
+
+    def contexto(self) -> dict:
+        return {
+            "verdades_vigentes": [{"id": v.id, "texto": v.texto} for v in self.verdades],
+            "glossario": [
+                {"termo": t.termo, "definicao": t.definicao, "evitar": t.evitar} for t in self.glossario
+            ],
+        }
+
+
+@dataclass
+class Pesquisa:
+    """As buscas de um turno nas fontes conectadas. Guarda o que é novo em relação aos fatos da conversa."""
+
+    fontes: Sequence[FonteConhecimento]
+    anteriores: Sequence[FatoConsultado] = ()
+    limite: int = 5
+    novos: list[FatoConsultado] = field(default_factory=list)
+    sem_resposta: list[str] = field(default_factory=list)
+    _feitas: set[str] = field(default_factory=set)
+
+    @property
+    def fatos(self) -> list[FatoConsultado]:
+        return [*self.anteriores, *self.novos][-MAX_FATOS:]
+
+    def consultar(self, consultas: Iterable[str]) -> bool:
+        """Se a busca mudou o que o entrevistador sabe."""
+        antes = len(self.novos), len(self.sem_resposta)
+        for consulta in consultas:
+            chave = consulta.strip().casefold()
+            if not self.fontes or chave in self._feitas:
+                continue
+            self._feitas.add(chave)
+            busca = buscar_em_todas(self.fontes, consulta, self.limite)
+            vistos = {(f.evidencia, f.trecho) for f in (*self.anteriores, *self.novos)}
+            for r in busca.resultados:
+                fato = FatoConsultado(
+                    fonte=r.fonte, titulo=r.titulo, trecho=r.trecho, evidencia=r.url or r.ref
+                )
+                if fato.evidencia and (fato.evidencia, fato.trecho) not in vistos:
+                    vistos.add((fato.evidencia, fato.trecho))
+                    self.novos.append(fato)
+            self.sem_resposta += [f.fonte for f in busca.falhas if f.fonte not in self.sem_resposta]
+        return antes != (len(self.novos), len(self.sem_resposta))
+
+    def contexto(self) -> dict:
+        return {
+            "fontes": {"conectadas": [f.nome for f in self.fontes], "sem_resposta": self.sem_resposta},
+            "fatos": [f.model_dump(mode="json") for f in self.fatos],
+        }
 
 
 @dataclass(frozen=True)
@@ -95,6 +158,10 @@ class Conversa:
     @property
     def cobertura(self) -> dict[str, SituacaoTema]:
         return self.ultima_pergunta.cobertura if self.ultima_pergunta else {}
+
+    @property
+    def fatos(self) -> list[FatoConsultado]:
+        return [f for t in self.turnos if isinstance(t, TurnoPergunta) for f in t.fatos]
 
     @property
     def propoe_encerrar(self) -> bool:
@@ -153,7 +220,7 @@ def exigir_ilustravel(c: Conversa) -> None:
     _exigir(c.ilustravel, "a ilustração só entra durante a entrevista")
 
 
-def _seguir(c: Conversa, turno: Turno) -> Conversa:
+def aplicar(c: Conversa, turno: Turno) -> Conversa:
     evento = _EVENTO.get(type(turno))
     try:
         status = CONVERSA.destino(c.status, evento) if evento else c.status
@@ -184,14 +251,8 @@ def _seguir(c: Conversa, turno: Turno) -> Conversa:
     return Conversa((*c.turnos, turno), status)
 
 
-def aplicar(c: Conversa, turno: Turno, papeis: frozenset[Papel]) -> Conversa:
-    if evento := _EVENTO.get(type(turno)):
-        CONVERSA.disparar(c.status, evento, papeis)
-    return _seguir(c, turno)
-
-
 def conversa_de(turnos: Iterable[Turno]) -> Conversa:
-    return reduce(_seguir, turnos, Conversa())
+    return reduce(aplicar, turnos, Conversa())
 
 
 def _projeto(p: Projeto) -> dict:
@@ -219,8 +280,10 @@ def enquadrar(
     *,
     dominio: str,
     vigentes: Sequence[Requisito] = (),
+    conhecimento: Conhecimento = Conhecimento(),
 ) -> Enquadramento:
     contexto = {
+        **conhecimento.contexto(),
         "intencao": c.intencao,
         "projeto": _projeto(projeto),
         "entrevista": {"titulo": entrevista.titulo, "area": entrevista.area, "produto": entrevista.produto},
@@ -239,6 +302,12 @@ def _contexto_da_conversa(c: Conversa, projeto: Projeto) -> dict:
         "historico": historico(c),
         "levantado": c.levantado,
     }
+
+
+def temas_da(c: Conversa, base: Sequence[ItemChecklist]) -> tuple[ItemChecklist, ...]:
+    """Os temas próprios da necessidade, do enquadramento confirmado, e depois os das skills."""
+    proprios = c.enquadramento.temas if c.enquadramento else []
+    return (*(ItemChecklist(f"necessidade#{n}", t) for n, t in enumerate(proprios, start=1)), *base)
 
 
 def situacao_dos_temas(
@@ -265,7 +334,7 @@ def _verificar_cobertura(
         if s.basta:
             somada = cobertura_somada(c, s)
             erros += [
-                f"basta: o tema {t.id} ({t.texto}) ainda está pendente; pergunte sobre ele ou marque nao_sabe"
+                f"basta: o tema {t.id} ({t.texto}) ainda está pendente; pergunte sobre ele ou marque nao_sabe ou nao_se_aplica"
                 for t in temas
                 if t.id not in somada
             ]
@@ -281,9 +350,12 @@ def entrevistar(
     *,
     dominio: str | SelecaoSkills,
     vigentes: Sequence[Requisito] = (),
+    conhecimento: Conhecimento = Conhecimento(),
+    pesquisa: Pesquisa | None = None,
 ) -> SaidaEntrevistar:
-    contexto = {"requisitos_vigentes": contexto_vigentes(vigentes)}
-    return _conduzir(llm, "entrevistar", c, projeto, dominio, checklist(dominio), contexto)
+    contexto = {**conhecimento.contexto(), "requisitos_vigentes": contexto_vigentes(vigentes)}
+    temas = temas_da(c, checklist(dominio))
+    return _conduzir(llm, "entrevistar", c, projeto, dominio, temas, contexto, pesquisa)
 
 
 def entrevistar_fundacao(
@@ -292,12 +364,14 @@ def entrevistar_fundacao(
     projeto: Projeto,
     *,
     dominio: str | SelecaoSkills,
-    verdades: Sequence[Verdade] = (),
+    conhecimento: Conhecimento = Conhecimento(),
+    pesquisa: Pesquisa | None = None,
 ) -> SaidaEntrevistar:
     """F5b-2: a conversa da entrevista de fundação, pelos temas do roteiro de fundação."""
     temas = checklist_do_roteiro(ROTEIROS[TipoEntrevista.FUNDACAO])
-    contexto = {"verdades_vigentes": [{"id": v.id, "texto": v.texto} for v in verdades]}
-    return _conduzir(llm, "entrevistar_fundacao", c, projeto, dominio, temas, contexto)
+    return _conduzir(
+        llm, "entrevistar_fundacao", c, projeto, dominio, temas, conhecimento.contexto(), pesquisa
+    )
 
 
 def entrevistar_skill(
@@ -308,11 +382,17 @@ def entrevistar_skill(
     dominio: str | SelecaoSkills,
     alvo: IdentidadeSkill,
     vigente: SkillProjeto | None = None,
+    conhecimento: Conhecimento = Conhecimento(),
+    pesquisa: Pesquisa | None = None,
 ) -> SaidaEntrevistar:
     """F7: a conversa que ensina um assunto, pelos temas do roteiro de skill do projeto."""
     temas = checklist_do_roteiro(ROTEIROS[TipoEntrevista.SKILL])
-    contexto = {"skill": {"nome": alvo.nome}, "itens_vigentes": contexto_vigente(vigente)}
-    return _conduzir(llm, "entrevistar_skill", c, projeto, dominio, temas, contexto)
+    contexto = {
+        **conhecimento.contexto(),
+        "skill": {"nome": alvo.nome},
+        "itens_vigentes": contexto_vigente(vigente),
+    }
+    return _conduzir(llm, "entrevistar_skill", c, projeto, dominio, temas, contexto, pesquisa)
 
 
 def _conduzir(
@@ -323,12 +403,37 @@ def _conduzir(
     dominio: str | SelecaoSkills,
     temas: Sequence[ItemChecklist],
     contexto: dict,
+    pesquisa: Pesquisa | None,
 ) -> SaidaEntrevistar:
+    """Um turno do entrevistador. Quando ele pede uma busca nas fontes, recebe o resultado e responde de novo."""
+    pesquisa = pesquisa or Pesquisa(())
+    if c.ultima_pergunta is None and c.enquadramento is not None:
+        pesquisa.consultar([f"{c.enquadramento.titulo} {c.enquadramento.produto}"])
     prompt = carregar(tarefa, dominio)
     itens = [{"id": t.id, "tema": t.texto, "situacao": s} for t, s in situacao_dos_temas(c, temas)]
-    usuario = montar_usuario({**_contexto_da_conversa(c, projeto), **contexto, "checklist": itens})
-    return gerar_validado(
-        llm, tarefa, prompt.texto, usuario, SaidaEntrevistar, verificar=_verificar_cobertura(c, temas)
+    fixo = {**_contexto_da_conversa(c, projeto), **contexto, "checklist": itens}
+
+    def responder() -> SaidaEntrevistar:
+        usuario = montar_usuario({**fixo, **pesquisa.contexto()})
+        return gerar_validado(
+            llm, tarefa, prompt.texto, usuario, SaidaEntrevistar, verificar=_verificar_cobertura(c, temas)
+        )
+
+    saida = responder()
+    for _ in range(MAX_BUSCAS):
+        if not pesquisa.consultar(saida.consultas):
+            break
+        saida = responder()
+    conhecidas = {f.evidencia for f in pesquisa.fatos} | {
+        i["id"] for i in (*contexto.get("verdades_vigentes", ()), *contexto.get("requisitos_vigentes", ()))
+    }
+    return saida.model_copy(
+        update={
+            "rodada": [
+                i.model_copy(update={"evidencias": [e for e in i.evidencias if e in conhecidas]})
+                for i in saida.rodada
+            ]
+        }
     )
 
 

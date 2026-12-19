@@ -19,7 +19,7 @@ from estudio.domain.models import (
 )
 from estudio.domain.states import CONVERSA, TransicaoInvalida, maquina
 from estudio.pipeline.conversa import Conversa, exigir_ilustravel, exigir_versao
-from estudio.servicos import CRIAR, AcessoNegado, Estudio, Ocupado, expira_em, permitido
+from estudio.servicos import Estudio, Ocupado, expira_em
 from estudio.store.conversas import ConversaIlegivel
 from estudio.store.workspace import NaoEncontrado
 from estudio.tarefas import PedidoTurno, Resultado, SituacaoTurno, UltimoTurno
@@ -35,7 +35,7 @@ from estudio.web.base import (
     pagina,
     url_tarefa,
 )
-from estudio.web.conversa_visao import em_rodadas
+from estudio.web.conversa_visao import citaveis, em_rodadas
 from estudio.web.formularios import Descarte, Enquadrar, Fala, NovaConversa, Versao, skills
 from estudio.web.rotas.entrevistas import (
     ETAPAS,
@@ -248,7 +248,7 @@ def conversa(
     ent = ws.ler_entrevista(entrevista_id)
     chave = _chave(projeto_id, entrevista_id)
     turno = request.app.state.conversas.estado(chave)
-    pode_descartar_agora = "descartar_conversa" in maquina(ent).eventos(ent.status, usuario.papeis)
+    pode_descartar_agora = "descartar_conversa" in maquina(ent).eventos(ent.status)
     versao_registrada = (
         _versao_registrada(estudio, projeto_id, entrevista_id)
         if formato is None and pode_descartar_agora
@@ -262,12 +262,13 @@ def conversa(
     vez = _vez(depois if depois is not None and depois.ativo else turno, c)
     if formato == "json":
         return JSONResponse({"versao": vez.versao, "esperando": vez.situacao is Situacao.OCUPADO})
-    eventos = CONVERSA.eventos(c.status, usuario.papeis)
+    eventos = CONVERSA.eventos(c.status)
     tarefa_ativa = request.app.state.tarefas.ativa(projeto_id)
     livre = vez.situacao is Situacao.LIVRE
     numero = min(ilustracao or len(c.ilustracoes), len(c.ilustracoes))
     escolhida = c.ilustracoes[numero - 1] if numero else None
     pode_descartar = vez.situacao is not Situacao.OCUPADO and pode_descartar_agora
+    verdades = ws.verdades_vigentes()
     return pagina(
         request,
         "conversa.html",
@@ -285,23 +286,26 @@ def conversa(
             "conversa": _conversa(projeto_id, entrevista_id),
             "segmentos": list(Segmento),
             "tarefa_ativa": tarefa_ativa,
-            "pode_iniciar": not c.turnos and "conversar" in maquina(ent).eventos(ent.status, usuario.papeis),
+            "pode_iniciar": not c.turnos and "conversar" in maquina(ent).eventos(ent.status),
             "pode_enquadrar": livre and c.proposta is not None and "confirmar_enquadramento" in eventos,
             "pode_falar": livre and "falar" in eventos,
-            "pode_ilustrar": vez.situacao is not Situacao.OCUPADO
-            and c.ilustravel
-            and permitido(usuario, CRIAR),
+            "pode_ilustrar": vez.situacao is not Situacao.OCUPADO and c.ilustravel,
             "ilustracao": escolhida,
             "numero_ilustracao": numero,
             "notacao": _notacao(escolhida.diagrama) if escolhida else "",
             "pode_encerrar": livre and c.propoe_encerrar and "encerrar" in eventos,
-            "pode_pedir": vez.situacao is Situacao.SEM_RESPOSTA and permitido(usuario, CRIAR),
+            "pode_pedir": vez.situacao is Situacao.SEM_RESPOSTA,
             "pode_descartar": pode_descartar,
             "versao_registrada": versao_registrada if pode_descartar else "",
             "pode_analisar": c.status is StatusConversa.SUFICIENTE
             and tarefa_ativa is None
-            and _evento_do_fim(ent) in maquina(ent).eventos(ent.status, usuario.papeis),
+            and _evento_do_fim(ent) in maquina(ent).eventos(ent.status),
             "textos": TEXTOS_DA_CONVERSA[ent.tipo],
+            "verdades": verdades,
+            "termos": len(ws.ler_glossario()),
+            "fontes": estudio.nomes_das_fontes(),
+            "skills_em_uso": estudio.nomes_das_skills(ws, ent),
+            "citaveis": citaveis(projeto_id, c.fatos, verdades),
         },
     )
 
@@ -352,8 +356,6 @@ def ilustrar(
     estudio: EstudioDep,
 ) -> Response:
     _exigir_vez(request, projeto_id, entrevista_id)
-    if not permitido(usuario, CRIAR):
-        raise AcessoNegado("só a área conversa com o entrevistador")
     f: Versao = campos(request, Versao)
     c = estudio.conversa(projeto_id, entrevista_id)
     exigir_versao(c, f.versao)
@@ -392,8 +394,6 @@ def pedir_de_novo(
     usuario: UsuarioDep,
     estudio: EstudioDep,
 ) -> Response:
-    if not permitido(usuario, CRIAR):
-        raise AcessoNegado("só a área conversa com o entrevistador")
     _exigir_vez(request, projeto_id, entrevista_id)
     f: Versao = campos(request, Versao)
     c = estudio.conversa(projeto_id, entrevista_id)
@@ -445,7 +445,7 @@ def analisar(
 ) -> Response:
     exigir_projeto_livre(request, projeto_id)
     ent = estudio.workspace(projeto_id).ler_entrevista(entrevista_id)
-    maquina(ent).disparar(ent.status, _evento_do_fim(ent), usuario.papeis)
+    maquina(ent).destino(ent.status, _evento_do_fim(ent))
     if estudio.conversa(projeto_id, entrevista_id).status is not StatusConversa.SUFICIENTE:
         raise TransicaoInvalida(
             "A conversa ainda não terminou: a análise começa quando você concorda em encerrar."

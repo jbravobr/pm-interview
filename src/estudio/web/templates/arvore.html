@@ -44,7 +44,7 @@
     {% endfor %}
   </ul>
   {% else %}
-  {{ ent.vazio("network", "A entrevista ainda não tem perguntas", "As perguntas nascem da análise das transcrições. Depois, cada resposta da área aparece aqui, ligada às perguntas que dependem dela.") }}
+  {{ ent.vazio("network", "A entrevista ainda não tem perguntas", "As perguntas nascem da análise das transcrições. Depois, cada resposta aparece aqui, ligada às perguntas que dependem dela.") }}
   {% endif %}
 </section>
 
@@ -70,7 +70,7 @@
   {% if pode_alterar and sel.status in respondidas %}
   <p><a class="botao" href="{{ base }}/perguntas/{{ sel.id }}/alterar">{{ ic("pencil") }}Alterar esta resposta</a></p>
   {% elif sel.status in respondidas %}
-  <p class="nota">{{ ic("lock", "icone-sm") }} Só a área de negócio altera respostas, e só depois de iniciado o questionamento.</p>
+  <p class="nota">{{ ic("lock", "icone-sm") }} As respostas podem ser alteradas depois de iniciado o questionamento.</p>
   {% endif %}
 
   <h3>{{ ic("history") }}Histórico de respostas</h3>

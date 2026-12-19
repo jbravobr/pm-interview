@@ -3,10 +3,10 @@ import os
 import pytest
 
 from estudio.config import ConfiguracaoStore
-from estudio.domain.models import Papel, Usuario
+from estudio.domain.models import Usuario
 
-ADMIN = Usuario(login="admin", nome="Administração", papeis=frozenset({Papel.ADMIN}))
-AREA = Usuario(login="ana", nome="Ana Souza", papeis=frozenset({Papel.AREA}))
+ADMIN = Usuario(login="admin", nome="Administração")
+AREA = Usuario(login="ana", nome="Ana Souza")
 
 
 @pytest.fixture(autouse=True)

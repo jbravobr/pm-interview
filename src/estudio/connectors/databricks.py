@@ -21,10 +21,39 @@ class SqlBloqueado(ValueError):
 _INICIOS_PERMITIDOS = frozenset({"SELECT", "WITH", "DESCRIBE"})
 _PALAVRAS_PROIBIDAS = frozenset(
     {
-        "INSERT", "UPDATE", "DELETE", "MERGE", "UPSERT", "DROP", "CREATE", "ALTER", "TRUNCATE",
-        "RENAME", "GRANT", "REVOKE", "COPY", "OPTIMIZE", "VACUUM", "ANALYZE", "REFRESH", "REPAIR",
-        "MSCK", "CACHE", "UNCACHE", "CLEAR", "RESTORE", "CLONE", "CALL", "EXECUTE", "EXEC", "LOAD",
-        "SET", "RESET", "USE", "INTO", "OVERWRITE",
+        "INSERT",
+        "UPDATE",
+        "DELETE",
+        "MERGE",
+        "UPSERT",
+        "DROP",
+        "CREATE",
+        "ALTER",
+        "TRUNCATE",
+        "RENAME",
+        "GRANT",
+        "REVOKE",
+        "COPY",
+        "OPTIMIZE",
+        "VACUUM",
+        "ANALYZE",
+        "REFRESH",
+        "REPAIR",
+        "MSCK",
+        "CACHE",
+        "UNCACHE",
+        "CLEAR",
+        "RESTORE",
+        "CLONE",
+        "CALL",
+        "EXECUTE",
+        "EXEC",
+        "LOAD",
+        "SET",
+        "RESET",
+        "USE",
+        "INTO",
+        "OVERWRITE",
     }
 )
 _PALAVRA = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
@@ -277,7 +306,9 @@ class DatabricksConector:
             raise ErroConector(self.nome, CausaErro.INDISPONIVEL, f"consulta {ident} excedeu o tempo máximo")
         if situacao != "SUCCEEDED":
             motivo = self._http.opcional(estado, "status", "error", "message", padrao="sem detalhe")
-            raise ErroConector(self.nome, CausaErro.RESPOSTA_INVALIDA, f"consulta {ident} {situacao}: {motivo}")
+            raise ErroConector(
+                self.nome, CausaErro.RESPOSTA_INVALIDA, f"consulta {ident} {situacao}: {motivo}"
+            )
         colunas = tuple(
             str(self._http.exigir(c, "name"))
             for c in self._http.opcional(estado, "manifest", "schema", "columns", padrao=[])

@@ -46,13 +46,23 @@ class Evento(Formulario):
     evento: Annotated[str, Field(pattern=r"^[a-z_]{3,40}$")]
 
 
+class NovaVerdade(Formulario):
+    texto: Annotated[str, Field(min_length=5, max_length=500)]
+    substitui: Annotated[str, Field(pattern=r"^(VRD-\d{4})?$")] = ""
+
+
+class NovoTermo(Formulario):
+    termo: Annotated[str, Field(min_length=2, max_length=80)]
+    definicao: Annotated[str, Field(min_length=3, max_length=600)]
+    evitar: Lista = []
+
+
+class RemoverTermo(Formulario):
+    termo: Annotated[str, Field(min_length=1, max_length=200)]
+
+
 class Publicar(Formulario):
     chave_rastreador: Annotated[str, Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9 _.-]{0,63}$")]
-
-
-class Devolver(Formulario):
-    motivo: Annotated[str, Field(min_length=1, max_length=2000)]
-    afeta: Annotated[list[Annotated[str, Field(pattern=r"^(RF|RNF|RN)-\d{4}$")]], Field(max_length=500)] = []
 
 
 # ---------- frente projeto: entrevistados estruturados (entrevistados-{n}-nome|cargo|area|contato) ----------
@@ -122,8 +132,13 @@ class Fala(Versao):
     texto: Annotated[str, Field(min_length=1, max_length=4000)]
 
 
+def _linhas(valor: Any) -> Any:
+    return [p.strip() for p in valor.splitlines() if p.strip()] if isinstance(valor, str) else valor
+
+
 class Enquadrar(Versao):
     titulo: Annotated[str, Field(min_length=5, max_length=140)]
     area: Texto
     produto: Texto
     segmento: Segmento
+    temas: Annotated[list[str], BeforeValidator(_linhas)] = []

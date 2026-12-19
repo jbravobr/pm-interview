@@ -101,7 +101,7 @@ _VAO_DOS_TRACOS = """() => [...document.querySelectorAll('.ciclo-mini-tracos')].
 
 
 @pytest.mark.parametrize("layout", ["cabine", "tui"])
-def test_tracos_do_cartao_enchem_a_barra_com_quatro_ou_seis_etapas(bancada, layout):
+def test_tracos_do_cartao_enchem_a_barra_com_quatro_ou_cinco_etapas(bancada, layout):
     s, navegador = bancada
     pagina = entrar(navegador, s.base, "ana", largura=1366, layout=layout)
     projeto = f"{s.base}/projetos/{s.ids['projeto']}"
@@ -112,6 +112,6 @@ def test_tracos_do_cartao_enchem_a_barra_com_quatro_ou_seis_etapas(bancada, layo
     pagina.wait_for_url("**/entrevistas/ENT-*")
     pagina.goto(projeto)
     barras = pagina.evaluate(_VAO_DOS_TRACOS)
-    assert {b["tracos"] for b in barras} == {4, 6}
+    assert {b["tracos"] for b in barras} == {4, 5}
     assert all(abs(b["vao"]) < 1 for b in barras), barras
     pagina.context.close()

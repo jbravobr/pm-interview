@@ -10,7 +10,7 @@ from fastapi.responses import Response
 from pydantic import ValidationError
 from starlette.exceptions import HTTPException
 
-from estudio.config import ConfiguracaoNegada, ErroConfiguracao
+from estudio.config import ErroConfiguracao
 from estudio.connectors import ErroConector
 from estudio.domain.states import TransicaoInvalida
 from estudio.llm import ErroLLM
@@ -21,7 +21,6 @@ from estudio.servicos import (
     AvaliacaoInvalida,
     ConfirmacaoBloqueada,
     DesfechoDesatualizado,
-    DesfechoDivergente,
     LLMNaoEscolhido,
     ProjetoMudou,
 )
@@ -40,16 +39,10 @@ _MAPA: dict[type[BaseException], tuple[int, str, str | None]] = {
     CsrfInvalido: (403, "Formulário expirado", "Recarregue a página e envie de novo."),
     AcessoNegado: (403, "Acesso negado", ""),
     LLMNaoEscolhido: (409, "Conecte o modelo de linguagem primeiro", ""),
-    ConfiguracaoNegada: (
-        403,
-        "Configuração restrita à administração",
-        "Só o papel admin vê e muda a configuração e a auditoria global. Peça a quem administra o Estúdio.",
-    ),
     ErroConfiguracao: (400, "Configuração inválida", ""),
     TarefaEmAndamento: (409, "Já há uma tarefa em andamento neste projeto", ""),
     TransicaoInvalida: (409, "Ação não permitida agora", ""),
-    ConfirmacaoBloqueada: (409, "O portão de confirmação ainda tem bloqueios", ""),
-    DesfechoDivergente: (409, "O desfecho mudou depois da confirmação", ""),
+    ConfirmacaoBloqueada: (409, "A entrevista ainda tem pendências", ""),
     DesfechoDesatualizado: (409, "O desfecho mudou desde que a tela foi aberta", ""),
     PerguntaFechada: (409, "Pergunta já respondida", ""),
     ConversaAdulterada: (

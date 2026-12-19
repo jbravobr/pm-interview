@@ -43,6 +43,10 @@ def _norm(s: str) -> str:
     return "".join(c for c in unicodedata.normalize("NFKD", s.casefold()) if not unicodedata.combining(c))
 
 
+def _ate_140(frase: str) -> str:
+    return frase if len(frase) <= 140 else frase[:137].rstrip() + "..."
+
+
 def _ator(linha: Linha) -> str:
     falante = linha.segmento.falante
     if not falante:
@@ -116,7 +120,7 @@ def _requisitos(ctx: dict, linhas: list[Linha]) -> dict:
             tipo, prefixo, categoria = "funcional", "RF", None
         contadores[prefixo] += 1
         ator = _ator(linha)
-        titulo = frase if len(frase) <= 140 else frase[:137].rstrip() + "..."
+        titulo = _ate_140(frase)
         saida.append(
             {
                 "id": f"{prefixo}-{contadores[prefixo]:04d}",
@@ -535,7 +539,7 @@ def _enquadrar(ctx: dict, linhas: list[Linha]) -> dict:
         else projeto.get("segmento", "AMBOS")
     )
     return {
-        "titulo": titulo if len(titulo) >= 5 else f"Entrevista sobre {produtos[0]}",
+        "titulo": _ate_140(titulo) if len(titulo) >= 5 else f"Entrevista sobre {produtos[0]}",
         "area": ctx.get("entrevista", {}).get("area") or projeto.get("nome", "Área de negócio"),
         "produto": next((p for p in produtos if _norm(p) in texto), produtos[0]),
         "segmento": segmento,

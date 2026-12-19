@@ -34,15 +34,17 @@
     });
   }
 
-  function avisarFim(t) {
+  // `outras` conta as que terminaram antes desta e não ganham aviso próprio.
+  function avisarFim(t, outras) {
     if (lerAvisadas().indexOf(t.id) >= 0) return;
     marcarAvisada(t.id);
+    var mais = outras ? " Mais " + outras + (outras === 1 ? " tarefa terminou." : " tarefas terminaram.") : "";
     if (t.estado === "concluida") {
-      E.toast({ tipo: t.resultado && t.resultado.ok === false ? "alerta" : "sucesso", titulo: t.titulo + ": concluída", texto: t.mensagem || "", link: t.link || t.url, rotuloLink: "Ver o resultado" });
+      E.toast({ tipo: t.resultado && t.resultado.ok === false ? "alerta" : "sucesso", titulo: t.titulo + ": concluída", texto: (t.mensagem || "") + mais, link: t.link || t.url, rotuloLink: "Ver o resultado" });
     } else if (t.estado === "falhou") {
-      E.toast({ tipo: "erro", titulo: t.titulo + ": falhou", texto: t.falha ? t.falha.titulo + ". " + t.falha.detalhe : "", link: t.url, rotuloLink: "Detalhes" });
+      E.toast({ tipo: "erro", titulo: t.titulo + ": falhou", texto: t.falha ? t.falha.titulo + ". " + t.falha.detalhe + mais : mais, link: t.url, rotuloLink: "Detalhes" });
     } else if (t.estado === "cancelada") {
-      E.toast({ tipo: "alerta", titulo: t.titulo + ": cancelada", texto: "Nada foi gravado no repositório." });
+      E.toast({ tipo: "alerta", titulo: t.titulo + ": cancelada", texto: "Nada foi gravado no repositório." + mais });
     }
   }
 
@@ -215,13 +217,16 @@
     }).catch(function () { /* o selo some; a página continua funcionando */ });
   }
 
-  // Na primeira consulta, as terminadas antes desta página e ainda não avisadas também notificam.
+  // Na primeira consulta, as terminadas antes desta página e ainda não avisadas também notificam, num aviso só:
+  // um por tarefa cobriria a tela de quem volta a uma aba parada ou abre o Estúdio noutro aparelho.
   buscar(topo.getAttribute("data-tarefas-ativas")).then(function (dados) {
     var avisadas = lerAvisadas();
-    dados.tarefas.forEach(function (t) {
-      conhecidas[t.id] = t.ativa;
-      if (!t.ativa && t.id !== aqui && avisadas.indexOf(t.id) < 0) avisarFim(t);
-    });
+    dados.tarefas.forEach(function (t) { conhecidas[t.id] = t.ativa; });
+    var novas = dados.tarefas.filter(function (t) { return !t.ativa && t.id !== aqui && avisadas.indexOf(t.id) < 0; });
+    if (novas.length) {
+      novas.slice(1).forEach(function (t) { marcarAvisada(t.id); });
+      avisarFim(novas[0], novas.length - 1);
+    }
     var ativas = dados.tarefas.filter(function (t) { return t.ativa && t.id !== aqui; });
     desenharTopo(ativas);
     if (dados.tarefas.some(function (t) { return t.ativa; })) window.setTimeout(consultar, 4000);

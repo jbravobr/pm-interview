@@ -16,7 +16,6 @@ import pytest
 from estudio.connectors import Conectores
 from estudio.domain.models import (
     NaturezaPergunta,
-    Papel,
     Pergunta,
     StatusEntrevista,
     StatusPergunta,
@@ -25,7 +24,6 @@ from estudio.domain.models import (
     Usuario,
     VeredictoImpacto,
 )
-from estudio.domain.states import TransicaoInvalida
 from estudio.llm import RespostaLLM
 from estudio.llm.fake import LLMFake
 from estudio.pipeline.impacto import (
@@ -40,9 +38,7 @@ from estudio.servicos import (
     AcessoNegado,
     Arquivo,
     AvaliacaoInvalida,
-    DesfechoDivergente,
     Estudio,
-    ParticipouDaEntrevista,
 )
 
 from .apoio_auditoria import ajuste
@@ -167,13 +163,8 @@ def _responder_tudo(estudio, usuario, projeto, ent, ws):
 
 
 def _reaceitar(estudio, aprovador, area, projeto, ent, ws):
-    """Outra entrevista mudou um requisito desta, já confirmada. O aceite fica bloqueado até a devolução e uma
-    nova confirmação da área."""
-    with pytest.raises(DesfechoDivergente, match="devolva à área"):
-        estudio.aceitar(aprovador, projeto, ent)
-    estudio.devolver(aprovador, projeto, ent, "O desfecho mudou depois da confirmação.")
+    """Outra entrevista mudou um requisito desta: ela voltou ao questionamento e é concluída de novo."""
     _responder_tudo(estudio, area, projeto, ent, ws)
-    estudio.confirmar_entendimento(area, projeto, ent)
     return estudio.aceitar(aprovador, projeto, ent)
 
 
@@ -193,7 +184,6 @@ def test_rodadas_da_arvore(estudio, ana, area):
 def test_alterar_folha_nao_reabre_nada_e_substitui_a_decisao(estudio, llm, ana, area):
     projeto, ent, ws = _arvore(estudio, ana)
     _responder_tudo(estudio, area, projeto, ent, ws)
-    estudio.confirmar_entendimento(area, projeto, ent)
     antes = ws.ler_pergunta(P6)
 
     r = estudio.alterar_resposta(area, projeto, P6, "2", "A área revisou a política.")
@@ -278,14 +268,11 @@ def test_responder_o_filho_reavalia_o_neto(estudio, llm, ana, area, acao, espera
 def test_alterar_depois_de_aceita_e_publicada_volta_requisito_a_rascunho(estudio, ana, area, aprovador):
     projeto, ent, ws = _arvore(estudio, ana)
     _responder_tudo(estudio, area, projeto, ent, ws)
-    estudio.confirmar_entendimento(area, projeto, ent)
     rid = ws.ler_pergunta(P6).afeta[0]
     estudio.aceitar(aprovador, projeto, ent)
     estudio.publicar(aprovador, projeto, ent, chave_rastreador="CRED")
     assert ws.ler_requisito(rid).status is StatusRequisito.APROVADO
 
-    with pytest.raises(TransicaoInvalida):
-        estudio.alterar_resposta(aprovador, projeto, P6, "2", "Aprovador não altera resposta.")
     r = estudio.alterar_resposta(area, projeto, P6, "2", "A área mudou de ideia.")
 
     req = ws.ler_requisito(rid)
@@ -300,13 +287,10 @@ def test_alterar_depois_de_aceita_e_publicada_volta_requisito_a_rascunho(estudio
 def test_aprovador_que_aceitou_e_publicou_aceita_de_novo_depois_da_alteracao(estudio, ana, area, aprovador):
     projeto, ent, ws = _arvore(estudio, ana)
     _responder_tudo(estudio, area, projeto, ent, ws)
-    estudio.confirmar_entendimento(area, projeto, ent)
     estudio.aceitar(aprovador, projeto, ent)
     estudio.publicar(aprovador, projeto, ent, chave_rastreador="CRED")
     estudio.alterar_resposta(area, projeto, P6, "2", "A área mudou de ideia.")
     _responder_tudo(estudio, area, projeto, ent, ws)
-    dora = Usuario(login="dora", nome="Dora", papeis=frozenset({Papel.AREA}))
-    estudio.confirmar_entendimento(dora, projeto, ent)
 
     revisado = ws.ler_pergunta(P6).afeta[0]
     assert revisado in estudio.aceitar(aprovador, projeto, ent).aprovados
@@ -315,12 +299,9 @@ def test_aprovador_que_aceitou_e_publicou_aceita_de_novo_depois_da_alteracao(est
 
 def test_alterar_resposta_na_entrevista_aceita_volta_requisito_e_entrevista(estudio, ana, area):
     projeto, ent, ws = _arvore(estudio, ana)
-    admin = Usuario(login="admin", nome="Administração", papeis=frozenset({Papel.ADMIN}))
+    admin = Usuario(login="admin", nome="Administração")
     _responder_tudo(estudio, admin, projeto, ent, ws)
-    estudio.confirmar_entendimento(area, projeto, ent)
-    with pytest.raises(ParticipouDaEntrevista):
-        estudio.aceitar(admin, projeto, ent)
-    carla = Usuario(login="carla", nome="Carla", papeis=frozenset({Papel.APROVADOR}))
+    carla = Usuario(login="carla", nome="Carla")
     aprovados = estudio.aceitar(carla, projeto, ent).aprovados
     rid = ws.ler_pergunta(P1).afeta[0]
     assert rid in aprovados and ws.ler_entrevista(ent).status is StatusEntrevista.ACEITA
@@ -341,7 +322,6 @@ def test_aprovado_da_pergunta_reaberta_volta_a_rascunho_quando_ela_e_respondida_
 ):
     projeto, ent, ws = _arvore(estudio, ana)
     _responder_tudo(estudio, area, projeto, ent, ws)
-    estudio.confirmar_entendimento(area, projeto, ent)
     estudio.aceitar(aprovador, projeto, ent)
     r1, r2, r4 = (ws.ler_pergunta(p).afeta[0] for p in (P1, P2, P4))
     dec2 = ws.ler_pergunta(P2).decisao_id
@@ -368,7 +348,6 @@ def test_possivel_que_cita_a_decisao_de_uma_reaberta_tambem_volta_quando_ela_e_r
 ):
     projeto, ent, ws = _arvore(estudio, ana)
     _responder_tudo(estudio, area, projeto, ent, ws)
-    estudio.confirmar_entendimento(area, projeto, ent)
     estudio.aceitar(aprovador, projeto, ent)
     r2, r4 = (ws.ler_pergunta(p).afeta[0] for p in (P2, P4))
     with ajuste(ws, ana, "teste: P1 também afeta o requisito de P2") as w:
@@ -391,7 +370,6 @@ def test_aprovado_da_pergunta_suspensa_volta_a_rascunho_se_ela_for_reaberta_e_re
 ):
     projeto, ent, ws = _arvore(estudio, ana)
     _responder_tudo(estudio, area, projeto, ent, ws)
-    estudio.confirmar_entendimento(area, projeto, ent)
     estudio.aceitar(aprovador, projeto, ent)
     r3 = ws.ler_pergunta(P3).afeta[0]
     llm.veredictos = {P2: "reabrir", P3: "manter", P4: "manter", P5: "manter"}
@@ -464,7 +442,6 @@ def _ent2_sobre_requisito_aceito(estudio, ana, area, aprovador):
     aprovado da ENT-1."""
     projeto, ent1, ws = _arvore(estudio, ana)
     _responder_tudo(estudio, area, projeto, ent1, ws)
-    estudio.confirmar_entendimento(area, projeto, ent1)
     estudio.aceitar(aprovador, projeto, ent1)
     rid = ws.ler_pergunta(P6).afeta[0]
     ent2 = _ent2(estudio, ana, projeto)
@@ -496,13 +473,13 @@ def test_primeira_resposta_que_muda_requisito_aprovado_devolve_a_dona_aceita(est
     decisao = ws.ler_pergunta(sobre_rid).decisao_id
     req = ws.ler_requisito(rid)
     assert decisao in req.decisoes and req.status is StatusRequisito.RASCUNHO
-    assert ws.ler_entrevista(ent1).status is StatusEntrevista.ENTENDIMENTO_CONFIRMADO
+    assert ws.ler_entrevista(ent1).status is StatusEntrevista.EM_QUESTIONAMENTO
     (revisado,) = estudio.auditoria(projeto).consultar(acao="requisito.revisado")
     assert (revisado.alvo, revisado.detalhes["decisao_id"]) == (rid, decisao)
     (evento,) = estudio.auditoria(projeto).consultar(acao="entrevista.requisito_revisado")
     assert evento.detalhes == {
         "de": "aceita",
-        "para": "entendimento_confirmado",
+        "para": "em_questionamento",
         "requisitos": [rid],
         "origem": ent2,
     }
@@ -561,7 +538,7 @@ def test_alteracao_revisa_aprovado_que_cita_a_decisao_substituida_mesmo_sem_o_ll
 
     assert ws.ler_requisito(rid).status is StatusRequisito.RASCUNHO
     assert ws.ler_requisito(rid) == aprovado.model_copy(update={"status": StatusRequisito.RASCUNHO})
-    assert ws.ler_entrevista(ent1).status is StatusEntrevista.ENTENDIMENTO_CONFIRMADO
+    assert ws.ler_entrevista(ent1).status is StatusEntrevista.EM_QUESTIONAMENTO
     revisado = estudio.auditoria(projeto).consultar(acao="requisito.revisado")[-1]
     assert (revisado.alvo, revisado.detalhes["decisao_id"]) == (rid, ws.ler_pergunta(sobre_rid).decisao_id)
 
@@ -596,9 +573,7 @@ def test_analise_descarta_requisito_sustentado_so_por_decisao_de_outra_entrevist
     assert f"{titulo}: nenhum trecho citado" in analise.relatorio_md
 
 
-def test_decisao_de_outra_entrevista_devolve_a_dona_aceita_ao_entendimento_confirmado(
-    estudio, ana, area, aprovador
-):
+def test_decisao_de_outra_entrevista_devolve_a_dona_aceita_ao_questionamento(estudio, ana, area, aprovador):
     projeto, ent1, ent2, sobre_rid, rid, ws = _ent2_sobre_requisito_aceito(estudio, ana, area, aprovador)
     _responder_tudo(estudio, area, projeto, ent2, ws)
     assert _reaceitar(estudio, aprovador, area, projeto, ent1, ws).aprovados == [rid], (
@@ -606,12 +581,12 @@ def test_decisao_de_outra_entrevista_devolve_a_dona_aceita_ao_entendimento_confi
     )
     assert ws.ler_entrevista(ent1).status is StatusEntrevista.ACEITA
     assert ws.ler_requisito(rid).status is StatusRequisito.APROVADO
-    dora = Usuario(login="dora", nome="Dora", papeis=frozenset({Papel.AREA}))
+    dora = Usuario(login="dora", nome="Dora")
 
     estudio.alterar_resposta(dora, projeto, sobre_rid, "2", "A área mudou de ideia.")
 
     assert ws.ler_requisito(rid).status is StatusRequisito.RASCUNHO
-    assert ws.ler_entrevista(ent1).status is StatusEntrevista.ENTENDIMENTO_CONFIRMADO
+    assert ws.ler_entrevista(ent1).status is StatusEntrevista.EM_QUESTIONAMENTO
     assert ws.ler_entrevista(ent2).status is StatusEntrevista.EM_QUESTIONAMENTO
     ultimo = ws.historico()[0]
     assert ultimo.mensagem.startswith(f"alterar({sobre_rid})")
@@ -620,14 +595,13 @@ def test_decisao_de_outra_entrevista_devolve_a_dona_aceita_ao_entendimento_confi
     assert (evento.usuario, evento.entrevista_id, evento.alvo) == ("dora", ent1, ent1)
     assert evento.detalhes == {
         "de": "aceita",
-        "para": "entendimento_confirmado",
+        "para": "em_questionamento",
         "requisitos": [rid],
         "origem": ent2,
     }
-    assert ent1 in estudio.onde_participou(ws, ws.ler_entrevista(ent1), "dora")
 
     assert _reaceitar(estudio, aprovador, area, projeto, ent1, ws).aprovados == [rid], (
-        "a área da ENT-1 não viu o requisito que a decisão da ENT-2 mudou"
+        "o requisito que a decisão da ENT-2 mudou só volta a valer com nova conclusão"
     )
     assert ws.ler_requisito(rid).status is StatusRequisito.APROVADO
     assert ws.ler_entrevista(ent1).status is StatusEntrevista.ACEITA
@@ -684,7 +658,6 @@ def test_confirmacao_recusa_token_vencido_de_outro_ou_de_arvore_que_mudou(estudi
 def test_confirmacao_recusa_previa_feita_antes_do_aceite(estudio, ana, area, aprovador):
     projeto, ent, ws = _arvore(estudio, ana)
     _responder_tudo(estudio, area, projeto, ent, ws)
-    estudio.confirmar_entendimento(area, projeto, ent)
     r6 = ws.ler_pergunta(P6).afeta[0]
     av = estudio.avaliar_alteracao(area, projeto, P6, "2", "Mudou.")
     assert av.revisar_na_confirmacao == av.revisar_na_confirmacao_se_mudar == []
@@ -708,7 +681,7 @@ def test_confirmacao_recusa_previa_se_muda_o_status_de_requisito_ou_da_entrevist
             w.salvar_requisito(r.model_copy(update={"status": StatusRequisito.REJEITADO}))
         else:
             e = w.ler_entrevista(ent)
-            w.salvar_entrevista(e.model_copy(update={"status": StatusEntrevista.ENTENDIMENTO_CONFIRMADO}))
+            w.salvar_entrevista(e.model_copy(update={"status": StatusEntrevista.ACEITA}))
 
     with pytest.raises(AvaliacaoInvalida, match="mudaram depois da avaliação"):
         estudio.confirmar_alteracao(area, projeto, av.token)
@@ -822,29 +795,6 @@ def test_rascunho_agrupado_retomado_por_outro_login_e_progresso(estudio, relogio
     ], "R0: o commit do rascunho do mesmo autor também deixa trilha, sem o texto"
     with pytest.raises(PerguntaFechada):
         estudio.salvar_rascunho(ana, projeto, P1, "tarde demais")
-    with pytest.raises(AcessoNegado):
-        estudio.salvar_rascunho(aprovador, projeto, P6, "aprovador não rascunha")
-
-
-def test_quem_so_editou_o_rascunho_de_outra_pessoa_participou_e_nao_aceita(
-    estudio, relogio, ana, area, aprovador
-):
-    projeto, ent, ws = _arvore(estudio, ana)
-    edu = Usuario(login="edu", nome="Edu", papeis=frozenset({Papel.AREA, Papel.APROVADOR}))
-    assert estudio.salvar_rascunho(area, projeto, P1, "Opção A, acho").gravado
-    relogio.avancar(seconds=31)
-
-    assert estudio.salvar_rascunho(edu, projeto, P1, "Opção B, com certeza").gravado
-
-    assert ws.ler_pergunta(P1).rascunho_por == "edu"
-    edicao = estudio.auditoria(projeto).consultar(acao="pergunta.rascunho")[-1]
-    assert (edicao.usuario, edicao.entrevista_id, edicao.alvo) == ("edu", ent, P1)
-    assert edicao.detalhes == {"fase": "editado", "caracteres": len("Opção B, com certeza")}
-    _responder_tudo(estudio, area, projeto, ent, ws)
-    estudio.confirmar_entendimento(area, projeto, ent)
-    with pytest.raises(ParticipouDaEntrevista, match="edu participou"):
-        estudio.aceitar(edu, projeto, ent)
-    assert estudio.aceitar(aprovador, projeto, ent)
 
 
 def _visto(estudio, projeto, ws, pid):
@@ -1005,7 +955,7 @@ def test_decisao_que_revoga_requisito_aprovado_o_rejeita_e_devolve_a_dona_aceita
     revogado = ws.ler_requisito(rid)
     assert revogado.status is StatusRequisito.REJEITADO
     assert ws.ler_pergunta(sobre_rid).decisao_id in revogado.decisoes
-    assert ws.ler_entrevista(ent1).status is StatusEntrevista.ENTENDIMENTO_CONFIRMADO
+    assert ws.ler_entrevista(ent1).status is StatusEntrevista.EM_QUESTIONAMENTO
 
 
 def test_decisao_que_confirma_a_recomendacao_guarda_o_texto_dela(estudio, ana, area, aprovador):
@@ -1051,7 +1001,7 @@ def test_alteracao_que_nao_revoga_mais_restaura_o_requisito_e_devolve_a_dona_ace
     (evento,) = estudio.auditoria(projeto).consultar(acao="requisito.restaurado")
     assert (evento.alvo, evento.detalhes["de"]) == (rid, "rejeitado")
     assert evento.detalhes["decisao_id"] == r.decisao.id
-    assert ws.ler_entrevista(ent1).status is StatusEntrevista.ENTENDIMENTO_CONFIRMADO
+    assert ws.ler_entrevista(ent1).status is StatusEntrevista.EM_QUESTIONAMENTO
 
 
 def test_alteracao_que_ainda_revoga_mantem_o_requisito_rejeitado(estudio, llm, ana, area, aprovador):
@@ -1078,24 +1028,6 @@ def test_revogado_que_o_llm_inventa_fica_fora_e_nao_muda_nada(estudio, llm, ana,
     assert ws.ler_entrevista(ent1).status is StatusEntrevista.ACEITA
 
 
-def test_quem_revogou_requisito_de_outra_entrevista_nao_aceita_a_dona(estudio, llm, ana, area, aprovador):
-    """Com a dona já à espera de novo aceite, a revogação não gera evento nela: a participação vem da decisão."""
-    projeto, ent1, ent2, sobre_rid, rid, ws = _ent2_sobre_requisito_aceito(estudio, ana, area, aprovador)
-    with ajuste(ws, ana, "teste: a dona já espera um novo aceite") as w:
-        w.salvar_entrevista(
-            w.ler_entrevista(ent1).model_copy(update={"status": StatusEntrevista.ENTENDIMENTO_CONFIRMADO})
-        )
-    llm.trocar["incorporar_resposta"] = _revoga
-    dora = Usuario(login="dora", nome="Dora", papeis=frozenset({Papel.AREA}))
-    estudio.responder_perguntas(dora, projeto, ent2, {sobre_rid: "Opção A"})
-    assert ws.ler_requisito(rid).status is StatusRequisito.REJEITADO
-    assert not estudio.auditoria(projeto).consultar(acao="entrevista.requisito_revisado")
-    dora_admin = Usuario(login="dora", nome="Dora", papeis=frozenset({Papel.ADMIN}))
-
-    with pytest.raises(ParticipouDaEntrevista, match=f"dora participou de {ent2}"):
-        estudio.aceitar(dora_admin, projeto, ent1)
-
-
 def test_revogar_requisito_ja_rejeitado_nao_o_registra_nem_o_restaura_depois(
     estudio, llm, ana, area, aprovador
 ):
@@ -1117,44 +1049,10 @@ def test_revogar_requisito_ja_rejeitado_nao_o_registra_nem_o_restaura_depois(
     assert not estudio.auditoria(projeto).consultar(acao="requisito.restaurado")
 
 
-def test_revogar_requisito_de_dona_confirmada_barra_o_aceite_da_dona(estudio, llm, ana, area, aprovador):
-    """Revisão de segurança: a revogação não passa pela `rejeicao_travada`, como a revisão por decisão. O desfecho
-    confirmado da dona muda, e o aceite dela fica barrado até devolver e confirmar de novo."""
-    projeto, ent1, ws = _arvore(estudio, ana)
-    _responder_tudo(estudio, area, projeto, ent1, ws)
-    estudio.confirmar_entendimento(area, projeto, ent1)
-    rid = ws.ler_pergunta(P6).afeta[0]
-    ent2 = _ent2(estudio, ana, projeto)
-    estudio.analisar_entrevista(ana, projeto, ent2)
-    sobre_rid, *resto = ws.listar_perguntas(ent2)
-    with ajuste(ws, ana, "teste: pergunta da ENT-2 sobre requisito da ENT-1 confirmada") as w:
-        for p in resto:
-            w.salvar_pergunta(p.model_copy(update={"status": StatusPergunta.DESCARTADA}))
-        w.salvar_pergunta(
-            sobre_rid.model_copy(
-                update={
-                    "natureza": NaturezaPergunta.DECISAO,
-                    "opcoes": ["Opção A", "Opção B"],
-                    "depende_de": [],
-                    "afeta": [rid],
-                }
-            )
-        )
-    estudio.iniciar_questionamento(ana, projeto, ent2)
-    llm.trocar["incorporar_resposta"] = lambda dados: {**dados, "requisitos": [], "revogados": [rid]}
-
-    estudio.responder_perguntas(area, projeto, ent2, {sobre_rid.id: "Opção A"})
-
-    assert ws.ler_requisito(rid).status is StatusRequisito.REJEITADO
-    with pytest.raises(DesfechoDivergente):
-        estudio.aceitar(aprovador, projeto, ent1)
-
-
 def _duas_perguntas_sobre_requisito_aceito(estudio, ana, area, aprovador):
     """Como `_ent2_sobre_requisito_aceito`, com duas perguntas da ENT-2 que afetam o mesmo requisito aprovado."""
     projeto, ent1, ws = _arvore(estudio, ana)
     _responder_tudo(estudio, area, projeto, ent1, ws)
-    estudio.confirmar_entendimento(area, projeto, ent1)
     estudio.aceitar(aprovador, projeto, ent1)
     rid = ws.ler_pergunta(P6).afeta[0]
     ent2 = _ent2(estudio, ana, projeto)

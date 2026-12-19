@@ -2,7 +2,7 @@
 {% import "_entrevista.html" as ent %}
 <section id="verdades" class="secao" aria-labelledby="t-verdades">
   <div class="secao-cabeca">
-    <h2 id="t-verdades">{{ ic("milestone") }}{{ "Verdades aceitas" if verdades_aceitas else "Verdades propostas" }}</h2>
+    <h2 id="t-verdades">{{ ic("milestone") }}{{ "Verdades adotadas" if verdades_aceitas else "Verdades propostas" }}</h2>
     <p class="nota">O que toda entrevista do projeto respeita. Cada verdade traz o trecho da transcrição que a sustenta.</p>
   </div>
   {% if verdades_aceitas %}
@@ -22,7 +22,7 @@
     {% for v in proposta.verdades %}
     <li>
       <p>{{ v.texto }}</p>
-      {% if v.substitui %}<p class="nota">{{ ic("history", "icone-sm") }}Troca {{ v.substitui }} no aceite.</p>{% endif %}
+      {% if v.substitui %}<p class="nota">{{ ic("history", "icone-sm") }}Troca {{ v.substitui }} quando você adotar.</p>{% endif %}
       {% for f in v.fontes %}<p class="nota">{{ ic("file-text", "icone-sm") }}<a href="#{{ f.transcricao_id }}-{{ f.segmento }}">{{ f.transcricao_id }} #{{ f.segmento }}</a>: “{{ f.trecho }}”</p>{% endfor %}
     </li>
     {% endfor %}
@@ -30,13 +30,13 @@
   {% else %}
   <p class="vazio">A proposta não trouxe verdade nova.</p>
   {% endif %}
-  {% if proposta.revogadas %}<p class="nota">{{ ic("archive", "icone-sm") }}Deixam de valer no aceite: {{ proposta.revogadas|join(", ") }}.</p>{% endif %}
+  {% if proposta.revogadas %}<p class="nota">{{ ic("archive", "icone-sm") }}Deixam de valer quando você adotar: {{ proposta.revogadas|join(", ") }}.</p>{% endif %}
   {% if proposta.descartes %}
   <details class="cartao"><summary>{{ proposta.descartes|length }} descartada(s) por falta de trecho verificável</summary>
     <ul class="lista-simples">{% for d in proposta.descartes %}<li class="nota">{{ d }}</li>{% endfor %}</ul>
   </details>
   {% endif %}
   {% else %}
-  {{ ent.vazio("milestone", "As verdades ainda não foram propostas", "Depois da conversa ou das transcrições, o modelo propõe as verdades. Elas só valem depois do aceite.") }}
+  {{ ent.vazio("milestone", "As verdades ainda não foram propostas", "Depois da conversa ou das transcrições, o modelo propõe as verdades. Elas só valem depois de você adotar.") }}
   {% endif %}
 </section>

@@ -54,7 +54,9 @@ def test_rastreador_fake_e_idempotente_por_requisito_e_projeto(requisito: Requis
     rastreador = RastreadorFake()
 
     primeiro = rastreador.publicar_requisito(requisito, "CRED")
-    segundo = rastreador.publicar_requisito(requisito.model_copy(update={"titulo": "Título revisado"}), "CRED")
+    segundo = rastreador.publicar_requisito(
+        requisito.model_copy(update={"titulo": "Título revisado"}), "CRED"
+    )
     outro_projeto = rastreador.publicar_requisito(requisito, "CART")
 
     assert primeiro == segundo == ItemTrabalho("CRED-1", "memoria://rastreador/CRED/CRED-1")

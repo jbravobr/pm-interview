@@ -11,7 +11,6 @@ from estudio.diagrams.exemplos import capital_de_giro, workflow_proposta_credito
 from estudio.domain.models import (
     Enquadramento,
     Fonte,
-    Papel,
     ProcessoBPMN,
     Requisito,
     Segmento,
@@ -29,7 +28,7 @@ from estudio.pipeline.conversa import TurnoForaDeOrdem, transcricao_da_conversa
 from estudio.pipeline.fontes import verificar_requisitos
 from estudio.pipeline.tarefas import SaidaEntrevistar, SaidaIlustrar
 from estudio.prompts import ler_usuario, montar_usuario
-from estudio.servicos import AcessoNegado, Arquivo, Estudio
+from estudio.servicos import Arquivo, Estudio
 from estudio.store.auditoria import CadeiaQuebrada, LogAuditoria
 from estudio.store.conversas import (
     ACAO_APAGADA,
@@ -42,7 +41,6 @@ from estudio.tarefas import NAO_INICIADA, FalhaTarefa, FilaTurnos, PedidoTurno, 
 
 from .conftest import AGORA, renderizar_falso
 
-CARLA = Usuario(login="carla", nome="Carla Aprovadora", papeis=frozenset({Papel.APROVADOR}))
 INTENCAO = (
     "Quero que o cliente PJ renove o capital de giro pelo app, sem ir à agência. Meu CPF é 836.159.274-19."
 )
@@ -153,21 +151,6 @@ def test_fala_antes_da_resposta_do_entrevistador_e_recusada(estudio, ana, pid):
     estudio.falar(ana, pid, ent, "Primeira fala.")
     with pytest.raises(TransicaoInvalida, match="aguarde"):
         estudio.falar(ana, pid, ent, "Segunda fala sem esperar.")
-
-
-def test_aprovador_nao_abre_nem_conversa(estudio, ana, pid):
-    with pytest.raises(AcessoNegado):
-        estudio.iniciar_conversa(CARLA, pid, INTENCAO)
-    ent = _elicitando(estudio, ana, pid)
-    with pytest.raises(TransicaoInvalida, match="não podem disparar"):
-        estudio.falar(CARLA, pid, ent, "O aprovador não fala na entrevista.")
-
-
-def test_quem_so_falou_no_chat_e_participante(estudio, ana, area, pid):
-    ent = _elicitando(estudio, ana, pid)
-    estudio.falar(area, pid, ent, "Bruno completa: o prazo é de dois dias.")
-    ws = estudio.workspace(pid)
-    assert ent in estudio.onde_participou(ws, ws.ler_entrevista(ent), "bruno")
 
 
 def test_sem_fala_esperando_o_entrevistador_nao_e_chamado(estudio, ana, pid):
@@ -444,13 +427,6 @@ def test_ilustracao_fica_na_conversa_e_nao_vira_artefato_nem_fonte(estudio, ana,
     assert turno.diagrama.titulo not in {d.titulo for d in ws.listar_diagramas()}
 
 
-def test_aprovador_nao_pede_ilustracao(estudio, ana, pid):
-    ent = _elicitando(estudio, ana, pid)
-    with pytest.raises(AcessoNegado):
-        estudio.ilustrar_conversa(CARLA, pid, ent)
-    assert "ilustrar" not in estudio.llm.chamadas
-
-
 def test_saida_da_ilustracao_tem_exatamente_um_diagrama():
     processo = _processo_valido()
     with pytest.raises(ValidationError, match="exatamente um"):
@@ -614,16 +590,13 @@ def test_turno_interrompido_fora_de_exception_falha_e_o_trabalhador_segue(monkey
     assert not trabalhador.is_alive()
 
 
-ADMIN = Usuario(login="admin", nome="Administração", papeis=frozenset({Papel.ADMIN}))
+ADMIN = Usuario(login="admin", nome="Administração")
 
 
-def test_admin_descarta_a_conversa_que_nao_confere_e_a_area_recomeca(estudio, ana, pid):
+def test_descartar_a_conversa_que_nao_confere_e_a_area_recomeca(estudio, ana, pid):
     ent = _suficiente(estudio, ana, pid)
     arquivo = estudio.conversas.arquivo(pid, ent)
     arquivo.write_bytes(arquivo.read_bytes().replace(b"dois dias", b"dez dias"))
-    with pytest.raises(TransicaoInvalida, match="não podem disparar"):
-        estudio.descartar_conversa(ana, pid, ent, "A área não descarta a própria conversa.")
-
     estudio.descartar_conversa(ADMIN, pid, ent, "Arquivo adulterado; a área refaz a conversa.")
     ws = estudio.workspace(pid)
     assert ws.ler_entrevista(ent).status is StatusEntrevista.CRIADA and not arquivo.exists()

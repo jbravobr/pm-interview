@@ -53,7 +53,7 @@
   <p class="nota">{{ ic("notebook-text", "icone-sm") }} Motivo: {{ av.motivo }}</p>
 
   <div class="kpis kpis-compactos">
-    {{ kpi("Reabertas", prev.reabertas|length, "rotate-ccw", classe="alerta" if prev.reabertas else "", rodape="voltam para a área") }}
+    {{ kpi("Reabertas", prev.reabertas|length, "rotate-ccw", classe="alerta" if prev.reabertas else "", rodape="voltam ao questionamento") }}
     {{ kpi("Mantidas", prev.mantidas|length, "circle-check", classe="sucesso", rodape="a resposta continua valendo") }}
     {{ kpi("Suspensas", prev.suspensas|length, "circle-pause", classe="alerta" if prev.suspensas else "", rodape="esperam um pré-requisito") }}
     {{ kpi("Novas", av.impacto.novas|length, "plus", classe="roxo", rodape="perguntas que surgem") }}
@@ -72,13 +72,13 @@
     {% endif %}
     {% if av.revisar_na_confirmacao %}<div><h3 id="t-revisar-certos">{{ ic("pencil") }}Requisitos que voltam a rascunho</h3><p class="nota">Citam a decisão que esta alteração substitui. Perdem a aprovação na confirmação.</p>{{ chips_requisitos(av.revisar_na_confirmacao) }}</div>{% endif %}
     {% if av.revisar_na_confirmacao_se_mudar %}<div><h3 id="t-revisar-possiveis">{{ ic("circle-help") }}Requisitos que podem voltar a rascunho</h3><p class="nota">A pergunta afeta estes requisitos. Na confirmação, perdem a aprovação se a incorporação da nova resposta os mudar.</p>{{ chips_requisitos(av.revisar_na_confirmacao_se_mudar) }}</div>{% endif %}
-    {% if av.rejeitar_na_confirmacao %}<div><h3 id="t-rejeitar">{{ ic("ban") }}Requisitos rejeitados</h3><p class="nota">A área deixa de adotar o RNF sugerido. Ele é rejeitado na confirmação e não volta.</p>{{ chips_requisitos(av.rejeitar_na_confirmacao) }}</div>{% endif %}
+    {% if av.rejeitar_na_confirmacao %}<div><h3 id="t-rejeitar">{{ ic("ban") }}Requisitos rejeitados</h3><p class="nota">Você deixa de adotar o RNF sugerido. Ele é rejeitado na confirmação e não volta.</p>{{ chips_requisitos(av.rejeitar_na_confirmacao) }}</div>{% endif %}
     {% if av.revisar_ou_rejeitar_na_confirmacao %}<div><h3 id="t-revisar-ou-rejeitar">{{ ic("circle-help") }}Requisitos que voltam a rascunho ou são rejeitados</h3><p class="nota">A nova resposta é texto livre sobre o RNF sugerido. Ele perde a aprovação na confirmação: volta a rascunho se o modelo ler a resposta como adoção, e é rejeitado se a ler como recusa.</p>{{ chips_requisitos(av.revisar_ou_rejeitar_na_confirmacao) }}</div>{% endif %}
     {% if av.rejeitar_na_confirmacao_se_recusa %}<div><h3 id="t-rejeitar-se-recusa">{{ ic("circle-help") }}Requisitos que podem ser rejeitados</h3><p class="nota">A nova resposta é texto livre sobre o RNF sugerido, ainda em rascunho. Na confirmação, ele é rejeitado se o modelo ler a resposta como recusa, e continua em rascunho se a ler como adoção.</p>{{ chips_requisitos(av.rejeitar_na_confirmacao_se_recusa) }}</div>{% endif %}
     {% if av.revisar_quando_reaberta_respondida %}<div><h3 id="t-revisar-reabertas">{{ ic("hourglass") }}Requisitos que voltam a rascunho depois</h3><p class="nota">Citam a decisão de uma pergunta reaberta e voltam a rascunho se ela for respondida de novo.</p>{{ chips_requisitos(av.revisar_quando_reaberta_respondida) }}</div>{% endif %}
   </div>
   {% if av.impacto.sem_veredicto %}<div class="aviso aviso-alerta">{{ ic("triangle-alert") }}<p>O modelo não avaliou {{ av.impacto.sem_veredicto|join(", ") }}: por segurança, elas serão reabertas.</p></div>{% endif %}
-  {% if not prev.reabertas and not prev.suspensas and not av.impacto.novas %}<div class="aviso aviso-sucesso">{{ ic("circle-check") }}<p>Nenhuma outra pergunta muda. A entrevista volta ao questionamento só para confirmar o entendimento de novo.</p></div>{% endif %}
+  {% if not prev.reabertas and not prev.suspensas and not av.impacto.novas %}<div class="aviso aviso-sucesso">{{ ic("circle-check") }}<p>Nenhuma outra pergunta muda. A entrevista volta ao questionamento só para você concluir de novo.</p></div>{% endif %}
 
   <div class="confirmar-alteracao">
     <p class="nota">{{ ic("clock", "icone-sm") }} A confirmação aplica exatamente esta avaliação e incorpora a nova resposta aos requisitos, em segundo plano (de 1 a 4 minutos). A avaliação vale por 30 minutos e só para você. Se outra resposta, um requisito ou a entrevista mudar antes, avalie de novo.</p>
@@ -86,7 +86,7 @@
       <form method="post" action="{{ base }}/perguntas/{{ p.id }}/alterar/confirmar">
         {{ csrf_input(csrf) }}
         <input type="hidden" name="avaliacao" value="{{ av.token }}">
-        <button class="botao" type="submit"{% if tarefa_ativa %} disabled aria-describedby="aviso-tarefa"{% endif %} data-confirmar="A resposta de {{ p.id }} muda para “{{ av.resposta_nova|truncate(120) }}”. {{ prev.reabertas|length }} pergunta(s) voltam para a área e {{ av.revisar_na_confirmacao|length }} requisito(s) voltam a rascunho{% if av.rejeitar_na_confirmacao %}; {{ av.rejeitar_na_confirmacao|length }} são rejeitados{% endif %}{% if av.revisar_ou_rejeitar_na_confirmacao %}; {{ av.revisar_ou_rejeitar_na_confirmacao|length }} perdem a aprovação e voltam a rascunho ou são rejeitados, conforme a leitura da resposta{% endif %}{% if av.rejeitar_na_confirmacao_se_recusa %}; {{ av.rejeitar_na_confirmacao_se_recusa|length }} podem ser rejeitados, conforme a leitura da resposta{% endif %}{% if av.revisar_na_confirmacao_se_mudar %}; outros {{ av.revisar_na_confirmacao_se_mudar|length }} voltam se a incorporação os mudar{% endif %}{% if av.revisar_quando_reaberta_respondida %}; {{ av.revisar_quando_reaberta_respondida|length }} voltam se a pergunta reaberta que cada um cita for respondida de novo{% endif %}. Fica tudo no histórico e na auditoria." data-confirmar-titulo="Aplicar a alteração?" data-confirmar-acao="Confirmar alteração">{{ ic("check") }}Confirmar alteração</button>
+        <button class="botao" type="submit"{% if tarefa_ativa %} disabled aria-describedby="aviso-tarefa"{% endif %} data-confirmar="A resposta de {{ p.id }} muda para “{{ av.resposta_nova|truncate(120) }}”. {{ prev.reabertas|length }} pergunta(s) voltam ao questionamento e {{ av.revisar_na_confirmacao|length }} requisito(s) voltam a rascunho{% if av.rejeitar_na_confirmacao %}; {{ av.rejeitar_na_confirmacao|length }} são rejeitados{% endif %}{% if av.revisar_ou_rejeitar_na_confirmacao %}; {{ av.revisar_ou_rejeitar_na_confirmacao|length }} perdem a aprovação e voltam a rascunho ou são rejeitados, conforme a leitura da resposta{% endif %}{% if av.rejeitar_na_confirmacao_se_recusa %}; {{ av.rejeitar_na_confirmacao_se_recusa|length }} podem ser rejeitados, conforme a leitura da resposta{% endif %}{% if av.revisar_na_confirmacao_se_mudar %}; outros {{ av.revisar_na_confirmacao_se_mudar|length }} voltam se a incorporação os mudar{% endif %}{% if av.revisar_quando_reaberta_respondida %}; {{ av.revisar_quando_reaberta_respondida|length }} voltam se a pergunta reaberta que cada um cita for respondida de novo{% endif %}. Fica tudo no histórico e na auditoria." data-confirmar-titulo="Aplicar a alteração?" data-confirmar-acao="Confirmar alteração">{{ ic("check") }}Confirmar alteração</button>
       </form>
       <a class="botao secundario" href="{{ base }}/perguntas/{{ p.id }}/alterar">{{ ic("pencil") }}Mudar a resposta</a>
       <a class="botao fantasma" href="{{ base }}/arvore?no={{ p.id }}#painel">Cancelar</a>
@@ -113,6 +113,6 @@
   </div>
 </form>
 {% else %}
-<div class="aviso aviso-alerta">{{ ic("lock") }}<p>Esta resposta não pode ser alterada agora: a pergunta precisa ter resposta vigente, e só a área de negócio altera.</p></div>
+<div class="aviso aviso-alerta">{{ ic("lock") }}<p>Esta resposta não pode ser alterada agora: a pergunta precisa ter resposta vigente.</p></div>
 {% endif %}
 {% endblock %}

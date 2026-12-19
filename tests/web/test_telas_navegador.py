@@ -18,7 +18,7 @@ TELAS = [
     ("entrevista", "ana", "/projetos/{projeto}/entrevistas/{entrevista}"),
     ("questionamento", "bruno", "/projetos/{projeto}/entrevistas/{entrevista}/questionamento"),
     ("conversa", "ana", "/projetos/{projeto}/entrevistas/{conversa}/conversa"),
-    ("confirmacao", "bruno", "/projetos/{projeto}/entrevistas/{entrevista}/confirmar"),
+    ("conclusao-travada", "bruno", "/projetos/{projeto}/entrevistas/{entrevista}/aceitar"),
     (
         "rodadas-anteriores",
         "bruno",
@@ -33,10 +33,10 @@ TELAS = [
     ("diagramas", "ana", "/projetos/{projeto}/diagramas"),
     ("diagrama", "ana", "/projetos/{projeto}/diagramas/{diagrama}"),
     ("entrevista-aceita", "carla", "/projetos/{projeto_b}/entrevistas/{entrevista_b}"),
-    ("aceite", "carla", "/projetos/{projeto_b}/entrevistas/{entrevista_c}/aceitar"),
-    ("aceite-aceita", "carla", "/projetos/{projeto_b}/entrevistas/{entrevista_b}/aceitar"),
-    ("aceite-divergente", "carla", "/projetos/{projeto_b}/entrevistas/{entrevista_d}/aceitar"),
-    ("requisito-travado", "bruno", "/projetos/{projeto_b}/requisitos/{requisito_c}"),
+    ("conclusao", "carla", "/projetos/{projeto_b}/entrevistas/{entrevista_c}/aceitar"),
+    ("conclusao-feita", "carla", "/projetos/{projeto_b}/entrevistas/{entrevista_b}/aceitar"),
+    ("conclusao-com-mudancas", "carla", "/projetos/{projeto_b}/entrevistas/{entrevista_d}/aceitar"),
+    ("requisito-em-rascunho", "bruno", "/projetos/{projeto_b}/requisitos/{requisito_c}"),
     ("publicacao", "carla", "/projetos/{projeto_b}/entrevistas/{entrevista_b}/publicar"),
     ("auditoria", "ana", "/projetos/{projeto}/auditoria"),
     ("custo-projeto", "ana", "/projetos/{projeto}/custo"),
@@ -44,7 +44,6 @@ TELAS = [
     ("config-llm", "admin", "/configuracoes/llm"),
     ("config-conexoes", "admin", "/configuracoes/conexoes"),
     ("config-repositorio", "admin", "/configuracoes/repositorio"),
-    ("config-permissoes", "admin", "/configuracoes/permissoes"),
     ("config-precos", "admin", "/configuracoes/custos"),
     ("auditoria-global", "admin", "/configuracoes/auditoria"),
 ]
@@ -108,7 +107,9 @@ _MEDIDAS_DA_CONVERSA = """() => {
 
 # A TUI tem um tema só (prototipos/layout/tui.css): o do sistema não muda nada nela.
 @pytest.mark.parametrize(("layout", "tema"), [("cabine", "light"), ("cabine", "dark"), ("tui", "light")])
-def test_conversa_em_1366x768_mostra_a_pergunta_em_aberto_inteira_e_o_campo_nao_a_cobre(bancada, layout, tema):
+def test_conversa_em_1366x768_mostra_a_pergunta_em_aberto_inteira_e_o_campo_nao_a_cobre(
+    bancada, layout, tema
+):
     s, navegador = bancada
     pagina = entrar(navegador, s.base, "ana", tema=tema, largura=1366, layout=layout)
     pagina.set_viewport_size({"width": 1366, "height": 768})

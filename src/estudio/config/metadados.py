@@ -66,11 +66,11 @@ TAREFAS_LLM: dict[str, str] = {
     "sequencias": "Diagramas de sequência",
     "workflows": "Workflows de estados",
     "jornadas": "Jornadas do cliente",
-    "perguntas": "Perguntas para a área",
-    "sugerir_rnf": "Sugerir RNF para a área decidir",
+    "perguntas": "Perguntas para você",
+    "sugerir_rnf": "Sugerir RNF para você decidir",
     "materializar_rnf": "Ler a resposta livre sobre um RNF sugerido",
     "glossario": "Glossário",
-    "incorporar_resposta": "Incorporar resposta da área",
+    "incorporar_resposta": "Incorporar a resposta",
     "resolver_fato": "Resolver fato nas fontes",
     "avaliar_impacto": "Avaliar impacto de resposta alterada",
     "enquadrar": "Enquadrar a entrevista por chat",
@@ -80,10 +80,10 @@ TAREFAS_LLM: dict[str, str] = {
     "ilustrar": "Ilustrar a conversa com um diagrama",
     "verdades": "Propor as verdades do projeto",
     "skill_projeto": "Propor os itens de uma skill do projeto",
-    "aceite_processos": "Processos BPMN definitivos do aceite",
-    "aceite_sequencias": "Sequências definitivas do aceite",
-    "aceite_workflows": "Workflows definitivos do aceite",
-    "aceite_jornadas": "Jornadas definitivas do aceite",
+    "aceite_processos": "Processos BPMN definitivos",
+    "aceite_sequencias": "Sequências definitivas",
+    "aceite_workflows": "Workflows definitivos",
+    "aceite_jornadas": "Jornadas definitivas",
 }
 
 _MODELO_CLAUDE = Campo(
@@ -475,3 +475,8 @@ def metadados() -> Metadados:
     return Metadados(
         llm=list(DESCRITORES_LLM.values()), conexoes=list(DESCRITORES_CONEXAO.values()), tarefas=TAREFAS_LLM
     )
+
+
+def nome_da_fonte(tipo: str) -> str:
+    """O nome que a pessoa conhece, como Confluence; o próprio tipo, se ele não é de um conector daqui."""
+    return DESCRITORES_CONEXAO[tipo].rotulo if tipo in DESCRITORES_CONEXAO else tipo

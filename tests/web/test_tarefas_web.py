@@ -9,13 +9,13 @@ import time
 from core.apoio_auditoria import ajuste
 
 from estudio import progresso
-from estudio.domain.models import Papel, Pergunta, Usuario
+from estudio.domain.models import Pergunta, Usuario
 from estudio.tarefas import Resultado
 
 from .conftest import SAMPLES, Navegador
 from .test_fluxo import _criar_ate_analisada, concluir
 
-_ANA = Usuario(login="ana", nome="Ana", papeis=frozenset({Papel.AREA}))
+_ANA = Usuario(login="ana", nome="Ana")
 _PERGUNTA = Pergunta(
     id="PRG-0001", entrevista_id="ENT-0001", titulo="Qual o prazo?", corpo="Prazo de análise.",
     recomendacao="Dois dias úteis.", natureza="decisao", rodada=1, status="aberta",
@@ -81,7 +81,7 @@ def test_analise_pela_web_roda_em_segundo_plano_com_latencia(nav: Navegador, app
         segunda = nav.post(f"{base}/analisar")
         assert segunda.status_code == 409 and "Já há uma tarefa em andamento" in segunda.text
         assert "Análise de ENT-0001" in segunda.text and "ana" in segunda.text
-        assert nav.post(f"{base}/confirmar").status_code == 409, "escrita síncrona também espera"
+        assert nav.post(f"{base}/aceitar").status_code == 409, "escrita síncrona também espera"
         visao = nav.get(base).text
         assert "Acompanhar o progresso" in visao and f'href="{url}"' in visao, (
             "a entrevista leva ao progresso"
@@ -142,7 +142,7 @@ def test_rodada_em_segundo_plano_nao_prende_as_leituras_do_projeto(nav: Navegado
     _projeto, base, url, lento = _rodada_pausada(nav, app)
     try:
         inicio = time.monotonic()
-        assert "Agora: Incorporar resposta da área" in nav.get(url).text
+        assert "Agora: Incorporar a resposta" in nav.get(url).text
         assert nav.get(base).status_code == 200 and nav.get(f"{base}/arvore").status_code == 200
         assert time.monotonic() - inicio < 3, "a leitura esperou a trava da tarefa"
     finally:
@@ -255,7 +255,7 @@ def test_tarefa_sem_projeto_so_para_o_dono_e_admin(nav: Navegador, app):
     assert nav.get("/tarefas/nao-e-id").status_code == 400
 
 
-def test_desfecho_da_tarefa_so_para_o_dono_e_admin(nav: Navegador, app):
+def test_desfecho_da_tarefa_so_para_o_dono(nav: Navegador, app):
     nav.entrar("ana")
     projeto = _projeto(nav)
     executor = app.state.tarefas
@@ -274,13 +274,11 @@ def test_desfecho_da_tarefa_so_para_o_dono_e_admin(nav: Navegador, app):
     falhou = submeter(falhar)
     assert falhou.estado.value == "falhou" and falhou.falha is not None
 
-    for login in ("ana", "admin"):
-        nav.entrar(login)
-        dados = nav.get(f"/tarefas/{ok.id}?formato=json").json()
-        assert (dados["resultado"], dados["mensagem"]) == ({"ok": True}, "3 requisitos"), login
-        assert dados["link"] == f"/projetos/{projeto}/requisitos"
-        assert nav.get(f"/tarefas/{falhou.id}?formato=json").json()["falha"] is not None
-        assert "Ver o resultado" in nav.get(f"/tarefas/{ok.id}").text
+    dados = nav.get(f"/tarefas/{ok.id}?formato=json").json()
+    assert (dados["resultado"], dados["mensagem"]) == ({"ok": True}, "3 requisitos")
+    assert dados["link"] == f"/projetos/{projeto}/requisitos"
+    assert nav.get(f"/tarefas/{falhou.id}?formato=json").json()["falha"] is not None
+    assert "Ver o resultado" in nav.get(f"/tarefas/{ok.id}").text
 
     nav.entrar("bruno")
     dados = nav.get(f"/tarefas/{ok.id}?formato=json").json()
@@ -294,7 +292,7 @@ def test_desfecho_da_tarefa_so_para_o_dono_e_admin(nav: Navegador, app):
     assert falha.status_code == 200 and falhou.falha.titulo not in falha.text
 
 
-def test_admin_cancela_tarefa_de_outro(nav: Navegador, app):
+def test_so_quem_iniciou_cancela_a_tarefa(nav: Navegador, app):
     nav.entrar("ana")
     projeto = _projeto(nav)
     liberar = threading.Event()
@@ -310,7 +308,8 @@ def test_admin_cancela_tarefa_de_outro(nav: Navegador, app):
     )  # fmt: skip
     nav.entrar("bruno")
     assert nav.get(f"/tarefas/{t.id}?formato=json").json()["cancelavel"] is False
-    nav.entrar("admin")
+    assert nav.post(f"/tarefas/{t.id}/cancelar").status_code == 403
+    nav.entrar("ana")
     assert nav.get(f"/tarefas/{t.id}?formato=json").json()["cancelavel"] is True
     assert nav.post(f"/tarefas/{t.id}/cancelar").status_code == 200
     liberar.set()

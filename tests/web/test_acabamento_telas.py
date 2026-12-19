@@ -6,7 +6,7 @@ import re
 from html import unescape
 
 from .conftest import SAMPLES, Navegador
-from .test_aceite_web import ARQUIVO, _confirmada
+from .test_aceite_web import ARQUIVO, _pronta
 from .test_conversa_web import (
     BASE,
     CONVERSA,
@@ -30,15 +30,14 @@ def test_passo_de_conversa_fala_em_rodadas_curtas_e_nao_em_um_ponto_por_vez(nav:
     assert "um ponto por vez" not in html
 
 
-def test_aviso_do_aceite_perde_a_segunda_frase_depois_do_aceite(tmp_path):
-    app, _, _, nav, base = _confirmada(tmp_path)
+def test_aviso_muda_de_leia_para_concluido_depois_da_conclusao(tmp_path):
+    app, _, _, nav, base = _pronta(tmp_path)
     antes = unescape(nav.get(f"{base}/aceitar").text)
-    assert "Este é o desfecho com que a área concordou" in antes
-    assert "Aceitar aprova de uma vez" in antes
+    assert "Concluir é concordar com ele" in antes
     concluir(nav, app, nav.post(f"{base}/aceitar", follow_redirects=False))
     depois = unescape(nav.get(f"{base}/aceitar").text)
-    assert "Este é o desfecho com que a área concordou" in depois
-    assert "Aceitar aprova de uma vez" not in depois
+    assert "Este é o desfecho concluído" in depois
+    assert "Concluir é concordar com ele" not in depois
 
 
 def test_rodape_do_relatorio_usa_o_singular_com_uma_lacuna_tecnica(nav: Navegador, app):
@@ -56,7 +55,9 @@ def test_rodape_do_relatorio_usa_o_singular_com_uma_lacuna_tecnica(nav: Navegado
 def test_conversa_encerrada_mostra_o_nome_e_nao_o_login_nos_turnos_sem_nome(nav: Navegador, app):
     nav.entrar("ana")
     _projeto(nav)
-    assert nav.post(f"{BASE}/conversas", data={"intencao": INTENCAO}, follow_redirects=False).status_code == 303
+    assert (
+        nav.post(f"{BASE}/conversas", data={"intencao": INTENCAO}, follow_redirects=False).status_code == 303
+    )
     _esperar(app)
     assert _na_conversa(nav, "enquadramento", ENQUADRAMENTO).status_code == 303
     _esperar(app)

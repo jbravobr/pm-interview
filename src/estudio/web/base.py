@@ -14,6 +14,7 @@ from pydantic import BaseModel, ValidationError
 from starlette.datastructures import FormData
 
 from estudio.config import DESCRITORES_CONEXAO
+from estudio.config.metadados import nome_da_fonte
 from estudio.domain.models import Usuario
 from estudio.servicos import Estudio
 from estudio.tarefas import Executor, TarefaEmAndamento
@@ -26,6 +27,7 @@ EntrevistaId = Annotated[str, PathParam(pattern=r"^ENT-\d{4}$")]
 RequisitoId = Annotated[str, PathParam(pattern=r"^(RF|RNF|RN)-\d{4}$")]
 DiagramaId = Annotated[str, PathParam(pattern=r"^(PRC|SEQ|WFL|JOR)-\d{4}$")]
 DecisaoId = Annotated[str, PathParam(pattern=r"^DEC-\d{4}$")]
+VerdadeId = Annotated[str, PathParam(pattern=r"^VRD-\d{4}$")]
 PerguntaId = Annotated[str, PathParam(pattern=r"^PRG-\d{4}$")]
 Sha = Annotated[str, PathParam(pattern=r"^[0-9a-f]{7,40}$")]
 REV = r"^(HEAD|[0-9a-f]{7,40})$"
@@ -57,6 +59,7 @@ templates.env.globals.update(
 )
 templates.env.filters.update(
     milhar=apresentacao.milhar,
+    nome_da_fonte=nome_da_fonte,
     usd=apresentacao.usd,
     brl=apresentacao.brl,
     duracao_ms=apresentacao.duracao_ms,
@@ -75,7 +78,7 @@ _NAO_LIDO = object()
 
 
 def usuario_da_requisicao(request: Request) -> Usuario | None:
-    """Lido uma vez por requisição, com os papéis das regras de agora: a rota e a página veem os mesmos."""
+    """Lido uma vez por requisição: a rota e a página veem a mesma pessoa."""
     usuario = getattr(request.state, "usuario", _NAO_LIDO)
     if usuario is _NAO_LIDO:
         usuario = usuario_da_sessao(request.session, request.app.state.autenticacao)

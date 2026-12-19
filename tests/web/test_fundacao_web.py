@@ -42,17 +42,13 @@ def _proposta(nav: Navegador, app) -> str:
     return unescape(tela)
 
 
-def test_o_projeto_sem_fundacao_avisa_e_so_quem_cria_abre_a_fundacao(nav: Navegador):
+def test_o_projeto_sem_fundacao_explica_e_oferece_a_fundacao(nav: Navegador):
     nav.entrar("ana")
     _projeto(nav)
     tela = unescape(nav.get(BASE).text)
     assert "Verdades do projeto" in tela
-    assert "ainda não tem verdades aceitas" in tela
+    assert "Nenhuma verdade ainda" in tela
     assert f'action="{BASE}/fundacao"' in tela
-
-    nav.entrar("carla")
-    tela = unescape(nav.get(BASE).text)
-    assert "Verdades do projeto" in tela and f'action="{BASE}/fundacao"' not in tela
 
 
 def test_a_area_cria_a_fundacao_uma_vez_so(nav: Navegador, app):
@@ -87,7 +83,7 @@ def test_a_tela_da_fundacao_propoe_as_verdades_em_vez_de_analisar(nav: Navegador
     )
     assert "Verdades propostas" in tela
     assert "Toda proposta de capital de giro passa pela alçada do comitê de crédito." in tela
-    assert f'action="{FUNDACAO}/verdades/aceitar"' not in tela
+    assert f'action="{FUNDACAO}/verdades/aceitar"' in tela
 
 
 def test_o_aprovador_aceita_as_verdades_e_o_projeto_mostra_as_vigentes(nav: Navegador, app):
@@ -105,17 +101,9 @@ def test_o_aprovador_aceita_as_verdades_e_o_projeto_mostra_as_vigentes(nav: Nave
     vigentes = ws.verdades_vigentes()
     assert vigentes
     projeto = unescape(nav.get(BASE).text)
-    assert "ainda não tem verdades aceitas" not in projeto
+    assert "Nenhuma verdade ainda" not in projeto
     for v in vigentes:
         assert v.id in projeto and v.texto in projeto
-
-
-def test_quem_participou_da_fundacao_nao_ve_o_aceite(nav: Navegador, app):
-    nav.entrar("admin")
-    _proposta(nav, app)
-    tela = unescape(nav.get(FUNDACAO).text)
-    assert f'action="{FUNDACAO}/verdades/aceitar"' not in tela
-    assert "quem participou não pode aceitá-la" in tela
 
 
 def test_a_conversa_de_fundacao_encerrada_propoe_as_verdades(nav: Navegador, app):
