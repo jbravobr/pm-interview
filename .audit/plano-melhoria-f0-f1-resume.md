@@ -1,4 +1,4 @@
-Fase atual: F7
+Fase atual: manual
 
 # Retomada: plano de melhoria, F0 e F1
 
@@ -67,11 +67,9 @@ A fase `plano-melhoria` do log registra a avaliação e o PoC.
 Retomada em 2026-12-18 pela sessão 3f43aaf4-546c-4d2f-b590-10f29ef24935, depois da queda da 1984b7e8:
 
 - Régua da TUI (0b): código com commit em 95fd8cd, capturas conferidas. Suíte do portão verde na worktree agent-aa1a4106007c87281: 1649 passaram, 48 min (b6tui17qn). Não faça commit do log de decisões dessa worktree: o hook deixou nela uma cópia antiga. A versão com commit está inteira.
-- F7: pronta e revisada em fb05ed9, branch f7-skill-do-projeto. A branch já traz a TUI, regua-medicoes e a correção do `trecho()` (ponta de código 07fbeb1). Suíte com o comando novo do portão: 4 falhas esperadas sem a correção e 1784 passaram com ela. O portão barrou a publicação porque a branch ainda declara o comando antigo; o usuário publica pelo prompt. Depois: imagens do manual.
-- Item 0d: pronto e revisado na branch regua-medicoes (62a3675), espera a integração. Linha de base 57/18 em 9cce293; 11 das 13 técnicas que bloqueiam já são PRG aberta (o 9 abaixo estava errado). Leitura das 7 desconhecidas em docs/medicoes/README.md dessa branch.
-- Defeito a corrigir depois da F7: `trecho()` em src/estudio/connectors/_texto.py:55 corta a fonte em 280 caracteres, e a pergunta fica resolvida com a regra pela metade.
-- Integração: juntar as duas branches, revisar diffs e capturas, rodar `uv run pytest -q -m "visual or not visual"` uma vez sobre o resultado e só então levar à feat, com o commit do .claude/alicerce.json. O portão conta mudança de qualquer worktree.
-- Depois: capturas do manual (item 4). Medições com LLM real, push e PR esperam o usuário.
+- TUI, F7, medições e correção do trecho(): na feat desde 1179e06, com 1784 testes verdes sobre o mesmo código. Imagens do manual prontas em bb11196 (branch manual-imagens). Defeitos de tela corrigidos em d645517 (worktree .claude/worktrees/manual, branch manual-correcoes), diff revisado. Suíte vermelha conferida: só os 16 testes novos falharam (bzs813mjy). Suíte verde com 1802 testes (byz808rfm), ponta 430e08d, pronta para o merge na feat. Depois do merge, numa branch nova: esconder as etapas sem uso na fundação e na skill (aprovado pelo usuário). Não use a worktree f7 para commit: o log dela está com uma cópia antiga.
+- Item 0d: integrado na feat. Linha de base 57/18 em 9cce293; 11 das 13 técnicas que bloqueiam já são PRG aberta (o 9 abaixo estava errado). Leitura das 7 desconhecidas em docs/medicoes/README.md dessa branch.
+- Medições com LLM real, push e PR esperam o usuário.
 
 
 0. Medição F2-F6 feita (base 66/15, HEAD 1.4.0 57/14, HEAD 1.5.0 57/18 com 8 técnicas geradas, 9 das 13 técnicas que bloqueiam já registradas). Prompt perguntas 1.5.0 e scripts/regua/gerar.py com commit em 9cce293.

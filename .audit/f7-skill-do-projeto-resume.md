@@ -1,4 +1,4 @@
-Fase atual: correcao-corte-fonte
+Fase atual: concluído
 
 # Retomada: branch f7-skill-do-projeto
 
