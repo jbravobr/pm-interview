@@ -5,6 +5,7 @@ largura: rolagem horizontal da página, erros de console e de CSP, `pageerror` e
 axe-core (a 1440 e a 390).
 
 Uso: uv run python scripts/verificar_telas.py [--saida PASTA] [--atraso 0.25] [--larguras 1440,1024,768,390]
+     [--layout cabine|tui]
 
 Grava as screenshots e `medicao.json` na pasta de saída e sai com 1 se alguma medição falhar.
 """
@@ -30,6 +31,10 @@ from web.telas import SAMPLES, U, axe, edge, entrar, graves, rolagem_horizontal,
 TEMPO_TAREFA_MS = 120_000
 ENVIAR_FALA = "form.compor .compor-acoes button[type=submit]:not([form])"
 PEDIR_DIAGRAMA = "button[form='pedir-diagrama']"
+TEMAS_DA_NECESSIDADE = (
+    "Que documentos a empresa envia para abrir a conta pelo app",
+    "Como o limite inicial do cartão PJ é definido",
+)
 
 
 @dataclass
@@ -59,8 +64,9 @@ class Medida:
 class Percurso:
     """Guarda as telas visitadas no fluxo, com a URL relativa, para fotografar em todas as larguras depois."""
 
-    def __init__(self, base: str, saida: Path, larguras: list[int]):
+    def __init__(self, base: str, saida: Path, larguras: list[int], layout: str | None = None):
         self.base = base
+        self.layout = layout
         self.saida = saida
         self.larguras = larguras
         self.telas: list[Tela] = []
@@ -133,14 +139,14 @@ def responder_tudo(pagina: Page, base_entrevista: str, rodadas: int = 10) -> Non
 
 def fluxo(s, nav, p: Percurso) -> dict[str, str]:
     base = s.base
-    # --- Ana: login, painel, projeto novo, entrevista com entrevistados, upload, análise ---
+    # --- Login, painel, projeto novo, entrevista com entrevistados, upload, análise ---
     anon = nav.new_context(viewport={"width": 1440, "height": 900}, locale="pt-BR").new_page()
     anon.goto(f"{base}/entrar")
     p.telas.append(Tela("login", "", "/entrar"))
     anon.screenshot(path=str(p.saida / "fluxo" / "00-login.png"), full_page=True)
     anon.context.close()
 
-    ana = entrar(nav, base, "ana")
+    ana = entrar(nav, base, "ana", layout=p.layout)
     p.marcar(ana, "painel", "ana")
     ana.fill("form[action='/projetos'] [name=nome]", "Onboarding PJ")
     ana.fill(
@@ -153,6 +159,21 @@ def fluxo(s, nav, p: Percurso) -> dict[str, str]:
     ana.wait_for_url(re.compile(r".*/projetos/onboarding-pj$"))
     projeto = "onboarding-pj"
     p.marcar(ana, "projeto-novo", "ana")
+
+    # --- Verdade e termo cadastrados na página do projeto ---
+    ana.fill("#nv-texto", "Toda contratação exige assinatura digital dos sócios.")
+    enviar(ana, "#nova-verdade button[type=submit]")
+    ana.wait_for_selector("#verdades .lista-verdades")
+    ana.locator("#novo-termo").evaluate("d => { d.open = true; }")
+    ana.fill("#ng-termo", "KYC")
+    ana.fill("#ng-evitar", "cadastro, conheça seu cliente")
+    ana.fill("#ng-definicao", "Conferência de quem é a empresa e quem são os sócios, antes de abrir a conta.")
+    enviar(ana, "#novo-termo button[type=submit]")
+    ana.wait_for_selector("#glossario .termo")
+    ana.locator(".edicao-inline, #nova-verdade, #novo-termo, #nova-fundacao").evaluate_all(
+        "ds => ds.forEach(d => { d.open = true; })"
+    )
+    p.marcar(ana, "projeto-cadastros-abertos", "ana", agora=True)
 
     form = f"form[action='/projetos/{projeto}/entrevistas']"
     ana.locator(f"{form}").evaluate("f => { const d = f.closest('details'); if (d) d.open = true; }")
@@ -197,61 +218,53 @@ def fluxo(s, nav, p: Percurso) -> dict[str, str]:
     esperar_tarefa(ana)
     p.marcar(ana, "questionamento-rodada-1", "ana")
 
-    # --- Bruno: rascunho, retomada e respostas ---
-    bruno = entrar(nav, base, "bruno")
-    bruno.goto(f"{ent}/questionamento")
-    primeira = bruno.locator("form[data-rascunhos] fieldset[data-rascunho]").first
+    # --- Rascunho, retomada e respostas ---
+    ana.goto(f"{ent}/questionamento")
+    primeira = ana.locator("form[data-rascunhos] fieldset[data-rascunho]").first
     pid = primeira.locator("input[type=radio][value=sim]").get_attribute("name").removeprefix("escolha-")
-    bruno.locator(f"#{pid}-outra").check(force=True)
-    bruno.fill(f"#{pid}-texto", "Prazo de 3 dias úteis, com exceção aprovada pelo comitê.")
-    bruno.wait_for_function(
+    ana.locator(f"#{pid}-outra").check(force=True)
+    ana.fill(f"#{pid}-texto", "Prazo de 3 dias úteis, com exceção aprovada pelo comitê.")
+    ana.wait_for_function(
         f"() => /Rascunho salvo/.test(document.querySelector('#{pid}').innerText)", timeout=15_000
     )
-    p.marcar(bruno, "questionamento-rascunho", "bruno", agora=True)
-    bruno.reload()
-    assert "Prazo de 3 dias úteis" in bruno.input_value(f"#{pid}-texto"), (
-        "rascunho não voltou depois do reload"
-    )
-    p.marcar(bruno, "questionamento-retomado", "bruno")
-    radios = bruno.locator("form[data-rascunhos] input[type=radio][value=sim]")
+    p.marcar(ana, "questionamento-rascunho", "ana", agora=True)
+    ana.reload()
+    assert "Prazo de 3 dias úteis" in ana.input_value(f"#{pid}-texto"), "rascunho não voltou depois do reload"
+    p.marcar(ana, "questionamento-retomado", "ana")
+    radios = ana.locator("form[data-rascunhos] input[type=radio][value=sim]")
     for k in range(radios.count()):
         if radios.nth(k).get_attribute("name") != f"escolha-{pid}":
             radios.nth(k).check(force=True)
     s.estudio.llm.atraso_s = 2.5
-    enviar(bruno, "form[data-rascunhos] button[type=submit]")
-    bruno.wait_for_selector("[data-tarefa-etapas] .etapa-rodando", timeout=TEMPO_TAREFA_MS)
-    p.marcar(bruno, "rodada-em-andamento", "bruno", agora=True)
+    enviar(ana, "form[data-rascunhos] button[type=submit]")
+    ana.wait_for_selector("[data-tarefa-etapas] .etapa-rodando", timeout=TEMPO_TAREFA_MS)
+    p.marcar(ana, "rodada-em-andamento", "ana", agora=True)
     s.estudio.llm.atraso_s = atraso
-    esperar_tarefa(bruno)
-    responder_tudo(bruno, ent)
-    bruno.goto(f"{ent}/questionamento")
-    p.marcar(bruno, "questionamento-fronteira-vazia", "bruno")
-    bruno.goto(f"{ent}/questionamento?aba=anteriores")
-    p.marcar(bruno, "rodadas-anteriores", "bruno")
+    esperar_tarefa(ana)
+    responder_tudo(ana, ent)
+    ana.goto(f"{ent}/questionamento")
+    p.marcar(ana, "questionamento-fronteira-vazia", "ana")
+    ana.goto(f"{ent}/questionamento?aba=anteriores")
+    p.marcar(ana, "rodadas-anteriores", "ana")
 
     # --- Árvore, alteração com prévia e confirmação ---
-    bruno.goto(f"{ent}/arvore?no={pid}#painel")
-    p.marcar(bruno, "arvore", "bruno")
-    bruno.goto(f"{ent}/perguntas/{pid}/alterar")
-    bruno.locator("form[action$='/alterar/avaliar'] input[type=radio]").first.check(force=True)
-    bruno.fill("#motivo", "A área revisou a política: vale a recomendação.")
-    p.marcar(bruno, "alterar-formulario", "bruno")
-    enviar(bruno, "form[action$='/alterar/avaliar'] button[type=submit]")
-    esperar_tarefa(bruno)
-    p.marcar(bruno, "alterar-previa", "bruno", agora=True)
-    enviar(bruno, "form[action$='/alterar/confirmar'] button[type=submit]")
-    esperar_tarefa(bruno)
-    p.marcar(bruno, "arvore-depois-da-alteracao", "bruno")
-    responder_tudo(bruno, ent)
+    ana.goto(f"{ent}/arvore?no={pid}#painel")
+    p.marcar(ana, "arvore", "ana")
+    ana.goto(f"{ent}/perguntas/{pid}/alterar")
+    ana.locator("form[action$='/alterar/avaliar'] input[type=radio]").first.check(force=True)
+    ana.fill("#motivo", "A área revisou a política: vale a recomendação.")
+    p.marcar(ana, "alterar-formulario", "ana")
+    enviar(ana, "form[action$='/alterar/avaliar'] button[type=submit]")
+    esperar_tarefa(ana)
+    p.marcar(ana, "alterar-previa", "ana", agora=True)
+    enviar(ana, "form[action$='/alterar/confirmar'] button[type=submit]")
+    esperar_tarefa(ana)
+    p.marcar(ana, "arvore-depois-da-alteracao", "ana")
+    responder_tudo(ana, ent)
 
-    rejeitar_conflitos(s.estudio, U["bruno"], projeto, "ENT-0001")
-    bruno.goto(f"{ent}/confirmar")
-    p.marcar(bruno, "confirmacao", "bruno", agora=True)
-    enviar(bruno, "form[action$='/confirmar'] button[type=submit]")
-    bruno.wait_for_load_state()
-    p.marcar(bruno, "entrevista-confirmada", "bruno")
+    rejeitar_conflitos(s.estudio, U["ana"], projeto, "ENT-0001")
 
-    # --- Requisitos, não funcionais, aceite ---
+    # --- Requisitos, não funcionais, conclusão ---
     ana.goto(f"{base}/projetos/{projeto}/requisitos")
     p.marcar(ana, "requisitos", "ana")
     ana.goto(f"{base}/projetos/{projeto}/requisitos/nao-funcionais")
@@ -259,22 +272,24 @@ def fluxo(s, nav, p: Percurso) -> dict[str, str]:
     ids = s.estudio.requisitos_da_entrevista(
         s.estudio.workspace(projeto), s.estudio.workspace(projeto).ler_entrevista("ENT-0001")
     )
-    carla = entrar(nav, base, "carla")
-    carla.goto(ent)
-    p.marcar(carla, "entrevista-para-aceite", "carla")
-    carla.goto(f"{ent}/aceitar")
-    p.marcar(carla, "aceite", "carla", agora=True)
+    ana.goto(ent)
+    p.marcar(ana, "entrevista-para-concluir", "ana", agora=True)
+    ana.goto(f"{ent}/aceitar")
+    p.marcar(ana, "conclusao", "ana", agora=True)
     s.estudio.llm.atraso_s = 2.5
-    enviar(carla, "form[action$='/aceitar'] button[type=submit]")
-    carla.wait_for_selector("[data-tarefa-etapas] .etapa-rodando", timeout=TEMPO_TAREFA_MS)
-    p.marcar(carla, "aceite-em-andamento", "carla", agora=True)
+    enviar(ana, "form[action$='/aceitar'] button[type=submit]")
+    ana.wait_for_selector("[data-tarefa-etapas] .etapa-rodando", timeout=TEMPO_TAREFA_MS)
+    p.marcar(ana, "conclusao-em-andamento", "ana", agora=True)
     s.estudio.llm.atraso_s = atraso
-    esperar_tarefa(carla)
-    p.marcar(carla, "aceite-concluido", "carla")
-    carla.goto(ent)
-    p.marcar(carla, "entrevista-aceita", "carla")
-    carla.goto(f"{base}/projetos/{projeto}/requisitos/{ids[0].id}")
-    p.marcar(carla, "requisito-aprovado", "carla")
+    esperar_tarefa(ana)
+    p.marcar(ana, "conclusao-pronta", "ana")
+    ana.goto(ent)
+    p.marcar(ana, "entrevista-concluida", "ana")
+    ana.goto(f"{base}/projetos/{projeto}/requisitos/{ids[0].id}")
+    p.marcar(ana, "requisito-aprovado", "ana")
+
+    ana.goto(f"{base}/projetos/{s.ids['projeto_b']}/entrevistas/{s.ids['entrevista_d']}/aceitar")
+    p.marcar(ana, "conclusao-com-mudancas", "ana")
 
     # --- Diagramas ---
     ana.goto(f"{base}/projetos/{projeto}/diagramas")
@@ -289,11 +304,11 @@ def fluxo(s, nav, p: Percurso) -> dict[str, str]:
     p.marcar(ana, "diagrama-bpmn", "ana", escuro=True)
 
     # --- Publicação ---
-    carla.goto(f"{ent}/publicar")
-    p.marcar(carla, "publicar", "carla")
-    enviar(carla, "form[action$='/publicar'] button[type=submit]")
-    esperar_tarefa(carla)
-    p.marcar(carla, "publicados", "carla")
+    ana.goto(f"{ent}/publicar")
+    p.marcar(ana, "publicar", "ana")
+    enviar(ana, "form[action$='/publicar'] button[type=submit]")
+    esperar_tarefa(ana)
+    p.marcar(ana, "publicados", "ana")
 
     ana.goto(f"{base}/projetos/{projeto}#nova-conversa")
     ana.locator("#nova-conversa").evaluate("d => { d.open = true; }")
@@ -303,6 +318,7 @@ def fluxo(s, nav, p: Percurso) -> dict[str, str]:
     )
     enviar(ana, "form[action$='/conversas'] button[type=submit]")
     ana.wait_for_selector("form[action$='/conversa/enquadramento']", timeout=TEMPO_TAREFA_MS)
+    ana.fill("#eq-temas", "\n".join(TEMAS_DA_NECESSIDADE))
     p.marcar(ana, "conversa-enquadramento", "ana", agora=True)
     s.estudio.llm.atraso_s = 2.5
     enviar(ana, "form[action$='/conversa/enquadramento'] button[type=submit]")
@@ -379,29 +395,26 @@ def fluxo(s, nav, p: Percurso) -> dict[str, str]:
     p.marcar(ana, "painel-final", "ana", escuro=True)
 
     # --- Configurações e testes de conexão ---
-    admin = entrar(nav, base, "admin")
-    admin.goto(f"{base}/configuracoes/llm")
-    admin.locator("form[action='/configuracoes/llm/fake/testar'] button[type=submit]").click()
-    admin.wait_for_function(
+    ana.goto(f"{base}/configuracoes/llm")
+    ana.locator("form[action='/configuracoes/llm/fake/testar'] button[type=submit]").click()
+    ana.wait_for_function(
         "() => /respondeu|não passou|Limite/.test(document.querySelector(\"form[action='/configuracoes/llm/fake/testar']\")"
         ".closest('section, article, .cartao').innerText)",
         timeout=TEMPO_TAREFA_MS,
     )
-    p.marcar(admin, "config-llm-teste", "admin", agora=True)
-    admin.goto(f"{base}/configuracoes/conexoes")
-    teste = admin.locator("form[action='/configuracoes/conexoes/fake/testar'] button[type=submit]")
+    p.marcar(ana, "config-llm-teste", "ana", agora=True)
+    ana.goto(f"{base}/configuracoes/conexoes")
+    teste = ana.locator("form[action='/configuracoes/conexoes/fake/testar'] button[type=submit]")
     if teste.count():
         teste.click()
-        admin.wait_for_timeout(1500)
-    p.marcar(admin, "config-conexoes", "admin", escuro=True)
-    admin.goto(f"{base}/configuracoes/repositorio")
-    p.marcar(admin, "config-repositorio", "admin", escuro=True)
-    admin.goto(f"{base}/configuracoes/permissoes")
-    p.marcar(admin, "config-permissoes", "admin", escuro=True)
-    admin.goto(f"{base}/configuracoes/custos")
-    p.marcar(admin, "config-precos", "admin")
-    admin.goto(f"{base}/configuracoes/auditoria")
-    p.marcar(admin, "auditoria-global", "admin")
+        ana.wait_for_timeout(1500)
+    p.marcar(ana, "config-conexoes", "ana", escuro=True)
+    ana.goto(f"{base}/configuracoes/repositorio")
+    p.marcar(ana, "config-repositorio", "ana", escuro=True)
+    ana.goto(f"{base}/configuracoes/custos")
+    p.marcar(ana, "config-precos", "ana")
+    ana.goto(f"{base}/configuracoes/auditoria")
+    p.marcar(ana, "auditoria-global", "ana")
     return {"projeto": projeto}
 
 
@@ -412,7 +425,7 @@ def medir(s, nav, p: Percurso, larguras: list[int]) -> list[Medida]:
     def pagina(login: str, tema: str) -> Page:
         if (login, tema) not in paginas:
             if login:
-                paginas[(login, tema)] = entrar(nav, s.base, login, tema=tema)
+                paginas[(login, tema)] = entrar(nav, s.base, login, tema=tema, layout=p.layout)
             else:
                 ctx = nav.new_context(
                     viewport={"width": 1440, "height": 900}, locale="pt-BR", color_scheme=tema
@@ -461,12 +474,13 @@ def main() -> int:
     args.add_argument("--saida", type=Path, default=RAIZ / "data" / "telas")
     args.add_argument("--atraso", type=float, default=0.25, help="segundos por chamada ao LLM fake")
     args.add_argument("--larguras", default="1440,1024,768,390")
+    args.add_argument("--layout", choices=("cabine", "tui"), help="layout das telas (padrão: o do app)")
     opcoes = args.parse_args()
     larguras = [int(x) for x in opcoes.larguras.split(",")]
     (opcoes.saida / "fluxo").mkdir(parents=True, exist_ok=True)
 
     with servidor(atraso_s=opcoes.atraso) as s, edge() as nav:
-        p = Percurso(s.base, opcoes.saida, larguras)
+        p = Percurso(s.base, opcoes.saida, larguras, opcoes.layout)
         print("Fluxo pela interface:")
         fluxo(s, nav, p)
         print(f"Medição de {len(p.telas)} telas em {larguras} px:")
