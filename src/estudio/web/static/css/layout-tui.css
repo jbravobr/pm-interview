@@ -150,7 +150,7 @@
 [data-layout="tui"] .exibir-painel { top: calc(100% + 4px); min-width: 26ch; padding: .25em 0; border: 4px double var(--tui-preto);
   box-shadow: 1ch .5em 0 var(--tui-preto); }
 [data-layout="tui"] .exibir-grupo { padding: .25em 0; }
-[data-layout="tui"] .exibir-grupo + .exibir-grupo { border-top: 2px solid var(--tui-preto); }
+[data-layout="tui"] .exibir-grupo:has(+ .exibir-grupo) { border-bottom: 2px solid var(--tui-preto); }
 [data-layout="tui"] .exibir-rotulo { padding: 0 1ch; margin: 0; font-size: 1rem; font-weight: 400; color: var(--aux); }
 [data-layout="tui"] .exibir label { display: grid; grid-template-columns: 4ch auto; gap: 0; padding: 0 1ch; font-size: 1rem; color: var(--tui-preto); }
 [data-layout="tui"] .exibir label::before { content: "( )" / ""; grid-area: 1 / 1; }

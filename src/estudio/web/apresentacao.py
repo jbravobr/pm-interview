@@ -563,7 +563,7 @@ _PASSOS_POR_PRIORIDADE: dict[str, Passo] = {
     ),
     "conversar": Passo(
         "Entrevistar por chat",
-        "Em vez de carregar transcrições, conte ao entrevistador o que você quer. Ele pergunta, um ponto por vez, "
+        "Em vez de carregar transcrições, conte ao entrevistador o que você quer. Ele pergunta em rodadas curtas, de até três perguntas com recomendação, "
         "até vocês concordarem que basta; então a conversa vira a transcrição desta entrevista.",
         "Cada resposta do entrevistador leva alguns segundos.",
         "messages-square",

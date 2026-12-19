@@ -1085,7 +1085,7 @@ def _upload(t: Tour, r: Ritmo) -> None:
     t.a.clicar(resumo, 0.5)
     pii = t.p.locator("details#TRN-0001 ol.segmentos li", has_text=re.compile(r"\[(CPF|CNPJ)\]")).first
     t.a.rolar_ate(pii, "center")
-    t.a.apontar(pii.locator(".fala"), 0.8)
+    t.a.apontar(pii.locator(".trecho-texto"), 0.8)
     r.sincronizar("Cada trecho")
     t.a.apontar(pii.locator("a.ancora"), 0.8)
 

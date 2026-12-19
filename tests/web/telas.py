@@ -15,7 +15,7 @@ import dataclasses
 import tempfile
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -363,10 +363,10 @@ class EdgeAusente(RuntimeError):
 
 
 @contextmanager
-def edge() -> Iterator[Browser]:
+def edge(*, args: Sequence[str] = ()) -> Iterator[Browser]:
     with sync_playwright() as pw:
         try:
-            navegador = pw.chromium.launch(channel="msedge", headless=True)
+            navegador = pw.chromium.launch(channel="msedge", headless=True, args=args)
         except Error as e:
             raise EdgeAusente(f"Microsoft Edge não encontrado para o Playwright (channel=msedge): {e}") from e
         try:

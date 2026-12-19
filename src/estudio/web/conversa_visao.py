@@ -9,7 +9,14 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from estudio.domain.models import StatusConversa, Turno, TurnoIlustracao, TurnoPergunta
+from estudio.domain.models import (
+    StatusConversa,
+    Turno,
+    TurnoAbertura,
+    TurnoFala,
+    TurnoIlustracao,
+    TurnoPergunta,
+)
 from estudio.pipeline.conversa import Conversa
 
 
@@ -18,6 +25,7 @@ class Fala:
     turno: Turno
     diagrama: int = 0  # posição da ilustração entre os diagramas da conversa; 0 nos outros turnos
     em_aberto: bool = False
+    autor: str = ""  # o nome de quem falou; só a abertura e a fala gravam o nome, os outros turnos gravam o login
 
 
 @dataclass(frozen=True)
@@ -42,6 +50,7 @@ class ConversaEmRodadas:
 
 def em_rodadas(c: Conversa) -> ConversaEmRodadas:
     aberta = c.ultima_pergunta if c.status is StatusConversa.ELICITANDO and not c.aguardando else None
+    nomes = {t.por: t.nome for t in c.turnos if isinstance(t, (TurnoAbertura, TurnoFala))}
     blocos: list[list[Fala]] = [[]]
     diagramas = 0
     for t in c.turnos:
@@ -49,7 +58,10 @@ def em_rodadas(c: Conversa) -> ConversaEmRodadas:
             blocos.append([])
         if isinstance(t, TurnoIlustracao):
             diagramas += 1
-        blocos[-1].append(Fala(t, diagramas if isinstance(t, TurnoIlustracao) else 0, t is aberta))
+        por = getattr(t, "por", "")
+        blocos[-1].append(
+            Fala(t, diagramas if isinstance(t, TurnoIlustracao) else 0, t is aberta, nomes.get(por, por))
+        )
     abertura, *rodadas = blocos
     return ConversaEmRodadas(
         tuple(abertura), tuple(Rodada(n, tuple(falas)) for n, falas in enumerate(rodadas, start=1))

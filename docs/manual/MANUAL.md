@@ -6,7 +6,7 @@ Este manual é para quem usa o Estúdio de Requisitos no banco: a área de negó
 - Os [guias de tarefa](#guias-de-tarefa) resolvem uma tarefa de cada vez, para quem já conhece o fluxo.
 - A [referência](#referência) lista os papéis, os estados e as telas.
 
-As imagens vêm da aplicação real, com o modelo de linguagem de demonstração. Por isso, as perguntas, os textos e os números das imagens são os do modelo de demonstração. Com um modelo real, eles mudam. O script `scripts/capturar_manual.py` gera as imagens de novo, e o [índice das imagens](img/INDICE.md) traz a rota e a pessoa de cada uma. As imagens ficam no Git LFS. Se uma imagem não abrir, rode `git lfs pull` na raiz do repositório. Algumas telas ainda não têm imagem: a entrevista de fundação, as verdades do projeto, as skills do projeto, o seletor de skills em foco, as rodadas com recomendação do chat, o cartão **Lacunas técnicas** e o cartão **Conecte o modelo de linguagem**. Os guias as descrevem em texto.
+As imagens vêm da aplicação real, com o modelo de linguagem de demonstração. Por isso, as perguntas, os textos e os números das imagens são os do modelo de demonstração. As perguntas e as recomendações das conversas por chat foram escritas para as imagens, porque o modelo de demonstração não recomenda. Com um modelo real, tudo isso muda. O script `scripts/capturar_manual.py` gera as imagens de novo, e o [índice das imagens](img/INDICE.md) traz a rota e a pessoa de cada uma. As imagens ficam no Git LFS. Se uma imagem não abrir, rode `git lfs pull` na raiz do repositório.
 
 ## Sumário
 
@@ -57,7 +57,7 @@ As imagens vêm da aplicação real, com o modelo de linguagem de demonstração
 	- [Diagramas](#diagramas)
 	- [Decisões e glossário](#decisões-e-glossário)
 	- [Glossário de telas](#glossário-de-telas)
-	- [Tema escuro e celular](#tema-escuro-e-celular)
+	- [Layout, tema e celular](#layout-tema-e-celular)
 
 ## Tutorial: sua primeira entrevista, do login ao aceite
 
@@ -77,11 +77,13 @@ Para seguir sem custo, suba o Estúdio com `ESTUDIO_LLM_PROVEDOR=fake`. A variá
 1. Abra o Estúdio no navegador. Na sua máquina, o endereço é <http://127.0.0.1:8000>.
 	A tela **Entrar** lista os usuários de desenvolvimento e o papel de cada um. No banco, o login é pelo Microsoft Entra ID. O guia [Configurar o login pelo Microsoft Entra ID](../entra-id.md) cobre essa configuração.
 
-	![Tela Entrar com os quatro usuários de desenvolvimento, cada um com o papel](img/01-entrar.png)
+	Uma instalação nova lista quatro usuários. A imagem vem do cenário de demonstração, que tem dois a mais, Diego e Erica.
+
+	![Tela Entrar com os usuários do cenário de demonstração, cada um com os papéis](img/01-entrar.png)
 
 2. Escolha **Ana Souza** e clique em **Entrar**.
 	O **Painel** abre. O que ele mostra depende de o modelo de linguagem já estar escolhido.
-	- Sem modelo escolhido, como no primeiro acesso a uma instalação nova, o **Painel** mostra o cartão **Conecte o modelo de linguagem**. O cartão oferece dois caminhos: uma API compatível com OpenAI, ou o Claude Code da máquina. O formulário **Novo projeto** não aparece. Quem tem o papel admin clica em **Configurar o modelo de linguagem** e segue o guia [Configurar o modelo de linguagem](#configurar-o-modelo-de-linguagem). Os outros papéis veem o pedido para falar com quem administra o Estúdio.
+	- Sem modelo escolhido, como no primeiro acesso a uma instalação nova, o **Painel** mostra o cartão **Conecte o modelo de linguagem**. O cartão oferece dois caminhos: uma API compatível com OpenAI, ou o Claude Code da máquina. O formulário **Novo projeto** não aparece. Quem tem o papel admin clica em **Configurar o modelo de linguagem** e segue o guia [Configurar o modelo de linguagem](#configurar-o-modelo-de-linguagem). Os outros papéis veem o pedido para falar com quem administra o Estúdio. O mesmo guia traz a imagem do cartão.
 	- Com o modelo escolhido, uma instalação nova mostra só "Nenhum projeto ainda" e o formulário **Novo projeto**. Com projetos, o **Painel** mostra os indicadores de todos os projetos, as entrevistas por etapa, os requisitos por situação e o custo do modelo no mês. A imagem vem do cenário de demonstração, que já tem o modelo escolhido e dois projetos.
 
 	![Painel com os indicadores de todos os projetos, as entrevistas por etapa e o custo do mês](img/02-painel.png)
@@ -216,7 +218,7 @@ Para seguir sem custo, suba o Estúdio com `ESTUDIO_LLM_PROVEDOR=fake`. A variá
 1. Com a fronteira vazia, vá até **Portão de confirmação**.
 	O portão lista o que ainda impede a confirmação: pergunta aberta ou suspensa, conflito entre dois requisitos e requisito funcional sem critério de aceite. A lacuna técnica aberta não entra na lista. Na imagem, dois requisitos estão em conflito.
 
-	![Fronteira vazia e o Portão de confirmação com um conflito entre RF-0002 e RF-0009 a resolver](img/27-portao-bloqueado.png)
+	![Fronteira vazia, o cartão Lacunas técnicas e o Portão de confirmação com um conflito entre RF-0002 e RF-0009 a resolver](img/27-portao-bloqueado.png)
 
 2. Para resolver um conflito, clique no id de um dos requisitos.
 	A seção **Possíveis conflitos** mostra o outro requisito. Decida qual dos dois sai. Em **Ações**, clique em **Rejeitar** e confirme no diálogo. A rejeição é definitiva e fica no histórico do requisito.
@@ -249,7 +251,7 @@ O aceite é o check formal de engenharia ou arquitetura. Quem participou da entr
 2. Clique em **Aceitar entrevista**.
 	A tela de aceite mostra o **Desfecho** como a área o confirmou e, abaixo, as seções **Aceitar** e **Devolver à área**. Para devolver em vez de aceitar, siga o guia [Devolver a entrevista à área](#devolver-a-entrevista-à-área).
 
-	![Tela de aceite com o Desfecho, Aceitar e Devolver à área](img/33-aceitar.png)
+	![Fim da tela de aceite: as seções Aceitar e Devolver à área, abaixo do Desfecho](img/33-aceitar.png)
 
 3. Em **Aceitar**, clique em **Aceitar entrevista**. No diálogo, clique em **Aceitar**.
 
@@ -326,15 +328,15 @@ Use este guia para começar uma entrevista só pela intenção, sem transcriçã
 	![O entrevistador escreve a primeira pergunta](img/46-conversa-escrevendo.png)
 
 5. Responda em **Sua resposta** e clique em **Enviar**. Ctrl+Enter também envia.
-	A coluna **O que já foi levantado** resume o que você já afirmou, a cada resposta. O cartão **Temas do negócio** diz quantos temas já têm resposta, no formato "N de M respondidos", e mostra um selo em cada tema: **falta**, **respondido** ou **não sabe**.
+	Ao lado da conversa, o cartão **Temas do negócio** diz quantos temas já têm resposta, no formato "N de M respondidos", e mostra um selo em cada tema: **falta**, **respondido** ou **não sabe**. Mais abaixo na mesma coluna, o cartão **O que já foi levantado** resume o que você já afirmou, a cada resposta.
 
 	Se você não sabe a resposta de um tema, diga isso. O entrevistador marca o tema como **não sabe**. Esse tema conta como respondido.
 
 	Depois da sua primeira resposta, o entrevistador pergunta em rodadas. Cada rodada traz até 3 perguntas numeradas, e cada uma termina em **Recomendação:**, com a resposta que ele propõe. Responda a cada pergunta pelo número. Escreva "sim" para aceitar a recomendação, ou escreva a sua resposta.
 
-	![Conversa em andamento, com a pergunta do entrevistador e O que já foi levantado](img/47-conversa-elicitando.png)
+	![Segunda rodada da conversa, com três perguntas numeradas, uma recomendação em cada uma e o cartão Temas do negócio ao lado](img/47-conversa-elicitando.png)
 
-6. Para conferir o fluxo como o entrevistador entendeu, clique em **Pedir um diagrama do que foi dito**.
+6. Para conferir o fluxo como o entrevistador entendeu, clique em **Pedir um diagrama**, ao lado de **Enviar**.
 	O diagrama é só apoio da conversa. Ele não vira diagrama do projeto nem fonte de requisito.
 
 	![Diagrama da conversa: o fluxo como o entrevistador entendeu até aqui](img/48-conversa-ilustracao.png)
@@ -369,8 +371,11 @@ Estas regras valem para a conversa:
 Use este guia para escolher como o entrevistador pergunta e escreve numa entrevista. A escolha tem duas partes. O **perfil** diz como o entrevistador pergunta e escreve, e traz o checklist de temas do negócio. A skill de **conhecimento** dá a ele o vocabulário do seu negócio. Uma entrevista tem um perfil e zero ou mais skills de conhecimento. Sem escolha, vale o perfil padrão da instalação, que é o **Bancário**. Só a área de negócio e o admin escolhem.
 
 1. Ache o bloco **Skills do entrevistador** num destes formulários: **Nova entrevista**, **Entrevistar por chat** ou **Abrir novo ciclo**.
-2. Em **Perfil**, marque um perfil. Cada opção mostra o nome e a descrição dele.
-3. Em **Conhecimento**, marque as skills de conhecimento que valem para esta entrevista. As que o projeto criou trazem o selo **do projeto**. O grupo **Conhecimento** só aparece quando a instalação ou o projeto tem uma skill desse tipo.
+2. Marque um perfil. Os perfis são as opções de botão redondo, e só um vale. Cada opção mostra o nome e a descrição dele.
+3. Abaixo dos perfis, marque as skills de conhecimento que valem para esta entrevista. Elas são as caixas de seleção, e você pode marcar várias. As que o projeto criou trazem o selo **do projeto**. As caixas só aparecem quando a instalação ou o projeto tem uma skill desse tipo.
+
+	![Formulário Entrevistar por chat com o perfil Bancário e a skill Garantias, do projeto, marcados em Skills do entrevistador](img/106-escolher-skills.png)
+
 4. Termine o formulário como de costume. As skills ficam guardadas na entrevista.
 
 Para trocar as skills de uma entrevista que já existe:
@@ -396,22 +401,38 @@ Para criar a entrevista de fundação e propor as verdades, como área de negóc
 1. Na visão geral do projeto, ache o cartão **Verdades do projeto** e clique em **Começar a entrevista de fundação**.
 2. Em **Quem fala pelo projeto**, escreva o nome de quem será ouvido. Em branco, a entrevista fica no seu nome. Clique em **Criar a entrevista de fundação**.
 	A entrevista abre com o título "Verdades do projeto" e a área "Projeto". Uma segunda fundação nova no mesmo projeto é recusada.
+
+	![Cartão Verdades do projeto com o formulário da entrevista de fundação aberto e quem fala pelo projeto preenchido](img/95-nova-fundacao.png)
+
 3. Levante as verdades por um destes caminhos:
 	- Por chat, clique em **Entrevistar por chat** em **Próximos passos**, escreva o que o projeto precisa respeitar e clique em **Começar a conversa**. A conversa de fundação não tem a etapa de enquadramento. O entrevistador segue um roteiro de 9 temas, que o cartão **Temas do negócio** mostra: o público, a lei e a norma, os canais, os sistemas, as alçadas, os dados vedados, os prazos e as metas, o que fica fora do escopo e quem decide uma mudança. Ele pergunta como no guia [Entrevistar por chat](#entrevistar-por-chat).
 	- Por transcrição, carregue a transcrição de uma reunião, como no passo [4 do tutorial](#4-carregue-a-transcrição).
+
+	![Conversa da entrevista de fundação na segunda rodada, com três perguntas, as recomendações e os 9 temas ao lado](img/96-fundacao-conversa.png)
+
 4. Na conversa, quando o entrevistador propuser encerrar e você concordar, clique em **Concordo: encerrar e propor as verdades**. Com a transcrição carregada, clique em **Propor as verdades**.
 	O passo leva cerca de 1 minuto com o modelo real, roda em segundo plano e chama o modelo, com custo.
 5. Confira a seção **Verdades propostas**.
 	Cada verdade traz o trecho da transcrição que a sustenta, com o link para o trecho. O Estúdio descarta a verdade que não tem trecho verificável e lista as descartadas em "N descartada(s) por falta de trecho verificável". Quando a proposta troca uma verdade que já vale, a linha diz "Troca VRD-NNNN no aceite". Nada vale antes do aceite. Para refazer a proposta, clique em **Propor as verdades** de novo: a nova proposta substitui a anterior.
 
+	![Verdades propostas, cada uma com o trecho da transcrição que a sustenta, e o passo Propor as verdades para refazer](img/97-verdades-propostas.png)
+
 Para aceitar as verdades, como aprovador:
 
 1. Abra a entrevista de fundação e confira a proposta.
+
+	![Entrevista de fundação vista pela aprovadora, com o passo Aceitar as verdades e as verdades propostas](img/98-verdades-aceitar.png)
+
 2. Clique em **Aceitar as verdades**.
 	O aceite acontece na hora e não chama o modelo. A tela diz "Verdades aceitas, com a tag aceite/ENT-NNNN. Elas valem para as próximas análises do projeto." A entrevista fica **Aceita**, e cada verdade ganha um id `VRD-NNNN`.
+
+	![Verdades aceitas, com os ids VRD-0001 a VRD-0004 e o botão Enviar ao repositório remoto](img/99-verdades-aceitas.png)
+
 3. Quem participou da fundação não a aceita. A tela mostra o motivo e deixa o aceite com outra pessoa de engenharia ou arquitetura. A regra vale também para o admin.
 
 Depois do aceite, a visão geral do projeto lista as verdades vigentes no cartão **Verdades do projeto**. A tela de um requisito que se apoia numa verdade traz a seção **Verdades do projeto que o sustentam**.
+
+![Visão geral do projeto com as verdades vigentes no cartão Verdades do projeto e a skill Garantias no cartão Skills do projeto](img/105-projeto-verdades-e-skill.png)
 
 Para mudar uma verdade:
 
@@ -437,22 +458,38 @@ Para criar a skill, como área de negócio:
 1. Na visão geral do projeto, ache o cartão **Skills do projeto** e clique em **Criar uma skill por entrevista**.
 2. Em **Nome do assunto**, escreva um nome curto, como a área fala. O nome não muda depois. Em **Quem conhece o assunto**, escreva o nome de quem será ouvido. Em branco, a entrevista fica no seu nome. Clique em **Criar a entrevista da skill**.
 	Se o Estúdio ou o projeto já tem uma skill com esse nome, a tela diz qual é e pede outro nome.
+
+	![Cartão Skills do projeto com o formulário Criar uma skill por entrevista aberto, o nome Garantias e quem conhece o assunto](img/100-nova-skill.png)
+
 3. Ensine o assunto por um destes caminhos:
 	- Por chat, clique em **Entrevistar por chat** em **Próximos passos**, escreva o que você quer ensinar e clique em **Começar a conversa**. O entrevistador segue 7 temas: para que assunto a skill serve e quando usá-la, os termos e as siglas, as regras que sempre valem, as exceções, os papéis e quem decide, os erros comuns e o que sempre perguntar. Ele pergunta como no guia [Entrevistar por chat](#entrevistar-por-chat), sem a etapa de enquadramento.
 	- Por transcrição, carregue a transcrição de uma reunião, como no passo [4 do tutorial](#4-carregue-a-transcrição).
+
+	![Conversa da entrevista da skill Garantias na segunda rodada, com três perguntas, as recomendações e os 7 temas ao lado](img/101-skill-conversa.png)
+
 4. Na conversa, quando o entrevistador propuser encerrar e você concordar, clique em **Concordo: encerrar e propor a skill**. Com a transcrição carregada, clique em **Propor a skill**.
 	O passo leva cerca de 1 minuto com o modelo real, roda em segundo plano e chama o modelo, com custo.
 5. Confira a seção **Skill proposta**.
 	Cada item traz o trecho da transcrição que o sustenta, com o link para o trecho. O Estúdio descarta o item que não tem trecho verificável e lista os descartados em "N itens descartados por falta de trecho verificável". Nada vale antes do aceite. Para refazer a proposta, clique em **Propor a skill** de novo.
 
+	![Skill proposta Garantias, versão 1.0.0, com os itens por assunto e o trecho que sustenta cada um](img/102-skill-proposta.png)
+
 Para aceitar a skill, como aprovador:
 
 1. Abra a entrevista da skill e confira a proposta.
+
+	![Entrevista da skill vista pela aprovadora, com o passo Aceitar a skill e a skill proposta](img/103-skill-aceitar.png)
+
 2. Clique em **Aceitar a skill**.
 	O aceite acontece na hora e não chama o modelo. Ele grava a tag `aceite/ENT-NNNN` e vai ao repositório remoto, como o aceite das verdades.
+
+	![Skill aceita Garantias, versão 1.0.0, com o botão Enviar ao repositório remoto](img/104-skill-aceita.png)
+
 3. Quem participou da entrevista não aceita a skill. A regra vale também para o admin.
 
-Para usar a skill, marque-a em **Conhecimento**, no seletor **Skills do entrevistador**, como no guia [Escolher as skills de uma entrevista](#escolher-as-skills-de-uma-entrevista). O entrevistador passa a usar os termos e as regras dela, e o que ele sempre deve perguntar entra no cartão **Temas do negócio**.
+Depois do aceite, o cartão **Skills do projeto** da visão geral lista a skill e a versão dela, como na imagem [105](img/105-projeto-verdades-e-skill.png).
+
+Para usar a skill, marque-a no seletor **Skills do entrevistador**, como no guia [Escolher as skills de uma entrevista](#escolher-as-skills-de-uma-entrevista). O entrevistador passa a usar os termos e as regras dela, e o que ele sempre deve perguntar entra no cartão **Temas do negócio**.
 
 Para mudar a skill:
 
@@ -678,6 +715,10 @@ Só o papel admin abre **Configurações**. Uma mudança vale sem reiniciar o se
 
 Este é o primeiro passo depois de entrar numa instalação nova. Enquanto ninguém escolhe o provedor, o **Painel** mostra o cartão **Conecte o modelo de linguagem** no lugar do formulário **Novo projeto**, e o Estúdio recusa criar projeto com o aviso "Conecte o modelo de linguagem primeiro". Dois gestos contam como a escolha: o botão **Usar este provedor**, no passo 6, e a variável `ESTUDIO_LLM_PROVEDOR`. Salvar um cartão não conta.
 
+![Painel do admin com o cartão Conecte o modelo de linguagem, os dois caminhos e o botão Configurar o modelo de linguagem](img/111-conectar-modelo.png)
+
+A imagem vem do cenário de demonstração, que já tem projetos. Numa instalação nova, o **Painel** ainda não tem nenhum.
+
 1. Entre como admin. No primeiro acesso, clique em **Configurar o modelo de linguagem**, no cartão do **Painel**. Nas outras vezes, clique em **Configurações**, no menu lateral.
 	A aba **Modelo de linguagem** abre. **Provedor em uso** mostra o provedor, o modelo em execução e quem fez a escolha. Sem escolha, o selo da origem diz **Padrão do Estúdio**. **De onde vem cada valor** explica a ordem: variável de ambiente, valor salvo na tela e padrão do Estúdio.
 
@@ -780,7 +821,7 @@ Todo usuário logado vê o custo. Cada chamada ao modelo guarda os tokens e o cu
 
 	![Custo da entrevista com o total, os tokens e o número de chamadas](img/66-custo-entrevista.png)
 
-	![Custo da entrevista por tarefa e por modelo](img/67-custo-tarefas.png)
+	![Custo da entrevista por tarefa](img/67-custo-tarefas.png)
 
 2. Para ver o custo do projeto, clique em **Custo** no menu lateral do projeto.
 	A tela soma todas as entrevistas e acrescenta **Por entrevista**.
@@ -815,7 +856,7 @@ Cada operação vira um evento num log encadeado por hash e um commit no reposit
 2. Para filtrar, preencha **Pessoa**, **Ação**, **Entrevista**, **Desde** ou **Até** e clique em **Filtrar**.
 	A lista **Ação** agrupa as ações por família, como **Entrevista**, **Decisão**, **Verdade do projeto** e **Conversa por chat**. Para ver uma família inteira, escolha a linha "todas as ações" dela, como **Verdade do projeto: todas as ações**. Uma ação sem família conhecida cai em **Outros**.
 
-	![Auditoria filtrada pela pessoa carla: aceite, publicação e envio](img/71-auditoria-filtro.png)
+	![Auditoria filtrada pela pessoa carla: publicação e aceite](img/71-auditoria-filtro.png)
 
 3. Para baixar os eventos filtrados, clique em **Exportar CSV**.
 4. Para ver as respostas de uma entrevista como a auditoria guardou, abra a entrevista e clique na aba **Perguntas e respostas**.
@@ -874,7 +915,7 @@ Para ver o histórico de um artefato, rode `git log --follow -- requisitos/RF-00
 Use este guia quando a aba **Questionamento** mostrar o cartão **Lacunas técnicas**. Uma lacuna técnica é uma pergunta que só o time técnico responde, como a origem de um dado, a integração com um sistema, o lugar onde ficam os arquivos, o mecanismo de segurança ou a stack. No MVP, o time técnico trabalha fora do Estúdio.
 
 1. Abra a aba **Questionamento** da entrevista e leia o cartão **Lacunas técnicas**.
-	Cada lacuna traz o id, o título e a **Proposta do modelo**. O id abre a pergunta na árvore de decisão, com o contexto e os itens que ela afeta.
+	O cartão fica acima do **Portão de confirmação**, como na imagem [27](img/27-portao-bloqueado.png). Cada lacuna traz o id, o título e a **Proposta do modelo**. O id abre a pergunta na árvore de decisão, com o contexto e os itens que ela afeta.
 2. Para reunir as lacunas de todas as entrevistas do projeto, abra o `AGENTS.md` e vá à seção **Lacunas técnicas**. O guia [Usar o projeto com Claude Code e outros agentes](#usar-o-projeto-com-claude-code-e-outros-agentes) mostra como abrir o arquivo.
 	A tabela traz **Id**, **Entrevista**, **Título**, **Recomendação** e **Afeta**. O id é um link para `perguntas/<id>.yaml`, que guarda o corpo da pergunta e o segmento da entrevista que revela a lacuna.
 3. Entregue ao time técnico o `AGENTS.md` e os arquivos `perguntas/<id>.yaml` das lacunas.
@@ -1096,7 +1137,7 @@ A tela **Diagramas** agrupa os diagramas do projeto por tipo: processo, sequênc
 
 A tela de um diagrama tem o visor com **Aproximar**, **Afastar** e **Ajustar à tela**, **Baixar fonte**, a **Explicação numerada** e o **Histórico do modelo**. O processo é desenhado em BPMN, e os outros tipos em Mermaid.
 
-![Diagrama de processo em BPMN no visor, com a explicação numerada](img/80-diagrama-bpmn.png)
+![Diagrama de processo em BPMN no visor, com os passos numerados](img/80-diagrama-bpmn.png)
 
 ![Diagrama de sequência no visor](img/81-diagrama-sequencia.png)
 
@@ -1108,16 +1149,16 @@ A tela de uma decisão mostra **Decisão**, **Contexto**, **Alternativas conside
 
 ### Glossário de telas
 
-As rotas usam `<projeto>` para o id do projeto e `<ENT>` para o id da entrevista. As abas da entrevista são **Visão geral**, **Questionamento**, **Árvore de decisão**, **Perguntas e respostas**, **Custo** e **Publicação**.
+As rotas usam `<projeto>` para o id do projeto e `<ENT>` para o id da entrevista. As abas da entrevista são **Visão geral**, **Conversa**, **Questionamento**, **Árvore de decisão**, **Perguntas e respostas**, **Custo** e **Publicação**.
 
 | Tela | Rota | O que mostra | Imagens |
 | --- | --- | --- | --- |
 | Entrar | `/entrar` | Os usuários de desenvolvimento e os papéis. No login pelo Entra ID, leva à Microsoft. | [01](img/01-entrar.png) |
-| Painel | `/projetos` | O cartão **Conecte o modelo de linguagem**, enquanto ninguém escolhe o provedor. Indicadores de todos os projetos, **Continuar de onde parou**, entrevistas por etapa, requisitos por situação, custo do mês, cartões dos projetos e **Novo projeto**. O formulário **Novo projeto** só aparece depois da escolha do provedor. | [02](img/02-painel.png), [22](img/22-continuar.png) |
-| Visão geral do projeto | `/projetos/<projeto>` | Indicadores, **Verdades do projeto**, **Skills do projeto**, entrevistas, conversas em andamento, **Entrevistar por chat**, **Nova entrevista**, requisitos, diagramas, glossário, decisões e histórico recente. | [04](img/04-projeto-criado.png), [44](img/44-nova-conversa.png) |
-| Entrevista, aba **Visão geral** | `/projetos/<projeto>/entrevistas/<ENT>` | Ciclo da entrevista, **Próximos passos**, entrevistados, envio de transcrições, **Skills do entrevistador**, **Abrir novo ciclo**, **Relatório da análise** e **Transcrições redigidas**. Na entrevista de fundação, **Verdades propostas** ou **Verdades aceitas** ocupam o lugar do **Relatório da análise**. Na de skill do projeto, **Skill proposta** ou **Skill aceita**. | [06](img/06-entrevista-criada.png), [08](img/08-transcricao-carregada.png), [12](img/12-relatorio.png), [37](img/37-entrevista-aceita.png), [52](img/52-novo-ciclo.png) |
-| Conversa | `/projetos/<projeto>/entrevistas/<ENT>/conversa` | Enquadramento, falas, as rodadas de perguntas com **Recomendação**, **O que já foi levantado**, **Temas do negócio**, o diagrama da conversa, **Propor as verdades** na fundação, **Propor a skill** na entrevista de skill e, para o admin, **Descartar a conversa**. | [45](img/45-conversa-enquadramento.png), [47](img/47-conversa-elicitando.png), [48](img/48-conversa-ilustracao.png), [49](img/49-conversa-encerrar.png), [55](img/55-descartar-conversa.png) |
-| Questionamento | `/projetos/<projeto>/entrevistas/<ENT>/questionamento` | **Andamento das perguntas**, **Rodada atual**, **Rodadas anteriores**, suspensas, **Lacunas técnicas**, **Portão de confirmação** e **Fatos resolvidos pelas fontes**. | [19](img/19-questionamento.png), [17](img/17-fatos-resolvidos.png), [27](img/27-portao-bloqueado.png), [89](img/89-rodadas-anteriores.png) |
+| Painel | `/projetos` | O cartão **Conecte o modelo de linguagem**, enquanto ninguém escolhe o provedor. Indicadores de todos os projetos, **Continuar de onde parou**, entrevistas por etapa, requisitos por situação, custo do mês, cartões dos projetos e **Novo projeto**. O formulário **Novo projeto** só aparece depois da escolha do provedor. | [02](img/02-painel.png), [22](img/22-continuar.png), [111](img/111-conectar-modelo.png) |
+| Visão geral do projeto | `/projetos/<projeto>` | Indicadores, **Verdades do projeto**, **Skills do projeto**, entrevistas, conversas em andamento, **Entrevistar por chat**, **Nova entrevista**, requisitos, diagramas, glossário, decisões e histórico recente. | [04](img/04-projeto-criado.png), [44](img/44-nova-conversa.png), [95](img/95-nova-fundacao.png), [100](img/100-nova-skill.png), [105](img/105-projeto-verdades-e-skill.png), [106](img/106-escolher-skills.png), [108](img/108-projeto-tui.png) |
+| Entrevista, aba **Visão geral** | `/projetos/<projeto>/entrevistas/<ENT>` | Ciclo da entrevista, **Próximos passos**, entrevistados, envio de transcrições, **Skills do entrevistador**, **Abrir novo ciclo**, **Relatório da análise** e **Transcrições redigidas**. Na entrevista de fundação, **Verdades propostas** ou **Verdades aceitas** ocupam o lugar do **Relatório da análise**. Na de skill do projeto, **Skill proposta** ou **Skill aceita**. | [06](img/06-entrevista-criada.png), [08](img/08-transcricao-carregada.png), [12](img/12-relatorio.png), [37](img/37-entrevista-aceita.png), [52](img/52-novo-ciclo.png), [97](img/97-verdades-propostas.png), [98](img/98-verdades-aceitar.png), [99](img/99-verdades-aceitas.png), [102](img/102-skill-proposta.png), [103](img/103-skill-aceitar.png), [104](img/104-skill-aceita.png) |
+| Conversa | `/projetos/<projeto>/entrevistas/<ENT>/conversa` | Enquadramento, falas, as rodadas de perguntas com **Recomendação**, **O que já foi levantado**, **Temas do negócio**, o diagrama da conversa, **Propor as verdades** na fundação, **Propor a skill** na entrevista de skill e, para o admin, **Descartar a conversa**. | [45](img/45-conversa-enquadramento.png), [47](img/47-conversa-elicitando.png), [48](img/48-conversa-ilustracao.png), [49](img/49-conversa-encerrar.png), [55](img/55-descartar-conversa.png), [96](img/96-fundacao-conversa.png), [101](img/101-skill-conversa.png), [109](img/109-conversa-tui.png) |
+| Questionamento | `/projetos/<projeto>/entrevistas/<ENT>/questionamento` | **Andamento das perguntas**, **Rodada atual**, **Rodadas anteriores**, suspensas, **Lacunas técnicas**, **Portão de confirmação** e **Fatos resolvidos pelas fontes**. | [19](img/19-questionamento.png), [17](img/17-fatos-resolvidos.png), [27](img/27-portao-bloqueado.png), [89](img/89-rodadas-anteriores.png), [110](img/110-questionamento-tui.png) |
 | Confirmação | `/projetos/<projeto>/entrevistas/<ENT>/confirmar` | O **Desfecho** e **Concordar com o desfecho**. | [30](img/30-desfecho.png) |
 | Aceite | `/projetos/<projeto>/entrevistas/<ENT>/aceitar` | O **Desfecho**, **O que mudou desde a confirmação**, **Aceitar**, **Devolver à área** e, depois do aceite, **Pronto para desenvolvimento**. | [33](img/33-aceitar.png), [36](img/36-aceite-pronto.png), [56](img/56-devolver.png), [58](img/58-desfecho-divergente.png), [59](img/59-envio-falhou.png) |
 | Árvore de decisão | `/projetos/<projeto>/entrevistas/<ENT>/arvore` | Perguntas por rodada e por dependência. O painel da pergunta selecionada mostra a resposta vigente, o histórico, as decisões e os itens afetados. | [83](img/83-arvore.png), [84](img/84-arvore-no.png) |
@@ -1147,9 +1188,37 @@ As rotas usam `<projeto>` para o id do projeto e `<ENT>` para o id da entrevista
 
 O índice das imagens, com a rota e o papel de cada uma, está em [img/INDICE.md](img/INDICE.md).
 
-### Tema escuro e celular
+### Layout, tema e celular
 
-O tema segue a preferência de cor do sistema operacional. A tela não tem botão de tema.
+O menu **Exibir**, no topo de toda tela depois do login, muda a aparência do Estúdio. As telas, os textos e as ações são os mesmos em qualquer escolha.
+
+![Menu Exibir aberto, com os layouts Cabine e TUI e os temas Escuro e Claro](img/107-menu-exibir.png)
+
+| Escolha | Opções | Sem escolha |
+| --- | --- | --- |
+| **Layout** | **Cabine** é o layout das outras imagens deste manual. **TUI** imita um programa de terminal, com fundo azul e letra de largura fixa. | **Cabine** |
+| **Tema** | **Escuro** ou **Claro**. Só vale na **Cabine**, porque a **TUI** tem um tema só. | O tema do sistema operacional |
+
+A mudança vale na hora e fica guardada só neste navegador. Em outro navegador ou computador, escolha de novo.
+
+Na **TUI**, a barra de baixo lista as teclas de atalho da tela. **F1** abre a ajuda com a lista das teclas, e **F10** vai para o menu de navegação. As teclas também funcionam com um clique na barra.
+
+![Visão geral do projeto no layout TUI, com as teclas F1 e F10 na barra de baixo](img/108-projeto-tui.png)
+
+| Tecla | Na conversa | No questionamento |
+| --- | --- | --- |
+| **F2** | Vai para o campo da sua resposta | Grava agora o rascunho das perguntas que você mudou |
+| **F4** | Vai para os temas do negócio | Vai para as lacunas técnicas |
+| **F8** | Vai para a pergunta em aberto | Vai para a próxima pergunta aberta. Shift+F8 volta |
+| **F9** | Envia a sua resposta | Registra as respostas marcadas |
+
+Uma tecla só aparece na barra quando a tela tem o que ela aciona. No alto de cada tela da entrevista, uma linha mostra as etapas, da **Criada** à **Aceita**, com a etapa atual em destaque.
+
+![Conversa por chat no layout TUI, com a linha das etapas no alto, a pergunta em aberto em destaque e as teclas na barra de baixo](img/109-conversa-tui.png)
+
+![Questionamento no layout TUI, com o andamento, uma pergunta respondida e a seguinte em aberto](img/110-questionamento-tui.png)
+
+Na **Cabine**, o tema escuro fica assim:
 
 ![Painel no tema escuro](img/90-painel-escuro.png)
 

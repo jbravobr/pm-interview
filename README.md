@@ -414,7 +414,7 @@ As imagens do [manual](docs/manual/MANUAL.md) saem do app real, com o LLM fake. 
 uv run python scripts/capturar_manual.py
 ```
 
-O script sobe o Estúdio com o cenário de `tests/web/telas.py` e percorre no Edge o tutorial e os guias do manual, na ordem do manual. Ele apaga os PNG numerados de `docs/manual/img/`, grava as imagens novas e reescreve `docs/manual/img/INDICE.md`, com a rota, a pessoa e a seção do manual de cada imagem. `--saida` troca a pasta. O desktop sai em 3840x2160 pixels, e o celular em 1170x2532. Os PNG ficam no Git LFS.
+O script sobe o Estúdio com o cenário de `tests/web/telas.py` e percorre no Edge o tutorial e os guias do manual. A ordem do percurso dá o número de cada imagem. Por isso, uma tela nova entra no fim do percurso, e os números antigos não mudam. As rodadas de perguntas com recomendação são escritas no script, porque o LLM fake não recomenda. O script apaga os PNG numerados de `docs/manual/img/`, grava as imagens novas e reescreve `docs/manual/img/INDICE.md`, com a rota, a pessoa e a seção do manual de cada imagem. `--saida` troca a pasta. O desktop sai em 3840x2160 pixels, e o celular em 1170x2532. Os PNG ficam no Git LFS.
 
 O log da captura traz três avisos esperados. O primeiro diz que a chave de sessão é aleatória, porque falta `ESTUDIO_SECRET_KEY`. O segundo diz que a chave da configuração foi gerada só para desenvolvimento. O terceiro é um `git push falhou (rede)` para `http://127.0.0.1:9/cartoes-pf.git/`, porque a imagem 59 mostra um envio ao remoto que falhou.
 
