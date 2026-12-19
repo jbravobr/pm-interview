@@ -1,4 +1,4 @@
-Fase atual: concluído
+Fase atual: entrega
 
 # Retomada: app sem papéis e vídeo narrado
 
@@ -27,23 +27,25 @@ Fase atual: concluído
 
 - Português do Brasil, com acentos. Prosa normal em código, commits e documentos.
 - Portão: `uv run pytest -q -m "visual or not visual"`, sozinho na raiz (cerca de 43 min), verde depois da última mudança.
-- Push e PR esperam pedido do usuário. Nenhum dado pessoal vai a serviço externo.
+- O usuário pediu o PR em 2026-12-19. Nenhum dado pessoal vai a serviço externo.
 - O log de decisões só recebe linhas pelo script `log.js`.
 
 ## Estado atual
 
-- Branch `feat/usuario-unico`, base 7af36b7. App em 992b843; manual, documentação e vídeo nos três commits seguintes. Sem push e sem PR.
+- Branch `feat/usuario-unico`, base 7af36b7. App em 992b843; manual, documentação e vídeo nos três commits seguintes. Os 6 commits até 943b22b estão no PR #3 (https://github.com/jbravobr/pm-interview/pull/3), aberto para a `main`.
+- As 8 correções de README, ARCHITECTURE e ROADMAP estão no stage, sem commit.
 - Verificado: suíte completa com 1737 testes verdes e 0 falhas. Vídeo de 24 min 13 s montado e conferido.
 
 ## Pendências
 
-- Nenhuma que trave. Push e PR esperam pedido do usuário.
+- O commit das correções dos docs espera o usuário. Ele não quer a suíte para mudança só de documentação, e o portão do alicerce nega o commit do agente sem ela.
+- A revisão no-comments da branch não rodou antes do PR.
 - Configurações sem lista de administradores: o usuário recusou, porque o app roda local, em máquina corporativa com proxy.
 - Os limites do vídeo estão em `docs/video/README.md`, e os do app, em `docs/ROADMAP.md`.
 
 ## Próximo passo
 
-Nenhum. O trabalho terminou.
+O usuário faz o commit do que está no stage e o push, que atualiza o PR #3. A mensagem pronta fica em `C:/Users/jbrav/AppData/Local/Temp/claude/s/174370243822/scratchpad/commit.txt`. Se ela sumir, use `docs: README, arquitetura e lacunas de acordo com o app`. Depois, confira o PR e marque esta nota como concluída.
 
 ## Log de decisões
 

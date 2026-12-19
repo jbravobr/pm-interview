@@ -36,6 +36,7 @@ Estas são as capacidades que o código desta branch entrega:
 - **Configurações plug'n'play.** Você troca o LLM, as fontes de fatos, o rastreador, a wiki e o repositório Git na tela **Configurações**, sem reiniciar o servidor. Os segredos ficam cifrados.
 - **Skills plug'n'play.** A persona, as normas, os exemplos, a lista base de requisitos não funcionais dos prompts e o checklist de temas de negócio vêm de um perfil de domínio, que é uma skill. O padrão é o bancário, e `ESTUDIO_DOMINIO` escolhe outro como padrão da instalação. Uma skill de conhecimento acrescenta o vocabulário de um negócio. O método de condução, a `grilling`, é uma skill versionada do aplicativo.
 - **Tarefas em segundo plano.** A análise, as rodadas, a alteração de resposta, a conclusão e a publicação rodam fora da requisição, com barra de progresso, cancelamento e aviso de término.
+- **Layout e tema.** O menu **Exibir** troca o layout entre **Cabine**, o padrão, e **TUI**, que imita um programa de terminal. O tema **Escuro** ou **Claro** vale só na **Cabine**, e sem escolha segue o sistema. Na **TUI**, a barra de baixo lista as teclas de atalho. Veja [Layout, tema e celular](docs/manual/MANUAL.md#layout-tema-e-celular).
 - **Login pelo Entra ID.** `ESTUDIO_AUTH=entra` troca o login de desenvolvimento pelo Microsoft Entra ID. Entra quem tem um dos grupos ou app roles de `ESTUDIO_ENTRA_ACESSO`.
 - **Publicação opcional.** Você envia os requisitos aprovados de uma entrevista concluída ao rastreador e à wiki. A conclusão vale sem publicar.
 - **Verificação visual.** Dois scripts abrem o Microsoft Edge e medem os diagramas e as telas como a pessoa os vê. Um terceiro captura as imagens do manual.
@@ -269,7 +270,7 @@ As outras telas do projeto ficam no menu lateral:
 - **Custo** soma as chamadas ao LLM por tarefa, por modelo e por entrevista. O valor aparece em US$, e em R$ só com uma taxa de câmbio configurada. Quando o provedor não informa o custo, a tela marca o valor como estimativa.
 - **Histórico** lista os commits do workspace e mostra o diff de cada arquivo.
 
-A entrevista tem as abas **Visão geral**, **Questionamento**, **Árvore de decisão**, **Perguntas e respostas**, **Custo** e **Publicação**. **Perguntas e respostas** mostra cada resposta como o log de auditoria guardou: quem respondeu, quando e de onde veio.
+A entrevista tem as abas **Visão geral**, **Conversa**, **Questionamento**, **Árvore de decisão**, **Perguntas e respostas**, **Custo** e **Publicação**. **Perguntas e respostas** mostra cada resposta como o log de auditoria guardou: quem respondeu, quando e de onde veio. A entrevista de fundação e a de skill do projeto mostram só **Visão geral**, **Conversa** e **Custo**.
 
 O menu lateral mostra **Configurações**, com cinco abas: **Modelo de linguagem**, **Fontes e publicação**, **Repositório Git**, **Preços e câmbio** e **Auditoria global**.
 
@@ -363,10 +364,10 @@ A suíte normal pula a verificação visual. Na raiz do repositório, rode:
 uv run pytest -m visual
 ```
 
-O comando roda 150 testes, contados por `--collect-only`:
+O comando roda 151 testes, contados por `--collect-only`:
 
 - 92 testes em `tests/visual/`: os 86 casos da bateria de diagramas, 5 controles do detector e um teste de cobertura.
-- 58 testes de tela, em `tests/web/test_*_navegador.py`. O principal, em `tests/web/test_telas_navegador.py`, abre as 29 telas da lista `TELAS` em 1440 e 390 px, nos layouts Cabine e TUI. Cada tela precisa passar sem violação grave ou crítica do axe-core, sem rolagem horizontal e sem erro de console. Os outros conferem o acabamento de telas e cartões, a conversa, a skill do projeto, o menu **Exibir**, o layout TUI e as teclas.
+- 59 testes de tela, em `tests/web/test_*_navegador.py`. O principal, em `tests/web/test_telas_navegador.py`, abre as 29 telas da lista `TELAS` em 1440 e 390 px, nos layouts Cabine e TUI. Cada tela precisa passar sem violação grave ou crítica do axe-core, sem rolagem horizontal e sem erro de console. Os outros conferem o acabamento de telas e cartões, o aviso de tarefas terminadas, a conversa, a skill do projeto, o menu **Exibir**, o layout TUI e as teclas.
 
 Para recontar os testes, rode `uv run pytest -m visual --collect-only -q`. Para recontar as telas, rode `uv run python -c "import sys; sys.path[:0] = ['tests']; from web.test_telas_navegador import TELAS; print(len(TELAS))"`.
 

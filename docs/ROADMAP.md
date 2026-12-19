@@ -2,7 +2,7 @@
 
 Esta lista reúne o que falta no Estúdio de Requisitos e os riscos que o código aceita hoje. Cada item traz o contexto e a origem. A origem é o arquivo de código onde a lacuna está e, quando existe, a linha do registro de decisões que a anotou. As linhas do registro aparecem pelo carimbo da coluna `ts`. O desenho do sistema está em [Arquitetura do Estúdio de Requisitos](ARCHITECTURE.md).
 
-A revisão da arquitetura acrescentou dois itens achados no código. O texto de cada um diz isso. A revisão de 2026-12-03 trouxe para cá as pendências abertas das fases F4 a F7 da branch `feat/entrevista-por-chat`. A revisão de 2026-12-17 conferiu a lista contra o código da branch `feat/plano-melhoria-f0-f1`. Ela tirou um item que o código resolveu. Os três itens achados na mesma revisão, o envio do aceite das verdades ao remoto, o botão de encerrar a conversa de fundação e dois textos de tela sobre a transcrição do chat, foram resolvidos no mesmo dia. A F6a acrescentou o último item da seção **Questionamento e análise**. A revisão de 2026-12-19 conferiu a lista contra o app sem papéis, sem confirmação em separado e sem aceite por outra pessoa. Ela tirou a seção **Separação de funções**, reescreveu os itens que citavam essas regras e acrescentou o item do login `sistema`.
+A revisão da arquitetura acrescentou dois itens achados no código. O texto de cada um diz isso. A revisão de 2026-12-03 trouxe para cá as pendências abertas das fases F4 a F7 da branch `feat/entrevista-por-chat`. A revisão de 2026-12-17 conferiu a lista contra o código da branch `feat/plano-melhoria-f0-f1`. Ela tirou um item que o código resolveu. Os três itens achados na mesma revisão, o envio do aceite das verdades ao remoto, o botão de encerrar a conversa de fundação e dois textos de tela sobre a transcrição do chat, foram resolvidos no mesmo dia. A F6a acrescentou o último item da seção **Questionamento e análise**. A revisão de 2026-12-19 conferiu a lista contra o app sem papéis, sem confirmação em separado e sem aceite por outra pessoa. Ela tirou a seção **Separação de funções**, reescreveu os itens que citavam essas regras e acrescentou o item do login `sistema`. Ela também tirou dois itens que já estavam resolvidos: a rolagem horizontal da aba **Publicação** a 1024 px, que mede 0 px, e os arquivos fora do `ruff format`, que `uv run ruff format --check .` não acusa mais.
 
 ## Custo do LLM
 
@@ -215,12 +215,6 @@ A tela de conclusão, em `/aceitar`, mostra o desfecho inteiro antes do botão *
 
 - **Origem:** `src/estudio/web/templates/aceitar.html` e `decisions.tsv`, linha `fechamento` de `2026-12-01T03:37:41Z`. A tela **Confirmar** da linha de origem não existe mais.
 
-### A tela Publicação rola na horizontal a 1024 px
-
-`scripts/verificar_telas.py` mede 10 px de rolagem horizontal na aba **Publicação** a 1024 px. A falha já existia antes da F7.
-
-- **Origem:** `src/estudio/web/templates/publicar.html` e `decisions.tsv`, linha `F7` de `2026-12-02T13:38:24Z`.
-
 ## Visão colaborativa
 
 ### Comentários e dúvidas existem só como proposta
@@ -236,9 +230,3 @@ O [ADR 0001](adr/0001-visao-colaborativa.md) propõe que desenvolvedores, PO, PM
 O registro mostra a revisão `no-comments` em dois lugares: nos conectores e na frente entrevista do redesenho. Nenhuma linha registra essa revisão no resto da camada web nem no backend da rodada 2, que trouxe o LLM real, a configuração salva, a auditoria e o custo. A auditoria da trilha, com a revisão por outro modelo, rodou no fim da rodada 2.
 
 - **Origem:** `.audit/conectores.tsv`, linha `revisao` de `2026-11-29T19:58:47Z`, `.audit/redesenho.tsv`, linha `no-comments` de `2026-11-30T01:41:12Z`, `.audit/web.tsv`, linha `revisao` de `2026-11-29T21:08:51Z`, e `decisions.tsv`, linhas `auditoria` de `2026-11-30T02:41:51Z`.
-
-### 19 arquivos não seguem o ruff format
-
-Em 2026-12-17, `uv run ruff format --check .` acusa 19 arquivos: 11 em `src/estudio/` e 8 em `tests/`. Em 2026-12-03, eram 17. O registro anotou 13, anteriores à camada web. `uv run ruff check .` passa.
-
-- **Origem:** `.audit/web.tsv`, linha `entrega` de `2026-11-29T21:21:01Z`.
