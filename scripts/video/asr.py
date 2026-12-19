@@ -101,7 +101,7 @@ def verificar_cenas(pasta: Path, nome_modelo: str) -> int:
     m = modelo(nome_modelo)
     relatorio = []
     for cena in narracao["cenas"]:
-        texto = " ".join(f["texto"] for f in cena["frases"])
+        texto = " ".join(f["texto"] for f in cena["frases"] + cena.get("comentarios", []))
         ouvido = " ".join(s["texto"] for s in transcrever(m, carregar(pasta / cena["arquivo"])))
         r = {"cena": cena["id"], **comparar(texto, ouvido), "ouvido": ouvido}
         relatorio.append(r)

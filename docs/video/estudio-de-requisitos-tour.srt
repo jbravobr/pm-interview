@@ -1,1306 +1,1029 @@
 1
-00:00:01,000 --> 00:00:03,252
+00:00:01,000 --> 00:00:03,229
 Este é o Estúdio de Requisitos.
 
 2
-00:00:03,602 --> 00:00:07,732
-Ele transforma entrevistas com as áreas de
-negócio em requisitos com
+00:00:03,579 --> 00:00:06,750
+Um modelo de linguagem entrevista quem
+conhece o negócio e
 
 3
-00:00:07,732 --> 00:00:11,741
-critérios de aceite, diagramas de processo
-e decisões registradas.
+00:00:06,750 --> 00:00:09,976
+transforma a conversa em requisitos
+prontos para construir.
 
 4
-00:00:12,091 --> 00:00:15,578
-A entrevista chega como transcrição ou
-acontece por chat,
+00:00:10,326 --> 00:00:12,277
+Nesta sessão, cada pergunta,
 
 5
-00:00:15,578 --> 00:00:18,209
-com um entrevistador conduzido pelo
-modelo.
+00:00:12,277 --> 00:00:17,014
+cada análise e cada diagrama sai do Claude
+Opus, durante a gravação.
 
 6
-00:00:18,559 --> 00:00:21,721
-Cada requisito cita o trecho da conversa
-que o sustenta,
+00:00:17,363 --> 00:00:21,439
+Só as esperas aparecem aceleradas, com o
+aviso na tela.
 
 7
-00:00:21,721 --> 00:00:25,955
-e cada projeto vira um repositório Git que
-pessoas e agentes conseguem ler.
+00:00:21,789 --> 00:00:25,086
+Ana coordena o Crédito PJ de um banco
+fictício.
 
 8
-00:00:26,305 --> 00:00:29,152
-Neste vídeo, a aplicação roda de verdade,
+00:00:25,436 --> 00:00:30,184
+As respostas dela vêm de uma ficha do
+caso, interpretada por outro modelo.
 
 9
-00:00:29,152 --> 00:00:32,901
-com o modelo Claude Opus, e percorre o
-ciclo completo:
+00:00:30,534 --> 00:00:32,206
+Vamos entrar como Ana.
 
 10
-00:00:32,901 --> 00:00:36,928
-da transcrição ao aceite, e depois um novo
-ciclo por chat.
-
-11
-00:00:38,435 --> 00:00:40,346
-No ambiente de desenvolvimento,
-
-12
-00:00:40,346 --> 00:00:43,799
-a tela de entrada lista quatro pessoas e
-não pede senha.
-
-13
-00:00:44,149 --> 00:00:48,904
-Ana e Bruno são da área de negócio: criam
-projetos, carregam transcrições,
-
-14
-00:00:48,904 --> 00:00:52,438
-conversam com o entrevistador e respondem
-às perguntas.
-
-15
-00:00:52,788 --> 00:00:55,972
-Carla é aprovadora, de engenharia ou
-arquitetura:
-
-16
-00:00:55,972 --> 00:00:58,442
-dá o aceite formal de cada entrevista.
-
-17
-00:00:58,792 --> 00:01:02,032
-Quem participou de uma entrevista não pode
-aceitá-la.
-
-18
-00:01:02,381 --> 00:01:05,493
-E a Administração cuida das configurações.
-
-19
-00:01:05,843 --> 00:01:10,940
-No banco, a entrada é pelo Microsoft Entra
-ID, e os papéis vêm do diretório.
-
-20
-00:01:11,290 --> 00:01:13,554
-Vamos entrar como Administração.
-
-21
-00:01:15,067 --> 00:01:17,737
-O painel resume todos os projetos.
-
-22
-00:01:18,087 --> 00:01:21,910
-Os indicadores mostram projetos,
-entrevistas, requisitos,
-
-23
-00:01:21,910 --> 00:01:26,203
-perguntas ainda abertas e o custo do
-modelo de linguagem no mês.
-
-24
-00:01:26,553 --> 00:01:30,688
-Os dois projetos que já aparecem foram
-preparados antes da gravação,
-
-25
-00:01:30,688 --> 00:01:33,728
-com o provedor de demonstração, que não
-tem custo.
-
-26
-00:01:34,078 --> 00:01:36,606
-Os gráficos mostram as entrevistas por
-
-27
-00:01:36,606 --> 00:01:39,534
-etapa do ciclo e os requisitos por
-situação.
-
-28
-00:01:39,884 --> 00:01:44,258
-No pé do menu, o selo diz qual modelo está
-em execução: aqui,
-
-29
-00:01:44,258 --> 00:01:49,277
-o Claude Code, marcado como pago, porque
-cada chamada gera custo real.
-
-30
-00:01:50,794 --> 00:01:53,998
-Em Configurações, só a administração
-entra.
-
-31
-00:01:54,348 --> 00:01:57,286
-A primeira aba escolhe o modelo de
-linguagem.
-
-32
-00:01:57,636 --> 00:02:02,601
-Há um cartão para cada provedor: o Claude
-Code local, a API da Anthropic,
-
-33
-00:02:02,601 --> 00:02:06,682
-o Claude no Microsoft Foundry, os modelos
-OpenAI no Foundry,
-
-34
-00:02:06,682 --> 00:02:10,422
-o Azure OpenAI, qualquer serviço
-compatível com OpenAI,
-
-35
-00:02:10,422 --> 00:02:14,435
-como o Ollama, e o modo de demonstração,
-que roda sem rede.
-
-36
-00:02:14,785 --> 00:02:19,000
-A troca vale para as próximas tarefas, sem
-reiniciar o servidor.
-
-37
-00:02:19,350 --> 00:02:24,193
-O botão Testar conexão faz uma chamada
-mínima ao modelo e mostra a latência,
-
-38
-00:02:24,193 --> 00:02:25,468
-os tokens e o custo.
-
-39
-00:02:26,987 --> 00:02:30,876
-A aba Fontes e publicação liga o Estúdio
-aos sistemas do banco.
-
-40
-00:02:31,226 --> 00:02:33,372
-Confluence, Jira, Azure Boards,
-
-41
-00:02:33,372 --> 00:02:37,942
-a wiki do Azure DevOps e o Databricks
-servem como fontes de fatos:
-
-42
-00:02:37,942 --> 00:02:42,581
-antes de perguntar algo à área, o Estúdio
-procura a resposta nelas.
-
-43
-00:02:42,931 --> 00:02:46,104
-Os itens publicados entram no Jira ou no
-Azure Boards,
-
-44
-00:02:46,104 --> 00:02:49,688
-e as páginas entram no Confluence ou na
-wiki do Azure DevOps.
-
-45
-00:02:50,038 --> 00:02:52,418
-Os segredos ficam cifrados.
-
-46
-00:02:52,768 --> 00:02:57,161
-Nesta gravação, fontes e destinos usam os
-dados de demonstração,
-
-47
-00:02:57,161 --> 00:02:59,014
-que simulam esses serviços.
-
-48
-00:02:59,364 --> 00:03:02,719
-O teste de conexão confirma que a fonte
-responde.
-
-49
-00:03:03,069 --> 00:03:07,295
-A aba Repositório Git diz para onde vai o
-repositório de cada projeto.
-
-50
-00:03:07,645 --> 00:03:12,301
-E a aba Permissões dá papéis a mais
-pessoas, somados aos da instalação.
-
-51
-00:03:13,828 --> 00:03:17,782
-Em Preços e câmbio fica o preço por milhão
-de tokens de cada modelo,
-
-52
-00:03:17,782 --> 00:03:20,341
-usado quando o provedor não informa o
-custo.
-
-53
-00:03:20,691 --> 00:03:24,000
-Aqui também entra a taxa de câmbio do
-dólar para o real.
-
-54
-00:03:24,350 --> 00:03:27,659
-Vamos definir cinco reais e trinta e cinco
-centavos.
-
-55
-00:03:28,009 --> 00:03:31,736
-A partir de agora, os custos aparecem
-também em reais.
-
-56
-00:03:32,086 --> 00:03:34,984
-A aba Auditoria global registra as
-entradas,
-
-57
-00:03:34,984 --> 00:03:38,343
-as mudanças de configuração e os testes de
-conexão.
-
-58
-00:03:38,693 --> 00:03:42,757
-Uma última nota: o login de
-desenvolvimento é só do sandbox.
-
-59
-00:03:43,107 --> 00:03:45,735
-Com a variável ESTUDIO_AUTH igual a entra,
-
-60
-00:03:45,735 --> 00:03:50,177
-o Estúdio passa a usar o Microsoft Entra
-ID para autenticar as pessoas.
-
-61
-00:03:51,707 --> 00:03:54,726
-Agora entramos como Ana, da área de
-negócio.
-
-62
-00:03:55,076 --> 00:03:58,396
-Um projeto reúne as entrevistas de uma
-iniciativa.
-
-63
-00:03:58,746 --> 00:04:01,129
-Ana cria o projeto Capital de Giro PJ,
-
-64
-00:04:01,129 --> 00:04:04,830
-no segmento pessoa jurídica, com a
-descrição e os produtos.
-
-65
-00:04:10,224 --> 00:04:14,438
-Ao criar, o Estúdio abre um repositório
-Git só para esse projeto.
-
-66
-00:04:14,788 --> 00:04:19,583
-Daqui em diante, cada operação vira um
-commit, com a pessoa logada como autora.
-
-67
-00:04:21,100 --> 00:04:24,339
-Na visão geral do projeto, há dois
-caminhos.
-
-68
-00:04:24,689 --> 00:04:27,398
-Entrevistar por chat começa só pela
-intenção;
-
-69
-00:04:27,398 --> 00:04:29,867
-o vídeo mostra esse caminho mais adiante.
-
-70
-00:04:30,217 --> 00:04:33,584
-Nova entrevista registra uma reunião que
-já aconteceu.
-
-71
-00:04:33,934 --> 00:04:38,357
-Ana preenche título, área de negócio,
-produto, segmento e data.
-
-72
-00:04:39,802 --> 00:04:44,690
-Os entrevistados entram estruturados, com
-nome, cargo, área e contato.
-
-73
-00:04:45,040 --> 00:04:48,137
-O nome precisa ser igual ao do falante na
-transcrição,
-
-74
-00:04:48,137 --> 00:04:51,635
-porque é assim que o modelo reconhece quem
-disse cada trecho.
-
-75
-00:04:51,985 --> 00:04:55,038
-O botão Adicionar entrevistado abre mais
-uma linha.
-
-76
-00:05:02,744 --> 00:05:05,530
-A reunião foi gravada em duas partes.
-
-77
-00:05:05,880 --> 00:05:08,733
-Ana arrasta os dois arquivos para a área
-de envio;
-
-78
-00:05:08,733 --> 00:05:11,186
-também daria para escolher pelo
-computador.
-
-79
-00:05:11,536 --> 00:05:16,548
-O Estúdio aceita texto, Markdown, legendas
-VTT e documentos do Word,
-
-80
-00:05:16,548 --> 00:05:19,791
-e confere formato e tamanho antes de
-enviar.
-
-81
-00:05:20,141 --> 00:05:24,675
-Ao carregar, ele remove CPF, CNPJ, e-mail,
-telefone,
-
-82
-00:05:24,675 --> 00:05:29,034
-cartão e conta, e troca cada dado por um
-marcador.
-
-83
-00:05:29,384 --> 00:05:32,716
-Só o texto redigido vai para o repositório
-e para o modelo.
-
-84
-00:05:33,556 --> 00:05:38,072
-Cada trecho ganha um endereço próprio, que
-as fontes dos requisitos vão citar.
-
-85
-00:05:39,601 --> 00:05:43,096
-Com as transcrições no lugar, o próximo
-passo é a análise.
-
-86
-00:05:43,446 --> 00:05:46,534
-O aviso lembra que o provedor em uso gera
-custo.
-
-87
-00:05:46,884 --> 00:05:48,746
-A análise roda em segundo plano:
-
-88
-00:05:48,746 --> 00:05:52,063
-a página da tarefa mostra uma etapa por
-tarefa do modelo,
-
-89
-00:05:52,063 --> 00:05:56,369
-dos requisitos ao glossário, com a barra
-de progresso e o tempo decorrido.
-
-90
-00:05:56,719 --> 00:05:59,721
-Com o Claude Opus, ela leva alguns
-minutos;
-
-91
-00:05:59,721 --> 00:06:02,304
-no vídeo, essa espera está acelerada.
-
-92
-00:06:14,884 --> 00:06:17,465
-Dá para sair da página: a tarefa continua,
-
-93
-00:06:17,465 --> 00:06:20,108
-e uma notificação avisa quando ela
-termina.
-
-94
-00:06:21,638 --> 00:06:23,310
-A análise terminou.
-
-95
-00:06:23,660 --> 00:06:27,585
-O relatório resume o que o modelo gerou:
-requisitos funcionais,
-
-96
-00:06:27,585 --> 00:06:30,451
-não funcionais e regras de negócio,
-diagramas,
-
-97
-00:06:30,451 --> 00:06:33,877
-perguntas para a área de negócio e termos
-de glossário.
-
-98
-00:06:34,227 --> 00:06:37,710
-O Estúdio confere cada citação contra a
-transcrição.
-
-99
-00:06:38,060 --> 00:06:40,928
-O que fica sem fonte verificável é
-descartado,
-
-100
-00:06:40,928 --> 00:06:43,110
-e o relatório completo diz por quê.
-
-101
-00:06:43,460 --> 00:06:46,420
-Em seguida, Ana inicia o questionamento.
-
-102
-00:06:46,770 --> 00:06:51,356
-Essa tarefa também roda em segundo plano,
-enquanto ela examina os resultados.
-
-103
-00:06:52,913 --> 00:06:57,196
-A tela de requisitos mostra a situação de
-todos e filtra por tipo,
-
-104
-00:06:57,196 --> 00:06:59,078
-situação, segmento e produto.
-
-105
-00:06:59,428 --> 00:07:01,773
-Todo requisito nasce em rascunho.
-
-106
-00:07:02,123 --> 00:07:07,353
-No detalhe, cada requisito tem a descrição
-e os critérios de aceite em Gherkin,
-
-107
-00:07:07,353 --> 00:07:09,008
-com dado, quando e então.
-
-108
-00:07:09,358 --> 00:07:13,779
-Em Fontes, cada citação aponta para o
-trecho exato da transcrição:
-
-109
-00:07:13,779 --> 00:07:16,057
-um clique leva até ele, destacado.
-
-110
-00:07:16,407 --> 00:07:19,772
-Mais abaixo ficam as decisões que mudarem
-o requisito
-
-111
-00:07:19,772 --> 00:07:22,757
-e os possíveis conflitos com outros
-requisitos.
-
-112
-00:07:24,293 --> 00:07:28,080
-Os requisitos não funcionais ficam
-agrupados por categoria,
-
-113
-00:07:28,080 --> 00:07:30,969
-como desempenho, disponibilidade e
-segurança.
-
-114
-00:07:31,319 --> 00:07:34,268
-Cada um traz a métrica que o torna
-verificável.
-
-115
-00:07:36,721 --> 00:07:39,699
-Os que chegaram sem número explícito ficam
-marcados,
-
-116
-00:07:39,699 --> 00:07:41,875
-para a área confirmar antes do aceite.
-
-117
-00:07:43,419 --> 00:07:48,205
-Da mesma análise saem quatro tipos de
-diagrama: processo em BPMN,
-
-118
-00:07:48,205 --> 00:07:52,034
-sequência, workflow de estados e jornada
-do cliente.
-
-119
-00:07:52,384 --> 00:07:54,327
-O modelo de cada um vem do Opus,
-
-120
-00:07:54,327 --> 00:07:58,455
-mas o desenho e a explicação numerada saem
-de código determinístico,
-
-121
-00:07:58,455 --> 00:07:59,791
-com a mesma numeração.
-
-122
-00:08:00,141 --> 00:08:03,740
-O visor aproxima, afasta e ajusta o
-desenho à tela.
-
-123
-00:08:08,712 --> 00:08:12,322
-Uma sequência longa sai em partes, com a
-numeração contínua.
-
-124
-00:08:15,657 --> 00:08:19,779
-E o botão Baixar fonte entrega o arquivo
-para abrir em outra ferramenta.
-
-125
-00:08:28,660 --> 00:08:31,551
-Agora entra Bruno, também da área de
-negócio.
-
-126
-00:08:39,073 --> 00:08:40,564
-Na aba Questionamento,
-
-127
-00:08:40,564 --> 00:08:44,971
-cada rodada traz as perguntas cujas
-dependências já têm resposta.
-
-128
-00:08:45,321 --> 00:08:47,357
-Cada pergunta mostra o contexto,
-
-129
-00:08:47,357 --> 00:08:50,348
-os requisitos que ela afeta e uma
-recomendação.
-
-130
-00:08:50,698 --> 00:08:52,743
-Bruno pode aceitar a recomendação,
-
-131
-00:08:52,743 --> 00:08:57,315
-escolher uma das opções ou escrever outra
-resposta com as próprias palavras.
-
-132
-00:08:58,858 --> 00:09:02,326
-Tudo o que Bruno marca ou escreve vira
-rascunho na hora,
-
-133
-00:09:02,326 --> 00:09:03,874
-sem registrar a resposta.
-
-134
-00:09:08,242 --> 00:09:09,984
-Ele pode sair no meio.
-
-135
-00:09:10,982 --> 00:09:14,615
-No painel, o cartão Continuar de onde
-parou lista as entrevistas
-
-136
-00:09:14,615 --> 00:09:17,623
-em questionamento, primeiro as que têm
-rascunho dele.
-
-137
-00:09:17,973 --> 00:09:21,224
-Um clique, e as escolhas voltam como
-estavam.
-
-138
-00:09:22,973 --> 00:09:27,118
-O Estúdio procura nas fontes as perguntas
-de fato antes da rodada.
-
-139
-00:09:27,468 --> 00:09:29,043
-Quando uma fonte responde,
-
-140
-00:09:29,043 --> 00:09:33,586
-a pergunta vai para Fatos resolvidos pelas
-fontes, com o link da evidência.
-
-141
-00:09:33,936 --> 00:09:35,893
-Para quem responde fora do Estúdio,
-
-142
-00:09:35,893 --> 00:09:39,079
-o botão Exportar questionário baixa a
-rodada em Markdown.
-
-143
-00:09:40,624 --> 00:09:44,386
-Com as escolhas feitas, Bruno registra as
-respostas.
-
-144
-00:09:46,923 --> 00:09:51,787
-O aviso mostra quanto a entrevista já
-custou, porque o registro chama o modelo.
-
-145
-00:09:52,137 --> 00:09:54,015
-Cada resposta vira uma decisão,
-
-146
-00:09:54,015 --> 00:09:58,012
-e o Opus gera uma nova versão dos
-requisitos e diagramas afetados.
-
-147
-00:09:58,362 --> 00:10:02,366
-Bruno não precisa esperar na página: o
-selo no topo acompanha a tarefa,
-
-148
-00:10:02,366 --> 00:10:04,678
-e a notificação avisa quando ela termina.
-
-149
-00:10:18,545 --> 00:10:22,631
-As rodadas seguintes trazem as perguntas
-que dependiam destas.
-
-150
-00:10:37,554 --> 00:10:42,008
-A árvore de decisão mostra cada pergunta
-abaixo da pergunta de que depende,
-
-151
-00:10:42,008 --> 00:10:43,196
-agrupada por rodada.
-
-152
-00:10:43,546 --> 00:10:47,567
-Ao selecionar um nó, o painel ao lado
-mostra a resposta vigente,
-
-153
-00:10:47,567 --> 00:10:50,708
-quem respondeu e quando, o histórico de
-respostas,
-
-154
-00:10:50,708 --> 00:10:53,032
-as decisões e os requisitos afetados.
-
-155
-00:10:54,578 --> 00:10:56,540
-E se a área mudar de ideia?
-
-156
-00:10:56,890 --> 00:11:00,501
-Bruno altera uma resposta que tem
-perguntas dependentes.
-
-157
-00:11:00,851 --> 00:11:03,939
-Ele escolhe a nova resposta e escreve o
-motivo.
-
-158
-00:11:05,457 --> 00:11:09,207
-Antes de gravar qualquer coisa, o Opus
-avalia o impacto.
-
-159
-00:11:19,687 --> 00:11:24,293
-A prévia mostra o que muda: as perguntas
-que reabrem, as que mantêm a resposta,
-
-160
-00:11:24,293 --> 00:11:27,849
-as que ficam suspensas e os requisitos que
-voltam a rascunho.
-
-161
-00:11:28,199 --> 00:11:32,669
-Só depois da confirmação o Estúdio aplica
-a alteração, em segundo plano.
-
-162
-00:11:49,166 --> 00:11:52,083
-As perguntas reabertas voltam para a
-rodada atual,
-
-163
-00:11:52,083 --> 00:11:56,283
-com a resposta anterior e o motivo da
-mudança, e Bruno responde de novo.
-
-164
-00:12:10,238 --> 00:12:13,576
-A aba Rodadas anteriores guarda cada
-rodada fechada,
-
-165
-00:12:13,576 --> 00:12:16,658
-com a resposta vigente, quem respondeu e
-quando.
-
-166
-00:12:17,008 --> 00:12:19,783
-Dali também se altera qualquer resposta.
-
-167
-00:12:21,334 --> 00:12:25,734
-A última rodada chega quando todas as
-outras perguntas têm resposta.
-
-168
-00:12:26,107 --> 00:12:29,695
-Ela traz os não funcionais que o modelo
-sugeriu na análise para
-
-169
-00:12:29,695 --> 00:12:33,340
-o que a entrevista não citou, da lista
-base do domínio bancário.
-
-170
-00:12:34,201 --> 00:12:38,051
-Cada sugestão é uma pergunta de decisão,
-com a categoria,
-
-171
-00:12:38,051 --> 00:12:41,225
-a descrição, os critérios de aceite e o
-motivo.
-
-172
-00:12:41,598 --> 00:12:45,023
-Nenhuma sugestão vira requisito sem
-decisão da área.
-
-173
-00:12:45,350 --> 00:12:49,414
-Bruno adota as que valem para a renovação
-e recusa a que não vale.
-
-174
-00:13:01,270 --> 00:13:04,406
-O requisito adotado aparece entre os não
-funcionais,
-
-175
-00:13:04,406 --> 00:13:08,085
-marcado como sugerido pelo modelo, com a
-decisão que o criou.
-
-176
-00:13:12,020 --> 00:13:15,270
-Cada resposta virou uma decisão no formato
-ADR,
-
-177
-00:13:15,270 --> 00:13:18,382
-com o contexto, a decisão e as
-consequências.
-
-178
-00:13:18,732 --> 00:13:21,585
-A visão geral do projeto reúne o
-glossário,
-
-179
-00:13:21,585 --> 00:13:26,894
-com os termos preferidos da área e os
-sinônimos a evitar, e a lista de decisões.
-
-180
-00:13:27,244 --> 00:13:31,533
-No requisito, as decisões ligadas aparecem
-junto do histórico de versões,
-
-181
-00:13:31,533 --> 00:13:33,119
-com a diferença entre elas.
-
-182
-00:13:34,674 --> 00:13:39,167
-Quando não sobra pergunta aberta nem
-suspensa, a fronteira fica vazia.
-
-183
-00:13:39,517 --> 00:13:42,078
-O portão de confirmação também pede que
-nenhum
-
-184
-00:13:42,078 --> 00:13:44,416
-conflito entre requisitos fique em aberto.
-
-185
-00:13:44,766 --> 00:13:49,921
-Se dois requisitos dizem a mesma coisa, a
-área rejeita um deles antes de confirmar.
-
-186
-00:13:54,792 --> 00:13:57,593
-Bruno então lê o desfecho: os requisitos,
-
-187
-00:13:57,593 --> 00:14:00,667
-as decisões vigentes, os fatos e o
-glossário.
-
-188
-00:14:01,017 --> 00:14:03,316
-Confirmar é concordar com o desfecho.
-
-189
-00:14:03,666 --> 00:14:05,650
-A entrevista segue para o aceite,
-
-190
-00:14:05,650 --> 00:14:08,716
-e os requisitos dela não podem mais ser
-rejeitados.
-
-191
-00:14:10,270 --> 00:14:12,847
-Agora entra Carla, a aprovadora.
-
-192
-00:14:21,735 --> 00:14:25,276
-Ela não participou da entrevista, por isso
-pode aceitá-la.
-
-193
-00:14:25,660 --> 00:14:28,830
-A tela de aceite mostra o desfecho como a
-área o confirmou.
-
-194
-00:14:29,168 --> 00:14:32,872
-Se algo não estiver certo, Carla devolve à
-área com um motivo,
-
-195
-00:14:32,872 --> 00:14:34,485
-que vira uma pergunta nova.
-
-196
-00:14:34,824 --> 00:14:37,930
-Aceitar aprova de uma vez os requisitos em
-rascunho e
-
-197
-00:14:37,930 --> 00:14:41,036
-pede ao modelo os diagramas definitivos de
-cada tipo.
-
-198
-00:14:41,734 --> 00:14:45,182
-Tudo vai num só commit, marcado por uma
-tag de aceite.
-
-199
-00:15:02,531 --> 00:15:05,282
-A entrevista fica pronta para
-desenvolvimento.
-
-200
-00:15:06,763 --> 00:15:10,467
-Publicar é opcional: o aceite já vale sem
-publicar.
-
-201
-00:15:10,817 --> 00:15:15,275
-Na aba Publicação, Carla vê os destinos e
-os requisitos aprovados.
-
-202
-00:15:15,625 --> 00:15:20,780
-A publicação cria um item no rastreador e
-uma página na wiki para cada requisito.
-
-203
-00:15:21,130 --> 00:15:23,986
-Ela não pode ser cancelada depois de
-começar.
-
-204
-00:15:25,581 --> 00:15:30,132
-Aqui os destinos são de demonstração, por
-isso os links começam com memória.
-
-205
-00:15:30,482 --> 00:15:33,570
-Cada requisito publicado guarda os seus
-links.
-
-206
-00:15:35,135 --> 00:15:39,675
-Semanas depois, a diretoria de crédito
-muda o prazo do parecer.
-
-207
-00:15:45,218 --> 00:15:48,184
-Bruno abre um novo ciclo na entrevista
-aceita,
-
-208
-00:15:48,184 --> 00:15:51,151
-só com a intenção: o que mudou desde o
-aceite.
-
-209
-00:15:51,501 --> 00:15:55,298
-O ciclo é uma entrevista por chat, ligada
-à anterior.
-
-210
-00:15:55,648 --> 00:16:01,348
-O entrevistador, conduzido pelo modelo,
-propõe o enquadramento, e Bruno confirma.
-
-211
-00:16:08,684 --> 00:16:14,164
-Depois, ele pergunta um ponto por vez, já
-sabendo quais requisitos estão aprovados.
-
-212
-00:16:21,625 --> 00:16:26,060
-Ao lado, o quadro O que já foi levantado
-resume o que Bruno afirmou.
-
-213
-00:16:26,410 --> 00:16:30,311
-Bruno pede um diagrama do que foi dito,
-para conferir o entendimento.
-
-214
-00:16:44,261 --> 00:16:47,675
-Quando o entrevistador propõe encerrar e
-Bruno concorda,
-
-215
-00:16:47,675 --> 00:16:50,358
-a conversa vira a transcrição da
-entrevista,
-
-216
-00:16:50,358 --> 00:16:52,736
-só com as falas dele, e a análise roda.
-
-217
-00:17:05,040 --> 00:17:08,092
-O mesmo chat também começa uma entrevista
-do zero,
-
-218
-00:17:08,092 --> 00:17:10,717
-pelo botão Entrevistar por chat do
+00:00:33,721 --> 00:00:37,065
+O painel começa vazio, porque ainda não há
 projeto.
 
-219
-00:17:12,296 --> 00:17:17,149
-A análise do ciclo recebe os requisitos
-aprovados da cadeia de entrevistas.
+11
+00:00:37,415 --> 00:00:40,189
+No menu Exibir, você escolhe o layout.
 
-220
-00:17:25,177 --> 00:17:28,140
-Em vez de criar uma regra repetida para o
-prazo,
+12
+00:00:40,539 --> 00:00:42,803
+Este é o Cabine, no tema claro.
 
-221
-00:17:28,140 --> 00:17:30,610
-ela pergunta se o requisito aceito muda.
+13
+00:00:43,153 --> 00:00:45,255
+Ele também tem o tema escuro.
 
-222
-00:17:53,430 --> 00:17:57,389
-A pergunta aponta para o requisito vigente
-e recomenda a mudança.
+14
+00:00:45,605 --> 00:00:50,713
+E este é o TUI, que lembra um terminal,
+com teclas de função na barra de baixo.
 
-223
-00:17:57,739 --> 00:18:00,015
-Bruno aceita a recomendação.
+15
+00:00:51,063 --> 00:00:55,312
+Os dois mostram o mesmo aplicativo, e
+vamos alternar entre eles.
 
-224
-00:18:17,551 --> 00:18:21,032
-O requisito aceito volta a rascunho, com a
-decisão nova,
+16
+00:00:55,662 --> 00:00:57,508
+Voltamos ao Cabine claro.
 
-225
-00:18:21,032 --> 00:18:24,203
-e a entrevista de origem volta a esperar
-um aceite.
+17
+00:01:02,952 --> 00:01:06,261
+Antes da primeira entrevista, as
+Configurações.
 
-226
-00:18:25,778 --> 00:18:29,261
-Bruno responde as rodadas do novo ciclo e
-confirma.
+18
+00:01:06,611 --> 00:01:09,467
+Aqui você escolhe o modelo que conduz
+tudo.
 
-227
-00:18:32,307 --> 00:18:34,350
-Carla aceita o novo ciclo.
+19
+00:01:09,817 --> 00:01:14,937
+Há um cartão para cada provedor, do Claude
+Code a uma API compatível com a da OpenAI.
 
-228
-00:19:06,766 --> 00:19:09,815
-Na entrevista de origem, a tela de aceite
-avisa que o
+20
+00:01:22,117 --> 00:01:26,517
+O botão Testar conexão faz uma chamada
+real e mostra o resultado na hora.
 
-229
-00:19:09,815 --> 00:19:13,152
-desfecho mudou depois da confirmação e
-mostra a diferença.
+21
+00:01:30,509 --> 00:01:34,065
+Em Fontes e publicação, você conecta o
+Confluence,
 
-230
-00:19:13,502 --> 00:19:15,406
-O aceite fica bloqueado.
+22
+00:01:34,065 --> 00:01:36,767
+o Jira, o Azure DevOps e o Databricks.
 
-231
-00:19:15,756 --> 00:19:18,380
-Carla devolve à área, com o motivo.
+23
+00:01:41,896 --> 00:01:45,670
+Nesta gravação, quem responde é a fonte de
+demonstração,
 
-232
-00:19:23,785 --> 00:19:27,976
-A devolução vira uma pergunta para Bruno,
-que responde e confirma de novo.
+24
+00:01:45,670 --> 00:01:50,522
+que simula páginas do Confluence, itens do
+Jira e tabelas do Databricks.
 
-233
-00:19:41,959 --> 00:19:45,045
-Então Carla aceita outra vez, com uma tag
-nova,
+25
+00:01:50,872 --> 00:01:54,367
+A aba Repositório Git define para onde vai
+cada entrega.
 
-234
-00:19:45,045 --> 00:19:47,671
-e o requisito revisado volta a aprovado.
+26
+00:01:55,792 --> 00:01:59,495
+A aba Preços e câmbio traz o custo de cada
+modelo.
 
-235
-00:20:22,448 --> 00:20:25,876
-A auditoria registra tudo o que aconteceu
-no projeto,
+27
+00:02:00,630 --> 00:02:04,694
+Vamos informar a cotação do dólar, para
+ver os custos também em reais.
 
-236
-00:20:25,876 --> 00:20:29,240
-por quem e quando, inclusive cada chamada
-ao modelo.
+28
+00:02:05,703 --> 00:02:09,220
+E a Auditoria global guarda cada mudança
+feita aqui.
 
-237
-00:20:29,590 --> 00:20:33,874
-Os eventos formam uma cadeia de hash, e o
-selo diz se ela confere.
+29
+00:02:10,746 --> 00:02:13,648
+De volta ao painel, Ana cria o projeto.
 
-238
-00:20:34,224 --> 00:20:38,049
-Os filtros combinam pessoa, ação,
-entrevista e período,
+30
+00:02:14,499 --> 00:02:18,517
+Bastam o nome, o segmento, uma descrição e
+os produtos.
 
-239
-00:20:38,049 --> 00:20:41,457
-e o botão Exportar CSV baixa o que está
-filtrado.
+31
+00:02:23,864 --> 00:02:26,443
+Cada projeto tem um repositório Git
+próprio,
 
-240
-00:20:41,807 --> 00:20:44,936
-Na entrevista, a aba Perguntas e respostas
-mostra
+32
+00:02:26,443 --> 00:02:29,785
+e tudo o que acontece nele vira um
+registro no histórico.
 
-241
-00:20:44,936 --> 00:20:48,065
-cada resposta como ficou registrada na
-auditoria.
+33
+00:02:31,306 --> 00:02:34,975
+O primeiro passo é contar ao entrevistador
+o que já se sabe.
 
-242
-00:20:49,662 --> 00:20:53,003
-A tela de custo da entrevista soma cada
-chamada ao modelo,
+34
+00:02:35,325 --> 00:02:38,959
+As verdades são as regras que valem para o
+projeto inteiro.
 
-243
-00:20:53,003 --> 00:20:55,711
-com o valor informado pelo próprio Claude
-Code.
+35
+00:02:39,309 --> 00:02:42,211
+A primeira diz que todos os sócios
+assinam.
 
-244
-00:20:56,061 --> 00:20:58,717
-Ela separa o custo por tarefa e por
-modelo,
+36
+00:02:46,069 --> 00:02:49,482
+A segunda protege o cliente com restrição
+cadastral.
 
-245
-00:20:58,717 --> 00:21:00,879
-e mostra para onde foram os tokens.
+37
+00:02:54,547 --> 00:02:58,274
+A terceira fixa até quanto o aplicativo
+decide sozinho.
 
-246
-00:21:01,229 --> 00:21:05,362
-Com a taxa de câmbio definida, o valor
-aparece também em reais.
+38
+00:03:02,996 --> 00:03:04,667
+O entrevistador parte delas,
 
-247
-00:21:05,712 --> 00:21:08,940
-A tela do projeto soma todas as
-entrevistas.
+39
+00:03:04,667 --> 00:03:09,382
+não pergunta de novo o que elas dizem e
+avisa quando uma resposta as contradiz.
 
-248
-00:21:10,531 --> 00:21:12,410
-Como cada operação é um commit,
+40
+00:03:09,732 --> 00:03:12,959
+Em Mudar, você troca ou encerra uma
+verdade.
 
-249
-00:21:12,410 --> 00:21:16,591
-a tela Histórico conta a vida do projeto:
-quem mudou o quê, e quando.
+41
+00:03:14,139 --> 00:03:18,365
+E, se preferir, uma entrevista de fundação
+levanta as verdades com você.
 
-250
-00:21:16,941 --> 00:21:20,237
-Ao abrir um commit, aparecem os arquivos
-alterados,
+42
+00:03:19,899 --> 00:03:21,966
+O glossário alinha o vocabulário.
 
-251
-00:21:20,237 --> 00:21:24,244
-e cada um mostra a diferença, linha a
-linha, entre as versões.
+43
+00:03:22,316 --> 00:03:27,169
+Ana cadastra a palavra alçada, com a
+definição do banco e o sinônimo a evitar.
 
-252
-00:21:25,842 --> 00:21:29,441
-O repositório do projeto também é feito
-para agentes.
+44
+00:03:33,444 --> 00:03:36,792
+O entrevistador passa a usar a palavra
+neste sentido,
 
-253
-00:21:29,791 --> 00:21:33,506
-O arquivo AGENTS.md é regenerado a cada
-commit.
+45
+00:03:36,792 --> 00:03:39,318
+e a análise não muda o que Ana escreveu.
 
-254
-00:21:33,856 --> 00:21:38,856
-Ele abre com o que está pronto para
-desenvolvimento: cada entrevista aceita,
+46
+00:03:40,844 --> 00:03:44,977
+Com uma skill, o entrevistador aprende um
+assunto do negócio.
 
-255
-00:21:38,856 --> 00:21:43,725
-com a tag, o desfecho, os requisitos
-aprovados e os diagramas definitivos.
+47
+00:03:45,304 --> 00:03:47,812
+Aqui, o assunto é garantias.
 
-256
-00:21:44,075 --> 00:21:46,028
-Depois explica a estrutura,
+48
+00:03:48,138 --> 00:03:52,526
+Para criá-la, Ana dá o nome e conversa com
+o próprio entrevistador.
 
-257
-00:21:46,028 --> 00:21:50,658
-lista as convenções e indexa entrevistas,
-requisitos e decisões.
+49
+00:04:09,527 --> 00:04:12,801
+Ela conta o que sabe, e ele pergunta o que
+falta.
 
-258
-00:21:51,008 --> 00:21:54,943
-O CLAUDE.md tem uma linha só, que importa
-o AGENTS.md.
+50
+00:04:15,444 --> 00:04:17,462
+Repare que ele não parte do zero:
 
-259
-00:21:55,293 --> 00:21:58,528
-Assim, basta abrir o Claude Code na pasta
-do projeto
+51
+00:04:17,462 --> 00:04:21,620
+a política de crédito já disse a ele quais
+garantias o banco aceita.
 
-260
-00:21:58,528 --> 00:22:02,074
-para ele entender os artefatos e seguir as
-mesmas regras.
+52
+00:04:34,444 --> 00:04:39,715
+Cada rodada traz até três perguntas, e
+cada pergunta traz uma recomendação.
 
-261
-00:22:03,663 --> 00:22:06,658
-O Estúdio segue o tema do sistema
-operacional.
+53
+00:04:44,444 --> 00:04:48,763
+Quando nenhum documento traz a regra, ele
+avisa que o número é uma proposta dele.
 
-262
-00:22:07,008 --> 00:22:10,851
-Com o sistema no modo escuro, todas as
-telas trocam as cores,
+54
+00:05:04,444 --> 00:05:08,052
+Ele também testa a regra com um caso
+concreto. O
 
-263
-00:22:10,851 --> 00:22:15,890
-inclusive os gráficos, os diagramas e a
-árvore de decisão, mantendo o contraste.
+55
+00:05:08,052 --> 00:05:11,584
+cliente não repôs a garantia no prazo. E
+agora?
 
-264
-00:22:17,480 --> 00:22:21,149
-No celular, o layout se reorganiza em uma
+56
+00:05:26,444 --> 00:05:32,330
+Depois vêm as exceções. Alguma regra
+admite exceção, e quem pode autorizar?
+
+57
+00:05:45,444 --> 00:05:49,879
+O que Ana não sabe confirmar fica anotado,
+com a área que deve responder.
+
+58
+00:06:01,097 --> 00:06:03,919
+Quando o assunto está claro, ele propõe
+encerrar.
+
+59
+00:06:14,997 --> 00:06:17,609
+Da conversa sai a proposta da skill.
+
+60
+00:06:17,959 --> 00:06:22,174
+Os termos, as regras, as exceções e o que
+sempre perguntar.
+
+61
+00:06:25,020 --> 00:06:28,503
+Cada item traz o trecho da fala que o
+sustenta.
+
+62
+00:06:28,853 --> 00:06:30,954
+Nada vale antes de Ana adotar.
+
+63
+00:06:32,266 --> 00:06:35,236
+Depois de adotada, a skill aparece no
+projeto,
+
+64
+00:06:35,236 --> 00:06:37,560
+pronta para as próximas entrevistas.
+
+65
+00:06:39,092 --> 00:06:41,553
+Agora, a entrevista principal.
+
+66
+00:06:41,903 --> 00:06:43,749
+Só a intenção basta.
+
+67
+00:06:44,099 --> 00:06:47,849
+Ana escreve, com as palavras dela, o que
+quer que mude.
+
+68
+00:06:50,184 --> 00:06:53,390
+Em Skills do entrevistador, o perfil diz
+como ele pergunta,
+
+69
+00:06:53,390 --> 00:06:55,618
+e o conhecimento diz o que ele já domina.
+
+70
+00:06:55,968 --> 00:06:59,439
+Ana marca a skill de garantias, que acabou
+de criar.
+
+71
+00:07:06,026 --> 00:07:08,882
+O entrevistador responde com um
+enquadramento.
+
+72
+00:07:09,232 --> 00:07:12,889
+Ele propõe o título, a área, o produto e o
+segmento.
+
+73
+00:07:15,300 --> 00:07:18,505
+E propõe o que esta necessidade pede para
+descobrir.
+
+74
+00:07:18,854 --> 00:07:23,034
+São perguntas feitas para este caso, e não
+um formulário pronto.
+
+75
+00:07:23,384 --> 00:07:27,389
+Ana pode tirar, mudar ou acrescentar temas
+antes de confirmar.
+
+76
+00:07:33,472 --> 00:07:37,617
+Antes da primeira pergunta, ele consulta
+as fontes conectadas.
+
+77
+00:07:37,967 --> 00:07:41,067
+Este quadro mostra o que o entrevistador
+já sabe.
+
+78
+00:07:41,417 --> 00:07:47,152
+As verdades, os termos, as skills e os
+fatos que ele achou, cada um com a origem.
+
+79
+00:07:47,502 --> 00:07:51,554
+Logo abaixo ficam os temas, que ele
+precisa resolver antes de encerrar.
+
+80
+00:07:53,135 --> 00:07:56,049
+E a primeira pergunta já parte desse
+conhecimento.
+
+81
+00:07:57,590 --> 00:08:00,400
+Ana responde de propósito de um jeito
+vago.
+
+82
+00:08:00,750 --> 00:08:04,233
+Ela pede algo rápido e simples, sem dizer
+quanto.
+
+83
+00:08:12,266 --> 00:08:14,390
+O entrevistador não aceita.
+
+84
+00:08:14,740 --> 00:08:18,653
+Veja como ele volta ao ponto e pede um
+número, um limite ou um exemplo.
+
+85
+00:08:19,003 --> 00:08:23,264
+Cada pergunta vem com uma recomendação, e
+Ana pode aceitar ou corrigir.
+
+86
+00:08:23,614 --> 00:08:28,722
+Embaixo, a base da recomendação leva à
+verdade ou ao documento que a sustenta.
+
+87
+00:08:30,263 --> 00:08:34,083
+Na mesma rodada, ele achou duas regras que
+não batem.
+
+88
+00:08:34,084 --> 00:08:38,131
+Uma verdade do projeto diz que o
+aplicativo decide sozinho até 500 mil
+
+89
+00:08:38,131 --> 00:08:42,640
+reais, e a página de alçadas dá essa
+decisão ao gerente com o superintendente.
+
+90
+00:08:45,363 --> 00:08:48,138
+Ele mostra as duas e pede a decisão.
+
+91
+00:08:58,390 --> 00:09:02,291
+Ana decide, e o entrevistador já cobra o
+que falta definir.
+
+92
+00:09:04,174 --> 00:09:07,692
+É assim que um requisito errado para antes
+de virar sistema.
+
+93
+00:09:13,863 --> 00:09:18,170
+Ana corrige item por item, e cada correção
+fica guardada na conversa.
+
+94
+00:09:30,166 --> 00:09:33,951
+A qualquer momento, Ana pede um diagrama
+do que foi entendido.
+
+95
+00:09:43,624 --> 00:09:48,465
+O desenho sai da conversa, e fica fácil
+ver o que está errado ou faltando.
+
+96
+00:09:48,815 --> 00:09:51,509
+Ele serve de apoio e não vira requisito.
+
+97
+00:09:53,062 --> 00:09:55,639
+A conversa segue até resolver cada tema.
+
+98
+00:10:14,521 --> 00:10:18,747
+O quadro de temas mostra o que já foi
+respondido e o que ainda falta.
+
+99
+00:10:19,143 --> 00:10:22,777
+Não saber também é uma resposta, e fica
+registrada.
+
+100
+00:10:25,662 --> 00:10:28,588
+Acompanhe algumas das perguntas que ele
+faz.
+
+101
+00:10:40,662 --> 00:10:45,517
+Ana deu a regra até um certo valor. Ele
+cobra o que acontece acima dele,
+
+102
+00:10:45,517 --> 00:10:47,337
+e cita a página de alçadas.
+
+103
+00:11:04,662 --> 00:11:08,714
+Quem pode começar o pedido? E que
+documentos a análise exige,
+
+104
+00:11:08,714 --> 00:11:11,570
+se a resposta precisa sair em dois
+minutos?
+
+105
+00:11:28,662 --> 00:11:33,026
+Aqui ele pergunta pelo que dá errado. Se
+uma consulta estiver fora do ar,
+
+106
+00:11:33,026 --> 00:11:37,869
+o que acontece com o pedido? A sugestão
+vem de um item do Jira que ele encontrou.
+
+107
+00:11:50,662 --> 00:11:56,130
+Ele quer saber onde os doze dias se
+perdem. Ana não sabe, e ele não inventa.
+
+108
+00:12:09,662 --> 00:12:13,036
+E se a garantia já estiver presa a outra
+dívida?
+
+109
+00:12:13,036 --> 00:12:16,129
+Esta pergunta saiu da skill que Ana
+ensinou.
+
+110
+00:12:31,662 --> 00:12:36,775
+Duas respostas de Ana se cruzam. Restrição
+cadastral vai para o analista, e
+
+111
+00:12:36,775 --> 00:12:42,297
+valor alto vai para o comitê. Quem decide
+quando as duas coisas acontecem juntas?
+
+112
+00:12:50,662 --> 00:12:54,042
+Volume e horário de funcionamento viram
+requisitos
+
+113
+00:12:54,042 --> 00:12:57,558
+não funcionais. Ele sugere um número, e
+Ana corrige.
+
+114
+00:13:11,662 --> 00:13:16,608
+E ele acha mais um conflito. O prazo de
+assinatura ia até o fim do dia,
+
+115
+00:13:16,608 --> 00:13:19,046
+mas o aplicativo fecha às 23 horas.
+
+116
+00:13:32,200 --> 00:13:36,275
+Ao lado, o resumo do que já foi levantado
+cresce a cada resposta.
+
+117
+00:13:36,683 --> 00:13:40,526
+Quando não falta mais nada, o
+entrevistador propõe encerrar.
+
+118
+00:13:40,807 --> 00:13:43,559
+Ana concorda, e a análise começa.
+
+119
+00:13:50,662 --> 00:13:53,552
+Cada etapa da análise cuida de uma parte.
+Dos
+
+120
+00:13:53,552 --> 00:13:56,827
+requisitos e diagramas às perguntas e ao
+glossário.
+
+121
+00:14:03,210 --> 00:14:08,144
+A análise lê a conversa e escreve os
+requisitos, os diagramas e o glossário.
+
+122
+00:14:08,494 --> 00:14:12,395
+Agora no layout TUI, o relatório mostra o
+que saiu.
+
+123
+00:14:22,371 --> 00:14:25,184
+O Estúdio confere cada item e descarta o
+que
+
+124
+00:14:25,184 --> 00:14:27,805
+não tem um trecho verificável como fonte.
+
+125
+00:14:28,155 --> 00:14:31,429
+Com a análise pronta, Ana inicia o
+questionamento.
+
+126
+00:14:32,994 --> 00:14:38,311
+Cada requisito tem tipo, prioridade e
+situação, e a lista aceita filtros.
+
+127
+00:14:41,846 --> 00:14:46,223
+No detalhe, os critérios de aceite dizem
+como verificar que ficou pronto.
+
+128
+00:14:47,473 --> 00:14:51,630
+Em Fontes, o trecho exato da fala que deu
+origem ao requisito.
+
+129
+00:14:51,980 --> 00:14:55,021
+Mais abaixo ficam as decisões e as
+versões.
+
+130
+00:14:56,593 --> 00:15:00,406
+Os requisitos não funcionais ficam
+separados por categoria,
+
+131
+00:15:00,406 --> 00:15:03,315
+como desempenho, segurança e
+disponibilidade.
+
+132
+00:15:03,665 --> 00:15:07,485
+Cada um mostra a métrica que permite medir
+e a origem dela.
+
+133
+00:15:10,045 --> 00:15:11,984
+A análise também desenha.
+
+134
+00:15:12,334 --> 00:15:16,351
+São processos, sequências, ciclos de vida
+e jornadas.
+
+135
+00:15:20,818 --> 00:15:24,138
+O visor aproxima, afasta e ajusta à tela.
+
+136
+00:15:26,153 --> 00:15:29,114
+Abaixo, uma explicação do que o desenho
+mostra.
+
+137
+00:15:30,693 --> 00:15:35,047
+E o arquivo sai no formato aberto, para
+editar em outra ferramenta.
+
+138
+00:15:39,645 --> 00:15:44,799
+A sequência mostra, em ordem, quem avisa,
+quem pede e quem decide.
+
+139
+00:15:48,145 --> 00:15:52,429
+O ciclo de vida traz cada situação do
+pedido e o que leva à próxima.
+
+140
+00:15:55,645 --> 00:15:59,268
+E a jornada conta como o cliente vive a
+renovação hoje.
+
+141
+00:16:00,549 --> 00:16:04,369
+O questionamento traz só o que a análise
+ainda não conseguiu decidir.
+
+142
+00:16:04,742 --> 00:16:08,329
+Cada pergunta explica o motivo e traz uma
+recomendação.
+
+143
+00:16:10,313 --> 00:16:13,843
+No TUI, a tecla F8 vai de pergunta em
+pergunta.
+
+144
+00:16:16,216 --> 00:16:20,906
+A tecla F2 salva o rascunho, e Ana pode
+parar e voltar depois.
+
+145
+00:16:21,336 --> 00:16:24,262
+A tecla F9 registra as respostas.
+
+146
+00:16:24,682 --> 00:16:28,861
+Cada resposta vira uma decisão, com a data
+e o nome de quem respondeu.
+
+147
+00:16:33,149 --> 00:16:37,666
+Enquanto isso, o modelo reescreve os
+requisitos que cada resposta mudou.
+
+148
+00:16:42,109 --> 00:16:47,438
+Uma resposta pode abrir outra pergunta, e
+por isso o questionamento anda em rodadas.
+
+149
+00:16:48,709 --> 00:16:53,690
+A segunda rodada tem uma pergunta só, que
+dependia das respostas da primeira.
+
+150
+00:17:05,709 --> 00:17:10,350
+Na terceira, o modelo sugere requisitos
+não funcionais que ninguém citou,
+
+151
+00:17:10,350 --> 00:17:15,055
+como o registro inalterável de cada
+decisão. Eles só entram se Ana adotar.
+
+152
+00:17:27,623 --> 00:17:30,537
+O que uma fonte já responde nem chega a
+Ana.
+
+153
+00:17:30,864 --> 00:17:34,382
+Fica em Fatos resolvidos pelas fontes, com
+a evidência.
+
+154
+00:17:34,720 --> 00:17:37,924
+As rodadas terminam quando não há mais
+pergunta aberta.
+
+155
+00:17:39,448 --> 00:17:40,529
+No Cabine escuro,
+
+156
+00:17:40,529 --> 00:17:44,661
+a árvore de decisão mostra de que resposta
+cada pergunta depende.
+
+157
+00:17:51,604 --> 00:17:55,493
+Ao selecionar uma pergunta, aparecem a
+resposta que vale,
+
+158
+00:17:55,493 --> 00:17:57,676
+o histórico e os itens afetados.
+
+159
+00:18:00,309 --> 00:18:02,236
+Mudar de ideia faz parte.
+
+160
+00:18:02,540 --> 00:18:05,338
+Ana troca uma resposta e conta o motivo.
+
+161
+00:18:08,024 --> 00:18:11,089
+Antes de gravar, o modelo avalia o
+impacto.
+
+162
+00:18:25,230 --> 00:18:29,851
+A prévia mostra o que reabre, o que
+continua valendo e o que volta a rascunho.
+
+163
+00:18:31,398 --> 00:18:34,126
+Só depois da confirmação a mudança vale.
+
+164
+00:18:41,909 --> 00:18:45,195
+A nova resposta entra nos requisitos que
+ela afeta.
+
+165
+00:18:55,909 --> 00:19:00,123
+A mudança abriu duas perguntas novas, e
+Ana responde na hora.
+
+166
+00:19:07,909 --> 00:19:13,517
+A resposta antiga não some. O histórico
+guarda as duas, com o motivo da troca.
+
+167
+00:19:27,592 --> 00:19:31,319
+Sem pergunta aberta e sem conflito, Ana
+pode concluir.
+
+168
+00:19:34,230 --> 00:19:38,595
+Ela lê o desfecho, que reúne requisitos,
+decisões e fatos.
+
+169
+00:19:38,946 --> 00:19:41,303
+Concluir é concordar com esse texto.
+
+170
+00:19:41,653 --> 00:19:44,927
+Não há fila de aprovação nem outro papel
+envolvido.
+
+171
+00:19:45,253 --> 00:19:49,560
+O aplicativo aprova os requisitos e gera
+os diagramas definitivos.
+
+172
+00:19:56,192 --> 00:20:00,128
+Os diagramas definitivos saem dos
+requisitos e das decisões,
+
+173
+00:20:00,128 --> 00:20:01,637
+e não mais da conversa.
+
+174
+00:20:11,999 --> 00:20:15,366
+A entrega fica marcada com uma etiqueta no
+repositório.
+
+175
+00:20:17,014 --> 00:20:22,134
+Na aba Publicação, os requisitos viram
+itens de trabalho e uma página na wiki.
+
+176
+00:20:22,484 --> 00:20:25,781
+Nesta gravação, os destinos são simulados.
+
+177
+00:20:26,131 --> 00:20:29,974
+Com o Jira e o Confluence conectados, o
+caminho é o mesmo.
+
+178
+00:20:33,662 --> 00:20:37,110
+Cada requisito guarda o endereço do item
+que foi criado.
+
+179
+00:20:38,708 --> 00:20:41,197
+Se a conversa já aconteceu numa reunião,
+
+180
+00:20:41,197 --> 00:20:44,060
+Ana cria a entrevista e carrega a
+transcrição.
+
+181
+00:20:50,308 --> 00:20:52,188
+Ela informa o título, a área,
+
+182
+00:20:52,188 --> 00:20:56,466
+o produto e quem participou da reunião.
+Com o nome de cada pessoa,
+
+183
+00:20:56,466 --> 00:20:58,540
+o Estúdio sabe quem disse o quê.
+
+184
+00:21:09,818 --> 00:21:13,835
+O Estúdio aceita texto, Markdown, legenda
+e Word.
+
+185
+00:21:14,115 --> 00:21:17,749
+Os dados pessoais saem antes de gravar e
+antes do modelo.
+
+186
+00:21:19,647 --> 00:21:22,608
+Veja o documento trocado por uma marca no
+texto.
+
+187
+00:21:25,375 --> 00:21:30,738
+Daqui em diante, o caminho é o mesmo, com
+análise, questionamento e conclusão.
+
+188
+00:21:32,157 --> 00:21:36,128
+O negócio muda, e a entrevista concluída
+ganha um novo ciclo.
+
+189
+00:21:36,923 --> 00:21:38,652
+Ana conta o que mudou.
+
+190
+00:21:42,757 --> 00:21:46,224
+O Banco Central pediu mais cuidado. O
+limite que o
+
+191
+00:21:46,224 --> 00:21:50,106
+aplicativo decide sozinho cai de 500 para
+300 mil reais.
+
+192
+00:21:54,257 --> 00:21:57,949
+Ele propõe temas só sobre essa mudança, e
+Ana confirma.
+
+193
+00:22:03,248 --> 00:22:08,009
+O entrevistador já recebe os requisitos
+aprovados e pergunta só pela mudança.
+
+194
+00:22:08,462 --> 00:22:13,779
+No TUI, a tecla F2 leva ao campo de
+resposta, e a tecla F9 envia.
+
+195
+00:22:18,757 --> 00:22:21,317
+Ele já sabe como a regra funciona hoje e
+pergunta
+
+196
+00:22:21,317 --> 00:22:23,773
+o que muda para um grupo entre os dois
+limites.
+
+197
+00:22:34,757 --> 00:22:38,772
+A análise não altera sozinha o que foi
+aprovado. Ela traz perguntas,
+
+198
+00:22:38,772 --> 00:22:42,315
+como se a verdade do projeto também muda
+para o limite novo.
+
+199
+00:22:49,706 --> 00:22:54,280
+O resultado parte do que já foi aprovado,
+em vez de começar do zero.
+
+200
+00:22:55,826 --> 00:22:57,602
+Tudo fica registrado.
+
+201
+00:23:04,509 --> 00:23:06,589
+A auditoria mostra quem fez o quê,
+
+202
+00:23:06,589 --> 00:23:10,442
+e os eventos formam uma cadeia que
+denuncia qualquer alteração.
+
+203
+00:23:10,792 --> 00:23:15,378
+A tela de custo soma cada chamada ao
+modelo, em dólares e em reais.
+
+204
+00:23:17,742 --> 00:23:21,088
+E o histórico mostra cada passo como um
+registro do Git,
+
+205
+00:23:21,088 --> 00:23:23,059
+com a diferença entre as versões.
+
+206
+00:23:25,168 --> 00:23:27,525
+Este é o destino de todo o trabalho.
+
+207
+00:23:27,875 --> 00:23:32,124
+O arquivo AGENTS.md explica o projeto a
+outro modelo de linguagem.
+
+208
+00:23:32,474 --> 00:23:34,814
+Ele mostra onde ficam as verdades,
+
+209
+00:23:34,814 --> 00:23:39,150
+o glossário e os requisitos aprovados,
+cada um com a sua fonte.
+
+210
+00:23:39,784 --> 00:23:43,952
+Basta abrir um agente de código nesta
+pasta para ele começar a construir.
+
+211
+00:23:45,568 --> 00:23:48,749
+No celular, o mesmo aplicativo em uma
 coluna.
 
-265
-00:22:22,619 --> 00:22:26,276
-O menu lateral vira uma gaveta, que abre
-pelo botão no topo.
+212
+00:23:49,179 --> 00:23:53,080
+O menu lateral vira uma gaveta, e as
+tabelas viram cartões.
 
-266
-00:22:26,626 --> 00:22:28,177
-As tabelas viram cartões,
+213
+00:23:55,542 --> 00:23:59,962
+O painel, que começou vazio, agora mostra
+as entrevistas por etapa,
 
-267
-00:22:28,177 --> 00:22:32,768
-e dá para acompanhar o questionamento e os
-requisitos sem rolagem lateral.
+214
+00:23:59,962 --> 00:24:02,403
+os requisitos e o custo desta sessão.
 
-268
-00:22:34,734 --> 00:22:39,524
-Recapitulando: a transcrição virou
-requisitos com fonte verificável,
+215
+00:24:03,730 --> 00:24:08,583
+Uma ideia vaga virou requisitos com fonte,
+decisão e critério de aceite.
 
-269
-00:22:39,524 --> 00:22:41,778
-diagramas, perguntas e decisões,
-
-270
-00:22:41,778 --> 00:22:47,342
-confirmados pela área e aceitos pela
-engenharia, com auditoria e custo à vista.
-
-271
-00:22:47,692 --> 00:22:50,432
-Um novo ciclo por chat revisou o que
-mudou,
-
-272
-00:22:50,432 --> 00:22:52,789
-e o requisito passou por novo aceite.
-
-273
-00:22:53,139 --> 00:22:57,400
-Tudo fica versionado num repositório que
-pessoas e agentes conseguem ler.
-
-274
-00:22:57,750 --> 00:23:00,026
-Esse é o Estúdio de Requisitos.
+216
+00:24:08,933 --> 00:24:11,139
+Este foi o Estúdio de Requisitos.
