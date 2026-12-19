@@ -1149,7 +1149,7 @@ A tela de uma decisão mostra **Decisão**, **Contexto**, **Alternativas conside
 
 ### Glossário de telas
 
-As rotas usam `<projeto>` para o id do projeto e `<ENT>` para o id da entrevista. As abas da entrevista são **Visão geral**, **Conversa**, **Questionamento**, **Árvore de decisão**, **Perguntas e respostas**, **Custo** e **Publicação**.
+As rotas usam `<projeto>` para o id do projeto e `<ENT>` para o id da entrevista. As abas da entrevista são **Visão geral**, **Conversa**, **Questionamento**, **Árvore de decisão**, **Perguntas e respostas**, **Custo** e **Publicação**. A entrevista de fundação e a de skill mostram só **Visão geral**, **Conversa** e **Custo**, porque não têm questionamento nem publicação. A régua de etapas delas tem 4 etapas: **Criada**, **Transcrições carregadas**, **Analisada** e **Aceita**.
 
 | Tela | Rota | O que mostra | Imagens |
 | --- | --- | --- | --- |

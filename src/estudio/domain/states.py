@@ -25,6 +25,13 @@ class Maquina(Generic[S]):
     def __init__(self, tabela: dict[tuple[S, str], tuple[S, frozenset[Papel]]]):
         self._tabela = tabela
 
+    @property
+    def estados(self) -> frozenset[S]:
+        return frozenset(st for st, _ in self._tabela) | frozenset(st for st, _ in self._tabela.values())
+
+    def tem_evento(self, evento: str) -> bool:
+        return any(ev == evento for _, ev in self._tabela)
+
     def _regra(self, atual: S, evento: str) -> tuple[S, frozenset[Papel]]:
         regra = self._tabela.get((atual, evento))
         if regra is None:

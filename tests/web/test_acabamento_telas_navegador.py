@@ -92,3 +92,26 @@ def test_icone_da_nota_de_skills_da_entrevista_nao_cola_no_texto(bancada, layout
     pagina.goto(f"{s.base}/projetos/{s.ids['projeto']}/entrevistas/{s.ids['entrevista2']}")
     assert pagina.evaluate(_RESPIRO, "p#skills.nota") > 0
     pagina.context.close()
+
+
+_VAO_DOS_TRACOS = """() => [...document.querySelectorAll('.ciclo-mini-tracos')].map((t) => ({
+  tracos: t.children.length,
+  vao: t.getBoundingClientRect().right - t.lastElementChild.getBoundingClientRect().right,
+}))"""
+
+
+@pytest.mark.parametrize("layout", ["cabine", "tui"])
+def test_tracos_do_cartao_enchem_a_barra_com_quatro_ou_seis_etapas(bancada, layout):
+    s, navegador = bancada
+    pagina = entrar(navegador, s.base, "ana", largura=1366, layout=layout)
+    projeto = f"{s.base}/projetos/{s.ids['projeto']}"
+    pagina.goto(projeto)
+    pagina.locator("#nova-skill").evaluate("d => { d.open = true; }")
+    pagina.fill("#ns-nome", f"Garantias {layout}")
+    pagina.locator("#nova-skill button[type=submit]").click()
+    pagina.wait_for_url("**/entrevistas/ENT-*")
+    pagina.goto(projeto)
+    barras = pagina.evaluate(_VAO_DOS_TRACOS)
+    assert {b["tracos"] for b in barras} == {4, 6}
+    assert all(abs(b["vao"]) < 1 for b in barras), barras
+    pagina.context.close()
