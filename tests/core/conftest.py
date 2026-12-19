@@ -3,7 +3,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from estudio.domain.models import Papel, Projeto, TurnoFala, Usuario
+from estudio.domain.models import Projeto, TurnoFala, Usuario
 from estudio.pipeline.questionamento import ConflitoAberto
 from estudio.store.conversas import Conversas
 from estudio.store.workspace import Workspace
@@ -45,17 +45,17 @@ def rejeitar_conflitos(estudio, usuario: Usuario, projeto_id: str, entrevista_id
 
 @pytest.fixture
 def ana() -> Usuario:
-    return Usuario(login="ana", nome="Ana Souza", papeis=frozenset({Papel.AREA}))
+    return Usuario(login="ana", nome="Ana Souza")
 
 
 @pytest.fixture
 def area() -> Usuario:
-    return Usuario(login="bruno", nome="Bruno Lima", papeis=frozenset({Papel.AREA}))
+    return Usuario(login="bruno", nome="Bruno Lima")
 
 
 @pytest.fixture
 def aprovador() -> Usuario:
-    return Usuario(login="carla", nome="Carla Aprovadora", papeis=frozenset({Papel.APROVADOR}))
+    return Usuario(login="carla", nome="Carla Aprovadora")
 
 
 @pytest.fixture

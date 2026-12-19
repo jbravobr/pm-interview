@@ -65,8 +65,7 @@ def _concluir(request: Request, parametros: Mapping[str, str]) -> Response:
         raise
     abrir_sessao(request.session, entrada.identidade, timedelta(hours=request.app.state.cfg_web.sessao_horas))
     usuario = entrada.usuario
-    papeis = sorted(p.value for p in usuario.papeis)
-    _registrar(request, "auth.login", usuario.login, {"papeis": papeis, "sessao": id_sessao(request.session)})
+    _registrar(request, "auth.login", usuario.login, {"sessao": id_sessao(request.session)})
     avisar(request, f"Você entrou como {usuario.nome}.")
     return ir("/projetos")
 

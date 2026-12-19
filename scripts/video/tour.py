@@ -4,7 +4,7 @@ Cada passo roda no seu ambiente: o narrar.py, o asr.py e o montar.py com depend�
 fora do pyproject, e o gravar.py no ambiente do projeto, que já tem o Playwright e o próprio Estúdio.
 
 Uso:
-    uv run python scripts/video/tour.py            # gravação real, com o Claude Code: de US$ 8 a 9
+    uv run python scripts/video/tour.py            # gravação real, com o Claude Code: veja o custo no docs/video/README.md
     uv run python scripts/video/tour.py --fake     # ensaio com o LLM de demonstração, sem custo
     uv run python scripts/video/tour.py --de montar  # recomeça de um passo: narrar, asr, gravar, montar, conferir
 

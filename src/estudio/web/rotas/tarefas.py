@@ -9,7 +9,7 @@ from fastapi import APIRouter, Query, Request
 from fastapi import Path as PathParam
 from fastapi.responses import JSONResponse, Response
 
-from estudio.domain.models import Papel, Usuario
+from estudio.domain.models import Usuario
 from estudio.store.workspace import NaoEncontrado
 from estudio.tarefas import EstadoTarefa, Tarefa
 from estudio.web.apresentacao import rotulo
@@ -20,21 +20,17 @@ TarefaId = Annotated[str, PathParam(pattern=r"^[0-9a-f]{32}$")]
 RECENTE = timedelta(minutes=15)
 
 
-def _admin(usuario: Usuario) -> bool:
-    return Papel.ADMIN in usuario.papeis
-
-
 def _dono(t: Tarefa, usuario: Usuario) -> bool:
-    return t.usuario == usuario.login or _admin(usuario)
+    return t.usuario == usuario.login
 
 
 def _visivel(t: Tarefa, usuario: Usuario) -> bool:
-    """Tarefa de projeto: todo logado vê, como vê o projeto. Sem projeto (teste de LLM): só o dono e o admin."""
+    """Tarefa de projeto: todo logado vê, como vê o projeto. Sem projeto (teste de LLM): só o dono."""
     return t.projeto_id is not None or _dono(t, usuario)
 
 
 def _obter(executor: TarefasDep, tarefa_id: str, usuario: Usuario) -> Tarefa:
-    """Quem não criou a tarefa nem é admin vê o tipo, o estado e o projeto, sem o desfecho."""
+    """Quem não criou a tarefa vê o tipo, o estado e o projeto, sem o desfecho."""
     try:
         t = executor.obter(tarefa_id)
     except KeyError:
@@ -122,7 +118,7 @@ def tarefa(
 def cancelar(request: Request, tarefa_id: TarefaId, usuario: UsuarioDep, executor: TarefasDep) -> Response:
     _obter(executor, tarefa_id, usuario)
     try:
-        t = executor.cancelar(tarefa_id, usuario.login, _admin(usuario))
+        t = executor.cancelar(tarefa_id, usuario.login)
     except PermissionError as e:
         if request.headers.get("accept", "").startswith("application/json"):
             return JSONResponse({"erro": str(e)}, status_code=403)

@@ -244,23 +244,3 @@
 .repo-push + .ajuda { margin: 0 0 var(--e-4); }
 .repo-testar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--e-3); }
 .repo-testar .campo { margin: 0; min-width: min(100%, 16rem); }
-
-.perm-papeis { display: grid; gap: var(--e-2); margin: 0 0 var(--e-4); }
-.perm-papeis > div { display: grid; grid-template-columns: 9rem minmax(0, 1fr); gap: var(--e-3); align-items: baseline; }
-.perm-papeis dd { margin: 0; }
-.perm-tabela th[scope="row"] code { overflow-wrap: anywhere; }
-.perm-tipo { font-size: var(--t-xs); color: var(--cor-texto-2); }
-.perm-selos { display: flex; flex-wrap: wrap; gap: var(--e-1); }
-.perm-tabela td { vertical-align: middle; }
-.perm-quem { display: flex; flex-wrap: wrap; gap: var(--e-2); min-width: 16rem; }
-.perm-quem select { flex: 0 1 11rem; }
-.perm-quem input { flex: 1 1 12rem; min-height: 2.25rem; padding: .35rem .6rem; }
-.perm-marca { text-align: center; }
-.perm-marca input { width: 1.15rem; height: 1.15rem; }
-.perm-editavel tr.linha-erro { background: var(--cor-erro-fundo); }
-@media (max-width: 47.99rem) {
-  .perm-papeis > div { grid-template-columns: minmax(0, 1fr); gap: var(--e-1); }
-  .perm-quem { min-width: 0; }
-  .tabela-cartoes .perm-quem { display: flex; }
-  .perm-marca { text-align: left; }
-}

@@ -889,7 +889,7 @@ class Workspace:
             f"# {v.id}",
             "",
             f"- **Status:** {'vigente' if v.vigente else 'substituída: não vale mais'}",
-            f"- **Entrevista de fundação:** {v.entrevista_id}",
+            f"- **Origem:** {f'entrevista de fundação {v.entrevista_id}' if v.entrevista_id else 'cadastro no projeto'}",
             *([f"- **Substitui:** [{v.substitui}]({v.substitui}.md)"] if v.substitui else []),
             "",
             v.texto,
@@ -963,9 +963,13 @@ class Workspace:
         return [TermoGlossario.model_validate(t) for t in frente.get("termos") or []]
 
     def atualizar_glossario(self, novos: Sequence[TermoGlossario]) -> None:
-        """Mescla por termo (sem diferenciar caixa); a definição mais recente prevalece."""
+        """Mescla por termo (sem diferenciar caixa); a definição mais recente prevalece, salvo sobre o termo que a
+        pessoa cadastrou."""
         termos = {t.termo.casefold(): t for t in self.ler_glossario()}
-        termos.update({t.termo.casefold(): t for t in novos})
+        for t in novos:
+            atual = termos.get(t.termo.casefold())
+            if t.cadastrado or atual is None or not atual.cadastrado:
+                termos[t.termo.casefold()] = t
         self.salvar_glossario(list(termos.values()))
 
     def salvar_questionario(self, entrevista_id: str, rodada: int, markdown: str) -> str:
@@ -1075,13 +1079,12 @@ class Workspace:
                     "de prompt."
                 ),
                 (
-                    "- `entrevistas/<ENT>/desfecho.md`: o desfecho com que a área concordou ao confirmar o entendimento "
-                    "(requisitos por tipo, decisões vigentes, fatos das fontes e glossário), e que o aceite aprova. "
-                    "Regravado a cada confirmação; o sha256 dele fica nos eventos `entrevista.confirmar` e "
-                    "`entrevista.aceitar`."
+                    "- `entrevistas/<ENT>/desfecho.md`: o desfecho com que a pessoa concordou ao concluir a entrevista "
+                    "(requisitos por tipo, decisões vigentes, fatos das fontes e glossário), regravado a cada conclusão. "
+                    "O sha256 dele fica no evento `entrevista.aceitar`."
                 ),
                 (
-                    "- `entrevistas/<ENT>/aceite.yaml`: o último aceite da entrevista, com a tag, os requisitos "
+                    "- `entrevistas/<ENT>/aceite.yaml`: a última conclusão da entrevista, com a tag, os requisitos "
                     "aprovados e os diagramas definitivos (contrato `estudio.domain.models.Aceite`)."
                 ),
                 (
@@ -1110,7 +1113,7 @@ class Workspace:
                 "",
                 "- Requisito precisa de pelo menos uma fonte (trecho literal da transcrição) ou de uma decisão.",
                 "- RNF traz métrica verificável; critérios de aceite em Gherkin (`Dado ... Quando ... Então ...`).",
-                "- Mudança de status só pelas transições de `estudio.domain.states` (papéis incluídos).",
+                "- Mudança de status só pelas transições de `estudio.domain.states`.",
                 "- Não reintroduza dados pessoais; marcadores como `[CPF]` ficam como estão.",
                 "- Ao propor mudança, cite o id do item e o segmento da transcrição ou a decisão que a sustenta.",
                 "",

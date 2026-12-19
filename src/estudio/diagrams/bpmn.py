@@ -982,7 +982,7 @@ def explicar(p: ProcessoBPMN) -> str:
     for n in sorted(numeros, key=numeros.__getitem__):
         no = g.nos[n]
         o_que = md(no.descricao) or _O_QUE_PADRAO.get(no.tipo, "—")
-        seguintes = "<br>".join(proximo(i) for i in g.saidas[n]) or "—"
+        seguintes = "; ".join(proximo(i) for i in g.saidas[n]) or "—"
         responsavel = md(lanes.get(no.lane, no.lane))
         linhas.append(
             f"| {numeros[n]} | {md(no.nome)} | {responsavel} | {_tipo_legivel(no, g)} | {o_que} | {seguintes} |"

@@ -68,7 +68,9 @@ class ConfluenceConector:
             excerto = _limpar(str(self._http.opcional(item, "excerpt", padrao="")))
             caminho = str(self._http.opcional(item, "url", padrao=f"/pages/viewpage.action?pageId={ref}"))
             saida.append(
-                ResultadoBusca(self.nome, titulo, trecho(excerto or titulo, termos_consulta), base + caminho, ref)
+                ResultadoBusca(
+                    self.nome, titulo, trecho(excerto or titulo, termos_consulta), base + caminho, ref
+                )
             )
         return saida
 

@@ -9,10 +9,10 @@ import pytest
 from core.servidor_git import servidor_fixo, servidor_git
 from pydantic import SecretStr
 
-from estudio.config import ConfiguracaoNegada, ErroConfiguracao
+from estudio.config import ErroConfiguracao
 from estudio.config.repositorio import Repositorio, TrocarCredencial
 
-from .conftest import ADMIN, AREA
+from .conftest import ADMIN
 
 AZURE = "https://dev.azure.com/minha-org/requisitos/_git/{projeto}"
 TOKEN = "pat-do-azure-0a1b2c3d"
@@ -147,11 +147,6 @@ def test_mudanca_vira_evento_com_antes_e_depois_sem_a_credencial(store):
     assert TOKEN not in json.dumps([primeiro.detalhes, segundo.detalhes])
 
 
-def test_so_admin_muda_o_repositorio(store):
-    with pytest.raises(ConfiguracaoNegada):
-        store.salvar_repositorio(AREA, provedor="azure_repos", modelo_url=AZURE, push_no_aceite=True)
-
-
 def test_github_pede_o_usuario_dono_do_token(store):
     with pytest.raises(ErroConfiguracao) as recusa:
         _salvar(
@@ -283,8 +278,6 @@ def test_teste_que_redireciona_diz_que_o_endereco_redireciona(store):
 def test_teste_sem_provedor_pede_a_configuracao(store):
     r = store.testar_repositorio(ADMIN, "credito-pj")
     assert (r.ok, r.causa) == (False, "configuracao")
-    with pytest.raises(ConfiguracaoNegada):
-        store.testar_repositorio(AREA, "credito-pj")
 
 
 @pytest.mark.parametrize(

@@ -74,7 +74,8 @@ def test_capital_de_giro_explica_divisao_e_juncao_paralela():
     md = bpmn.explicar(exemplos.capital_de_giro())
     assert "Gateway paralelo (divisão)" in md
     assert "Gateway paralelo (junção)" in md
-    assert "se Até R$ 500 mil → 8. Aprovar na alçada do gerente geral" in md
+    assert "se Até R$ 500 mil → 8. Aprovar na alçada do gerente geral; se " in md
+    assert "<" not in md  # a tela escapa HTML: uma tag apareceria como texto
 
 
 def test_contestacao_laco_de_retorno_sai_por_baixo_e_volta_pelo_corredor_do_fundo():

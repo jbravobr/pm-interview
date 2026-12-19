@@ -169,7 +169,13 @@ class ClienteHttp:
         segundos = self._retry.espera(tentativa, None) if espera is None else espera
         log.warning(
             "%s: %s %s falhou (%s); nova tentativa em %.1fs (%d/%d)",
-            self.conector, metodo, alvo, motivo, segundos, tentativa + 2, self._retry.tentativas,
+            self.conector,
+            metodo,
+            alvo,
+            motivo,
+            segundos,
+            tentativa + 2,
+            self._retry.tentativas,
         )
         self._dormir(segundos)
 

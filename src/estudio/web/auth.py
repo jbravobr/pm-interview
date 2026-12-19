@@ -6,8 +6,8 @@ O login é uma conversa em dois passos, igual para o sandbox e para o banco:
    ao provedor de identidade (`Redirecionar`).
 2. `concluir(sessao, parametros)` recebe o formulário de escolha ou o retorno do provedor e devolve a `Entrada`.
 
-A sessão guarda só a identidade de quem entrou. `usuario(identidade)` refaz os papéis pelas regras atuais (instalação
-e tela de permissões) a cada requisição: um papel revogado deixa de valer na hora, inclusive na sessão aberta.
+O login só diz quem é a pessoa, para a auditoria e para o autor dos commits: todo logado faz tudo. A sessão guarda a
+identidade, e `usuario(identidade)` a confere pelas regras atuais a cada requisição.
 
 `AutenticacaoDev` é o sandbox. `estudio.web.oidc.AutenticacaoEntra` é o Microsoft Entra ID por OpenID Connect, com
 retorno em `GET /auth/callback`. `ESTUDIO_AUTH` escolhe entre os dois (`estudio.web.app._autenticacao`).
@@ -17,14 +17,13 @@ from __future__ import annotations
 
 import secrets
 import time
-from collections.abc import Callable, Mapping, MutableMapping, Sequence
+from collections.abc import Callable, Mapping, MutableMapping
 from dataclasses import dataclass
 from datetime import timedelta
 from typing import Any, Protocol
 
 from pydantic import ValidationError
 
-from estudio.config.permissoes import Concessao
 from estudio.domain.models import Usuario
 
 Sessao = MutableMapping[str, Any]
@@ -35,11 +34,6 @@ _CHAVE_EXPIRA = "expira"
 
 ANONIMO = "anonimo"
 RegistrarEvento = Callable[[str, str, Mapping[str, object]], None]
-Permissoes = Callable[[], Sequence[Concessao]]
-
-
-def sem_permissoes() -> Sequence[Concessao]:
-    return ()
 
 
 def sem_registro(acao: str, usuario: str, detalhes: Mapping[str, object]) -> None:
@@ -75,7 +69,7 @@ class ProvedorIndisponivel(LoginInvalido):
 
 @dataclass(frozen=True)
 class Entrada:
-    """Quem acabou de entrar: o `Usuario` com os papéis de agora e a identidade que a sessão guarda."""
+    """Quem acabou de entrar: o `Usuario` e a identidade que a sessão guarda."""
 
     usuario: Usuario
     identidade: dict[str, Any]
@@ -100,7 +94,7 @@ class Autenticacao(Protocol):
     def concluir(self, sessao: Sessao, parametros: Mapping[str, str]) -> Entrada: ...
 
     def usuario(self, identidade: Mapping[str, Any]) -> Usuario:
-        """Os papéis de agora de quem a sessão identifica. `LoginInvalido` quando já não tem papel."""
+        """Quem a sessão identifica. `LoginInvalido` quando já não tem acesso."""
         ...
 
     def url_saida(self) -> str: ...
@@ -109,32 +103,18 @@ class Autenticacao(Protocol):
 class AutenticacaoDev:
     origem_externa = None
 
-    def __init__(
-        self,
-        usuarios: Mapping[str, Usuario],
-        permissoes: Permissoes = sem_permissoes,
-        nome: Callable[[str], str] = str,
-    ):
+    def __init__(self, usuarios: Mapping[str, Usuario]):
         self._usuarios = dict(usuarios)
-        self._permissoes = permissoes
-        self._nome = nome
-
-    def _todos(self) -> dict[str, Usuario]:
-        todos = dict(self._usuarios)
-        for c in self._permissoes():
-            atual = todos.get(c.valor) or Usuario(login=c.valor, nome=self._nome(c.valor), papeis=frozenset())
-            todos[c.valor] = atual.model_copy(update={"papeis": atual.papeis | c.papeis})
-        return todos
 
     def iniciar(self, sessao: Sessao) -> Escolher:
-        return Escolher(list(self._todos().values()))
+        return Escolher(list(self._usuarios.values()))
 
     def concluir(self, sessao: Sessao, parametros: Mapping[str, str]) -> Entrada:
         identidade = {"login": parametros.get("login", "")}
         return Entrada(self.usuario(identidade), identidade)
 
     def usuario(self, identidade: Mapping[str, Any]) -> Usuario:
-        usuario = self._todos().get(str(identidade.get("login", "")))
+        usuario = self._usuarios.get(str(identidade.get("login", "")))
         if usuario is None:
             raise LoginInvalido("usuário de desenvolvimento desconhecido")
         return usuario
@@ -169,8 +149,8 @@ def id_sessao(sessao: Sessao) -> str | None:
 
 
 def usuario_da_sessao(sessao: Sessao, autenticacao: Autenticacao) -> Usuario | None:
-    """O cookie se renova a cada resposta; `expira` é o limite absoluto, contado do login. Sem papel pelas regras de
-    agora, a sessão acaba."""
+    """O cookie se renova a cada resposta; `expira` é o limite absoluto, contado do login. Sem acesso pelas regras
+    de agora, a sessão acaba."""
     identidade = sessao.get(_CHAVE_IDENTIDADE)
     if identidade is None:
         return None

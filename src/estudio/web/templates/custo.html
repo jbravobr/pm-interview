@@ -56,7 +56,7 @@
     <p><strong>Estes valores são estimativa, não o valor cobrado.</strong>
     {% if t.origem == "tabela" %}O provedor não informou o custo; o Estúdio calculou pelos tokens e pela tabela de preços.{% endif %}
     {% if t.sem_preco %}{{ t.sem_preco|milhar }} {{ "chamada ficou" if t.sem_preco == 1 else "chamadas ficaram" }} sem preço e {{ "entra" if t.sem_preco == 1 else "entram" }} com US$ 0: o total é um piso, não o custo inteiro.{% endif %}</p>
-    {% if admin %}<p><a href="/configuracoes/custos">Revisar a tabela de preços em Configurações</a></p>{% endif %}
+    <p><a href="/configuracoes/custos">Revisar a tabela de preços em Configurações</a></p>
   </div>
 </div>
 {% endif %}
@@ -64,7 +64,7 @@
 <div class="aviso aviso-info">{{ ic("info") }}
   <div>
     <p>Valores só em dólar: a taxa de câmbio do dólar para o real ainda não foi definida.</p>
-    {% if admin %}<p><a href="/configuracoes/custos">Definir a taxa em Configurações › Preços e câmbio</a></p>{% else %}<p>Peça à administração do Estúdio para definir a taxa e ver os valores em reais.</p>{% endif %}
+    <p><a href="/configuracoes/custos">Definir a taxa em Configurações › Preços e câmbio</a></p>
   </div>
 </div>
 {% endif %}

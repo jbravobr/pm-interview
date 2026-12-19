@@ -69,16 +69,12 @@ def _vigente(app):
 # ---------- a tela do projeto ----------
 
 
-def test_o_projeto_sem_skill_explica_e_so_quem_cria_abre_a_entrevista(nav: Navegador):
+def test_o_projeto_sem_skill_explica_e_oferece_a_entrevista(nav: Navegador):
     nav.entrar("ana")
     _projeto(nav)
     skills = _secao(unescape(nav.get(BASE).text), "skills")
     assert "Skills do projeto" in skills and "ainda não tem skills" in skills
     assert f'action="{BASE}/skills"' in skills
-
-    nav.entrar("carla")
-    skills = _secao(unescape(nav.get(BASE).text), "skills")
-    assert "ainda não tem skills" in skills and f'action="{BASE}/skills"' not in skills
 
 
 def test_a_area_cria_a_entrevista_de_skill_pelo_nome(nav: Navegador, app):
@@ -115,9 +111,6 @@ def test_o_projeto_lista_a_skill_aceita_com_a_versao_e_o_caminho_para_mudar(nav:
     skills = _secao(unescape(nav.get(BASE).text), "skills")
     assert "Cobrança" in skills and "1.0.0" in skills and USO in skills
     assert f'href="{ENT}#skill"' in skills
-    assert f'href="{ENT}#novo-ciclo"' not in skills, "só a área muda a skill"
-
-    nav.entrar("ana")
     assert f'href="{ENT}#novo-ciclo"' in _secao(unescape(nav.get(BASE).text), "skills")
 
 
@@ -143,7 +136,7 @@ def test_a_tela_da_entrevista_propoe_a_skill_em_vez_de_analisar(nav: Navegador, 
     assert posicoes == sorted(posicoes)
     assert "O que sempre perguntar" in proposta and "checklist" not in proposta
     assert 'href="#TRN-0001-2"' in proposta, "cada item leva ao trecho que o sustenta"
-    assert f'action="{ENT}/skill/aceitar"' not in tela
+    assert f'action="{ENT}/skill/aceitar"' in tela
 
 
 def test_o_descarte_e_o_que_sai_aparecem_na_proposta(nav: Navegador, app):
@@ -163,24 +156,25 @@ def test_o_descarte_e_o_que_sai_aparecem_na_proposta(nav: Navegador, app):
 def test_o_aprovador_aceita_a_skill_e_o_seletor_passa_a_oferece_la(nav: Navegador, app, skills):
     nav.entrar("ana")
     _proposta(nav, app)
-    nav.entrar("carla")
     assert f'action="{ENT}/skill/aceitar"' in nav.get(ENT).text
 
     r = nav.post(f"{ENT}/skill/aceitar", follow_redirects=False)
 
     assert r.status_code == 303 and r.headers["location"] == f"{ENT}#skill"
     tela = unescape(nav.get(ENT).text)
-    assert "Skill aceita" in tela and f'action="{ENT}/skill/aceitar"' not in tela
+    assert "Skill adotada" in tela and f'action="{ENT}/skill/aceitar"' not in tela
     nav.entrar("ana")
     pagina = unescape(nav.get(BASE).text)
-    opcao = re.search(r'<label class="opcao"><input type="checkbox" name="skills" value="cobranca".*?</label>', pagina)
+    opcao = re.search(
+        r'<label class="opcao"><input type="checkbox" name="skills" value="cobranca".*?</label>', pagina
+    )
     assert opcao and "do projeto" in opcao.group(0) and USO in opcao.group(0)
-    do_app = re.search(r'<label class="opcao"><input type="checkbox" name="skills" value="cartoes".*?</label>', pagina)
+    do_app = re.search(
+        r'<label class="opcao"><input type="checkbox" name="skills" value="cartoes".*?</label>', pagina
+    )
     assert do_app and "do projeto" not in do_app.group(0)
 
-    r = nav.post(
-        f"{BASE}/entrevistas", {**NOVA, "skills": ["bancario", "cobranca"]}, follow_redirects=False
-    )
+    r = nav.post(f"{BASE}/entrevistas", {**NOVA, "skills": ["bancario", "cobranca"]}, follow_redirects=False)
     assert r.status_code == 303, r.text
     tela = nav.get(f"{BASE}/entrevistas/ENT-0002").text
     assert _skills_marcadas(tela, "/skills") == ["bancario", "cobranca"]
@@ -198,14 +192,6 @@ def test_a_skill_nao_aparece_no_seletor_de_outro_projeto(nav: Navegador, app):
     assert outro.status_code == 200 and 'value="cobranca"' not in outro.text
     r = nav.post("/projetos/cartoes-pf/entrevistas", {**NOVA, "skills": ["cobranca"]}, follow_redirects=False)
     assert r.status_code == 400
-
-
-def test_quem_participou_nao_ve_o_aceite_da_skill(nav: Navegador, app):
-    nav.entrar("admin")
-    _proposta(nav, app)
-    tela = unescape(nav.get(ENT).text)
-    assert f'action="{ENT}/skill/aceitar"' not in tela
-    assert "quem participou não pode aceitá-la" in tela
 
 
 def test_proposta_vazia_nao_oferece_o_aceite(nav: Navegador, app):
@@ -264,7 +250,7 @@ def test_a_conversa_encerrada_propoe_a_skill(nav: Navegador, app):
 
     tela = _conversar(nav, app, f"{REGRA} É só isso.")
     assert "Concordo: encerrar e propor a skill" in tela
-    assert "verdades" not in tela and "encerrar e analisar" not in tela
+    assert "propor as verdades" not in tela and "encerrar e analisar" not in tela
 
     concluir(
         nav,

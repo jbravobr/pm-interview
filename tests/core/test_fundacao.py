@@ -10,7 +10,7 @@ from estudio.connectors.fake import RastreadorFake, WikiFake
 from estudio.domain.models import StatusEntrevista, StatusRequisito, TipoEntrevista
 from estudio.domain.states import TransicaoInvalida
 from estudio.llm.fake import LLMFake
-from estudio.servicos import Arquivo, EstadoEnvio, Estudio, ParticipouDaEntrevista
+from estudio.servicos import Arquivo, EstadoEnvio, Estudio
 
 from .apoio_auditoria import ajuste
 from .conftest import renderizar_falso
@@ -146,8 +146,6 @@ def test_o_fake_propoe_verdades_das_falas_de_regra(estudio, ana):
 def test_o_aceite_torna_as_verdades_vigentes_com_tag_e_auditoria(estudio, ana, aprovador):
     projeto = _projeto(estudio, ana)
     ent, proposta = _fundacao_analisada(estudio, ana, projeto.id)
-    with pytest.raises(ParticipouDaEntrevista):
-        estudio.aceitar_verdades(ana.model_copy(update={"papeis": aprovador.papeis}), projeto.id, ent.id)
 
     aceite = estudio.aceitar_verdades(aprovador, projeto.id, ent.id).aceite
 
@@ -163,13 +161,6 @@ def test_o_aceite_torna_as_verdades_vigentes_com_tag_e_auditoria(estudio, ana, a
     assert evento.hash == aceite.auditoria_hash
     with pytest.raises(TransicaoInvalida):
         estudio.aceitar(aprovador, projeto.id, ent.id)
-
-
-def test_a_area_nao_aceita_as_verdades(estudio, ana, area):
-    projeto = _projeto(estudio, ana)
-    ent, _ = _fundacao_analisada(estudio, ana, projeto.id)
-    with pytest.raises(TransicaoInvalida):
-        estudio.aceitar_verdades(area, projeto.id, ent.id)
 
 
 def _negocio_aceita_com_verdades(estudio, ana, area, aprovador):
@@ -216,7 +207,7 @@ def test_trocar_uma_verdade_devolve_so_os_requisitos_e_as_entrevistas_que_depend
         assert ws.ler_verdade("VRD-0003").substitui == "VRD-0001"
     assert ws.ler_requisito(cita_1).status is StatusRequisito.RASCUNHO
     assert ws.ler_requisito(cita_2).status is StatusRequisito.APROVADO
-    assert ws.ler_entrevista(negocio.id).status is StatusEntrevista.ENTENDIMENTO_CONFIRMADO
+    assert ws.ler_entrevista(negocio.id).status is StatusEntrevista.EM_QUESTIONAMENTO
     eventos = estudio.auditoria(projeto.id).eventos()
     revisado = next(e for e in eventos if e.acao == "requisito.revisado" and e.alvo == cita_1)
     assert revisado.detalhes["verdade_id"] == "VRD-0001"
@@ -271,8 +262,6 @@ def test_a_falha_do_envio_nao_desfaz_o_aceite_das_verdades_e_o_reenvio_completa(
 
     assert r.envio.estado is EstadoEnvio.FALHOU
     assert ws.ler_entrevista(ent.id).status is StatusEntrevista.ACEITA and ws.verdades_vigentes()
-    with pytest.raises(TransicaoInvalida, match="não podem disparar 'enviar'"):
-        estudio.enviar(area, projeto.id, ent.id)
 
     _git(tmp_path, "init", "-q", "--bare", str(remoto))
     envio = estudio.enviar(aprovador, projeto.id, ent.id)

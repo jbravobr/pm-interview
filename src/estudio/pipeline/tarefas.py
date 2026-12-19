@@ -147,6 +147,9 @@ class SaidaEntrevistar(Modelo):
     ilustrar: bool = False
     cobertura: list[TemaCoberto] = Field(default_factory=list, max_length=200)
     rodada: list[ItemRodada] = Field(default_factory=list, max_length=3)
+    consultas: list[Annotated[str, Field(min_length=2, max_length=200)]] = Field(
+        default_factory=list, max_length=3
+    )
 
 
 class SaidaIlustrar(Modelo):

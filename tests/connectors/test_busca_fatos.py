@@ -17,7 +17,9 @@ def _r(fonte: str, ref: str) -> ResultadoBusca:
 
 
 class FonteFixa:
-    def __init__(self, nome: str, resultados: list[ResultadoBusca] | None = None, erro: Exception | None = None):
+    def __init__(
+        self, nome: str, resultados: list[ResultadoBusca] | None = None, erro: Exception | None = None
+    ):
         self.nome = nome
         self._resultados = resultados or []
         self._erro = erro
@@ -59,7 +61,9 @@ def test_sem_fontes() -> None:
 
 def test_jira_real_fora_do_ar_e_fake_respondendo() -> None:
     s = Servidor(ok({"message": "manutenção"}, 503), ok({"message": "manutenção"}, 503))
-    jira = JiraConector(cliente(s, Basica("a@b.c", SecretStr("t")), tentativas=2), "https://banco.atlassian.net")
+    jira = JiraConector(
+        cliente(s, Basica("a@b.c", SecretStr("t")), tentativas=2), "https://banco.atlassian.net"
+    )
 
     saida = buscar_em_todas([jira, fonte_fake()], "alçada de crédito PJ", 3)
 

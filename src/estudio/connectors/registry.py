@@ -45,7 +45,9 @@ class _Contexto:
 
 def _exigir(secao: str, modelo: BaseModel, *campos: str) -> list[Any]:
     valores = [getattr(modelo, c) for c in campos]
-    faltando = [f"ESTUDIO_{secao}_{c}".upper() for c, v in zip(campos, valores, strict=True) if v in (None, "")]
+    faltando = [
+        f"ESTUDIO_{secao}_{c}".upper() for c, v in zip(campos, valores, strict=True) if v in (None, "")
+    ]
     if faltando:
         raise ConfiguracaoInvalida("faltam variáveis: " + ", ".join(faltando))
     return valores
@@ -100,7 +102,11 @@ def _azure_boards(ctx: _Contexto) -> AzureBoardsConector:
     c = ctx.cfg.azdo
     organizacao, projeto = _exigir("azdo", c, "organizacao", "projeto")
     return AzureBoardsConector(
-        ctx.http("azure_boards", _auth_azdo(c)), organizacao, projeto, tipo_item=c.tipo_item, url_base=_url(c.url)
+        ctx.http("azure_boards", _auth_azdo(c)),
+        organizacao,
+        projeto,
+        tipo_item=c.tipo_item,
+        url_base=_url(c.url),
     )
 
 

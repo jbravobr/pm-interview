@@ -19,7 +19,7 @@ import re
 import sys
 import urllib.request
 import wave
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 import yaml
@@ -38,6 +38,7 @@ class Frase:
     fala: str
     inicio: float = 0.0
     fim: float = 0.0
+    em: float | None = None  # só no comentário: o segundo da cena em que ele entra no vídeo
 
 
 @dataclass
@@ -47,6 +48,7 @@ class Cena:
     arquivo: str
     duracao: float
     frases: list[Frase]
+    comentarios: list[Frase] = field(default_factory=list)  # ficam no WAV depois de `duracao`
 
 
 def ler_roteiro(caminho: Path = ROTEIRO) -> dict:
@@ -107,7 +109,14 @@ def narrar(roteiro: dict, voz_nome: str, saida: Path, so: set[str] | None = None
         if so and item["id"] not in so:
             c = anteriores[item["id"]]
             cenas.append(
-                Cena(c["id"], c["titulo"], c["arquivo"], c["duracao"], [Frase(**f) for f in c["frases"]])
+                Cena(
+                    c["id"],
+                    c["titulo"],
+                    c["arquivo"],
+                    c["duracao"],
+                    [Frase(**f) for f in c["frases"]],
+                    [Frase(**f) for f in c.get("comentarios", [])],
+                )
             )
             continue
         pcm = bytearray()
@@ -122,13 +131,24 @@ def narrar(roteiro: dict, voz_nome: str, saida: Path, so: set[str] | None = None
             pcm += b"\x00\x00" * int(taxa * float(roteiro.get("pausa_frase", 0.35)))
         pcm = pcm[: len(pcm) - 2 * int(taxa * float(roteiro.get("pausa_frase", 0.35)))]
         pcm += b"\x00\x00" * int(taxa * float(roteiro.get("pausa_fim", 0.6)))
+        duracao = round(len(pcm) / 2 / taxa, 3)
+        comentarios: list[Frase] = []
+        for c in item.get("comentarios", []):
+            fala = falada(c["texto"], pronuncia)
+            dados, taxa = sintetizar(voz, fala, config)
+            inicio = len(pcm) / 2 / taxa
+            pcm += dados
+            comentarios.append(
+                Frase(c["texto"], fala, round(inicio, 3), round(len(pcm) / 2 / taxa, 3), c["em"])
+            )
+            pcm += b"\x00\x00" * int(taxa * float(roteiro.get("pausa_fim", 0.6)))
         arquivo = saida / f"{item['id']}.wav"
         with wave.open(str(arquivo), "wb") as w:
             w.setnchannels(1)
             w.setsampwidth(2)
             w.setframerate(taxa)
             w.writeframes(bytes(pcm))
-        cena = Cena(item["id"], item["titulo"], arquivo.name, round(len(pcm) / 2 / taxa, 3), lista)
+        cena = Cena(item["id"], item["titulo"], arquivo.name, duracao, lista, comentarios)
         cenas.append(cena)
         print(f"  {cena.id}: {cena.duracao:.1f} s, {len(lista)} frases")
     (saida / "narracao.json").write_text(

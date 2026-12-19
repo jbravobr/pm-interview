@@ -289,7 +289,6 @@ def test_categoria_seguranca_sai_com_cedilha_na_pergunta_no_desfecho_e_na_public
 
     estudio.responder_perguntas(area, projeto, ent, dict.fromkeys(sugeridas, "sim"))
     rejeitar_conflitos(estudio, area, projeto, ent)
-    estudio.confirmar_entendimento(area, projeto, ent)
     estudio.aceitar(aprovador, projeto, ent)
     estudio.publicar(aprovador, projeto, ent, chave_rastreador="CRED")
 
@@ -303,20 +302,19 @@ def test_categoria_seguranca_sai_com_cedilha_na_pergunta_no_desfecho_e_na_public
 
 
 def test_rnf_sugerido_sem_decisao_trava_a_confirmacao(estudio, ana, area):
-    projeto, ent, _, (s1, s2) = _ate_as_sugeridas(estudio, ana, area)
+    projeto, ent, ws, (s1, s2) = _ate_as_sugeridas(estudio, ana, area)
     rejeitar_conflitos(estudio, area, projeto, ent)
 
     with pytest.raises(ConfirmacaoBloqueada) as bloqueada:
-        estudio.confirmar_entendimento(area, projeto, ent)
+        estudio.aceitar(area, projeto, ent)
 
     assert bloqueada.value.bloqueios == [
         PerguntaPendente(s1, StatusPergunta.ABERTA),
         PerguntaPendente(s2, StatusPergunta.ABERTA),
     ]
     estudio.responder_perguntas(area, projeto, ent, {s1: "sim", s2: "2"})
-    assert (
-        estudio.confirmar_entendimento(area, projeto, ent).status is StatusEntrevista.ENTENDIMENTO_CONFIRMADO
-    )
+    estudio.aceitar(area, projeto, ent)
+    assert ws.ler_entrevista(ent).status is StatusEntrevista.ACEITA
 
 
 def test_sim_adota_o_rnf_sugerido_sem_chamar_o_modelo_e_sem_mexer_no_resto(estudio, ana, area):
@@ -444,7 +442,6 @@ def _aceita_com_sugeridas(estudio, ana, area, aprovador, respostas):
     projeto, ent, ws, sugeridas = _ate_as_sugeridas(estudio, ana, area)
     estudio.responder_perguntas(area, projeto, ent, dict(zip(sugeridas, respostas, strict=True)))
     rejeitar_conflitos(estudio, area, projeto, ent)
-    estudio.confirmar_entendimento(area, projeto, ent)
     estudio.aceitar(aprovador, projeto, ent)
     return projeto, ent, ws, sugeridas
 
@@ -474,7 +471,7 @@ def test_decisao_de_outra_entrevista_sobre_o_rnf_adotado_devolve_a_dona_aceita(e
     estudio.responder_perguntas(area, projeto, ent2, {sobre.id: "1"})
 
     assert ws.ler_requisito(rnf.id).status is StatusRequisito.RASCUNHO
-    assert ws.ler_entrevista(ent1).status is StatusEntrevista.ENTENDIMENTO_CONFIRMADO
+    assert ws.ler_entrevista(ent1).status is StatusEntrevista.EM_QUESTIONAMENTO
     assert rnf.id in {r.id for r in estudio.requisitos_da_entrevista(ws, ws.ler_entrevista(ent1))}
 
 
@@ -489,20 +486,28 @@ def _folha_acima_das_sugeridas(ws, ent, sugeridas):
     )
 
 
-def _devolvida_com_ajuste_no_adotado(estudio, ana, area, aprovador):
+def _com_pergunta_sobre_o_adotado(estudio, ana, area, aprovador):
     projeto, ent, ws, sugeridas = _ate_as_sugeridas(estudio, ana, area)
     estudio.responder_perguntas(area, projeto, ent, dict(zip(sugeridas, ["sim", "2"], strict=True)))
     (rnf,) = [r for r in ws.listar_requisitos() if ws.ler_pergunta(sugeridas[0]).decisao_id in r.decisoes]
     rejeitar_conflitos(estudio, area, projeto, ent)
-    estudio.confirmar_entendimento(area, projeto, ent)
-    dev = estudio.devolver(aprovador, projeto, ent, "O prazo do registro precisa ser de 5 anos.", [rnf.id])
-    return projeto, ent, ws, sugeridas, rnf, dev.id
+    sobre_o_prazo = Pergunta(
+        id="PRG-0900",
+        entrevista_id=ent,
+        rodada=1,
+        natureza=NaturezaPergunta.DECISAO,
+        titulo="Por quanto tempo guardar o registro?",
+        corpo="O prazo do registro precisa ser de 5 anos.",
+        recomendacao="Guardar o registro por 5 anos.",
+        afeta=[rnf.id],
+    )
+    with ajuste(ws, ana, "teste: pergunta em aberto sobre o RNF adotado") as w:
+        w.salvar_pergunta(sobre_o_prazo)
+    return projeto, ent, ws, sugeridas, rnf, sobre_o_prazo.id
 
 
-def test_readocao_no_mesmo_lote_da_devolucao_parte_do_rnf_que_a_devolucao_mudou(
-    estudio, ana, area, aprovador
-):
-    projeto, ent, ws, (s1, s2), rnf, dev = _devolvida_com_ajuste_no_adotado(estudio, ana, area, aprovador)
+def test_readocao_no_mesmo_lote_parte_do_rnf_que_a_outra_resposta_mudou(estudio, ana, area, aprovador):
+    projeto, ent, ws, (s1, s2), rnf, dev = _com_pergunta_sobre_o_adotado(estudio, ana, area, aprovador)
     folha = _folha_acima_das_sugeridas(ws, ent, [s1, s2])
     estudio.alterar_resposta(area, projeto, folha.id, "A área mudou de ideia aqui.", "Mudou.")
     assert {dev, s1} <= {p.id for p in fronteira(ws.listar_perguntas(ent))}
@@ -513,7 +518,7 @@ def test_readocao_no_mesmo_lote_da_devolucao_parte_do_rnf_que_a_devolucao_mudou(
 
 
 def test_readotar_parte_do_rnf_atual_e_mantem_o_ajuste_de_outra_decisao(estudio, ana, area, aprovador):
-    projeto, ent, ws, (s1, s2), rnf, dev = _devolvida_com_ajuste_no_adotado(estudio, ana, area, aprovador)
+    projeto, ent, ws, (s1, s2), rnf, dev = _com_pergunta_sobre_o_adotado(estudio, ana, area, aprovador)
     estudio.responder_perguntas(area, projeto, ent, {dev: "Guardar o registro por 5 anos."})
     ajustado = ws.ler_requisito(rnf.id)
     assert "5 anos" in ajustado.descricao
@@ -562,7 +567,6 @@ def test_alterar_de_adotar_para_nao_adotar_rejeita_o_rnf_aprovado(estudio, ana, 
         {"evento": "rejeitar", "de": "aprovado", "para": "rejeitado", "decisao_id": r.decisao.id},
     )
     assert not estudio.auditoria(projeto).consultar(acao="requisito.revisado")
-    estudio.confirmar_entendimento(area, projeto, ent)
     assert rnf.id not in estudio.aceitar(aprovador, projeto, ent).aprovados
     assert ws.ler_requisito(rnf.id).status is StatusRequisito.REJEITADO
 
@@ -627,12 +631,11 @@ def test_previa_de_adotar_como_esta_mostra_o_rnf_aprovado_voltando_a_rascunho(es
 
 
 def test_previa_com_a_descendente_reaberta_mostra_o_rnf_aprovado_uma_vez_so(estudio, ana, area, aprovador):
-    projeto, ent, ws, (s1, _), rnf, dev = _devolvida_com_ajuste_no_adotado(estudio, ana, area, aprovador)
+    projeto, ent, ws, (s1, _), rnf, dev = _com_pergunta_sobre_o_adotado(estudio, ana, area, aprovador)
     with ajuste(ws, ana, "teste: a pergunta da devolução depende da sugerida") as w:
         w.salvar_pergunta(w.ler_pergunta(dev).model_copy(update={"depende_de": [s1]}))
     estudio.responder_perguntas(area, projeto, ent, {dev: "Guardar o registro por 5 anos."})
     rejeitar_conflitos(estudio, area, projeto, ent)
-    estudio.confirmar_entendimento(area, projeto, ent)
     estudio.aceitar(aprovador, projeto, ent)
     aprovado = ws.ler_requisito(rnf.id)
     assert aprovado.status is StatusRequisito.APROVADO
@@ -793,7 +796,6 @@ def test_ponta_a_ponta_nenhum_rnf_sem_decisao_e_o_adotado_vai_para_o_agents(
     (rnf,) = [r for r in ws.listar_requisitos() if not r.fontes]
     assert rnf.decisoes == [adotada.decisao_id] and rnf.categoria_rnf == adotada.rnf_sugerido.categoria_rnf
     rejeitar_conflitos(estudio, area, projeto, ent)
-    estudio.confirmar_entendimento(area, projeto, ent)
     assert rnf_sem_decisao(ws) == []
 
     aceite = estudio.aceitar(aprovador, projeto, ent)

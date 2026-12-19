@@ -137,9 +137,6 @@
 [data-layout="tui"] .conta { gap: 1ch; }
 [data-layout="tui"] .conta-dados { flex-direction: row; gap: 1ch; align-items: baseline; }
 [data-layout="tui"] .conta-nome { font-size: 1rem; font-weight: 400; }
-[data-layout="tui"] .conta-papeis { font-size: 1rem; color: var(--aux); }
-[data-layout="tui"] .conta-papeis::before { content: "(" / ""; }
-[data-layout="tui"] .conta-papeis::after { content: ")" / ""; }
 @media (max-width: 40rem) {
   [data-layout="tui"] .migalhas li:nth-last-child(2)::before { content: none; }
   /* sem o ícone, o Sair precisa do texto também em tela estreita */

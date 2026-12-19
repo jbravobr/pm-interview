@@ -4,11 +4,15 @@ O Estúdio fala com sistemas externos por três portas. A [seção Portas e adap
 
 | Porta | Uso | Etapa do fluxo |
 | --- | --- | --- |
-| `FonteConhecimento` | Responde perguntas de fato antes que elas virem perguntas de decisão. | Questionamento, ao iniciar, ao fechar cada rodada e na confirmação de uma alteração |
-| `RastreadorTrabalho` | Publica requisitos aprovados como itens de trabalho. | Publicação, depois do aceite |
-| `Wiki` | Publica páginas Markdown. | Publicação, depois do aceite |
+| `FonteConhecimento` | Dá ao entrevistador os fatos de que ele precisa e responde perguntas de fato antes que elas virem perguntas de decisão. | Conversa por chat, em cada resposta do entrevistador. Questionamento, ao iniciar, ao fechar cada rodada e na confirmação de uma alteração |
+| `RastreadorTrabalho` | Publica requisitos aprovados como itens de trabalho. | Publicação, depois de concluir a entrevista |
+| `Wiki` | Publica páginas Markdown. | Publicação, depois de concluir a entrevista |
 
-A publicação é opcional. O aceite já aprova os requisitos e grava a tag `aceite/ENT-NNNN` no repositório Git do projeto, que é o produto final para quem desenvolve. A partir do segundo aceite da mesma entrevista, a tag ganha o número, como `aceite/ENT-NNNN-2` e `aceite/ENT-NNNN-3`. Publicar envia os requisitos aprovados ao rastreador e à wiki, grava os links em cada requisito e faz um commit no repositório do projeto. Com o envio automático ligado em **Configurações › Repositório Git**, a publicação também envia o repositório ao remoto. Quem publica é o papel aprovador ou o admin, na aba **Publicação** de uma entrevista aceita.
+As fontes valem para a instalação inteira. Você as conecta uma vez, em **Configurações › Fontes e publicação**, e todos os projetos as usam. Nenhum projeto tem fontes próprias.
+
+Na conversa por chat, o entrevistador busca nas fontes antes de perguntar. Na primeira pergunta, a busca é automática e usa o título e o produto da entrevista. Nas respostas seguintes, ele pede até 3 consultas por vez e dá até 2 voltas às fontes por resposta. Cada busca devolve até 5 resultados. Os fatos achados aparecem no cartão **O que o entrevistador já sabe**, com a evidência, e cada recomendação mostra em qual fato se apoia. Uma fonte que não responde aparece no aviso "Sem resposta agora". Se um fato contradiz o que você disse ou uma verdade do projeto, o entrevistador mostra a contradição e pergunta qual vale.
+
+A publicação é opcional. Concluir a entrevista já aprova os requisitos e grava a tag `aceite/ENT-NNNN` no repositório Git do projeto, que é o produto final para quem desenvolve. O nome `aceite` ficou na tag, no arquivo `aceite.yaml` e na rota `/aceitar`. Na tela, a ação se chama **Concluir entrevista**. A partir da segunda conclusão da mesma entrevista, a tag ganha o número, como `aceite/ENT-NNNN-2` e `aceite/ENT-NNNN-3`. Publicar envia os requisitos aprovados ao rastreador e à wiki, grava os links em cada requisito e faz um commit no repositório do projeto. Com o envio automático ligado em **Configurações › Repositório Git**, a publicação também envia o repositório ao remoto. Qualquer pessoa logada publica, na aba **Publicação** de uma entrevista concluída.
 
 Cada porta tem uma implementação fake, em memória, e implementações reais via REST. O padrão é fake nas três portas. Trocar fake por real é só configuração. Os conectores reais, porém, só rodaram contra transporte simulado. Antes do primeiro uso, leia [O que não foi verificado contra serviço real](#o-que-não-foi-verificado-contra-serviço-real).
 
@@ -27,7 +31,7 @@ A função `montar_conectores()`, em `src/estudio/connectors/registry.py`, lê a
 
 Você configura os conectores pela tela ou por variáveis de ambiente.
 
-**Pela tela.** Com o papel admin, abra **Configurações › Fontes e publicação**, em `/configuracoes/conexoes`. Nela você configura, testa e habilita cada conector. Os conectores habilitados viram as fontes de fatos. Na mesma tela, você escolhe o rastreador e a wiki da publicação. A tela grava em `<dados>/config/conexoes.json`, com os segredos cifrados pela chave de `ESTUDIO_CHAVE_CONFIG`.
+**Pela tela.** Qualquer pessoa logada abre **Configurações › Fontes e publicação**, em `/configuracoes/conexoes`. Nela você configura, testa e habilita cada conector. Os conectores habilitados viram as fontes de fatos. Na mesma tela, você escolhe o rastreador e a wiki da publicação. A tela grava em `<dados>/config/conexoes.json`, com os segredos cifrados pela chave de `ESTUDIO_CHAVE_CONFIG`.
 
 Uma variável de ambiente vence o arquivo, campo a campo. A tela mostra esse campo só para leitura.
 
@@ -51,9 +55,13 @@ O Estúdio lê a configuração com estas regras:
 - Listas aceitam valores separados por vírgula. Os espaços em volta de cada valor são ignorados.
 - `ESTUDIO_DATABRICKS_CONSULTAS` é JSON.
 - O arquivo `.env` da pasta onde o processo começa também é lido. Uma variável de ambiente vence o valor do `.env`.
+- A credencial vale só para o servidor para o qual foi dada. Quem troca o esquema, o host ou a porta de uma URL pela tela informa a credencial de novo.
+- Quando a credencial vem do ambiente, a URL também precisa vir do ambiente. A tela recusa a troca da URL e cita a variável a definir, como `ESTUDIO_JIRA_URL`.
 - Um nome repetido em `ESTUDIO_FONTES` conta uma vez.
 
-Sem nenhuma fonte, o Estúdio não busca nada. Isso acontece, por exemplo, com `ESTUDIO_FONTES=` definida e vazia. A pergunta de fato vira pergunta de decisão e chega à área com a recomendação do modelo e a marca `nenhuma fonte de conhecimento configurada; confirme ou corrija a recomendação`. A marca é diferente de `fato não encontrado nas fontes`, que aparece quando as fontes buscaram e nada serviu. A conversa segue, e a área confirma ou corrige a recomendação.
+Sem nenhuma fonte, o Estúdio não busca nada. Isso acontece, por exemplo, com `ESTUDIO_FONTES=` definida e vazia. No questionamento, a pergunta de fato vira pergunta de decisão e chega a você com a recomendação do modelo e a marca `nenhuma fonte de conhecimento configurada; confirme ou corrija a recomendação`. A marca é diferente de `fato não encontrado nas fontes`, que aparece quando as fontes buscaram e nada serviu. Você confirma ou corrige a recomendação. Na conversa por chat, o entrevistador pergunta tudo a você, e o cartão **O que o entrevistador já sabe** avisa "Nenhuma fonte conectada".
+
+Os conectores reais de Jira, Confluence, Azure DevOps e Databricks foram testados só contra transporte simulado. Nenhum falou com o serviço de verdade. A seção [O que não foi verificado contra serviço real](#o-que-não-foi-verificado-contra-serviço-real) lista o que conferir no primeiro uso.
 
 Fora do sandbox, tire `fake` de `ESTUDIO_FONTES`. A fonte fake devolve documentos fictícios marcados como `confluence`, `jira` e `databricks`, com URL `memoria://`.
 

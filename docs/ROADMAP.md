@@ -2,7 +2,7 @@
 
 Esta lista reúne o que falta no Estúdio de Requisitos e os riscos que o código aceita hoje. Cada item traz o contexto e a origem. A origem é o arquivo de código onde a lacuna está e, quando existe, a linha do registro de decisões que a anotou. As linhas do registro aparecem pelo carimbo da coluna `ts`. O desenho do sistema está em [Arquitetura do Estúdio de Requisitos](ARCHITECTURE.md).
 
-A revisão da arquitetura acrescentou dois itens achados no código. O texto de cada um diz isso. A revisão de 2026-12-03 trouxe para cá as pendências abertas das fases F4 a F7 da branch `feat/entrevista-por-chat`. A revisão de 2026-12-17 conferiu a lista contra o código da branch `feat/plano-melhoria-f0-f1`. Ela tirou um item que o código resolveu. Os três itens achados na mesma revisão, o envio do aceite das verdades ao remoto, o botão de encerrar a conversa de fundação e dois textos de tela sobre a transcrição do chat, foram resolvidos no mesmo dia. A F6a acrescentou o último item da seção **Questionamento e análise**.
+A revisão da arquitetura acrescentou dois itens achados no código. O texto de cada um diz isso. A revisão de 2026-12-03 trouxe para cá as pendências abertas das fases F4 a F7 da branch `feat/entrevista-por-chat`. A revisão de 2026-12-17 conferiu a lista contra o código da branch `feat/plano-melhoria-f0-f1`. Ela tirou um item que o código resolveu. Os três itens achados na mesma revisão, o envio do aceite das verdades ao remoto, o botão de encerrar a conversa de fundação e dois textos de tela sobre a transcrição do chat, foram resolvidos no mesmo dia. A F6a acrescentou o último item da seção **Questionamento e análise**. A revisão de 2026-12-19 conferiu a lista contra o app sem papéis, sem confirmação em separado e sem aceite por outra pessoa. Ela tirou a seção **Separação de funções**, reescreveu os itens que citavam essas regras e acrescentou o item do login `sistema`. Ela também tirou dois itens que já estavam resolvidos: a rolagem horizontal da aba **Publicação** a 1024 px, que mede 0 px, e os arquivos fora do `ruff format`, que `uv run ruff format --check .` não acusa mais.
 
 ## Custo do LLM
 
@@ -12,7 +12,7 @@ O Estúdio recusa criar projeto até alguém escolher o provedor, na tela **Conf
 
 Escolhido o `claude_code`, cada chamada roda `claude -p` com a conta logada no Claude Code e tem custo. O Estúdio presume o Claude Code instalado e logado e não confere a conta. Ele não limita o gasto por chamada, por entrevista nem por mês. A falta de teto é decisão do usuário. As telas **Custo** mostram o gasto depois de cada chamada. O [README](../README.md#custo-com-o-llm-real) traz o custo medido numa entrevista de exemplo.
 
-A interface avisa, mas não bloqueia. Um selo no menu lateral mostra o LLM em execução e marca "pago". Os avisos aparecem antes da análise, no encerramento da conversa por chat, no envio das respostas e no aceite. Iniciar o questionamento, o início da conversa por chat, cada fala do chat, o pedido de diagrama da conversa, avaliar o impacto de uma alteração, confirmar a alteração e **Propor as verdades** também chamam o LLM e não mostram aviso de custo. Só **Propor as verdades** mostra o tempo esperado, "cerca de 1 minuto com o modelo real". Na rodada A9, cada diagrama da conversa custou cerca de US$ 0,13. O `openai_compat` conta sempre como pago, porque a tela não sabe se ele aponta para um Ollama local.
+A interface avisa, mas não bloqueia. Um selo no menu lateral mostra o LLM em execução e marca "pago". Os avisos aparecem antes da análise, no encerramento da conversa por chat, no envio das respostas e na conclusão da entrevista. Iniciar o questionamento, o início da conversa por chat, cada fala do chat, o pedido de diagrama da conversa, avaliar o impacto de uma alteração, confirmar a alteração e **Propor as verdades** também chamam o LLM e não mostram aviso de custo. Só **Propor as verdades** mostra o tempo esperado, "cerca de 1 minuto com o modelo real". Na rodada A9, cada diagrama da conversa custou cerca de US$ 0,13. O `openai_compat` conta sempre como pago, porque a tela não sabe se ele aponta para um Ollama local.
 
 - **Origem:** `src/estudio/llm/fabrica.py` (`provedor_padrao`), `src/estudio/config/store.py` (`llm_escolhido`), `src/estudio/servicos.py` (`criar_projeto`), `src/estudio/web/apresentacao.py` (`PROVEDORES_LLM`) e `decisions.tsv`, linha `auditoria` de `2026-11-30T02:41:51Z`.
 
@@ -83,33 +83,33 @@ Quando uma alteração reabre uma pergunta de fato e a fonte a resolve na confir
 
 ### O time técnico não responde às lacunas técnicas dentro do Estúdio
 
-A análise separa as perguntas de natureza `tecnica` e as entrega como lacunas ao time técnico, na seção **Lacunas técnicas** do `AGENTS.md` e no cartão de mesmo nome da tela **Questionamento**. A decisão do MVP é que o time técnico trabalha fora do Estúdio. O Estúdio não tem papel `tecnico` nem entrevista técnica, e o técnico leva o `AGENTS.md` e as lacunas para o próprio ciclo com um modelo de linguagem.
+A análise separa as perguntas de natureza `tecnica` e as entrega como lacunas ao time técnico, na seção **Lacunas técnicas** do `AGENTS.md` e no cartão de mesmo nome da tela **Questionamento**. A decisão do MVP é que o time técnico trabalha fora do Estúdio. O Estúdio não tem entrevista técnica nem papéis, e o técnico leva o `AGENTS.md` e as lacunas para o próprio ciclo com um modelo de linguagem.
 
-O custo dessa decisão é que o Estúdio não recebe a resposta. Depois que o questionamento começa, nenhum caso de uso responde, fecha ou descarta uma lacuna. Ela continua `aberta` no cartão e no `AGENTS.md`, mesmo depois que o time técnico a resolve por fora, e o Estúdio não guarda a resposta do time. Quem lê o `AGENTS.md` não distingue a lacuna resolvida da pendente. Uma entrevista técnica com o papel `tecnico` fecharia a lacuna dentro do Estúdio. Ela não está no MVP e não tem escopo definido.
+O custo dessa decisão é que o Estúdio não recebe a resposta. Depois que o questionamento começa, nenhum caso de uso responde, fecha ou descarta uma lacuna. Ela continua `aberta` no cartão e no `AGENTS.md`, mesmo depois que o time técnico a resolve por fora, e o Estúdio não guarda a resposta do time. Quem lê o `AGENTS.md` não distingue a lacuna resolvida da pendente. Uma entrevista técnica fecharia a lacuna dentro do Estúdio. Ela não está no MVP e não tem escopo definido.
 
-Só o LLM fake gerou a natureza `tecnica` até hoje. O prompt `perguntas.md`, na versão 1.4.0, não rodou contra um modelo real. Não há medida de quantas lacunas o modelo gera nem de quanto ele separa o detalhe técnico da pergunta de negócio.
+Na gravação do vídeo, em 2026-12-19, o `perguntas.md` na versão 1.5.0 rodou com o `claude-opus-5-5` e gerou 21 lacunas técnicas em 48 perguntas, em duas análises. Ninguém conferiu se a separação entre o detalhe técnico e a pergunta de negócio está certa.
 
 - **Origem:** `src/estudio/pipeline/questionamento.py` (`da_area` e `trava`), `src/estudio/store/workspace.py` (`_agents_md`), `src/estudio/domain/models.py` (`NaturezaPergunta`) e `decisions.tsv`, linha `F6` de `2026-12-18T01:07:36Z`.
 
-## Aceite, publicação e workspace
+## Conclusão, publicação e workspace
 
-### A entrevista aceita só muda por um ciclo, e a tela só abre ciclo por chat
+### A entrevista concluída só muda por um ciclo, e a tela só abre ciclo por chat
 
-A máquina `ENTREVISTA` não tem `carregar_transcricao` a partir de `aceita`. Para mudar o que foi aceito, a área abre um novo ciclo, ou altera uma resposta, que volta a entrevista a `em_questionamento`. Na tela, o novo ciclo começa sempre como entrevista por chat, também na entrevista de fundação. `Estudio.criar_entrevista` aceita `ciclo_de`, mas nenhuma rota passa esse campo a ele. A rota do ciclo passa o campo a `iniciar_conversa` e a `criar_fundacao`.
+A máquina `ENTREVISTA` não tem `carregar_transcricao` a partir de `aceita`. Para mudar o que foi concluído, você abre um novo ciclo, ou altera uma resposta, que volta a entrevista a `em_questionamento`. O estado `aceita` é o que a tela chama de **Concluída**. Na tela, o novo ciclo começa sempre como entrevista por chat, também na entrevista de fundação. `Estudio.criar_entrevista` aceita `ciclo_de`, mas nenhuma rota passa esse campo a ele. A rota do ciclo passa o campo a `iniciar_conversa` e a `criar_fundacao`.
 
-Uma transcrição só chega a um ciclo por um caminho indireto. Quando o admin descarta a conversa do ciclo, ou quando ela expira, o ciclo volta a `criada` e aceita transcrição carregada. Esse ciclo continua sendo o ciclo seguinte da aceita. Como cada entrevista tem um ciclo seguinte só, a aceita não abre outro ciclo, e nenhuma tela desfaz a ligação.
+Uma transcrição só chega a um ciclo por um caminho indireto. Quando alguém descarta a conversa do ciclo, ou quando ela expira, o ciclo volta a `criada` e aceita transcrição carregada. Esse ciclo continua sendo o ciclo seguinte da entrevista concluída. Como cada entrevista tem um ciclo seguinte só, a concluída não abre outro ciclo, e nenhuma tela desfaz a ligação.
 
 - **Origem:** `src/estudio/domain/states.py` (`ENTREVISTA`), `src/estudio/servicos.py` (`criar_entrevista`, `_anterior_do_ciclo` e `ciclo_seguinte`) e `src/estudio/web/rotas/conversas.py` (`ciclo`).
 
 ### O envio ao remoto nunca falou com um provedor real
 
-A tela **Repositório Git** configura Azure Repos, GitHub, GitLab ou um servidor genérico, e o aceite e a publicação enviam o repositório ao remoto. Os testes do envio usam repositórios locais. O registro de decisões não tem envio a um provedor real. O Estúdio não cria o repositório no provedor: ele precisa existir antes do primeiro envio. No primeiro uso, confira a credencial, o cabeçalho de autenticação de cada provedor e o envio da tag.
+A tela **Repositório Git** configura Azure Repos, GitHub, GitLab ou um servidor genérico, e a conclusão da entrevista e a publicação enviam o repositório ao remoto. Os testes do envio usam repositórios locais. O registro de decisões não tem envio a um provedor real. O Estúdio não cria o repositório no provedor: ele precisa existir antes do primeiro envio. No primeiro uso, confira a credencial, o cabeçalho de autenticação de cada provedor e o envio da tag.
 
 - **Origem:** `src/estudio/store/workspace.py` (`push`), `src/estudio/config/repositorio.py` e `tests/core/test_aceite.py`.
 
 ### A impressão digital do desfecho inclui os requisitos rejeitados
 
-`impressao` calcula o hash de cada requisito do desfecho e também de cada rejeitado. O aceite compara essa impressão com a gravada na confirmação. Uma mudança num requisito rejeitado conta, então, como divergência do desfecho.
+`impressao` calcula o hash de cada requisito do desfecho e também de cada rejeitado. A tela de conclusão compara essa impressão com a gravada na última conclusão da entrevista e lista a diferença em **O que mudou desde a última conclusão**. Uma mudança num requisito rejeitado conta, então, como mudança do desfecho.
 
 - **Origem:** `src/estudio/pipeline/desfecho.py` (`impressao`) e `decisions.tsv`, linha `fechamento` de `2026-12-01T03:37:41Z`.
 
@@ -133,25 +133,29 @@ A tela manda a versão da conversa em cada fala, encerramento e descarte, para q
 
 - **Origem:** `src/estudio/servicos.py` (`falar`, `encerrar_conversa` e `descartar_conversa`) e `decisions.tsv`, linha `F6-revisao` de `2026-12-02T04:25:47Z`.
 
-## Separação de funções
-
-### O login sistema não é reservado
-
-`participantes` ignora os eventos do usuário `sistema`, o usuário interno que resolve fatos e expira conversas. No login de desenvolvimento, nada impede uma pessoa com o login `sistema`, em `ESTUDIO_USUARIOS_DEV` ou na tela de Permissões. Os eventos dela não contariam como participação. No Entra ID, o login sempre leva o sufixo do `oid`, e o caso não ocorre.
-
-- **Origem:** `src/estudio/servicos.py` (`participantes` e `SISTEMA`) e `decisions.tsv`, linha `F6-revisao` de `2026-12-02T01:12:08Z`.
-
 ## LLM, login e conectores
 
 ### Só o provedor claude_code rodou contra um modelo real
 
-O `claude_code`, com o `claude-opus-5-5`, rodou a análise, o início do questionamento, duas rodadas de resposta e uma avaliação de impacto sobre a amostra `a-capital-giro-pj.txt`. Em 2026-12-03, a rodada A9 da F7 rodou os prompts novos: `enquadrar`, `entrevistar`, `ilustrar`, `sugerir_rnf`, `materializar_rnf` e as quatro tarefas do aceite, em 60 chamadas e US$ 7,47. Cada prompt rodou poucas vezes, numa amostra só. A rodada A9 vem antes do checklist de temas, das rodadas com recomendação da `grilling`, das perguntas do entrevistador na transcrição do chat e da entrevista de fundação. Os prompts `entrevistar`, `perguntas` e `requisitos` mudaram depois dela. As tarefas `entrevistar_fundacao` e `verdades` não aparecem em nenhuma rodada com modelo real no registro de decisões. O custo e a qualidade de hoje não têm medida.
+O `claude_code`, com o `claude-opus-5-5`, rodou a análise, o início do questionamento, duas rodadas de resposta e uma avaliação de impacto sobre a amostra `a-capital-giro-pj.txt`. Em 2026-12-03, a rodada A9 da F7 rodou os prompts novos: `enquadrar`, `entrevistar`, `ilustrar`, `sugerir_rnf`, `materializar_rnf` e as quatro tarefas do aceite, em 60 chamadas e US$ 7,47. Cada prompt rodou poucas vezes, numa amostra só. A rodada A9 vem antes do checklist de temas, das rodadas com recomendação da `grilling`, das perguntas do entrevistador na transcrição do chat e da entrevista de fundação. Os prompts `entrevistar`, `perguntas` e `requisitos` mudaram depois dela. As tarefas `entrevistar_fundacao` e `verdades` não aparecem em nenhuma rodada com modelo real no registro de decisões.
+
+O chat de hoje rodou uma vez, em 2026-12-19, na gravação do vídeo: 67 chamadas e US$ 16,07. O `entrevistar` na versão 2.0.0 citou as verdades, usou a skill do projeto, buscou nas fontes e apontou regras que não batiam entre uma verdade e uma página. O `enquadrar` na versão 1.2.0 propôs os temas da necessidade. Foi um caso só, e as respostas vieram de outro modelo, não de uma pessoa. Três pontos ficam sem medida:
+
+- As buscas nas fontes só rodaram contra fontes simuladas.
+- Nenhuma fala pediu algo contrário a uma verdade. O entrevistador confrontou documentos e respostas entre si, mas esse caso não apareceu.
+- No novo ciclo, a análise trouxe perguntas e diagramas, mas nenhum requisito revisado. O ciclo não chegou à conclusão.
 
 Os adaptadores `anthropic` e `openai_compat` só rodaram nos testes, contra `httpx.MockTransport`. Nenhuma chamada real passou pela API da Anthropic, pelo Claude no Microsoft Foundry, pelo Azure OpenAI, pela OpenAI nem pelo Ollama.
 
 O `openai_compat` aceita dois modos de autenticação: `bearer`, com chave de API, e `basic`, com usuário e senha do gateway no cabeçalho `Authorization: Basic`. Nenhum dos dois modos falou com um gateway real. No primeiro uso de cada serviço, confira a URL base, o cabeçalho de autenticação e a saída estruturada.
 
 - **Origem:** `src/estudio/llm/anthropic.py`, `src/estudio/llm/openai_compat.py`, `src/estudio/llm/_http.py` (`cabecalho_auth`) e `tests/core/test_llm.py`. As rodadas reais estão em `.audit/rodada2-backend.tsv`, linha `fluxo-real` de `2026-11-29T23:31:43Z`, em `.audit/arvore-decisao.tsv`, linha `rodada-real` de `2026-11-30T00:15:09Z`, e em `decisions.tsv`, linha `F7-A9` de `2026-12-03T01:05:15Z`.
+
+### As estimativas de tempo das telas estão abaixo do medido
+
+As telas estimam cerca de 5 minutos para a análise, de 1 a 4 minutos para uma rodada de respostas e cerca de 2 minutos para a conclusão. Na gravação do vídeo, em 2026-12-19, a análise levou 6 min 52 s, a rodada com 8 respostas levou 9 min 32 s e a conclusão levou 5 min 19 s. A tarefa roda em segundo plano e termina do mesmo jeito. Mudar os textos pede capturar de novo as imagens do manual.
+
+- **Origem:** `src/estudio/web/apresentacao.py`, `src/estudio/web/templates/tarefa.html`, `aceitar.html`, `alterar.html` e `questionamento.html`.
 
 ### O prazo do claude_code pode deixar um processo filho vivo
 
@@ -170,6 +174,12 @@ O `git` roda com um prazo que, no fim, mata a árvore inteira de processos. O ad
 `AnthropicLLM.gerar_json` faz um POST sem `stream` e espera a resposta inteira. O timeout padrão é 600 s, e `max_tokens` é 16000. A conexão fica sem tráfego até o fim da geração. Um proxy no caminho com timeout menor que a geração pode cortar a chamada.
 
 - **Origem:** `src/estudio/llm/anthropic.py`.
+
+### O login `sistema` não é reservado
+
+`SISTEMA` é o usuário interno que resolve fatos e expira conversas. No login de desenvolvimento, nada impede uma pessoa com o login `sistema` em `ESTUDIO_USUARIOS_DEV`. Os eventos dela se confundiriam, na auditoria e na autoria dos commits, com os do Estúdio. No Entra ID, o login sempre leva o sufixo do `oid`, e o caso não ocorre.
+
+- **Origem:** `src/estudio/servicos.py` (`SISTEMA`) e `src/estudio/web/config.py` (`usuarios_dev`).
 
 ### O login pelo Entra ID só passou por um provedor simulado
 
@@ -199,25 +209,19 @@ A bateria de diagramas e os testes de tela abrem o Edge da máquina pelo Playwri
 
 - **Origem:** `tests/visual/bateria.py` e `tests/web/telas.py` (`EdgeAusente`) e `pyproject.toml` (`addopts`).
 
-### As telas de confirmar e aceitar são longas
+### A tela de concluir é longa
 
-As telas **Confirmar** e **Aceitar** mostram o desfecho inteiro antes do botão. Numa entrevista com muitos requisitos, a pessoa rola muito até a ação.
+A tela de conclusão, em `/aceitar`, mostra o desfecho inteiro antes do botão **Concluir entrevista**. Numa entrevista com muitos requisitos, a pessoa rola muito até a ação.
 
-- **Origem:** `src/estudio/web/templates/confirmar.html`, `src/estudio/web/templates/aceitar.html` e `decisions.tsv`, linha `fechamento` de `2026-12-01T03:37:41Z`.
-
-### A tela Publicação rola na horizontal a 1024 px
-
-`scripts/verificar_telas.py` mede 10 px de rolagem horizontal na aba **Publicação** a 1024 px. A falha já existia antes da F7.
-
-- **Origem:** `src/estudio/web/templates/publicar.html` e `decisions.tsv`, linha `F7` de `2026-12-02T13:38:24Z`.
+- **Origem:** `src/estudio/web/templates/aceitar.html` e `decisions.tsv`, linha `fechamento` de `2026-12-01T03:37:41Z`. A tela **Confirmar** da linha de origem não existe mais.
 
 ## Visão colaborativa
 
 ### Comentários e dúvidas existem só como proposta
 
-O [ADR 0001](adr/0001-visao-colaborativa.md) propõe que desenvolvedores, PO, PM e entrevistados comentem os artefatos e marquem dúvidas, com os comentários guardados no workspace Git. Nada disso está no código. A revisão de 2026-12-03 do ADR acrescenta uma decisão em aberto: quais eventos de comentário contam como participação na entrevista. O código entrega só as URLs estáveis e as âncoras que o ADR pede às telas. Os papéis `colaborador` e `entrevistado`, o modelo `Comentario`, a máquina `DUVIDA` e o evento `incluir_pergunta` não existem.
+O [ADR 0001](adr/0001-visao-colaborativa.md) propõe que desenvolvedores, PO, PM e entrevistados comentem os artefatos e marquem dúvidas, com os comentários guardados no workspace Git. Nada disso está no código. A revisão de 2026-12-19 do ADR registra que o Estúdio não tem mais papéis nem regra de participação. Por isso, os papéis `colaborador` e `entrevistado` do ADR perdem o chão, e quem comenta de fora precisaria de outro desenho de acesso. O código entrega só as URLs estáveis e as âncoras que o ADR pede às telas. O modelo `Comentario`, a máquina `DUVIDA` e o evento `incluir_pergunta` não existem.
 
-- **Origem:** `docs/adr/0001-visao-colaborativa.md`, `src/estudio/domain/models.py` (`Papel`) e `src/estudio/domain/states.py`.
+- **Origem:** `docs/adr/0001-visao-colaborativa.md`, `src/estudio/domain/models.py` e `src/estudio/domain/states.py`.
 
 ## Processo
 
@@ -226,9 +230,3 @@ O [ADR 0001](adr/0001-visao-colaborativa.md) propõe que desenvolvedores, PO, PM
 O registro mostra a revisão `no-comments` em dois lugares: nos conectores e na frente entrevista do redesenho. Nenhuma linha registra essa revisão no resto da camada web nem no backend da rodada 2, que trouxe o LLM real, a configuração salva, a auditoria e o custo. A auditoria da trilha, com a revisão por outro modelo, rodou no fim da rodada 2.
 
 - **Origem:** `.audit/conectores.tsv`, linha `revisao` de `2026-11-29T19:58:47Z`, `.audit/redesenho.tsv`, linha `no-comments` de `2026-11-30T01:41:12Z`, `.audit/web.tsv`, linha `revisao` de `2026-11-29T21:08:51Z`, e `decisions.tsv`, linhas `auditoria` de `2026-11-30T02:41:51Z`.
-
-### 19 arquivos não seguem o ruff format
-
-Em 2026-12-17, `uv run ruff format --check .` acusa 19 arquivos: 11 em `src/estudio/` e 8 em `tests/`. Em 2026-12-03, eram 17. O registro anotou 13, anteriores à camada web. `uv run ruff check .` passa.
-
-- **Origem:** `.audit/web.tsv`, linha `entrega` de `2026-11-29T21:21:01Z`.

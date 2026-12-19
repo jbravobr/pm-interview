@@ -9,7 +9,7 @@ from itertools import count, pairwise
 import pytest
 from core.apoio_auditoria import criar_auditado
 
-from estudio.domain.models import Papel, Projeto, UsoLLM, Usuario
+from estudio.domain.models import Projeto, UsoLLM, Usuario
 from estudio.store import Workspace
 from estudio.store.auditoria import (
     GENESE,
@@ -21,7 +21,7 @@ from estudio.store.auditoria import (
 )
 
 T0 = datetime(2026, 11, 29, 12, 0, tzinfo=UTC)
-ANA = Usuario(login="ana", nome="Ana Souza", papeis=frozenset({Papel.AREA}))
+ANA = Usuario(login="ana", nome="Ana Souza")
 
 
 def relogio():

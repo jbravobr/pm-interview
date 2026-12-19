@@ -121,8 +121,8 @@ def escrever(d: Desfecho) -> str:
         f"- **Entrevista de** {linha(entrevista.data)} com {pessoas}",
         "",
         (
-            "Confirmar o entendimento compartilhado é concordar com este desfecho. O aceite de engenharia ou "
-            "arquitetura aprova de uma vez os requisitos em rascunho listados aqui; os rejeitados ficam de fora."
+            "Concluir a entrevista é concordar com este desfecho e aprova de uma vez "
+            "os requisitos em rascunho listados aqui; os rejeitados ficam de fora."
         ),
         "",
         "## Requisitos",

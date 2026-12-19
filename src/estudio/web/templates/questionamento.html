@@ -23,14 +23,14 @@
   </div>
   {% if progresso.total %}
   {{ barra_empilhada([
-    {"rotulo": "Respondidas pela área", "valor": pela_area, "classe": "serie-ciclo-5", "href": None},
+    {"rotulo": "Respondidas por você", "valor": pela_area, "classe": "serie-ciclo-5", "href": None},
     {"rotulo": "Resolvidas pelas fontes", "valor": progresso.respondidas - pela_area, "classe": "serie-cat-2", "href": None},
     {"rotulo": "Suspensas", "valor": progresso.suspensas, "classe": "serie-cat-3", "href": None},
     {"rotulo": "Abertas", "valor": progresso.abertas, "classe": "serie-ciclo-1", "href": None},
   ], "Situação das perguntas") }}
   {% endif %}
   <div class="kpis kpis-compactos">
-    {{ kpi("Respondidas", progresso.respondidas, "circle-check", classe="sucesso", unidade=" de " ~ progresso.total, rodape=pela_area ~ " pela área · " ~ (progresso.respondidas - pela_area) ~ " pelas fontes") }}
+    {{ kpi("Respondidas", progresso.respondidas, "circle-check", classe="sucesso", unidade=" de " ~ progresso.total, rodape=pela_area ~ " por você · " ~ (progresso.respondidas - pela_area) ~ " pelas fontes") }}
     {{ kpi("Abertas", progresso.abertas, "circle-dashed", rodape=("na rodada " ~ atual) if atual else "o questionamento não começou") }}
     {{ kpi("Suspensas", progresso.suspensas, "circle-pause", classe="alerta" if progresso.suspensas else "", rodape="aguardam um pré-requisito") }}
     {{ kpi("Com rascunho", progresso.rascunhos, "pencil", classe="roxo", rodape="salvas sem responder") }}
@@ -45,9 +45,10 @@
 {% if aba == 'anteriores' %}
 <section aria-labelledby="t-anteriores">
   <h2 id="t-anteriores" class="sr">Rodadas anteriores</h2>
-  <p class="nota">Todas as rodadas já respondidas, com a resposta vigente. Alterar uma resposta reavalia as perguntas que dependem dela, mesmo com o entendimento confirmado ou a entrevista aceita. Uma pergunta reaberta sai da rodada original e entra na rodada atual; as respostas anteriores ficam no histórico, na árvore de decisão.</p>
+  <p class="nota">Todas as rodadas já respondidas, com a resposta vigente. Alterar uma resposta reavalia as perguntas que dependem dela, mesmo com a entrevista concluída. Uma pergunta reaberta sai da rodada original e entra na rodada atual; as respostas anteriores ficam no histórico, na árvore de decisão.</p>
   {% for numero, lista in anteriores %}
   <h3 id="rodada-{{ numero }}" class="rodada-titulo">{% if numero %}{{ ic("history") }}Rodada {{ numero }}{% else %}{{ ic("database") }}Antes da rodada 1: fatos resolvidos pelas fontes{% endif %} <span class="selo selo-plano">{{ lista|length }} pergunta(s)</span></h3>
+  <div class="tabela-rolavel" tabindex="0" role="region" aria-labelledby="rodada-{{ numero }}">
   <table class="tabela tabela-cartoes">
     <caption class="sr">Perguntas da rodada {{ numero }}</caption>
     <thead><tr><th scope="col">Pergunta</th><th scope="col">Situação</th><th scope="col">Resposta vigente</th><th scope="col">Por</th><th scope="col">Em</th><th scope="col"><span class="sr">Ação</span></th></tr></thead>
@@ -64,6 +65,7 @@
     {% endfor %}
     </tbody>
   </table>
+  </div>
   {% else %}
   {{ ent.vazio("history", "Nenhuma rodada fechada ainda", "Quando todas as perguntas da rodada atual forem respondidas, ela aparece aqui com as respostas vigentes, e cada resposta pode ser alterada.") }}
   {% endfor %}
@@ -71,7 +73,7 @@
 {% else %}
 
 {% if not atual %}
-{% call estado_vazio("message-circle-question", "O questionamento ainda não começou", "Depois da análise, a área inicia o questionamento: os fatos que as fontes de conhecimento respondem saem da lista, e o resto vira a rodada 1 para a área.") %}
+{% call estado_vazio("message-circle-question", "O questionamento ainda não começou", "Depois da análise, inicie o questionamento: os fatos que as fontes de conhecimento respondem saem da lista, e o resto vira a rodada 1.") %}
 <a class="botao secundario" href="{{ base }}">{{ ic("arrow-left") }}Voltar à entrevista</a>
 {% endcall %}
 {% else %}
@@ -135,9 +137,8 @@
     </li>
     {% endfor %}
   </ol>
-  <p class="nota">{{ ic("lock", "icone-sm") }} Só a área de negócio responde às perguntas.</p>
   {% elif fronteira_vazia %}
-  <div class="aviso aviso-sucesso">{{ ic("circle-check") }}<p>Fronteira vazia: não há pergunta aberta nem suspensa. {% if bloqueios %}Antes de confirmar, resolva os bloqueios do <a href="#t-confirmar">portão de confirmação</a>.{% else %}A área pode confirmar o entendimento compartilhado.{% endif %}</p></div>
+  <div class="aviso aviso-sucesso">{{ ic("circle-check") }}<p>Fronteira vazia: não há pergunta aberta nem suspensa. {% if bloqueios %}Antes de concluir, resolva as <a href="#t-concluir">pendências</a>.{% else %}Você já pode concluir a entrevista.{% endif %}</p></div>
   {% else %}
   {{ ent.vazio("circle-check", "Nenhuma pergunta aberta", "Esta rodada já foi respondida. Alterações de resposta aparecem aqui como perguntas reabertas.") }}
   {% endif %}
@@ -162,7 +163,7 @@
 {% if lacunas %}
 <section class="cartao" aria-labelledby="t-lacunas">
   <div class="cartao-cabeca"><h2 id="t-lacunas">{{ ic("plug") }}Lacunas técnicas</h2><span class="selo selo-plano">{{ lacunas|length }}</span></div>
-  <p class="nota">Perguntas que só o time técnico responde, como integração, origem dos dados e stack. Elas não entram nas rodadas da área e não travam a confirmação nem o aceite. Vão para o time técnico no <code>AGENTS.md</code> do projeto.</p>
+  <p class="nota">Perguntas que só o time técnico responde, como integração, origem dos dados e stack. Elas não entram nas rodadas e não travam a conclusão. Vão para o time técnico no <code>AGENTS.md</code> do projeto.</p>
   <ul class="lista-itens">
     {% for p in lacunas %}
     <li>
@@ -174,35 +175,35 @@
 </section>
 {% endif %}
 
-<section class="cartao portao{% if pode_confirmar %} destacado{% endif %}" aria-labelledby="t-confirmar">
+<section class="cartao portao{% if pode_concluir %} destacado{% endif %}" aria-labelledby="t-concluir">
   <span class="portao-icone">{{ ic("badge-check", "icone-lg") }}</span>
   <div class="portao-texto">
-    <h2 id="t-confirmar">Portão de confirmação</h2>
-    <p class="nota" id="confirmar-ajuda">
-      {% if pode_confirmar %}Todas as perguntas foram respondidas ou resolvidas pelas fontes, sem conflito em aberto e com critério de aceite em cada requisito funcional. Confirmar é concordar com o desfecho: fecha o questionamento e libera os requisitos para aprovação.
+    <h2 id="t-concluir">Concluir a entrevista</h2>
+    <p class="nota" id="concluir-ajuda">
+      {% if pode_concluir %}Todas as perguntas foram respondidas ou resolvidas pelas fontes, sem conflito em aberto e com critério de aceite em cada requisito funcional. Concluir é concordar com o desfecho: aprova os requisitos e gera os diagramas definitivos.
       {% elif not em_questionamento %}Disponível só durante o questionamento.
-      {% elif bloqueios %}Libera para a área de negócio quando {{ bloqueios|length }} bloqueio(s) abaixo forem resolvidos.
-      {% else %}Libera quando não houver pergunta aberta ou suspensa, conflito em aberto nem requisito funcional sem critério de aceite, para a área de negócio.{% endif %}
+      {% elif bloqueios %}Libera quando {{ bloqueios|length }} pendência(s) abaixo forem resolvidas.
+      {% else %}Libera quando não houver pergunta aberta ou suspensa, conflito em aberto nem requisito funcional sem critério de aceite.{% endif %}
     </p>
     {% if bloqueios %}
-    <ul class="lista-itens bloqueios" aria-label="Bloqueios do portão">
+    <ul class="lista-itens bloqueios" aria-label="Pendências">
       {% for b in bloqueios %}
       <li>{{ ic(b.icone) }}{% for link in b.ids %}{{ id_artefato(link.id, link.href) }} {% endfor %}<span>{{ b.texto }}</span></li>
       {% endfor %}
     </ul>
     {% endif %}
   </div>
-  {% if pode_confirmar %}
-  <a class="botao" href="{{ base }}/confirmar">{{ ic("badge-check") }}Revisar o desfecho e confirmar</a>
+  {% if pode_concluir %}
+  <a class="botao" href="{{ base }}/aceitar">{{ ic("badge-check") }}Revisar o desfecho e concluir</a>
   {% elif em_questionamento %}
-  <a class="botao secundario" href="{{ base }}/confirmar">{{ ic("file-check") }}Ver o desfecho</a>
+  <a class="botao secundario" href="{{ base }}/aceitar">{{ ic("file-check") }}Ver o desfecho</a>
   {% endif %}
 </section>
 
 <section class="cartao" aria-labelledby="t-fatos">
   <div class="cartao-cabeca"><h2 id="t-fatos">{{ ic("database") }}Fatos resolvidos pelas fontes</h2>{% if fatos %}<span class="selo selo-resolvida_por_fonte">{{ fatos|length }}</span>{% endif %}</div>
   {% if fatos %}
-  <p class="nota">Perguntas de fato que as fontes de conhecimento responderam. Não chegam à área; quem discordar pode alterar a resposta.</p>
+  <p class="nota">Perguntas de fato que as fontes de conhecimento responderam. Você não precisa respondê-las; se discordar, altere a resposta.</p>
   <ul class="lista-itens fatos">
     {% for p, href in fatos %}
     <li>

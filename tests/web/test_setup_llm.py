@@ -9,7 +9,7 @@ import pytest
 
 from estudio.config import DESCRITORES_LLM, ConfiguracaoStore
 from estudio.diagrams import renderizar
-from estudio.domain.models import Papel, Segmento, Usuario
+from estudio.domain.models import Segmento, Usuario
 from estudio.llm import ConfiguracaoLLM
 from estudio.servicos import Estudio, LLMNaoEscolhido
 from estudio.web.app import criar_app
@@ -17,7 +17,7 @@ from estudio.web.config import ConfiguracaoWeb
 
 from .conftest import Navegador
 
-ADMIN = Usuario(login="admin", nome="Administração", papeis=frozenset({Papel.ADMIN}))
+ADMIN = Usuario(login="admin", nome="Administração")
 SETUP = "Conecte o modelo de linguagem"
 
 
@@ -39,7 +39,12 @@ def app(tmp_path):
         dominio="bancario",
         configuracao=store,
     )
-    return criar_app(ConfiguracaoWeb(_env_file=None, dados=tmp_path, modo_dev=True), estudio=estudio)
+    return criar_app(
+        ConfiguracaoWeb(
+            _env_file=None, dados=tmp_path, modo_dev=True, usuarios_dev="ana=Ana Souza,admin=Administração"
+        ),
+        estudio=estudio,
+    )
 
 
 @pytest.fixture

@@ -306,3 +306,12 @@ details.form-entrevista[open] > summary::before { transform: rotate(45deg); }
 .cartao-rnf h3 a:hover, .cartao-entrevista h3 a:hover, .cartao-diagrama h3 a:hover { color: var(--cor-marca); text-decoration: underline; }
 .dados-commit { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .dados-commit > div:first-child { grid-column: 1 / -1; }
+
+/* Mudar uma verdade ou um termo na própria lista */
+.edicao-inline { margin-top: 4px; }
+.edicao-inline > summary { display: inline-flex; align-items: center; gap: 6px; min-height: 24px; cursor: pointer; list-style: none; color: var(--cor-marca-texto-suave); font-size: var(--t-sm); text-decoration: underline; text-underline-offset: 3px; }
+.edicao-inline > summary::-webkit-details-marker { display: none; }
+.edicao-inline form { margin-top: 8px; display: grid; gap: 8px; justify-items: start; }
+.edicao-inline .campo { width: 100%; }
+.lista-verdades > li { padding-block: 10px; border-bottom: 1px solid var(--cor-borda); }
+.cartao-cabeca > a { display: inline-flex; align-items: center; gap: 6px; }

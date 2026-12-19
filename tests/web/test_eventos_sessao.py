@@ -21,7 +21,7 @@ def test_login_e_saida_na_auditoria_global(nav: Navegador, app):
 
     eventos = app.state.estudio.auditoria_global().eventos()
     assert [(e.acao, e.usuario) for e in eventos] == [("auth.login", "ana"), ("auth.logout", "ana")]
-    assert eventos[0].detalhes["papeis"] == ["area"] and eventos[0].detalhes["sessao"]
+    assert eventos[0].detalhes["sessao"]
     assert app.state.estudio.auditoria_global().verificar_integridade().ok
 
 

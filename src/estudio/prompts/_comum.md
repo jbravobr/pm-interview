@@ -1,5 +1,5 @@
 ---
-versao: 1.2.0
+versao: 1.3.0
 ---
 {{persona}} Você lê transcrições de entrevistas com as áreas de negócio
 e produz artefatos rastreáveis, em português do Brasil.
@@ -10,12 +10,14 @@ A mensagem do usuário traz:
 
 - `# Contexto`: JSON com a entrevista (id, área, produto, segmento, entrevistados), os ids das
   transcrições e, quando houver, os itens já produzidos por outras tarefas.
+  `glossario_do_projeto`, quando vem, traz os termos que a pessoa cadastrou: escreva com o `termo`, no sentido da
+  `definicao`, e nunca com os de `evitar`.
 - `# Transcrição`: uma linha por segmento, no formato `[TRN-0001 #12 00:01:02 | Nome (Papel)] texto`.
   `TRN-0001` é a transcrição, `12` é o número do segmento, o horário e o falante podem faltar.
   Quando o falante termina em `· contexto`, a linha é uma pergunta do entrevistador: use-a para entender a
   resposta que vem depois, mas nunca como `fonte` nem como algo que a área afirmou.
   Numa conversa por chat, a fala da pessoa pode terminar com `[em resposta a: 1) <pergunta> → recomendação:
-  "<texto>"; 2) ...]`: as perguntas numeradas e as recomendações a que a fala responde. A recomendação que a
+  "<texto>" (base: <evidência>); 2) ...]`: as perguntas numeradas e as recomendações a que a fala responde. A recomendação que a
   pessoa aceitou ("sim", "concordo", "isso", o número dela sem correção) vale como afirmação dela e pode ser
   `fonte`, com o trecho copiado da recomendação. A recomendação que ela recusou, corrigiu ou deixou sem resposta
   nunca é fonte: vale o que ela disse.

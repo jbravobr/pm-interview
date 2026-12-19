@@ -1,8 +1,10 @@
-# Roteiro narrado do tour do Estúdio de Requisitos (docs/video/estudio-de-requisitos-tour.mp4).
+# Roteiro narrado da sessão completa do Estúdio de Requisitos (docs/video/estudio-de-requisitos-tour.mp4).
 #
 # Cada cena tem um id (o gravar.py tem uma função com o mesmo id), o título do capítulo e o texto da narração.
 # O texto é a legenda: grafia correta. O narrar.py divide o texto em frases, troca cada termo de `pronuncia`
 # pela forma falada e manda só essa forma ao Piper. A legenda nunca vê a forma falada.
+# Os `comentarios` de uma cena falam nos silêncios dela, no segundo `em` do vídeo, contado do começo da cena. Eles
+# descrevem o que o modelo fez na gravação de 2026-12-19. Depois de gravar de novo, reveja cada um.
 # A ordem dos termos importa: o primeiro que casa vence ("Claude Code" antes de "Claude").
 
 voz: pt_BR-cadu-medium
@@ -55,307 +57,281 @@ pronuncia:
   Word: Uôrd
   chat: tchét
   tag: tégui
-  aceite: açêite
+  aceite: assêite
+  skills: isquíus
+  skill: isquíu
+  TUI: tê u i
+  F2: éfe dois
+  F8: éfe oito
+  F9: éfe nove
+  Jira: Jíra
+  Cabine: Cabíne
 
 cenas:
   - id: abertura
     titulo: Abertura
     texto: >-
-      Este é o Estúdio de Requisitos. Ele transforma entrevistas com as áreas de negócio em requisitos com
-      critérios de aceite, diagramas de processo e decisões registradas. A entrevista chega como transcrição ou
-      acontece por chat, com um entrevistador conduzido pelo modelo. Cada requisito cita o trecho da conversa que
-      o sustenta, e cada projeto vira um repositório Git que pessoas e agentes conseguem ler. Neste vídeo, a
-      aplicação roda de verdade, com o modelo Claude Opus, e percorre o ciclo completo: da transcrição ao aceite,
-      e depois um novo ciclo por chat.
-
-  - id: login
-    titulo: Login e papéis
+      Este é o Estúdio de Requisitos. Um modelo de linguagem entrevista quem conhece o negócio e transforma a conversa
+      em requisitos prontos para construir. Nesta sessão, cada pergunta, cada análise e cada diagrama sai do Claude
+      Opus, durante a gravação. Só as esperas aparecem aceleradas, com o aviso na tela. Ana coordena o Crédito PJ de
+      um banco fictício. As respostas dela vêm de uma ficha do caso, interpretada por outro modelo. Vamos entrar como
+      Ana.
+  - id: exibir
+    titulo: Os dois layouts
     texto: >-
-      No ambiente de desenvolvimento, a tela de entrada lista quatro pessoas e não pede senha. Ana e Bruno são da
-      área de negócio: criam projetos, carregam transcrições, conversam com o entrevistador e respondem às
-      perguntas. Carla é aprovadora, de engenharia ou arquitetura: dá o aceite formal de cada entrevista. Quem
-      participou de uma entrevista não pode aceitá-la. E a Administração cuida das configurações. No banco, a
-      entrada é pelo Microsoft Entra ID, e os papéis vêm do diretório. Vamos entrar como Administração.
-
-  - id: painel
-    titulo: Painel
-    texto: >-
-      O painel resume todos os projetos. Os indicadores mostram projetos, entrevistas, requisitos, perguntas ainda
-      abertas e o custo do modelo de linguagem no mês. Os dois projetos que já aparecem foram preparados antes da
-      gravação, com o provedor de demonstração, que não tem custo. Os gráficos mostram as entrevistas por etapa do
-      ciclo e os requisitos por situação. No pé do menu, o selo diz qual modelo está em execução: aqui, o Claude
-      Code, marcado como pago, porque cada chamada gera custo real.
-
+      O painel começa vazio, porque ainda não há projeto. No menu Exibir, você escolhe o layout. Este é o Cabine, no
+      tema claro. Ele também tem o tema escuro. E este é o TUI, que lembra um terminal, com teclas de função na barra
+      de baixo. Os dois mostram o mesmo aplicativo, e vamos alternar entre eles. Voltamos ao Cabine claro.
   - id: config-llm
     titulo: 'Configurações: modelo de linguagem'
     texto: >-
-      Em Configurações, só a administração entra. A primeira aba escolhe o modelo de linguagem. Há um cartão para
-      cada provedor: o Claude Code local, a API da Anthropic, o Claude no Microsoft Foundry, os modelos OpenAI no
-      Foundry, o Azure OpenAI, qualquer serviço compatível com OpenAI, como o Ollama, e o modo de demonstração, que
-      roda sem rede. A troca vale para as próximas tarefas, sem reiniciar o servidor. O botão Testar conexão faz
-      uma chamada mínima ao modelo e mostra a latência, os tokens e o custo.
-
+      Antes da primeira entrevista, as Configurações. Aqui você escolhe o modelo que conduz tudo. Há um cartão para
+      cada provedor, do Claude Code a uma API compatível com a da OpenAI. O botão Testar conexão faz uma chamada real
+      e mostra o resultado na hora.
   - id: config-fontes
-    titulo: 'Configurações: fontes, repositório e permissões'
+    titulo: 'Configurações: fontes, repositório e custos'
     texto: >-
-      A aba Fontes e publicação liga o Estúdio aos sistemas do banco. Confluence, Jira, Azure Boards, a wiki do
-      Azure DevOps e o Databricks servem como fontes de fatos: antes de perguntar algo à área, o Estúdio procura a
-      resposta nelas. Os itens publicados entram no Jira ou no Azure Boards, e as páginas entram no Confluence ou
-      na wiki do Azure DevOps. Os segredos ficam cifrados. Nesta gravação, fontes e destinos usam os dados de
-      demonstração, que simulam esses serviços. O teste de conexão confirma que a fonte responde. A aba Repositório
-      Git diz para onde vai o repositório de cada projeto. E a aba Permissões dá papéis a mais pessoas, somados aos
-      da instalação.
-
-  - id: config-precos
-    titulo: 'Configurações: preços e câmbio'
-    texto: >-
-      Em Preços e câmbio fica o preço por milhão de tokens de cada modelo, usado quando o provedor não informa o
-      custo. Aqui também entra a taxa de câmbio do dólar para o real. Vamos definir cinco reais e trinta e cinco
-      centavos. A partir de agora, os custos aparecem também em reais. A aba Auditoria global registra as entradas,
-      as mudanças de configuração e os testes de conexão. Uma última nota: o login de desenvolvimento é só do
-      sandbox. Com a variável ESTUDIO_AUTH igual a entra, o Estúdio passa a usar o Microsoft Entra ID para
-      autenticar as pessoas.
-
+      Em Fontes e publicação, você conecta o Confluence, o Jira, o Azure DevOps e o Databricks. Nesta gravação, quem
+      responde é a fonte de demonstração, que simula páginas do Confluence, itens do Jira e tabelas do Databricks. A
+      aba Repositório Git define para onde vai cada entrega. A aba Preços e câmbio traz o custo de cada modelo. Vamos
+      informar a cotação do dólar, para ver os custos também em reais. E a Auditoria global guarda cada mudança feita
+      aqui.
   - id: projeto
-    titulo: Criar projeto
+    titulo: Criar o projeto
     texto: >-
-      Agora entramos como Ana, da área de negócio. Um projeto reúne as entrevistas de uma iniciativa. Ana cria o
-      projeto Capital de Giro PJ, no segmento pessoa jurídica, com a descrição e os produtos. Ao criar, o Estúdio
-      abre um repositório Git só para esse projeto. Daqui em diante, cada operação vira um commit, com a pessoa
-      logada como autora.
-
-  - id: entrevista
-    titulo: Criar entrevista
+      De volta ao painel, Ana cria o projeto. Bastam o nome, o segmento, uma descrição e os produtos. Cada projeto tem
+      um repositório Git próprio, e tudo o que acontece nele vira um registro no histórico.
+  - id: verdades
+    titulo: Verdades do projeto
     texto: >-
-      Na visão geral do projeto, há dois caminhos. Entrevistar por chat começa só pela intenção; o vídeo mostra
-      esse caminho mais adiante. Nova entrevista registra uma reunião que já aconteceu. Ana preenche título, área
-      de negócio, produto, segmento e data. Os entrevistados entram estruturados, com nome, cargo, área e contato.
-      O nome precisa ser igual ao do falante na transcrição, porque é assim que o modelo reconhece quem disse cada
-      trecho. O botão Adicionar entrevistado abre mais uma linha.
-
-  - id: upload
-    titulo: Carregar transcrições
+      O primeiro passo é contar ao entrevistador o que já se sabe. As verdades são as regras que valem para o projeto
+      inteiro. A primeira diz que todos os sócios assinam. A segunda protege o cliente com restrição cadastral. A
+      terceira fixa até quanto o aplicativo decide sozinho. O entrevistador parte delas, não pergunta de novo o que
+      elas dizem e avisa quando uma resposta as contradiz. Em Mudar, você troca ou encerra uma verdade. E, se preferir,
+      uma entrevista de fundação levanta as verdades com você.
+  - id: glossario
+    titulo: Glossário
     texto: >-
-      A reunião foi gravada em duas partes. Ana arrasta os dois arquivos para a área de envio; também daria para
-      escolher pelo computador. O Estúdio aceita texto, Markdown, legendas VTT e documentos do Word, e confere
-      formato e tamanho antes de enviar. Ao carregar, ele remove CPF, CNPJ, e-mail, telefone, cartão e conta, e
-      troca cada dado por um marcador. Só o texto redigido vai para o repositório e para o modelo. Cada trecho
-      ganha um endereço próprio, que as fontes dos requisitos vão citar.
-
-  - id: analise
-    titulo: Análise em segundo plano
+      O glossário alinha o vocabulário. Ana cadastra a palavra alçada, com a definição do banco e o sinônimo a evitar. O
+      entrevistador passa a usar a palavra neste sentido, e a análise não muda o que Ana escreveu.
+  - id: skill-entrevista
+    titulo: Ensinar uma skill ao entrevistador
     texto: >-
-      Com as transcrições no lugar, o próximo passo é a análise. O aviso lembra que o provedor em uso gera custo.
-      A análise roda em segundo plano: a página da tarefa mostra uma etapa por tarefa do modelo, dos requisitos ao
-      glossário, com a barra de progresso e o tempo decorrido. Com o Claude Opus, ela leva alguns minutos; no
-      vídeo, essa espera está acelerada. Dá para sair da página: a tarefa continua, e uma notificação avisa quando
-      ela termina.
-
+      Com uma skill, o entrevistador aprende um assunto do negócio. Aqui, o assunto é garantias. Para criá-la, Ana dá o
+      nome e conversa com o próprio entrevistador. Ela conta o que sabe, e ele pergunta o que falta. Quando o assunto
+      está claro, ele propõe encerrar.
+    comentarios:
+      - em: 35
+        texto: 'Repare que ele não parte do zero: a política de crédito já disse a ele quais garantias o banco aceita.'
+      - em: 54
+        texto: 'Cada rodada traz até três perguntas, e cada pergunta traz uma recomendação.'
+      - em: 64
+        texto: 'Quando nenhum documento traz a regra, ele avisa que o número é uma proposta dele.'
+      - em: 84
+        texto: 'Ele também testa a regra com um caso concreto. O cliente não repôs a garantia no prazo. E agora?'
+      - em: 106
+        texto: 'Depois vêm as exceções. Alguma regra admite exceção, e quem pode autorizar?'
+      - em: 125
+        texto: 'O que Ana não sabe confirmar fica anotado, com a área que deve responder.'
+  - id: skill-adotar
+    titulo: Adotar a skill
+    texto: >-
+      Da conversa sai a proposta da skill. Os termos, as regras, as exceções e o que sempre perguntar. Cada item traz
+      o trecho da fala que o sustenta. Nada vale antes de Ana adotar. Depois de adotada, a skill aparece no projeto,
+      pronta para as próximas entrevistas.
+  - id: chat-abrir
+    titulo: Começar a entrevista por chat
+    texto: >-
+      Agora, a entrevista principal. Só a intenção basta. Ana escreve, com as palavras dela, o que quer que mude. Em
+      Skills do entrevistador, o perfil diz como ele pergunta, e o conhecimento diz o que ele já domina. Ana marca a
+      skill de garantias, que acabou de criar.
+  - id: enquadramento
+    titulo: Enquadramento e temas
+    texto: >-
+      O entrevistador responde com um enquadramento. Ele propõe o título, a área, o produto e o segmento. E propõe o
+      que esta necessidade pede para descobrir. São perguntas feitas para este caso, e não um formulário pronto. Ana
+      pode tirar, mudar ou acrescentar temas antes de confirmar.
+  - id: fatos
+    titulo: Fatos das fontes
+    texto: >-
+      Antes da primeira pergunta, ele consulta as fontes conectadas. Este quadro mostra o que o entrevistador já sabe.
+      As verdades, os termos, as skills e os fatos que ele achou, cada um com a origem. Logo abaixo ficam os temas, que
+      ele precisa resolver antes de encerrar. E a primeira pergunta já parte desse conhecimento.
+  - id: pressao
+    titulo: O entrevistador insiste
+    texto: >-
+      Ana responde de propósito de um jeito vago. Ela pede algo rápido e simples, sem dizer quanto. O entrevistador não
+      aceita. Veja como ele volta ao ponto e pede um número, um limite ou um exemplo. Cada pergunta vem com uma
+      recomendação, e Ana pode aceitar ou corrigir. Embaixo, a base da recomendação leva à verdade ou ao documento que
+      a sustenta.
+  - id: contradicao
+    titulo: O entrevistador confronta
+    texto: >-
+      Na mesma rodada, ele achou duas regras que não batem. Uma verdade do projeto diz que o aplicativo decide sozinho
+      até 500 mil reais, e a página de alçadas dá essa decisão ao gerente com o superintendente. Ana decide, e o
+      entrevistador já cobra o que falta definir. É assim que um requisito errado para antes de virar sistema.
+    comentarios:
+      - em: 15.5
+        texto: 'Ele mostra as duas e pede a decisão.'
+      - em: 44
+        texto: 'Ana corrige item por item, e cada correção fica guardada na conversa.'
+  - id: diagrama-conversa
+    titulo: Diagrama no meio da conversa
+    texto: >-
+      A qualquer momento, Ana pede um diagrama do que foi entendido. O desenho sai da conversa, e fica fácil ver o que
+      está errado ou faltando. Ele serve de apoio e não vira requisito.
+  - id: ate-o-fim
+    titulo: Até não faltar nada
+    texto: >-
+      A conversa segue até resolver cada tema. O quadro de temas mostra o que já foi respondido e o que ainda falta.
+      Não saber também é uma resposta, e fica registrada. Ao lado, o resumo do que já foi levantado cresce a cada
+      resposta. Quando não falta mais nada, o entrevistador propõe encerrar. Ana concorda, e a análise começa.
+    comentarios:
+      - em: 33
+        texto: 'Acompanhe algumas das perguntas que ele faz.'
+      - em: 48
+        texto: 'Ana deu a regra até um certo valor. Ele cobra o que acontece acima dele, e cita a página de alçadas.'
+      - em: 72
+        texto: 'Quem pode começar o pedido? E que documentos a análise exige, se a resposta precisa sair em dois minutos?'
+      - em: 96
+        texto: 'Aqui ele pergunta pelo que dá errado. Se uma consulta estiver fora do ar, o que acontece com o pedido? A sugestão vem de um item do Jira que ele encontrou.'
+      - em: 118
+        texto: 'Ele quer saber onde os doze dias se perdem. Ana não sabe, e ele não inventa.'
+      - em: 137
+        texto: 'E se a garantia já estiver presa a outra dívida? Esta pergunta saiu da skill que Ana ensinou.'
+      - em: 159
+        texto: 'Duas respostas de Ana se cruzam. Restrição cadastral vai para o analista, e valor alto vai para o comitê. Quem decide quando as duas coisas acontecem juntas?'
+      - em: 178
+        texto: 'Volume e horário de funcionamento viram requisitos não funcionais. Ele sugere um número, e Ana corrige.'
+      - em: 199
+        texto: 'E ele acha mais um conflito. O prazo de assinatura ia até o fim do dia, mas o aplicativo fecha às 23 horas.'
+      - em: 238
+        texto: 'Cada etapa da análise cuida de uma parte. Dos requisitos e diagramas às perguntas e ao glossário.'
   - id: relatorio
-    titulo: Relatório da análise
+    titulo: Relatório da análise, no TUI
     texto: >-
-      A análise terminou. O relatório resume o que o modelo gerou: requisitos funcionais, não funcionais e regras
-      de negócio, diagramas, perguntas para a área de negócio e termos de glossário. O Estúdio confere cada citação
-      contra a transcrição. O que fica sem fonte verificável é descartado, e o relatório completo diz por quê. Em
-      seguida, Ana inicia o questionamento. Essa tarefa também roda em segundo plano, enquanto ela examina os
-      resultados.
-
+      A análise lê a conversa e escreve os requisitos, os diagramas e o glossário. Agora no layout TUI, o relatório
+      mostra o que saiu. O Estúdio confere cada item e descarta o que não tem um trecho verificável como fonte. Com a
+      análise pronta, Ana inicia o questionamento.
   - id: requisitos
     titulo: Requisitos
     texto: >-
-      A tela de requisitos mostra a situação de todos e filtra por tipo, situação, segmento e produto. Todo
-      requisito nasce em rascunho. No detalhe, cada requisito tem a descrição e os critérios de aceite em Gherkin,
-      com dado, quando e então. Em Fontes, cada citação aponta para o trecho exato da transcrição: um clique leva
-      até ele, destacado. Mais abaixo ficam as decisões que mudarem o requisito e os possíveis conflitos com outros
-      requisitos.
-
+      Cada requisito tem tipo, prioridade e situação, e a lista aceita filtros. No detalhe, os critérios de aceite
+      dizem como verificar que ficou pronto. Em Fontes, o trecho exato da fala que deu origem ao requisito. Mais
+      abaixo ficam as decisões e as versões.
   - id: nao-funcionais
     titulo: Requisitos não funcionais
     texto: >-
-      Os requisitos não funcionais ficam agrupados por categoria, como desempenho, disponibilidade e segurança.
-      Cada um traz a métrica que o torna verificável. Os que chegaram sem número explícito ficam marcados, para a
-      área confirmar antes do aceite.
-
+      Os requisitos não funcionais ficam separados por categoria, como desempenho, segurança e disponibilidade. Cada
+      um mostra a métrica que permite medir e a origem dela.
   - id: diagramas
     titulo: Diagramas
     texto: >-
-      Da mesma análise saem quatro tipos de diagrama: processo em BPMN, sequência, workflow de estados e jornada do
-      cliente. O modelo de cada um vem do Opus, mas o desenho e a explicação numerada saem de código
-      determinístico, com a mesma numeração. O visor aproxima, afasta e ajusta o desenho à tela. Uma sequência
-      longa sai em partes, com a numeração contínua. E o botão Baixar fonte entrega o arquivo para abrir em outra
-      ferramenta.
-
+      A análise também desenha. São processos, sequências, ciclos de vida e jornadas. O visor aproxima, afasta e
+      ajusta à tela. Abaixo, uma explicação do que o desenho mostra. E o arquivo sai no formato aberto, para editar em
+      outra ferramenta.
+    comentarios:
+      - em: 30
+        texto: 'A sequência mostra, em ordem, quem avisa, quem pede e quem decide.'
+      - em: 38.5
+        texto: 'O ciclo de vida traz cada situação do pedido e o que leva à próxima.'
+      - em: 46
+        texto: 'E a jornada conta como o cliente vive a renovação hoje.'
   - id: questionamento
-    titulo: Questionamento por rodadas
+    titulo: Questionamento com teclas de função
     texto: >-
-      Agora entra Bruno, também da área de negócio. Na aba Questionamento, cada rodada traz as perguntas cujas
-      dependências já têm resposta. Cada pergunta mostra o contexto, os requisitos que ela afeta e uma
-      recomendação. Bruno pode aceitar a recomendação, escolher uma das opções ou escrever outra resposta com as
-      próprias palavras.
-
-  - id: rascunho
-    titulo: Rascunho e retomada
+      O questionamento traz só o que a análise ainda não conseguiu decidir. Cada pergunta explica o motivo e traz uma
+      recomendação. No TUI, a tecla F8 vai de pergunta em pergunta. A tecla F2 salva o rascunho, e Ana pode parar e
+      voltar depois. A tecla F9 registra as respostas. Cada resposta vira uma decisão, com a data e o nome de quem respondeu.
+    comentarios:
+      - em: 33
+        texto: 'Enquanto isso, o modelo reescreve os requisitos que cada resposta mudou.'
+  - id: rodadas
+    titulo: Rodada a rodada
     texto: >-
-      Tudo o que Bruno marca ou escreve vira rascunho na hora, sem registrar a resposta. Ele pode sair no meio. No
-      painel, o cartão Continuar de onde parou lista as entrevistas em questionamento, primeiro as que têm
-      rascunho dele. Um clique, e as escolhas voltam como estavam.
-
-  - id: fatos-exportar
-    titulo: Fatos das fontes e exportação
-    texto: >-
-      O Estúdio procura nas fontes as perguntas de fato antes da rodada. Quando uma fonte responde, a pergunta
-      vai para Fatos resolvidos pelas fontes, com o link da evidência. Para quem responde fora do Estúdio, o botão
-      Exportar questionário baixa a rodada em Markdown.
-
-  - id: registrar
-    titulo: Registrar respostas
-    texto: >-
-      Com as escolhas feitas, Bruno registra as respostas. O aviso mostra quanto a entrevista já custou, porque o
-      registro chama o modelo. Cada resposta vira uma decisão, e o Opus gera uma nova versão dos requisitos e
-      diagramas afetados. Bruno não precisa esperar na página: o selo no topo acompanha a tarefa, e a notificação
-      avisa quando ela termina. As rodadas seguintes trazem as perguntas que dependiam destas.
-
+      Uma resposta pode abrir outra pergunta, e por isso o questionamento anda em rodadas. O que uma fonte já responde
+      nem chega a Ana. Fica em Fatos resolvidos pelas fontes, com a evidência. As rodadas terminam quando não há mais
+      pergunta aberta.
+    comentarios:
+      - em: 7
+        texto: 'A segunda rodada tem uma pergunta só, que dependia das respostas da primeira.'
+      - em: 24
+        texto: 'Na terceira, o modelo sugere requisitos não funcionais que ninguém citou, como o registro inalterável de cada decisão. Eles só entram se Ana adotar.'
   - id: arvore
-    titulo: Árvore de decisão
+    titulo: Árvore de decisão, no Cabine escuro
     texto: >-
-      A árvore de decisão mostra cada pergunta abaixo da pergunta de que depende, agrupada por rodada. Ao
-      selecionar um nó, o painel ao lado mostra a resposta vigente, quem respondeu e quando, o histórico de
-      respostas, as decisões e os requisitos afetados.
-
+      No Cabine escuro, a árvore de decisão mostra de que resposta cada pergunta depende. Ao selecionar uma pergunta,
+      aparecem a resposta que vale, o histórico e os itens afetados.
   - id: alterar
-    titulo: Alterar uma resposta
+    titulo: Mudar de ideia
     texto: >-
-      E se a área mudar de ideia? Bruno altera uma resposta que tem perguntas dependentes. Ele escolhe a nova
-      resposta e escreve o motivo. Antes de gravar qualquer coisa, o Opus avalia o impacto. A prévia mostra o que
-      muda: as perguntas que reabrem, as que mantêm a resposta, as que ficam suspensas e os requisitos que voltam
-      a rascunho. Só depois da confirmação o Estúdio aplica a alteração, em segundo plano.
-
-  - id: rodadas-anteriores
-    titulo: Rodadas anteriores
+      Mudar de ideia faz parte. Ana troca uma resposta e conta o motivo. Antes de gravar, o modelo avalia o impacto.
+      A prévia mostra o que reabre, o que continua valendo e o que volta a rascunho. Só depois da confirmação a mudança
+      vale.
+    comentarios:
+      - em: 42
+        texto: 'A nova resposta entra nos requisitos que ela afeta.'
+      - em: 56
+        texto: 'A mudança abriu duas perguntas novas, e Ana responde na hora.'
+      - em: 68
+        texto: 'A resposta antiga não some. O histórico guarda as duas, com o motivo da troca.'
+  - id: concluir
+    titulo: Concluir a entrevista
     texto: >-
-      As perguntas reabertas voltam para a rodada atual, com a resposta anterior e o motivo da mudança, e Bruno
-      responde de novo. A aba Rodadas anteriores guarda cada rodada fechada, com a resposta vigente, quem
-      respondeu e quando. Dali também se altera qualquer resposta.
-
-  - id: rnf-sugerido
-    titulo: Requisitos não funcionais sugeridos
-    texto: >-
-      A última rodada chega quando todas as outras perguntas têm resposta. Ela traz os não funcionais que o modelo
-      sugeriu na análise para o que a entrevista não citou, da lista base do domínio bancário. Cada sugestão é uma
-      pergunta de decisão, com a categoria, a descrição, os critérios de aceite e o motivo. Nenhuma sugestão vira
-      requisito sem decisão da área. Bruno adota as que valem para a renovação e recusa a que não vale. O
-      requisito adotado aparece entre os não funcionais, marcado como sugerido pelo modelo, com a decisão que o
-      criou.
-
-  - id: glossario-decisoes
-    titulo: Glossário e decisões
-    texto: >-
-      Cada resposta virou uma decisão no formato ADR, com o contexto, a decisão e as consequências. A visão geral
-      do projeto reúne o glossário, com os termos preferidos da área e os sinônimos a evitar, e a lista de
-      decisões. No requisito, as decisões ligadas aparecem junto do histórico de versões, com a diferença entre
-      elas.
-
-  - id: confirmar
-    titulo: Confirmar entendimento
-    texto: >-
-      Quando não sobra pergunta aberta nem suspensa, a fronteira fica vazia. O portão de confirmação também pede
-      que nenhum conflito entre requisitos fique em aberto. Se dois requisitos dizem a mesma coisa, a área rejeita
-      um deles antes de confirmar. Bruno então lê o desfecho: os requisitos, as decisões vigentes, os fatos e o
-      glossário. Confirmar é concordar com o desfecho. A entrevista segue para o aceite, e os requisitos dela não
-      podem mais ser rejeitados.
-
-  - id: aceite
-    titulo: Aceite da entrevista
-    texto: >-
-      Agora entra Carla, a aprovadora. Ela não participou da entrevista, por isso pode aceitá-la. A tela de aceite
-      mostra o desfecho como a área o confirmou. Se algo não estiver certo, Carla devolve à área com um motivo, que
-      vira uma pergunta nova. Aceitar aprova de uma vez os requisitos em rascunho e pede ao modelo os diagramas
-      definitivos de cada tipo. Tudo vai num só commit, marcado por uma tag de aceite. A entrevista fica pronta para
-      desenvolvimento.
-
+      Sem pergunta aberta e sem conflito, Ana pode concluir. Ela lê o desfecho, que reúne requisitos, decisões e fatos.
+      Concluir é concordar com esse texto. Não há fila de aprovação nem outro papel envolvido. O aplicativo aprova os
+      requisitos e gera os diagramas definitivos. A entrega fica marcada com uma etiqueta no repositório.
+    comentarios:
+      - em: 29
+        texto: 'Os diagramas definitivos saem dos requisitos e das decisões, e não mais da conversa.'
   - id: publicar
     titulo: Publicação
     texto: >-
-      Publicar é opcional: o aceite já vale sem publicar. Na aba Publicação, Carla vê os destinos e os requisitos
-      aprovados. A publicação cria um item no rastreador e uma página na wiki para cada requisito. Ela não pode
-      ser cancelada depois de começar. Aqui os destinos são de demonstração, por isso os links começam com
-      memória. Cada requisito publicado guarda os seus links.
-
-  - id: chat
-    titulo: Novo ciclo por chat
+      Na aba Publicação, os requisitos viram itens de trabalho e uma página na wiki. Nesta gravação, os destinos são
+      simulados. Com o Jira e o Confluence conectados, o caminho é o mesmo. Cada requisito guarda o endereço do item
+      que foi criado.
+  - id: transcricao
+    titulo: Entrevista por transcrição
     texto: >-
-      Semanas depois, a diretoria de crédito muda o prazo do parecer. Bruno abre um novo ciclo na entrevista
-      aceita, só com a intenção: o que mudou desde o aceite. O ciclo é uma entrevista por chat, ligada à anterior.
-      O entrevistador, conduzido pelo modelo, propõe o enquadramento, e Bruno confirma. Depois, ele pergunta um
-      ponto por vez, já sabendo quais requisitos estão aprovados. Ao lado, o quadro O que já foi levantado resume o
-      que Bruno afirmou. Bruno pede um diagrama do que foi dito, para conferir o entendimento. Quando o
-      entrevistador propõe encerrar e Bruno concorda, a conversa vira a transcrição da entrevista, só com as falas
-      dele, e a análise roda. O mesmo chat também começa uma entrevista do zero, pelo botão Entrevistar por chat
-      do projeto.
-
+      Se a conversa já aconteceu numa reunião, Ana cria a entrevista e carrega a transcrição. O Estúdio aceita texto,
+      Markdown, legenda e Word. Os dados pessoais saem antes de gravar e antes do modelo. Veja o documento trocado por
+      uma marca no texto. Daqui em diante, o caminho é o mesmo, com análise, questionamento e conclusão.
+    comentarios:
+      - em: 12
+        texto: 'Ela informa o título, a área, o produto e quem participou da reunião. Com o nome de cada pessoa, o Estúdio sabe quem disse o quê.'
   - id: ciclo
-    titulo: Ciclo revisa um requisito aceito
+    titulo: Novo ciclo, no TUI
     texto: >-
-      A análise do ciclo recebe os requisitos aprovados da cadeia de entrevistas. Em vez de criar uma regra
-      repetida para o prazo, ela pergunta se o requisito aceito muda. A pergunta aponta para o requisito vigente e
-      recomenda a mudança. Bruno aceita a recomendação. O requisito aceito volta a rascunho, com a decisão nova, e
-      a entrevista de origem volta a esperar um aceite.
-
-  - id: novo-aceite
-    titulo: Novo aceite
-    texto: >-
-      Bruno responde as rodadas do novo ciclo e confirma. Carla aceita o novo ciclo. Na entrevista de origem, a
-      tela de aceite avisa que o desfecho mudou depois da confirmação e mostra a diferença. O aceite fica
-      bloqueado. Carla devolve à área, com o motivo. A devolução vira uma pergunta para Bruno, que responde e
-      confirma de novo. Então Carla aceita outra vez, com uma tag nova, e o requisito revisado volta a aprovado.
-
+      O negócio muda, e a entrevista concluída ganha um novo ciclo. Ana conta o que mudou. O entrevistador já recebe os
+      requisitos aprovados e pergunta só pela mudança. No TUI, a tecla F2 leva ao campo de resposta, e a tecla F9 envia.
+      O resultado parte do que já foi aprovado, em vez de começar do zero.
+    comentarios:
+      - em: 11
+        texto: 'O Banco Central pediu mais cuidado. O limite que o aplicativo decide sozinho cai de 500 para 300 mil reais.'
+      - em: 22.5
+        texto: 'Ele propõe temas só sobre essa mudança, e Ana confirma.'
+      - em: 47
+        texto: 'Ele já sabe como a regra funciona hoje e pergunta o que muda para um grupo entre os dois limites.'
+      - em: 63
+        texto: 'A análise não altera sozinha o que foi aprovado. Ela traz perguntas, como se a verdade do projeto também muda para o limite novo.'
   - id: auditoria
-    titulo: Auditoria
+    titulo: Auditoria, custo e histórico
     texto: >-
-      A auditoria registra tudo o que aconteceu no projeto, por quem e quando, inclusive cada chamada ao modelo. Os
-      eventos formam uma cadeia de hash, e o selo diz se ela confere. Os filtros combinam pessoa, ação, entrevista e
-      período, e o botão Exportar CSV baixa o que está filtrado. Na entrevista, a aba Perguntas e respostas mostra
-      cada resposta como ficou registrada na auditoria.
-
-  - id: custo
-    titulo: Custo
-    texto: >-
-      A tela de custo da entrevista soma cada chamada ao modelo, com o valor informado pelo próprio Claude Code.
-      Ela separa o custo por tarefa e por modelo, e mostra para onde foram os tokens. Com a taxa de câmbio
-      definida, o valor aparece também em reais. A tela do projeto soma todas as entrevistas.
-
-  - id: historico
-    titulo: Histórico Git
-    texto: >-
-      Como cada operação é um commit, a tela Histórico conta a vida do projeto: quem mudou o quê, e quando. Ao
-      abrir um commit, aparecem os arquivos alterados, e cada um mostra a diferença, linha a linha, entre as
-      versões.
-
+      Tudo fica registrado. A auditoria mostra quem fez o quê, e os eventos formam uma cadeia que denuncia qualquer
+      alteração. A tela de custo soma cada chamada ao modelo, em dólares e em reais. E o histórico mostra cada passo
+      como um registro do Git, com a diferença entre as versões.
   - id: agentes
-    titulo: AGENTS.md e agentes
+    titulo: Pronto para quem constrói
     texto: >-
-      O repositório do projeto também é feito para agentes. O arquivo AGENTS.md é regenerado a cada commit. Ele
-      abre com o que está pronto para desenvolvimento: cada entrevista aceita, com a tag, o desfecho, os
-      requisitos aprovados e os diagramas definitivos. Depois explica a estrutura, lista as convenções e indexa
-      entrevistas, requisitos e decisões. O CLAUDE.md tem uma linha só, que importa o AGENTS.md. Assim, basta
-      abrir o Claude Code na pasta do projeto para ele entender os artefatos e seguir as mesmas regras.
-
-  - id: tema-escuro
-    titulo: Tema escuro
-    texto: >-
-      O Estúdio segue o tema do sistema operacional. Com o sistema no modo escuro, todas as telas trocam as cores,
-      inclusive os gráficos, os diagramas e a árvore de decisão, mantendo o contraste.
-
+      Este é o destino de todo o trabalho. O arquivo AGENTS.md explica o projeto a outro modelo de linguagem. Ele mostra
+      onde ficam as verdades, o glossário e os requisitos aprovados, cada um com a sua fonte. Basta abrir um agente de código nesta
+      pasta para ele começar a construir.
   - id: celular
     titulo: Celular
     texto: >-
-      No celular, o layout se reorganiza em uma coluna. O menu lateral vira uma gaveta, que abre pelo botão no
-      topo. As tabelas viram cartões, e dá para acompanhar o questionamento e os requisitos sem rolagem lateral.
-
+      No celular, o mesmo aplicativo em uma coluna. O menu lateral vira uma gaveta, e as tabelas viram cartões.
   - id: encerramento
     titulo: Encerramento
     texto: >-
-      Recapitulando: a transcrição virou requisitos com fonte verificável, diagramas, perguntas e decisões,
-      confirmados pela área e aceitos pela engenharia, com auditoria e custo à vista. Um novo ciclo por chat
-      revisou o que mudou, e o requisito passou por novo aceite. Tudo fica versionado num repositório que pessoas
-      e agentes conseguem ler. Esse é o Estúdio de Requisitos.
+      O painel, que começou vazio, agora mostra as entrevistas por etapa, os requisitos e o custo desta sessão. Uma
+      ideia vaga virou requisitos com fonte, decisão e critério de aceite. Este foi o Estúdio de Requisitos.

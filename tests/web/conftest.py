@@ -42,6 +42,13 @@ def token(html: str) -> str:
     return m.group(1)
 
 
+@pytest.fixture(autouse=True)
+def _pessoas(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv(
+        "ESTUDIO_USUARIOS_DEV", "ana=Ana Souza,bruno=Bruno Lima,carla=Carla Dias,admin=Administração"
+    )
+
+
 @pytest.fixture
 def app(tmp_path):
     cfg = ConfiguracaoWeb(_env_file=None, dados=tmp_path, modo_dev=True)

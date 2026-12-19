@@ -20,7 +20,6 @@ from estudio.domain.models import (
     Entrevista,
     Jornada,
     NaturezaPergunta,
-    Papel,
     Pergunta,
     ProcessoBPMN,
     Requisito,
@@ -219,28 +218,6 @@ def pergunta_de_rnf(
     )
 
 
-LIMITE_TITULO_DEVOLUCAO = 100
-RECOMENDACAO_DEVOLUCAO = "Ajustar os itens conforme o motivo da devolução."
-
-
-def pergunta_de_devolucao(
-    pergunta_id: str, entrevista_id: str, motivo: str, por: Usuario, afeta: Sequence[str]
-) -> Pergunta:
-    linha = motivo.strip().splitlines()[0].strip().rstrip(" .:;!?")
-    if len(linha) > LIMITE_TITULO_DEVOLUCAO:
-        linha = linha[: LIMITE_TITULO_DEVOLUCAO - 1].rstrip() + "…"
-    citado = "\n".join(f"> {t}".rstrip() for t in motivo.strip().splitlines())
-    return Pergunta(
-        id=pergunta_id,
-        entrevista_id=entrevista_id,
-        titulo=f"Devolução da engenharia: {linha}?",
-        corpo=f"{por.nome} (`{por.login}`) devolveu o entendimento confirmado em vez de aceitá-lo. Motivo:\n\n{citado}",
-        recomendacao=RECOMENDACAO_DEVOLUCAO,
-        natureza=NaturezaPergunta.DECISAO,
-        afeta=list(dict.fromkeys(afeta)),
-    )
-
-
 def resolver_fatos(
     perguntas: Sequence[Pergunta],
     fontes: Sequence[FonteConhecimento],
@@ -378,7 +355,7 @@ def responder(
         }
     )
     anterior = pergunta.historico[-1].decisao_id if pergunta.historico else None
-    origem = "Recomendação aceita pela área." if aceita else "Resposta da área."
+    origem = "Recomendação aceita." if aceita else "Resposta registrada."
     return respondida, _decisao(respondida, origem, usuario, agora, anterior)
 
 
@@ -409,7 +386,7 @@ def alterar(
             "reaberta_por": None,
         }
     )
-    return alterada, _decisao(alterada, f"Alteração da área: {motivo}", usuario, agora, pergunta.decisao_id)
+    return alterada, _decisao(alterada, f"Alteração: {motivo}", usuario, agora, pergunta.decisao_id)
 
 
 def reabrir(pergunta: Pergunta, origem: str, justificativa: str, por: str, agora: datetime) -> Pergunta:
@@ -593,7 +570,6 @@ def materializar_rnf(
     *,
     entrevista: Entrevista,
     novo_id: Callable[[], str],
-    papeis: frozenset[Papel],
 ) -> tuple[Requisito | None, Transicao | None]:
     if vivo is None and adotado is None:
         return None, None
@@ -612,7 +588,7 @@ def materializar_rnf(
         eventos.append("rejeitar")
     status = vivo.status
     for evento in eventos:
-        status = REQUISITO.disparar(status, evento, papeis)
+        status = REQUISITO.destino(status, evento)
     novo = Requisito.model_validate(
         {
             **vivo.model_dump(),

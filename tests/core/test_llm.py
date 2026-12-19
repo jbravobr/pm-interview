@@ -5,7 +5,7 @@ import httpx
 import pytest
 from pydantic import SecretStr
 
-from estudio.domain.models import SegmentoTranscricao, Transcricao, UsoLLM
+from estudio.domain.models import Enquadramento, SegmentoTranscricao, Transcricao, UsoLLM
 from estudio.llm import (
     ConfiguracaoLLM,
     ErroProvedor,
@@ -335,3 +335,9 @@ def test_openai_compat_basic_incompleto_e_erro_ao_montar(usuario, senha):
 
     with pytest.raises(ValueError, match="usuário e a senha"):
         criar_llm(cfg)
+
+
+def test_llm_de_demonstracao_encurta_o_titulo_de_uma_intencao_longa():
+    contexto = {"intencao": "O limite que o aplicativo decide sozinho baixa " + "de novo " * 20}
+    r = gerar_validado(LLMFake(), "enquadrar", "x", montar_usuario(contexto), Enquadramento)
+    assert len(r.titulo) <= 140 and r.titulo.startswith("O limite que o aplicativo")

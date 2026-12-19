@@ -65,7 +65,9 @@ def test_no_questionamento_cada_tecla_f_faz_a_acao_real_da_tela(bancada):
 
     pagina.route("**/rascunho", lambda rota: rota.fulfill(json={"gravado": True, "espera_s": 0}))
     pagina.locator("fieldset[data-rascunho] textarea").first.fill("Prazo de 4 dias úteis, contados do envio.")
-    with pagina.expect_request(lambda r: r.url.endswith("/rascunho") and "forcar=1" in (r.post_data or ""), timeout=1000):
+    with pagina.expect_request(
+        lambda r: r.url.endswith("/rascunho") and "forcar=1" in (r.post_data or ""), timeout=1000
+    ):
         pagina.keyboard.press("F2")
     expect(pagina.locator("[data-rascunho-estado]").first).to_contain_text("Rascunho salvo")
 
@@ -79,14 +81,14 @@ def test_no_questionamento_cada_tecla_f_faz_a_acao_real_da_tela(bancada):
 
 
 def test_tecla_sem_alvo_na_tela_nao_aparece_na_barra_nem_na_ajuda(bancada):
-    pagina = _abrir(bancada, "carla", QUESTIONAMENTO)
-    assert pagina.locator("form[data-rascunhos]").count() == 0, "a aprovação não responde ao questionamento"
+    pagina = _abrir(bancada, "ana", f"{QUESTIONAMENTO}?aba=anteriores")
+    assert pagina.locator("form[data-rascunhos]").count() == 0, "as rodadas anteriores são só leitura"
     lacunas = ["F4"] if pagina.locator("#t-lacunas").count() else []
     assert pagina.evaluate(_NA_BARRA) == ["F1", *lacunas, "F10"]
     pagina.keyboard.press("F1")
     assert pagina.evaluate(_NA_AJUDA) == ["F1", *lacunas, "F10", "Esc"]
     pagina.keyboard.press("F9")
-    assert pagina.url.endswith("/questionamento"), "F9 sem formulário não faz nada"
+    assert pagina.url.endswith("?aba=anteriores"), "F9 sem formulário não faz nada"
     assert pagina.erros == []
     pagina.context.close()
 

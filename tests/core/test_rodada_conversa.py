@@ -65,7 +65,10 @@ def test_a_fala_depois_da_rodada_leva_as_recomendacoes_a_que_respondeu():
     assert entrevistador.falante == FALANTE_ENTREVISTADOR and entrevistador.contexto
     assert not pessoa.contexto
     assert pessoa.texto.startswith("1 sim. 2 não, é pelo aplicativo.")
-    assert '1) Qual é o prazo da análise de crédito? → recomendação: "A análise de crédito termina em até 2 dias úteis."' in pessoa.texto
+    assert (
+        '1) Qual é o prazo da análise de crédito? → recomendação: "A análise de crédito termina em até 2 dias úteis."'
+        in pessoa.texto
+    )
 
 
 def test_a_fala_depois_de_pergunta_sem_rodada_fica_como_foi_dita():
@@ -94,10 +97,15 @@ def test_a_recomendacao_aceita_pode_ser_fonte_do_requisito():
         ator="Analista",
         criterios_aceite=["Dado x Quando y Então z"],
         prioridade="must",
-        fontes=[Fonte(transcricao_id="TRN-0001", segmento=n, trecho="A análise de crédito termina em até 2 dias úteis")],
+        fontes=[
+            Fonte(
+                transcricao_id="TRN-0001",
+                segmento=n,
+                trecho="A análise de crédito termina em até 2 dias úteis",
+            )
+        ],
     )
     assert [a.id for a in verificar_requisitos([r], [trn]).aceitos] == ["RN-0001"]
-
 
 
 class LLMComRodada(LLMFake):
@@ -105,17 +113,26 @@ class LLMComRodada(LLMFake):
         resposta = super().gerar_json(tarefa, sistema, usuario, schema)
         if tarefa == "entrevistar" and not resposta.dados["basta"]:
             resposta.dados["rodada"] = [
-                {"titulo": "Quem aprova a renovação?", "recomendacao": "O comitê de crédito aprova; CPF 836.159.274-19."}
+                {
+                    "titulo": "Quem aprova a renovação?",
+                    "recomendacao": "O comitê de crédito aprova; CPF 836.159.274-19.",
+                }
             ]
         return resposta
 
 
 def test_o_servico_grava_a_rodada_no_turno_sem_dado_pessoal(tmp_path, ana):
     estudio = Estudio(
-        tmp_path, LLMComRodada(), renderizar_falso, Conectores([], RastreadorFake(), WikiFake()), dominio="bancario",
+        tmp_path,
+        LLMComRodada(),
+        renderizar_falso,
+        Conectores([], RastreadorFake(), WikiFake()),
+        dominio="bancario",
         relogio=lambda: T,
     )
-    pid = estudio.criar_projeto(ana, nome="Crédito PJ", descricao="d", segmento=Segmento.PJ, produtos=["giro"]).id
+    pid = estudio.criar_projeto(
+        ana, nome="Crédito PJ", descricao="d", segmento=Segmento.PJ, produtos=["giro"]
+    ).id
     ent = _elicitando(estudio, ana, pid)
     estudio.falar(ana, pid, ent, "O gerente PJ monta a proposta.")
     turno = estudio.responder_conversa(ana, pid, ent)

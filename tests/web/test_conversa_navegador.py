@@ -50,7 +50,11 @@ def bancada():
         with servidor(cenario=False) as s, edge() as navegador:
             est, ana = s.estudio, U["ana"]
             p = est.criar_projeto(
-                ana, nome="Crédito PJ", descricao="Renovação de capital de giro.", segmento=Segmento.PJ, produtos=["giro"]
+                ana,
+                nome="Crédito PJ",
+                descricao="Renovação de capital de giro.",
+                segmento=Segmento.PJ,
+                produtos=["giro"],
             )
             e = est.iniciar_conversa(ana, p.id, INTENCAO_CHAT)
             est.responder_conversa(ana, p.id, e.id)
@@ -86,7 +90,9 @@ def test_linha_em_aberto_fica_numa_linha_mesmo_com_rodada_longa(bancada, layout,
     pagina = entrar(navegador, s.base, "ana", largura=largura, layout=layout)
     pagina.goto(f"{s.base}/projetos/{s.ids['projeto']}/entrevistas/{s.ids['conversa']}/conversa")
     pagina.wait_for_load_state("networkidle")
-    assert ITEM_LONGO["recomendacao"] in pagina.locator("#pergunta-aberta").inner_text(), "a rodada está em aberto"
+    assert ITEM_LONGO["recomendacao"] in pagina.locator("#pergunta-aberta").inner_text(), (
+        "a rodada está em aberto"
+    )
     m = pagina.evaluate(_LINHA_EM_ABERTO)
     assert m["texto"].startswith("Em aberto, rodada 1:")
     assert m["altura"] <= m["umaLinha"] + 0.5, f"uma linha só: {m['altura']} px contra {m['umaLinha']} px"

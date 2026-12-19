@@ -22,7 +22,7 @@
   <div class="kpis">
     {{ kpi("Não funcionais", total, "gauge", rodape=grupos|length ~ " categoria(s)") }}
     {{ kpi("Com métrica", total - sem_metrica, "circle-check", classe="sucesso", rodape="verificáveis por um número") }}
-    {{ kpi("Sem métrica", sem_metrica, "triangle-alert", classe=("alerta" if sem_metrica else ""), rodape="confirme o número com a área antes de aprovar") }}
+    {{ kpi("Sem métrica", sem_metrica, "triangle-alert", classe=("alerta" if sem_metrica else ""), rodape="confirme o número antes de concluir") }}
   </div>
 </section>
 
@@ -53,7 +53,7 @@
       <div class="metrica-bloco">
         <span class="metrica-rotulo">Métrica</span>
         {% if metrica %}<span class="metrica-destaque">{{ metrica }}</span>
-        {% else %}{{ selo("Sem métrica", "alerta", "triangle-alert") }}<span class="nota">Confirme o número com a área antes de aprovar.</span>{% endif %}
+        {% else %}{{ selo("Sem métrica", "alerta", "triangle-alert") }}<span class="nota">Confirme o número antes de concluir.</span>{% endif %}
       </div>
       <p class="cartao-rnf-descricao">{{ r.descricao }}</p>
       {% if r.criterios_aceite %}
@@ -66,7 +66,7 @@
       {{ fonte_trecho(projeto, r.fontes[0], entrevista_de) }}
       {% if r.fontes|length > 1 %}<p class="nota">e mais {{ r.fontes|length - 1 }} trecho(s) no <a href="{{ raiz }}/requisitos/{{ r.id }}#fontes">requisito</a>.</p>{% endif %}
       {% elif r.decisoes %}
-      <p class="nota">{{ ic("scale", "icone-sm") }}{% if r.id in sugeridos %}Não foi dito na entrevista: o modelo sugeriu {% if r.status.value == "rejeitado" %}e o requisito foi rejeitado{% else %}e a área adotou{% endif %}. Decisões: {% else %}Sustentado pela decisão {% endif %}{% for d in r.decisoes %}<a class="id" href="{{ raiz }}/decisoes/{{ d }}">{{ d }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</p>
+      <p class="nota">{{ ic("scale", "icone-sm") }}{% if r.id in sugeridos %}Não foi dito na entrevista: o modelo sugeriu {% if r.status.value == "rejeitado" %}e o requisito foi rejeitado{% else %}e você adotou{% endif %}. Decisões: {% else %}Sustentado pela decisão {% endif %}{% for d in r.decisoes %}<a class="id" href="{{ raiz }}/decisoes/{{ d }}">{{ d }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</p>
       {% endif %}
     </li>
     {% endfor %}

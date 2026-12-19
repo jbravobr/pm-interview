@@ -8,8 +8,6 @@ from dataclasses import replace
 from fastapi import APIRouter, Request
 from fastapi.responses import Response
 
-from estudio.config import ConfiguracaoNegada
-from estudio.domain.models import Papel, Usuario
 from estudio.servicos import Estudio
 from estudio.store.auditoria import ErroAuditoria, LogAuditoria, exportar_csv
 from estudio.store.custos import ResumoCusto
@@ -32,15 +30,6 @@ from estudio.web.auditoria_visao import (
 from estudio.web.base import EntrevistaId, EstudioDep, ProjetoId, UsuarioDep, pagina
 
 router = APIRouter()
-
-
-def _admin(usuario: Usuario) -> bool:
-    return Papel.ADMIN in usuario.papeis
-
-
-def _exigir_admin(usuario: Usuario) -> None:
-    if not _admin(usuario):
-        raise ConfiguracaoNegada(f"{usuario.login} não pode ver a auditoria global: só o papel admin")
 
 
 def _visao(
@@ -122,12 +111,11 @@ def auditoria_csv(
     )
 
 
-# ---------- auditoria global (só admin) ----------
+# ---------- auditoria global ----------
 
 
 @router.get("/configuracoes/auditoria")
 def auditoria_global(request: Request, usuario: UsuarioDep, estudio: EstudioDep) -> Response:
-    _exigir_admin(usuario)
     visao = _visao(estudio, estudio.auditoria_global(), request.query_params, com_entrevista=False)
     return pagina(
         request,
@@ -143,7 +131,6 @@ def auditoria_global(request: Request, usuario: UsuarioDep, estudio: EstudioDep)
 
 @router.get("/configuracoes/auditoria.csv")
 def auditoria_global_csv(request: Request, usuario: UsuarioDep, estudio: EstudioDep) -> Response:
-    _exigir_admin(usuario)
     return _csv(request, estudio, estudio.auditoria_global(), "auditoria-global", com_entrevista=False)
 
 
@@ -228,7 +215,6 @@ def custo_projeto(
             "projeto": ws.ler_projeto(),
             "secao": "custo",
             "escopo": "projeto",
-            "admin": _admin(usuario),
             "erro_log": erro_log,
             **_contexto_custo(resumo, titulos, projeto_id),
         },
@@ -254,7 +240,6 @@ def custo_entrevista(
             "secao": "entrevistas",
             "escopo": "entrevista",
             "e": entrevista,
-            "admin": _admin(usuario),
             "erro_log": erro_log,
             **_contexto_custo(resumo, {}, projeto_id),
         },

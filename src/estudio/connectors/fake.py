@@ -171,7 +171,9 @@ TABELAS_DATABRICKS = (
             ColunaCatalogo("cnpj_raiz", "STRING", "Oito primeiros dígitos do CNPJ"),
             ColunaCatalogo("razao_social", "STRING", "Razão social registrada na Receita"),
             ColunaCatalogo("porte", "STRING", "MEI, ME, EPP, MEDIA ou GRANDE"),
-            ColunaCatalogo("faturamento_anual", "DECIMAL(18,2)", "Faturamento declarado dos últimos 12 meses"),
+            ColunaCatalogo(
+                "faturamento_anual", "DECIMAL(18,2)", "Faturamento declarado dos últimos 12 meses"
+            ),
             ColunaCatalogo("rating_interno", "STRING", "Rating de crédito de AA a H"),
             ColunaCatalogo("risco_pld", "STRING", "Classificação de risco PLD: BAIXO, MEDIO ou ALTO"),
             ColunaCatalogo("data_atualizacao_cadastral", "DATE", "Última atualização cadastral (KYC)"),
@@ -183,11 +185,15 @@ TABELAS_DATABRICKS = (
         (
             ColunaCatalogo("id_proposta", "BIGINT", "Identificador da proposta"),
             ColunaCatalogo("cnpj_raiz", "STRING", "Cliente PJ da proposta; nulo para PF"),
-            ColunaCatalogo("produto", "STRING", "Capital de giro, antecipação de recebíveis, conta garantida"),
+            ColunaCatalogo(
+                "produto", "STRING", "Capital de giro, antecipação de recebíveis, conta garantida"
+            ),
             ColunaCatalogo("valor_solicitado", "DECIMAL(18,2)", "Valor pedido pelo cliente"),
             ColunaCatalogo("valor_aprovado", "DECIMAL(18,2)", "Valor aprovado; nulo se recusada"),
             ColunaCatalogo("status", "STRING", "EM_ANALISE, APROVADA, RECUSADA ou CANCELADA"),
-            ColunaCatalogo("alcada_aprovacao", "STRING", "Alçada que decidiu: GERENTE, REGIONAL ou EXECUTIVO"),
+            ColunaCatalogo(
+                "alcada_aprovacao", "STRING", "Alçada que decidiu: GERENTE, REGIONAL ou EXECUTIVO"
+            ),
             ColunaCatalogo("criada_em", "TIMESTAMP", "Data e hora de criação"),
             ColunaCatalogo("decidida_em", "TIMESTAMP", "Data e hora da decisão"),
         ),
@@ -198,7 +204,9 @@ TABELAS_DATABRICKS = (
         (
             ColunaCatalogo("id_contestacao", "BIGINT", "Identificador da contestação"),
             ColunaCatalogo("id_transacao", "STRING", "Transação contestada"),
-            ColunaCatalogo("motivo", "STRING", "FRAUDE, NAO_RECONHECIDA, VALOR_DIVERGENTE ou SERVICO_NAO_PRESTADO"),
+            ColunaCatalogo(
+                "motivo", "STRING", "FRAUDE, NAO_RECONHECIDA, VALOR_DIVERGENTE ou SERVICO_NAO_PRESTADO"
+            ),
             ColunaCatalogo("valor", "DECIMAL(18,2)", "Valor contestado"),
             ColunaCatalogo("credito_provisorio", "BOOLEAN", "Se houve crédito provisório ao cliente"),
             ColunaCatalogo("status", "STRING", "ABERTA, EM_ANALISE, PROCEDENTE ou IMPROCEDENTE"),

@@ -7,17 +7,22 @@ resposta da pessoa fica em aberto.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
+from urllib.parse import quote
 
 from estudio.domain.models import (
+    FatoConsultado,
     StatusConversa,
     Turno,
     TurnoAbertura,
     TurnoFala,
     TurnoIlustracao,
     TurnoPergunta,
+    Verdade,
 )
 from estudio.pipeline.conversa import Conversa
+from estudio.web.apresentacao import evidencia_href
 
 
 @dataclass(frozen=True)
@@ -25,7 +30,9 @@ class Fala:
     turno: Turno
     diagrama: int = 0  # posição da ilustração entre os diagramas da conversa; 0 nos outros turnos
     em_aberto: bool = False
-    autor: str = ""  # o nome de quem falou; só a abertura e a fala gravam o nome, os outros turnos gravam o login
+    autor: str = (
+        ""  # o nome de quem falou; só a abertura e a fala gravam o nome, os outros turnos gravam o login
+    )
 
 
 @dataclass(frozen=True)
@@ -66,3 +73,20 @@ def em_rodadas(c: Conversa) -> ConversaEmRodadas:
     return ConversaEmRodadas(
         tuple(abertura), tuple(Rodada(n, tuple(falas)) for n, falas in enumerate(rodadas, start=1))
     )
+
+
+def citaveis(
+    projeto_id: str, fatos: Sequence[FatoConsultado], verdades: Sequence[Verdade]
+) -> dict[str, tuple[str, str | None]]:
+    """O que uma recomendação pode citar: o rótulo e o endereço de cada fato consultado e de cada verdade."""
+    raiz = f"/projetos/{projeto_id}"
+    return {
+        **{v.id: (v.id, f"{raiz}#verdades") for v in verdades},
+        **{
+            f.evidencia: (
+                f.titulo,
+                evidencia_href(f.evidencia, f"{raiz}/evidencias?url={quote(f.evidencia, safe='')}"),
+            )
+            for f in fatos
+        },
+    }

@@ -30,7 +30,17 @@ def test_busca_cloud_usa_search_jql_e_extrai_texto_do_adf() -> None:
         ],
     }
     s = Servidor(
-        ok({"issues": [{"id": "1", "key": "CRED-101", "fields": {"summary": "Limite PJ", "description": descricao}}]})
+        ok(
+            {
+                "issues": [
+                    {
+                        "id": "1",
+                        "key": "CRED-101",
+                        "fields": {"summary": "Limite PJ", "description": descricao},
+                    }
+                ]
+            }
+        )
     )
 
     resultados = jira_cloud(s, projetos_busca=("CRED",)).buscar("Qual é o limite pré-aprovado?", 5)
@@ -45,7 +55,11 @@ def test_busca_cloud_usa_search_jql_e_extrai_texto_do_adf() -> None:
     assert pedido.url.params["maxResults"] == "5"
     assert resultados == [
         ResultadoBusca(
-            "jira", "CRED-101 Limite PJ", "Mostrar limite pré-aprovado no app", f"{URL}/browse/CRED-101", "CRED-101"
+            "jira",
+            "CRED-101 Limite PJ",
+            "Mostrar limite pré-aprovado no app",
+            f"{URL}/browse/CRED-101",
+            "CRED-101",
         )
     ]
 
@@ -68,16 +82,20 @@ def test_publicar_busca_rotulo_antes_e_cria_com_adf(requisito: Requisito) -> Non
     adf = campos["description"]
     assert (adf["type"], adf["version"]) == ("doc", 1)
     assert {"paragraph", "table", "heading", "bulletList"} <= {n["type"] for n in adf["content"]}
-    assert {"type": "heading", "attrs": {"level": 3}, "content": [{"type": "text", "text": "Critérios de aceite"}]} in (
-        adf["content"]
-    )
+    assert {
+        "type": "heading",
+        "attrs": {"level": 3},
+        "content": [{"type": "text", "text": "Critérios de aceite"}],
+    } in (adf["content"])
     assert "Dado cliente PJ com limite" in adf_para_texto(adf)
     assert 'TRN-0001 §3: "o cliente precisa ver o limite no app"' in adf_para_texto(adf)
     assert item == ItemTrabalho("CRED-200", f"{URL}/browse/CRED-200")
 
 
 def test_publicar_atualiza_issue_existente_sem_tocar_em_rotulos(requisito: Requisito) -> None:
-    s = Servidor(ok({"issues": [{"id": "1", "key": "CRED-150", "fields": {"summary": "antigo"}}]}), httpx.Response(204))
+    s = Servidor(
+        ok({"issues": [{"id": "1", "key": "CRED-150", "fields": {"summary": "antigo"}}]}), httpx.Response(204)
+    )
 
     item = jira_cloud(s).publicar_requisito(requisito, "CRED")
 
@@ -89,7 +107,9 @@ def test_publicar_atualiza_issue_existente_sem_tocar_em_rotulos(requisito: Requi
 
 def test_datacenter_usa_api_v2_bearer_e_wiki_markup(requisito: Requisito) -> None:
     s = Servidor(ok({"issues": []}), ok({"key": "CRED-7"}, 201))
-    jira = JiraConector(cliente(s, Portador(SecretStr("pat-dc"))), "https://jira.banco.local/", implantacao="datacenter")
+    jira = JiraConector(
+        cliente(s, Portador(SecretStr("pat-dc"))), "https://jira.banco.local/", implantacao="datacenter"
+    )
 
     item = jira.publicar_requisito(requisito, "CRED")
 
@@ -122,8 +142,14 @@ def test_consulta_so_com_palavras_vazias_nao_chama_o_jira() -> None:
 def test_busca_entrega_descricao_longa_inteira_sem_corte() -> None:
     texto = "Alçada do comitê. " + "Regra de exceção do rating. " * 20 + "Rating E ou pior sobe uma alçada."
     assert len(texto) > 280
-    adf = {"type": "doc", "version": 1, "content": [{"type": "paragraph", "content": [{"type": "text", "text": texto}]}]}
-    s = Servidor(ok({"issues": [{"id": "1", "key": "CRED-7", "fields": {"summary": "Alçadas", "description": adf}}]}))
+    adf = {
+        "type": "doc",
+        "version": 1,
+        "content": [{"type": "paragraph", "content": [{"type": "text", "text": texto}]}],
+    }
+    s = Servidor(
+        ok({"issues": [{"id": "1", "key": "CRED-7", "fields": {"summary": "Alçadas", "description": adf}}]})
+    )
 
     (resultado,) = jira_cloud(s).buscar("alçada do rating", 5)
 

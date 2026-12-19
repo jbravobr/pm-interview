@@ -28,9 +28,7 @@
     <div class="trilho-secao">
       <ul>
         <li><a href="/projetos"{% if secao in ("projetos", "painel") %} aria-current="page"{% endif %}>{{ ic("layout-dashboard") }}Painel</a></li>
-        {% if "admin" in usuario.papeis|map(attribute="value")|list %}
         <li><a href="/configuracoes"{% if secao == "configuracoes" %} aria-current="page"{% endif %}>{{ ic("settings") }}Configurações</a></li>
-        {% endif %}
       </ul>
     </div>
     {% if projeto %}
@@ -60,11 +58,7 @@
       <span class="trilho-selos">
         <span class="ambiente" title="Ambiente local, sem Azure">{{ ic("flag", "icone-sm") }}Sandbox</span>
         {% set dica_llm = "Modelo " ~ llm.modelo ~ (". Cada chamada gera custo real." if llm.pago else ". Sem custo.") %}
-        {% if "admin" in usuario.papeis|map(attribute="value")|list %}
         <a class="selo-llm{% if llm.pago %} pago{% endif %}" href="/configuracoes/llm" title="{{ dica_llm }} Trocar em Configurações.">{{ ic("bot", "icone-sm") }}{{ llm.rotulo }}{% if llm.pago %} · pago{% endif %}</a>
-        {% else %}
-        <span class="selo-llm{% if llm.pago %} pago{% endif %}" title="{{ dica_llm }}">{{ ic("bot", "icone-sm") }}{{ llm.rotulo }}{% if llm.pago %} · pago{% endif %}</span>
-        {% endif %}
       </span>
       <span>Cada operação vira um commit no repositório do projeto.</span>
     </div>
@@ -99,7 +93,7 @@
         </div>
         <div class="conta">
           <span class="avatar" aria-hidden="true">{{ usuario.nome[:1]|upper }}</span>
-          <span class="conta-dados"><span class="conta-nome">{{ usuario.nome }}</span><span class="conta-papeis">{% for p in usuario.papeis|sort %}{{ rotulo(p) }}{% if not loop.last %} · {% endif %}{% endfor %}</span></span>
+          <span class="conta-dados"><span class="conta-nome">{{ usuario.nome }}</span></span>
           <form method="post" action="/sair">
             <input type="hidden" name="{{ campo_csrf }}" value="{{ csrf }}">
             <button class="botao secundario pequeno" type="submit">{{ ic("log-out") }}<span class="botao-texto">Sair</span><span class="sr"> da sessão de {{ usuario.nome }}</span></button>

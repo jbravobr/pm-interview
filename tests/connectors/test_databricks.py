@@ -51,7 +51,11 @@ def test_unity_catalog_lista_por_catalogo_e_esquema_com_paginacao_e_filtra() -> 
 
     primeira, segunda = s.requisicoes
     assert (primeira.method, primeira.url.path) == ("GET", "/api/2.1/unity-catalog/tables")
-    assert dict(primeira.url.params) == {"catalog_name": "main", "schema_name": "credito", "max_results": "100"}
+    assert dict(primeira.url.params) == {
+        "catalog_name": "main",
+        "schema_name": "credito",
+        "max_results": "100",
+    }
     assert segunda.url.params["page_token"] == "p2"
     assert primeira.headers["authorization"] == "Bearer dapi-x"
     assert [r.ref for r in resultados] == ["main.credito.propostas"]
@@ -151,7 +155,9 @@ def test_executa_statement_com_wait_timeout_e_polling() -> None:
 
 
 def test_statement_com_falha_vira_resposta_invalida() -> None:
-    s = Servidor(ok({"statement_id": "st-2", "status": {"state": "FAILED", "error": {"message": "TABLE_NOT_FOUND"}}}))
+    s = Servidor(
+        ok({"statement_id": "st-2", "status": {"state": "FAILED", "error": {"message": "TABLE_NOT_FOUND"}}})
+    )
 
     with pytest.raises(ErroConector, match="TABLE_NOT_FOUND") as erro:
         databricks(s, warehouse_id="wh").executar(SqlSomenteLeitura("SELECT 1"))
@@ -201,7 +207,10 @@ def test_busca_nao_executa_consulta_que_casa_pouco() -> None:
     consultas = {"propostas_pj_por_mes": ConsultaDatabricks(descricao="Propostas por mês", sql="SELECT 1")}
     s = Servidor()
 
-    assert databricks(s, warehouse_id="wh", consultas=consultas).buscar("alçada do comitê para propostas", 3) == []
+    assert (
+        databricks(s, warehouse_id="wh", consultas=consultas).buscar("alçada do comitê para propostas", 3)
+        == []
+    )
     assert s.requisicoes == []
 
 
@@ -217,7 +226,8 @@ def test_wait_timeout_termina_antes_do_timeout_http(timeout_http_s: float, esper
 
 def test_tabela_com_muitas_colunas_chega_inteira_sem_corte() -> None:
     colunas = [
-        {"name": f"campo_{i:02d}", "type_text": "string", "comment": f"Comentário da coluna {i}"} for i in range(30)
+        {"name": f"campo_{i:02d}", "type_text": "string", "comment": f"Comentário da coluna {i}"}
+        for i in range(30)
     ]
     colunas.append({"name": "rating_ultimo", "type_text": "string", "comment": "Rating que sobe a alçada"})
     tabela = {"full_name": "main.credito.alcadas", "comment": "Alçadas de crédito", "columns": colunas}

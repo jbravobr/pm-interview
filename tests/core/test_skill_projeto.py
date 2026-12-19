@@ -23,7 +23,6 @@ from estudio.domain.states import FUNDACAO, SKILL, maquina
 from estudio.prompts import skills_disponiveis
 
 from .apoio_auditoria import ajuste
-from .test_estados import ADMIN, APROVADOR, AREA
 from .test_workspace import entrevista
 
 S = SecaoSkill
@@ -76,19 +75,15 @@ def test_o_texto_do_item_e_o_nome_cabem_sempre_numa_linha(quebra):
     assert IdentidadeSkill(id="x1", nome=f"Cobrança{quebra}---").nome == "Cobrança ---"
 
 
-@pytest.mark.parametrize("papeis", [AREA, APROVADOR, ADMIN], ids=["area", "aprovador", "admin"])
-def test_a_entrevista_de_skill_passa_pelos_mesmos_estados_da_fundacao(papeis):
+def test_a_entrevista_de_skill_passa_pelos_mesmos_estados_da_fundacao():
     def com_nome_de_skill(evento: str) -> str:
         return evento.replace("verdades", "skill")
 
     for status in StatusEntrevista:
-        assert SKILL.eventos(status, papeis) == [
-            com_nome_de_skill(ev) for ev in FUNDACAO.eventos(status, papeis)
-        ]
+        assert SKILL.eventos(status) == [com_nome_de_skill(ev) for ev in FUNDACAO.eventos(status)]
     ent = entrevista(tipo="skill", skill_alvo=IdentidadeSkill(id="cobranca", nome="Cobrança"))
     assert ent.tipo is TipoEntrevista.SKILL and maquina(ent) is SKILL
     assert SKILL.destino(StatusEntrevista.ANALISADA, "aceitar_skill") is StatusEntrevista.ACEITA
-    assert "aceitar_skill" not in SKILL.eventos(StatusEntrevista.ANALISADA, AREA)
 
 
 def test_a_descricao_vem_dos_itens_que_dizem_quando_usar():

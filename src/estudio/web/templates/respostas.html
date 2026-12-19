@@ -26,13 +26,13 @@
 </div>
 {% elif not perguntas %}
 <h2 class="sr">Respostas registradas</h2>
-{% call estado_vazio("messages-square", "As respostas aparecem quando o questionamento começa", "Ao iniciar o questionamento, os fatos que as fontes resolvem entram aqui na hora. As respostas da área entram a cada envio, e as alterações ficam ao lado da resposta anterior.") %}
+{% call estado_vazio("messages-square", "As respostas aparecem quando o questionamento começa", "Ao iniciar o questionamento, os fatos que as fontes resolvem entram aqui na hora. As suas respostas entram a cada envio, e as alterações ficam ao lado da resposta anterior.") %}
 <a class="botao" href="{{ base }}/questionamento">{{ ic("message-circle-question") }}Ir para o questionamento</a>
 {% endcall %}
 {% else %}
 <div class="kpis aud-kpis">
   {{ kpi("Perguntas com resposta", perguntas|length|milhar, "message-circle-question", rodape=registros|milhar ~ " registro(s) no log") }}
-  {{ kpi("Respostas da área", origens.area|milhar, "users", classe="sucesso", rodape="dadas por pessoas da área") }}
+  {{ kpi("Respostas dadas", origens.area|milhar, "users", classe="sucesso", rodape="no questionamento") }}
   {{ kpi("Resolvidas pelas fontes", origens.fonte|milhar, "database", classe="acento", rodape="fatos achados nas fontes") }}
   {{ kpi("Alterações", origens.alteracao|milhar, "pencil", classe="alerta", rodape=origens.reabertura|milhar ~ " reabertura(s)") }}
 </div>

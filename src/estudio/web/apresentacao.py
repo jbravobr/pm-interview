@@ -18,7 +18,6 @@ from estudio.domain.models import (
     CategoriaRNF,
     Entrevista,
     NaturezaPergunta,
-    Papel,
     Pergunta,
     Requisito,
     SecaoSkill,
@@ -70,9 +69,6 @@ def markdown(texto: str) -> Markup:
 
 
 ROTULOS: dict[object, str] = {
-    Papel.AREA: "Área de negócio",
-    Papel.APROVADOR: "Aprovador",
-    Papel.ADMIN: "Admin",
     TipoRequisito.FUNCIONAL: "Funcional",
     TipoRequisito.NAO_FUNCIONAL: "Não funcional",
     TipoRequisito.REGRA_NEGOCIO: "Regra de negócio",
@@ -84,8 +80,7 @@ ROTULOS: dict[object, str] = {
     StatusEntrevista.TRANSCRICOES_CARREGADAS: "Transcrições carregadas",
     StatusEntrevista.ANALISADA: "Analisada",
     StatusEntrevista.EM_QUESTIONAMENTO: "Em questionamento",
-    StatusEntrevista.ENTENDIMENTO_CONFIRMADO: "Entendimento confirmado",
-    StatusEntrevista.ACEITA: "Aceita",
+    StatusEntrevista.ACEITA: "Concluída",
     StatusConversa.ENQUADRANDO: "Enquadrando",
     StatusConversa.ELICITANDO: "Em entrevista",
     StatusConversa.SUFICIENTE: "Encerrada",
@@ -125,7 +120,6 @@ ICONES: dict[object, str] = {
     StatusEntrevista.TRANSCRICOES_CARREGADAS: "file-up",
     StatusEntrevista.ANALISADA: "sparkles",
     StatusEntrevista.EM_QUESTIONAMENTO: "message-circle-question",
-    StatusEntrevista.ENTENDIMENTO_CONFIRMADO: "badge-check",
     StatusEntrevista.ACEITA: "file-check",
     StatusConversa.ENQUADRANDO: "route",
     StatusConversa.ELICITANDO: "messages-square",
@@ -169,18 +163,20 @@ ROTULOS_ETAPAS: dict[str, str] = {
 def texto_envio(envio: Envio, automatico: bool = True) -> str:
     if envio.estado is EstadoEnvio.PENDENTE and not automatico:
         return (
-            "O envio automático está desligado nas Configurações: o aceite ficou só neste servidor até alguém da "
-            "aprovação clicar em Enviar ao repositório remoto."
+            "O envio automático está desligado nas Configurações: a entrega ficou só neste servidor até você "
+            "clicar em Enviar ao repositório remoto."
         )
     match envio.estado:
         case EstadoEnvio.ENVIADO:
             return "Repositório e tag enviados ao repositório remoto."
         case EstadoEnvio.FALHOU:
-            return f"Aceite gravado; envio ao repositório remoto falhou: {envio.erro}. Tente de novo."
+            return f"Entrega gravada; envio ao repositório remoto falhou: {envio.erro}. Tente de novo."
         case EstadoEnvio.SEM_REMOTE:
-            return "O aceite ficou só no repositório local: o projeto não tem repositório remoto configurado."
+            return (
+                "A entrega ficou só no repositório local: o projeto não tem repositório remoto configurado."
+            )
         case EstadoEnvio.PENDENTE:
-            return "O aceite ainda não foi enviado ao repositório remoto."
+            return "A entrega ainda não foi enviada ao repositório remoto."
 
 
 def icone_de(valor: object) -> str:
@@ -287,12 +283,6 @@ def escolha_do_rascunho(p: Pergunta) -> tuple[str, str]:
 
 # Botões das máquinas de estado: o evento é o que `states` oferece; aqui só o texto e a confirmação.
 EVENTOS_REQUISITO = {"rejeitar": "Rejeitar"}
-EVENTOS_ENTREVISTA = {
-    "analisar": ("Analisar transcrições", "analisar"),
-    "iniciar_questionamento": ("Iniciar questionamento", "questionamento/iniciar"),
-    "confirmar_entendimento": ("Confirmar entendimento compartilhado", "confirmar"),
-    "reabrir": ("Reabrir questionamento", "reabrir"),
-}
 
 # Número com unidade de medida: o que torna um RNF verificável. Sem ele, a tela marca o RNF como sem métrica.
 _METRICA = re.compile(
@@ -444,16 +434,16 @@ _PASSOS_POR_PRIORIDADE: dict[str, Passo] = {
     "propor_verdades": Passo(
         "Propor as verdades",
         "O modelo lê as transcrições e propõe as verdades e os mandatos do projeto, cada um com o trecho que o "
-        "sustenta. Nada vale antes do aceite.",
+        "sustenta. Nada vale antes de você adotar.",
         "Cerca de 1 minuto com o modelo real. Roda em segundo plano e avisa quando terminar.",
         "sparkles",
         "/verdades/propor",
         post=True,
     ),
     "aceitar_verdades": Passo(
-        "Aceitar as verdades",
+        "Adotar as verdades",
         "As verdades propostas passam a valer para o projeto inteiro. Requisito aprovado que se apoiava numa "
-        "verdade trocada volta a rascunho, e a entrevista dele espera novo aceite.",
+        "verdade trocada volta a rascunho, e a entrevista dele precisa ser concluída de novo.",
         "Na hora.",
         "badge-check",
         "/verdades/aceitar",
@@ -471,14 +461,14 @@ _PASSOS_POR_PRIORIDADE: dict[str, Passo] = {
     "propor_skill": Passo(
         "Propor a skill",
         "O modelo lê as transcrições e propõe os itens da skill: quando usar, termos, regras, exceções, papéis, erros "
-        "comuns e o que sempre perguntar. Cada um traz o trecho que o sustenta. Nada vale antes do aceite.",
+        "comuns e o que sempre perguntar. Cada um traz o trecho que o sustenta. Nada vale antes de você adotar.",
         "Cerca de 1 minuto com o modelo real. Roda em segundo plano e avisa quando terminar.",
         "sparkles",
         "/skill/propor",
         post=True,
     ),
     "aceitar_skill": Passo(
-        "Aceitar a skill",
+        "Adotar a skill",
         "As entrevistas deste projeto passam a poder escolher a skill. A versão nova vale na próxima resposta do "
         "entrevistador, também nas entrevistas em andamento que já a escolheram.",
         "Na hora.",
@@ -496,7 +486,7 @@ _PASSOS_POR_PRIORIDADE: dict[str, Passo] = {
     ),
     "analisar": Passo(
         "Analisar transcrições",
-        "O modelo lê as transcrições e gera requisitos, diagramas, perguntas para a área e glossário.",
+        "O modelo lê as transcrições e gera requisitos, diagramas, perguntas para você e glossário.",
         "Cerca de 5 minutos com o modelo real. Roda em segundo plano e avisa quando terminar.",
         "sparkles",
         "/analisar",
@@ -504,19 +494,19 @@ _PASSOS_POR_PRIORIDADE: dict[str, Passo] = {
     ),
     "iniciar_questionamento": Passo(
         "Iniciar questionamento",
-        "Busca nas fontes de conhecimento os fatos que já têm resposta e abre a rodada 1 para a área.",
+        "Busca nas fontes de conhecimento os fatos que já têm resposta e abre a rodada 1 das que faltam.",
         "Até alguns minutos, conforme os fatos a buscar. Roda em segundo plano.",
         "message-circle-question",
         "/questionamento/iniciar",
         post=True,
     ),
-    "confirmar_entendimento": Passo(
-        "Confirmar entendimento compartilhado",
-        "Revise o desfecho e confirme: confirmar é concordar com ele. Fecha o questionamento e libera a entrevista "
-        "para o aceite de engenharia ou arquitetura.",
-        "Na hora.",
-        "badge-check",
-        "/confirmar",
+    "aceitar": Passo(
+        "Concluir entrevista",
+        "Leia o desfecho e conclua. Aprova de uma vez os requisitos em rascunho, gera os diagramas definitivos e marca "
+        "a tag no repositório, de onde um agente de desenvolvimento pode construir.",
+        "Cerca de 2 minutos com o modelo real, em segundo plano.",
+        "file-check",
+        "/aceitar",
         post=False,
     ),
     "responder": Passo(
@@ -527,19 +517,9 @@ _PASSOS_POR_PRIORIDADE: dict[str, Passo] = {
         "/questionamento",
         post=False,
     ),
-    "aceitar": Passo(
-        "Aceitar entrevista",
-        "Aceite formal de engenharia ou arquitetura, sobre o desfecho que a área confirmou. Aprova de uma vez os "
-        "requisitos em rascunho desta entrevista, gera os diagramas definitivos e marca a tag do aceite no "
-        "repositório; os rejeitados ficam como estão. Ou devolva à área com um motivo.",
-        "Cerca de 2 minutos com o modelo real, em segundo plano.",
-        "file-check",
-        "/aceitar",
-        post=False,
-    ),
     "publicar": Passo(
         "Publicar",
-        "Opcional: o aceite já vale sem publicar. Envia os requisitos aprovados ao rastreador e à wiki e grava os "
+        "Opcional: a entrevista concluída já vale sem publicar. Envia os requisitos aprovados ao rastreador e à wiki e grava os "
         "links em cada requisito.",
         "Em geral menos de 1 minuto, em segundo plano.",
         "rocket",
@@ -547,7 +527,7 @@ _PASSOS_POR_PRIORIDADE: dict[str, Passo] = {
         post=False,
     ),
     "enviar": Passo(
-        "Ver o aceite",
+        "Ver a entrega",
         "A tag, os diagramas definitivos e o envio ao repositório remoto. Reenvie, se o envio falhou.",
         "Na hora.",
         "git-branch",
@@ -557,19 +537,11 @@ _PASSOS_POR_PRIORIDADE: dict[str, Passo] = {
     "novo_ciclo": Passo(
         "Abrir novo ciclo",
         "Uma entrevista nova por chat, ligada a esta, para o que mudou ou faltou. O entrevistador já conhece os "
-        "requisitos aprovados; se um deles mudar, ele volta a rascunho e esta entrevista passa por novo aceite.",
+        "requisitos aprovados; se um deles mudar, ele volta a rascunho e esta entrevista precisa ser concluída de novo.",
         "Cada resposta do entrevistador leva alguns segundos.",
         "refresh-cw",
         "#novo-ciclo",
         post=False,
-    ),
-    "reabrir": Passo(
-        "Reabrir questionamento",
-        "Volta ao questionamento para rever respostas antes do aceite.",
-        "Na hora.",
-        "rotate-ccw",
-        "/reabrir",
-        post=True,
     ),
     "alterar_resposta": Passo(
         "Rever uma resposta",
@@ -606,24 +578,17 @@ _PASSOS_POR_PRIORIDADE: dict[str, Passo] = {
         post=False,
     ),
 }
-_SEM_CONFIRMAR = (
+_SEM_CONCLUIR = (
     "Libera quando não houver pergunta aberta ou suspensa, conflito em aberto nem requisito funcional sem "
     "critério de aceite."
 )
-PARTICIPOU = (
-    "Você participou desta entrevista, ou de outra de onde vem decisão do desfecho dela, e quem participou não pode "
-    "aceitá-la. O aceite fica com outra pessoa de engenharia ou arquitetura."
-)
 
-SKILL_VAZIA = (
-    "A proposta não trouxe nenhum item com trecho da transcrição, então não há o que aceitar. A área propõe a skill de "
-    "novo."
-)
+SKILL_VAZIA = "A proposta não trouxe nenhum item com trecho da transcrição, então não há o que adotar. Proponha a skill de novo."
 
 
-def passos_entrevista(eventos: Sequence[str], questionando: bool, pode_confirmar: bool) -> list[Passo]:
+def passos_entrevista(eventos: Sequence[str], questionando: bool, pode_concluir: bool) -> list[Passo]:
     disponiveis = set(eventos) | ({"responder"} if questionando else set())
-    bloqueado = {} if pode_confirmar else {"confirmar_entendimento": _SEM_CONFIRMAR}
+    bloqueado = {} if pode_concluir else {"aceitar": _SEM_CONCLUIR}
     return [
         Passo(p.rotulo, p.descricao, p.tempo, p.icone, p.destino, p.post, bloqueado[chave])
         if chave in bloqueado
@@ -667,7 +632,7 @@ TEXTOS_DA_CONVERSA = {
         _PERGUNTA,
         "A proposta das verdades roda em segundo plano.",
         "Concordo: encerrar e propor as verdades",
-        "As suas falas viram a proposta das verdades do projeto, que valem depois do aceite.",
+        "As suas falas viram a proposta das verdades do projeto, que valem depois de você adotar.",
         "Propor as verdades",
     ),
     TipoEntrevista.SKILL: TextosDaConversa(
@@ -676,7 +641,7 @@ TEXTOS_DA_CONVERSA = {
         "O que você quer ensinar sobre este assunto?",
         "A proposta da skill roda em segundo plano.",
         "Concordo: encerrar e propor a skill",
-        "As suas falas viram a proposta da skill do projeto, que as entrevistas podem escolher depois do aceite.",
+        "As suas falas viram a proposta da skill do projeto, que as entrevistas podem escolher depois de você adotar.",
         "Propor a skill",
     ),
 }

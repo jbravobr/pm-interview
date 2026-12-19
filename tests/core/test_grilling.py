@@ -21,7 +21,7 @@ def test_a_grilling_e_uma_skill_de_metodo_com_a_licenca_e_o_original():
 @pytest.mark.parametrize("tarefa", ["entrevistar", "perguntas"])
 def test_as_tarefas_que_perguntam_seguem_a_grilling_e_a_versao_mostra_isso(tarefa):
     prompt = carregar(tarefa, "bancario")
-    assert prompt.versao.endswith("+metodo:grilling@1.0.0")
+    assert prompt.versao.endswith("+metodo:grilling@1.1.0")
     assert "## Método de condução: Grilling" in prompt.texto
     assert "fronteira" in prompt.texto and "recomendação" in prompt.texto
 

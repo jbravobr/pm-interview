@@ -379,8 +379,8 @@ def test_cancelar_no_meio_da_analise_nao_muda_o_workspace(executor, lento, ana):
     assert llm.chegou.wait(2)
 
     with pytest.raises(PermissionError, match="Só quem iniciou a tarefa"):
-        executor.cancelar(tarefa.id, "bruno", admin=False)
-    pedido = executor.cancelar(tarefa.id, "ana", admin=False)
+        executor.cancelar(tarefa.id, "bruno")
+    pedido = executor.cancelar(tarefa.id, "ana")
     assert pedido.estado is EstadoTarefa.RODANDO and pedido.cancelamento_pedido
     llm.liberar.set()
 
@@ -392,7 +392,7 @@ def test_cancelar_no_meio_da_analise_nao_muda_o_workspace(executor, lento, ana):
     assert executor.ativa(projeto.id) is None
 
 
-def test_cancelar_na_fila_por_admin_e_recusar_nao_cancelavel(tmp_path):
+def test_cancelar_na_fila_e_recusar_nao_cancelavel(tmp_path):
     ex = Executor(ArmazemTarefas(tmp_path), trabalhadores=1, relogio=lambda: T0, descrever=_descrever)
     liberar, rodou = threading.Event(), []
     try:
@@ -403,17 +403,17 @@ def test_cancelar_na_fila_por_admin_e_recusar_nao_cancelavel(tmp_path):
             usuario="bruno",
             trabalho=lambda: rodou.append(1) or Resultado("rodou"),
         )
-        assert ex.cancelar(na_fila.id, "carla", admin=True).estado is EstadoTarefa.CANCELADA
+        assert ex.cancelar(na_fila.id, "bruno").estado is EstadoTarefa.CANCELADA
         assert ex.ativa("credito-pj") is None
         with pytest.raises(ValueError, match="não pode ser cancelada"):
-            ex.cancelar(ocupada.id, "ana", admin=False)
+            ex.cancelar(ocupada.id, "ana")
     finally:
         liberar.set()
     assert ex.aguardar(ocupada.id, 2).estado is EstadoTarefa.CONCLUIDA
     ex.encerrar(timeout=2)
     assert rodou == []
     with pytest.raises(ValueError, match="já terminou"):
-        ex.cancelar(na_fila.id, "bruno", admin=False)
+        ex.cancelar(na_fila.id, "bruno")
     with pytest.raises(KeyError):
         ex.obter("f" * 32)
 
@@ -457,7 +457,9 @@ def test_tarefa_submetida_enquanto_o_executor_encerra_nao_roda(tmp_path):
     parar = ex._trabalhadores.parar
 
     def submeter() -> None:
-        submetida["t"] = _submeter(ex, projeto_id=None, trabalho=lambda: rodou.append(1) or Resultado("rodou"))
+        submetida["t"] = _submeter(
+            ex, projeto_id=None, trabalho=lambda: rodou.append(1) or Resultado("rodou")
+        )
 
     def parar_com_submissao_no_meio(*a):
         submetida["fio"] = threading.Thread(target=submeter)

@@ -2,22 +2,15 @@
 
 from __future__ import annotations
 
+import getpass
 from enum import StrEnum
 from pathlib import Path
 
 from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from estudio.domain.models import Papel, Usuario
-from estudio.servicos import PRAZO_CONVERSA
-
-USUARIOS_DEV_PADRAO = "ana=area,bruno=area,carla=aprovador,admin=admin"
-_NOMES = {
-    "ana": "Ana Souza",
-    "bruno": "Bruno Lima",
-    "carla": "Carla Aprovadora",
-    "admin": "Administração",
-}
+from estudio.domain.models import Usuario
+from estudio.servicos import PRAZO_CONVERSA, slug
 
 
 class ConfiguracaoInvalida(ValueError):
@@ -37,7 +30,7 @@ class ConfiguracaoWeb(BaseSettings):
 
     modo_dev: bool = True
     secret_key: SecretStr | None = None
-    usuarios_dev: str = USUARIOS_DEV_PADRAO
+    usuarios_dev: str = ""  # vazio: a pessoa logada no computador
     dados: Path = Path("data")
     dominio: str = "bancario"
     host: str = "127.0.0.1"
@@ -53,7 +46,7 @@ class ConfiguracaoWeb(BaseSettings):
     entra_client_secret: SecretStr | None = None
     entra_certificado: Path | None = None
     entra_redirect_uri: str | None = None
-    entra_papeis: str = ""
+    entra_acesso: str = ""
 
     @property
     def modo_auth(self) -> ModoAuth:
@@ -71,25 +64,23 @@ class ConfiguracaoWeb(BaseSettings):
         return self
 
 
-def nome_dev(login: str) -> str:
-    return _NOMES.get(login, login.capitalize())
+def _da_maquina() -> str:
+    try:
+        conta = getpass.getuser()
+    except OSError:  # conta sem nome no sistema
+        conta = ""
+    return f"{slug(conta) or 'voce'}={conta or 'Você'}"
 
 
 def usuarios_dev(texto: str) -> dict[str, Usuario]:
-    """`login=papel[+papel],...` vira os usuários do login de desenvolvimento."""
+    """`login[=Nome],...` vira quem pode entrar sem senha. Sem nada definido, só a pessoa logada no computador."""
     usuarios: dict[str, Usuario] = {}
-    for item in filter(None, (p.strip() for p in texto.split(","))):
-        login, _, papeis = item.partition("=")
+    for item in filter(None, (p.strip() for p in (texto.strip() or _da_maquina()).split(","))):
+        login, _, nome = item.partition("=")
         try:
-            usuario = Usuario(
-                login=login.strip(),
-                nome=nome_dev(login.strip()),
-                papeis=frozenset(Papel(p.strip()) for p in papeis.split("+") if p.strip()),
-            )
+            usuario = Usuario(login=login.strip(), nome=nome.strip() or login.strip().capitalize())
         except ValueError as e:
             raise ConfiguracaoInvalida(f"ESTUDIO_USUARIOS_DEV inválido em {item!r}: {e}") from None
-        if not usuario.papeis:
-            raise ConfiguracaoInvalida(f"ESTUDIO_USUARIOS_DEV: {login!r} sem papel")
         usuarios[usuario.login] = usuario
     if not usuarios:
         raise ConfiguracaoInvalida("ESTUDIO_USUARIOS_DEV não define nenhum usuário")

@@ -25,7 +25,7 @@
     <div><p class="destino-papel">Repositório</p><p class="destino-nome">Links gravados em cada requisito</p><p class="nota">Push ao remote, quando houver.</p></div>
   </div>
 </div>
-<div class="aviso aviso-info">{{ ic("info") }}<p>Publicar é opcional. O aceite da entrevista já aprova os requisitos e vale sem publicar; a publicação só leva os aprovados ao rastreador e à wiki. Rastreador e wiki são idempotentes: publicar de novo atualiza os mesmos itens, sem duplicar.</p></div>
+<div class="aviso aviso-info">{{ ic("info") }}<p>Publicar é opcional. Concluir a entrevista já aprova os requisitos e vale sem publicar; a publicação só leva os aprovados ao rastreador e à wiki. Rastreador e wiki são idempotentes: publicar de novo atualiza os mesmos itens, sem duplicar.</p></div>
 
 <div class="kpis kpis-compactos">
   {{ kpi("Aprovados", aprovados|length, "badge-check", classe="sucesso", rodape="vão para o rastreador e a wiki") }}
@@ -42,7 +42,7 @@
       {% for r in aprovados %}<li><p>{{ id_artefato(r.id, "/projetos/" ~ projeto.id ~ "/requisitos/" ~ r.id) }} {{ r.titulo }}</p></li>{% endfor %}
     </ul>
     {% else %}
-    {{ ent.vazio("badge-check", "Nenhum requisito aprovado nesta entrevista", "O aceite aprova os requisitos em rascunho da entrevista. Os rejeitados não são publicados.") }}
+    {{ ent.vazio("badge-check", "Nenhum requisito aprovado nesta entrevista", "Concluir a entrevista aprova os requisitos em rascunho dela. Os rejeitados não são publicados.") }}
     {% endif %}
     {% if pendentes %}
     <details class="pendentes">
@@ -68,7 +68,7 @@
   </section>
 </div>
 {% elif not publicados %}
-<div class="aviso aviso-alerta" role="status">{{ ic("lock") }}<p>Publicar exige o papel de aprovador e a entrevista aceita. O aceite fica na visão geral da entrevista, depois do entendimento confirmado.</p></div>
+<div class="aviso aviso-alerta" role="status">{{ ic("lock") }}<p>Publicar exige a entrevista concluída. O botão de concluir fica na visão geral da entrevista, quando não resta pendência no questionamento.</p></div>
 {% endif %}
 
 <section aria-labelledby="t-publicados" class="secao">

@@ -8,7 +8,7 @@ import pytest
 
 from estudio.config import ConfiguracaoStore
 from estudio.connectors import Conectores
-from estudio.domain.models import Papel, StatusPergunta, Usuario
+from estudio.domain.models import StatusPergunta, Usuario
 from estudio.llm import ErroProvedor
 from estudio.llm.fake import LLMFake
 from estudio.servicos import Arquivo, Estudio
@@ -19,7 +19,7 @@ from .test_servicos import SAMPLES, FonteDocs, Rastreador, Resultado, WikiFalsa
 
 T0 = datetime(2026, 11, 29, 16, 0, tzinfo=UTC)
 ESPECIAL = "Sim, com alçada e comitê\r\nok\x85fim ."
-ADMIN = Usuario(login="admin", nome="Administração", papeis=frozenset({Papel.ADMIN}))
+ADMIN = Usuario(login="admin", nome="Administração")
 
 
 def _relogio():
@@ -78,7 +78,6 @@ def _ate_publicar(estudio, ana, area, aprovador):
             primeira = False
         rodada = estudio.responder_perguntas(area, projeto.id, ent.id, respostas)
     rejeitar_conflitos(estudio, area, projeto.id, ent.id)
-    estudio.confirmar_entendimento(area, projeto.id, ent.id)
     estudio.aceitar(aprovador, projeto.id, ent.id)
     estudio.publicar(aprovador, projeto.id, ent.id, chave_rastreador="CRED")
     return projeto, ent
@@ -96,7 +95,7 @@ def test_um_evento_por_caso_de_uso_e_cadeia_integra_no_git(estudio, llm, ana, ar
         "questionamento.iniciar",
         "pergunta.resolver_fonte",
     ]
-    assert acoes[-3:] == ["entrevista.confirmar", "entrevista.aceitar", "entrevista.publicar"]
+    assert acoes[-2:] == ["entrevista.aceitar", "entrevista.publicar"]
     assert {"questionamento.rodada", "pergunta.responder"} <= set(acoes)
     assert log.verificar_integridade().ok
 

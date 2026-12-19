@@ -10,7 +10,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from estudio.connectors import ConfiguracaoConectores
-from estudio.domain.models import Papel, Segmento, StatusEntrevista, TurnoFala, Usuario
+from estudio.domain.models import Segmento, StatusEntrevista, TurnoFala, Usuario
 from estudio.llm import ConfiguracaoLLM, ErroProvedor
 from estudio.servicos import Arquivo
 from estudio.store.conversas import Conversas
@@ -163,16 +163,6 @@ def test_falha_do_entrevistador_aparece_e_a_pessoa_pede_de_novo(nav: Navegador, 
     assert "Que regras, limites ou prazos" in unescape(nav.get(CONVERSA).text)
 
 
-def test_aprovador_le_a_conversa_mas_nao_fala(nav: Navegador, app):
-    nav.entrar("ana")
-    _ate_elicitar(nav, app)
-    nav.entrar("carla")
-    html = unescape(nav.get(CONVERSA).text)
-    assert INTENCAO in html and 'name="texto"' not in html
-    assert _na_conversa(nav, "falas", {"texto": "Fala do aprovador."}).status_code == 409
-    assert nav.post(f"{BASE}/conversas", data={"intencao": INTENCAO}).status_code == 403
-
-
 def test_entrevista_criada_pelo_formulario_tambem_abre_a_conversa(nav: Navegador, app):
     nav.entrar("ana")
     _projeto(nav)
@@ -312,7 +302,7 @@ def test_expiracao_espera_a_tarefa_longa_do_projeto_terminar(tmp_path, monkeypat
         conectores=ConfiguracaoConectores(_env_file=None, fontes=["fake"], rastreador="fake", wiki="fake"),
     )
     estudio = app.state.estudio
-    ana = Usuario(login="ana", nome="Ana Souza", papeis=frozenset({Papel.AREA}))
+    ana = Usuario(login="ana", nome="Ana Souza")
     porta, entrou = threading.Event(), threading.Event()
     with TestClient(app), ExitStack() as fim:
         fim.callback(porta.set)
@@ -455,12 +445,9 @@ def test_conversa_que_nao_chegou_a_abrir_aparece_no_projeto(nav: Navegador, app,
     assert "A conversa não chegou a abrir" in conversa
 
 
-def test_so_o_admin_ve_e_usa_o_descarte_da_conversa(nav: Navegador, app):
+def test_descartar_a_conversa_devolve_a_entrevista_ao_comeco(nav: Navegador, app):
     nav.entrar("ana")
     _ate_elicitar(nav, app)
-    assert f'action="{CONVERSA}/descartar"' not in nav.get(CONVERSA).text
-    assert _descartar(nav, "A área tenta descartar.").status_code == 409
-    nav.entrar("admin")
     assert f'action="{CONVERSA}/descartar"' in nav.get(CONVERSA).text
     r = _descartar(nav, "Conversa presa; a área recomeça.")
     assert r.status_code == 303 and r.headers["location"].startswith(CONVERSA)
@@ -769,7 +756,7 @@ def test_falha_da_resposta_encoberta_pelo_diagrama_nao_vira_reinicio(nav: Navega
 def test_fala_sem_resposta_depois_do_reinicio_avisa_o_reinicio(nav: Navegador, app, tmp_path):
     nav.entrar("ana")
     _ate_elicitar(nav, app)
-    ana = Usuario(login="ana", nome="Ana Souza", papeis=frozenset({Papel.AREA}))
+    ana = Usuario(login="ana", nome="Ana Souza")
     app.state.estudio.falar(ana, "credito-pj", "ENT-0001", FALAS[0])
     reiniciado = criar_app(
         ConfiguracaoWeb(_env_file=None, dados=tmp_path, modo_dev=True),
@@ -886,7 +873,7 @@ def test_resposta_pedida_entre_o_turno_e_a_conversa_mostra_espera_e_nao_falta_de
     assert f'action="{CONVERSA}/responder"' not in html
 
 
-def test_so_a_pagina_de_quem_pode_descartar_le_a_versao_na_auditoria(app, monkeypatch):
+def test_so_a_pagina_le_a_versao_na_auditoria_e_a_consulta_periodica_nao(app, monkeypatch):
     ana, admin = Navegador(TestClient(app)), Navegador(TestClient(app))
     ana.entrar("ana")
     _ate_elicitar(ana, app)
@@ -899,7 +886,6 @@ def test_so_a_pagina_de_quem_pode_descartar_le_a_versao_na_auditoria(app, monkey
         return ler(self, projeto_id, entrevista_id)
 
     monkeypatch.setattr(type(estudio), "versao_registrada", contar)
-    ana.get(CONVERSA)
     ana.get(f"{CONVERSA}?formato=json")
     admin.get(f"{CONVERSA}?formato=json")
     assert leituras == []

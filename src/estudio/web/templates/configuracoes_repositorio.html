@@ -12,9 +12,9 @@
 {% set erro_em = erro.campo if erro else none %}
 <div class="cabecalho">
   <div class="cabecalho-texto">
-    <p class="sobretitulo">{{ ic("shield-check") }}Configurações · só administração</p>
+    <p class="sobretitulo">{{ ic("shield-check") }}Configurações</p>
     <h1>Repositório Git</h1>
-    <p class="lead">Cada projeto do Estúdio é um repositório Git neste servidor. Aqui você diz para onde o Estúdio envia esse repositório depois do aceite, para que outra pessoa ou um agente de desenvolvimento continue o trabalho a partir dele.</p>
+    <p class="lead">Cada projeto do Estúdio é um repositório Git neste servidor. Aqui você diz para onde o Estúdio envia esse repositório depois que a entrevista é concluída, para que outra pessoa ou um agente de desenvolvimento continue o trabalho a partir dele.</p>
   </div>
 </div>
 {{ abas_configuracoes("repositorio") }}
@@ -23,15 +23,15 @@
   <div class="cartao-cabeca"><h2 id="t-situacao">{{ ic("git-branch") }}Como está agora</h2></div>
   {% if visao.provedor == "nenhum" %}
   <p>{{ selo("Sem repositório remoto", "", "circle-pause") }}</p>
-  <p>Os aceites ficam só neste servidor. Para entregar o projeto a quem desenvolve, escolha abaixo onde ficam os repositórios.</p>
+  <p>As entregas ficam só neste servidor. Para entregar o projeto a quem desenvolve, escolha abaixo onde ficam os repositórios.</p>
   {% else %}
   <p class="config-selos">
     {{ selo(provedores[visao.provedor].rotulo, "info", "git-branch") }}
     {% if visao.credencial_definida %}{{ selo("Credencial configurada", "sucesso", "key-round") }}{% else %}{{ selo("Falta a credencial", "alerta", "triangle-alert") }}{% endif %}
-    {% if visao.push_no_aceite %}{{ selo("Envio automático no aceite", "sucesso", "upload") }}{% else %}{{ selo("Envio pelo botão", "", "circle-pause") }}{% endif %}
+    {% if visao.push_no_aceite %}{{ selo("Envio automático na conclusão", "sucesso", "upload") }}{% else %}{{ selo("Envio pelo botão", "", "circle-pause") }}{% endif %}
   </p>
   {% if exemplo %}<p>O projeto <strong>{{ projetos[0].nome }}</strong> vai para <code class="repo-url">{{ exemplo }}</code>.</p>{% endif %}
-  <p>{% if visao.push_no_aceite %}Depois de cada aceite, o Estúdio envia o projeto para lá sozinho.{% else %}O envio automático está desligado: depois do aceite, quem aprova envia pelo botão <strong>Enviar ao repositório remoto</strong>, na tela do aceite.{% endif %}</p>
+  <p>{% if visao.push_no_aceite %}Depois de cada conclusão, o Estúdio envia o projeto para lá sozinho.{% else %}O envio automático está desligado: depois de concluir, você envia pelo botão <strong>Enviar ao repositório remoto</strong>, na tela da conclusão.{% endif %}</p>
   {% if not visao.credencial_definida %}<p class="config-falta">{{ ic("triangle-alert") }}<span>Sem credencial, o servidor recusa o envio. Cole a credencial abaixo e salve.</span></p>{% endif %}
   {% endif %}
 </section>
@@ -59,7 +59,7 @@
     {{ csrf_input(csrf) }}
     <fieldset class="repo-provedores">
       <legend>Provedor</legend>
-      <div class="opcao"><input type="radio" id="provedor-nenhum" name="provedor" value="nenhum"{% if provedor == "nenhum" %} checked{% endif %}><label for="provedor-nenhum"><strong>Nenhum</strong>: os aceites ficam só neste servidor.</label></div>
+      <div class="opcao"><input type="radio" id="provedor-nenhum" name="provedor" value="nenhum"{% if provedor == "nenhum" %} checked{% endif %}><label for="provedor-nenhum"><strong>Nenhum</strong>: as entregas ficam só neste servidor.</label></div>
       {% for chave, d in provedores.items() %}
       <div class="opcao"><input type="radio" id="provedor-{{ chave }}" name="provedor" value="{{ chave }}"{% if provedor == chave %} checked{% endif %}><label for="provedor-{{ chave }}"><strong>{{ d.rotulo }}</strong></label></div>
       {% endfor %}
@@ -104,9 +104,9 @@
 
     <div class="interruptor repo-push">
       <input type="checkbox" role="switch" id="repositorio-push" name="push_no_aceite" value="sim"{% if push %} checked{% endif %} aria-describedby="repositorio-push-ajuda">
-      <label for="repositorio-push">Enviar automaticamente depois do aceite</label>
+      <label for="repositorio-push">Enviar automaticamente depois de concluir</label>
     </div>
-    <p class="ajuda" id="repositorio-push-ajuda">Desligado, o aceite fica só neste servidor até quem aprova clicar em <strong>Enviar ao repositório remoto</strong>, na tela do aceite.</p>
+    <p class="ajuda" id="repositorio-push-ajuda">Desligado, a entrega fica só neste servidor até você clicar em <strong>Enviar ao repositório remoto</strong>, na tela da conclusão.</p>
 
     <div class="botoes"><button class="botao" type="submit">{{ ic("check") }}Salvar o repositório</button></div>
   </form>

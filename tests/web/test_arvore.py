@@ -8,13 +8,13 @@ from datetime import UTC, datetime
 from core.apoio_auditoria import ajuste
 from core.conftest import rejeitar_conflitos
 
-from estudio.domain.models import Papel, Pergunta, StatusEntrevista, StatusPergunta, StatusRequisito, Usuario
+from estudio.domain.models import Pergunta, StatusEntrevista, StatusPergunta, StatusRequisito, Usuario
 from estudio.web.apresentacao import arvore
 
 from .conftest import Navegador
 from .test_fluxo import _criar_ate_analisada, concluir
 
-ANA = Usuario(login="ana", nome="Ana", papeis=frozenset({Papel.AREA}))
+ANA = Usuario(login="ana", nome="Ana")
 
 
 def _questionamento(nav: Navegador, app) -> tuple[str, str, object]:
@@ -144,7 +144,7 @@ def test_previa_separa_os_requisitos_pelo_momento_em_que_voltam_a_rascunho(nav: 
     assert len(sugeridas) == 2 and all(s in secao("reabertas") for s in sugeridas), "dependem de todas"
     dialogo = re.search(r'data-confirmar="([^"]*)"', previa).group(1)
     assert (
-        "4 pergunta(s) voltam para a área e 1 requisito(s) voltam a rascunho;"
+        "4 pergunta(s) voltam ao questionamento e 1 requisito(s) voltam a rascunho;"
         " outros 3 voltam se a incorporação os mudar;"
         " 4 voltam se a pergunta reaberta que cada um cita for respondida de novo."
     ) in dialogo
@@ -164,7 +164,6 @@ def test_alterar_depois_de_aceita_pela_web(nav: Navegador, app):
     nav.entrar("bruno")
     _responder_tudo(nav, app, base)
     rejeitar_conflitos(app.state.estudio, ANA, projeto, base.rsplit("/", 1)[1])
-    assert nav.post(f"{base}/confirmar").status_code == 200
     with ajuste(ws, ANA, "teste: aceita") as w:
         e = w.ler_entrevista(base.rsplit("/", 1)[1])
         w.salvar_entrevista(e.model_copy(update={"status": StatusEntrevista.ACEITA}))
@@ -186,20 +185,6 @@ def test_alterar_depois_de_aceita_pela_web(nav: Navegador, app):
     r = nav.post(f"{base}/perguntas/PRG-0005/alterar/confirmar", {"avaliacao": token}, follow_redirects=False)
     concluir(nav, app, r)
     assert ws.ler_entrevista(base.rsplit("/", 1)[1]).status is StatusEntrevista.EM_QUESTIONAMENTO
-
-
-def test_aprovador_nao_altera_nem_rascunha(nav: Navegador, app):
-    _projeto, base, ws = _questionamento(nav, app)
-    nav.entrar("carla")
-    assert nav.post(f"{base}/perguntas/PRG-0002/rascunho", {"texto": "sem papel"}).status_code == 403
-    nav.entrar("bruno")
-    _responder_tudo(nav, app, base)
-    nav.entrar("carla")
-    assert "Alterar esta resposta" not in nav.get(f"{base}/arvore?no=PRG-0002").text
-    r = nav.post(
-        f"{base}/perguntas/PRG-0002/alterar/avaliar", {"escolha-PRG-0002": "1", "motivo": "Sem papel."}
-    )
-    assert r.status_code == 409 and ws.ler_pergunta("PRG-0002").historico == []
 
 
 def test_rascunho_por_fetch_retomado_por_outro_login(nav: Navegador, app):

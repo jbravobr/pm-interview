@@ -40,7 +40,9 @@ class Codigo:
 
 Bloco = Titulo | Paragrafo | Lista | Tabela | Codigo
 
-AVISO_PUBLICACAO = "Publicado pelo Estúdio de Requisitos. Edite no Estúdio: a próxima publicação sobrescreve este texto."
+AVISO_PUBLICACAO = (
+    "Publicado pelo Estúdio de Requisitos. Edite no Estúdio: a próxima publicação sobrescreve este texto."
+)
 
 
 _CERCA = re.compile(r"^\s*(```|~~~)\s*([\w+-]*)")
@@ -54,12 +56,16 @@ def _celulas(linha: str) -> tuple[str, ...]:
 
 
 def _inicia_tabela(linhas: list[str], i: int) -> bool:
-    return linhas[i].lstrip().startswith("|") and i + 1 < len(linhas) and bool(_SEPARADOR.match(linhas[i + 1]))
+    return (
+        linhas[i].lstrip().startswith("|") and i + 1 < len(linhas) and bool(_SEPARADOR.match(linhas[i + 1]))
+    )
 
 
 def _inicia_bloco(linhas: list[str], i: int) -> bool:
     linha = linhas[i]
-    return bool(_CERCA.match(linha) or _TITULO.match(linha) or _ITEM.match(linha)) or _inicia_tabela(linhas, i)
+    return bool(_CERCA.match(linha) or _TITULO.match(linha) or _ITEM.match(linha)) or _inicia_tabela(
+        linhas, i
+    )
 
 
 def markdown_para_blocos(md: str) -> list[Bloco]:
@@ -91,7 +97,9 @@ def markdown_para_blocos(md: str) -> list[Bloco]:
         elif m := _ITEM.match(linha):
             ordenada = m.group(1) is not None
             itens = []
-            while i < len(linhas) and (mi := _ITEM.match(linhas[i])) and (mi.group(1) is not None) == ordenada:
+            while (
+                i < len(linhas) and (mi := _ITEM.match(linhas[i])) and (mi.group(1) is not None) == ordenada
+            ):
                 itens.append(mi.group(2).strip())
                 i += 1
             blocos.append(Lista(tuple(itens), ordenada))
@@ -173,7 +181,9 @@ def _xhtml(blocos: list[Bloco], codigo: Callable[[Codigo], str]) -> str:
                 partes.append(f"<{tag}>" + "".join(f"<li>{_inline(i)}</li>" for i in itens) + f"</{tag}>")
             case Tabela(cabecalho, linhas):
                 cab = "".join(f"<th>{_inline(c)}</th>" for c in cabecalho)
-                corpo = "".join("<tr>" + "".join(f"<td>{_inline(c)}</td>" for c in ln) + "</tr>" for ln in linhas)
+                corpo = "".join(
+                    "<tr>" + "".join(f"<td>{_inline(c)}</td>" for c in ln) + "</tr>" for ln in linhas
+                )
                 partes.append(f"<table><tbody><tr>{cab}</tr>{corpo}</tbody></table>")
             case Codigo():
                 partes.append(codigo(b))
@@ -232,7 +242,9 @@ def para_adf(blocos: list[Bloco]) -> dict[str, Any]:
                 itens_adf = [{"type": "listItem", "content": [_paragrafo_adf(i)]} for i in itens]
                 conteudo.append({"type": "orderedList" if ordenada else "bulletList", "content": itens_adf})
             case Tabela(cabecalho, linhas):
-                linhas_adf = [_linha_adf("tableHeader", cabecalho)] + [_linha_adf("tableCell", ln) for ln in linhas]
+                linhas_adf = [_linha_adf("tableHeader", cabecalho)] + [
+                    _linha_adf("tableCell", ln) for ln in linhas
+                ]
                 conteudo.append({"type": "table", "content": linhas_adf})
             case Codigo(linguagem, texto):
                 attrs = {"language": linguagem} if linguagem else {}

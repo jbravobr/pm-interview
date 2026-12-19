@@ -6,13 +6,13 @@ from datetime import UTC, datetime
 
 import pytest
 
-from estudio.domain.models import Papel, UsoLLM, Usuario
+from estudio.domain.models import UsoLLM, Usuario
 from estudio.store.auditoria import log_do_projeto
 
 from .conftest import Navegador
 
-ANA = Usuario(login="ana", nome="Ana Souza", papeis=frozenset({Papel.AREA}))
-ADMIN = Usuario(login="admin", nome="Administração", papeis=frozenset({Papel.ADMIN}))
+ANA = Usuario(login="ana", nome="Ana Souza")
+ADMIN = Usuario(login="admin", nome="Administração")
 QUANDO = datetime(2026, 11, 24, 13, 0, tzinfo=UTC)
 
 
@@ -57,8 +57,8 @@ def test_sem_taxa_mostra_so_dolar_e_avisa(nav: Navegador, projeto):
     assert r.status_code == 200
     assert "Total em US$" in r.text and "US$ 1,00" in r.text
     assert "R$" not in r.text and "Total em R$" not in r.text
-    assert "Valores só em dólar" in r.text and "Peça à administração" in r.text
-    assert 'href="/configuracoes/custos"' not in r.text, "link de configuração só para admin"
+    assert "Valores só em dólar" in r.text
+    assert 'href="/configuracoes/custos"' in r.text
 
 
 def test_admin_sem_taxa_ganha_o_link_para_a_configuracao(nav: Navegador, projeto):
@@ -108,7 +108,7 @@ def test_tabelas_por_tarefa_modelo_e_entrevista(nav: Navegador, projeto):
     nav.entrar("ana")
     html = nav.get(f"/projetos/{projeto}/custo").text
     tarefas = html.split('id="custo-tarefas"', 1)[1].split("</table>", 1)[0]
-    assert "Requisitos" in tarefas and "Processos BPMN" in tarefas and "Perguntas para a área" in tarefas
+    assert "Requisitos" in tarefas and "Processos BPMN" in tarefas and "Perguntas para você" in tarefas
     assert "60,0%" in tarefas and "1 falha" in tarefas
     modelos = html.split('id="custo-modelos"', 1)[1].split("</table>", 1)[0]
     assert "claude-opus-5-5" in modelos and "claude-sonnet-5" in modelos and "90,0%" in modelos

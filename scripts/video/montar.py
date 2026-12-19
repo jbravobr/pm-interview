@@ -26,6 +26,7 @@ import wave
 from collections.abc import Iterator
 from dataclasses import dataclass
 from functools import cache
+from itertools import pairwise
 from pathlib import Path
 
 import numpy as np
@@ -206,7 +207,8 @@ def montar(gravacao: Path, narr_dir: Path, saida: Path, docs: Path) -> int:
         c["id"]: c for c in json.loads((narr_dir / "narracao.json").read_text(encoding="utf-8"))["cenas"]
     }
     linha = Linha.ler(gravacao / "linha.json")
-    custo = json.loads((gravacao / "custo.json").read_text(encoding="utf-8"))["custo_usd"]
+    custos = json.loads((gravacao / "custo.json").read_text(encoding="utf-8"))
+    custo = custos["custo_usd"] + custos["custo_ana_usd"]
     if not linha.cenas or not linha.quadros:
         raise SystemExit("linha.json sem cenas ou sem quadros")
     origem = linha.cenas[0].inicio - ANTES_S
@@ -222,12 +224,20 @@ def montar(gravacao: Path, narr_dir: Path, saida: Path, docs: Path) -> int:
         fim = rel.saida(linha.cenas[k + 1].inicio) if k + 1 < len(linha.cenas) else fim_video
         n = narracao[c.id]
         relativos = inicio_natural(n["frases"]) if c.inicio_das_frases is None else c.inicio_das_frases
-        frases = [round(inicio + t, 3) for t in relativos]
-        ultima = n["frases"][-1]
+        falas = sorted(
+            [*zip(relativos, n["frases"], strict=True), *((f["em"], f) for f in n.get("comentarios", []))],
+            key=lambda f: f[0],
+        )
+        for (t0, f0), (t1, f1) in pairwise(falas):
+            if t0 + f0["fim"] - f0["inicio"] > t1 + 0.05:
+                print(f"AVISO: em {c.id}, a fala de {t0:.1f} s invade a de {t1:.1f} s: {f1['texto'][:50]}")
+        frases = [round(inicio + t, 3) for t, _ in falas]
+        ultima = falas[-1][1]
         cenas.append({"id": c.id, "titulo": n["titulo"], "inicio": round(inicio, 3), "fim": round(fim, 3),
                       "inicio_das_frases": frases, "fala_inicio": frases[0],
                       "fala_fim": round(frases[-1] + ultima["fim"] - ultima["inicio"], 3),
-                      "texto": " ".join(f["texto"] for f in n["frases"])})  # fmt: skip
+                      "falas": [f for _, f in falas],
+                      "texto": " ".join(f["texto"] for _, f in falas)})  # fmt: skip
     sobreposicoes = [
         Sobreposicao(c["inicio"], c["inicio"] + TITULO_S, "titulo", f"{k + 1} · {c['titulo']}")
         for k, c in enumerate(cenas)
@@ -297,7 +307,7 @@ def montar(gravacao: Path, narr_dir: Path, saida: Path, docs: Path) -> int:
             pcm = np.frombuffer(w.readframes(w.getnframes()), np.int16)
         if c["fala_fim"] > c["fim"] + 0.05:
             print(f"AVISO: a fala de {c['id']} passa {c['fala_fim'] - c['fim']:.1f} s do fim da cena")
-        for frase, t in zip(narracao[c["id"]]["frases"], c["inicio_das_frases"], strict=True):
+        for frase, t in zip(c["falas"], c["inicio_das_frases"], strict=True):
             trecho = pcm[int(frase["inicio"] * taxa) : int(frase["fim"] * taxa)]
             inicio = int(t * taxa)
             audio[inicio : inicio + len(trecho)] = trecho[: max(0, len(audio) - inicio)]
@@ -311,7 +321,7 @@ def montar(gravacao: Path, narr_dir: Path, saida: Path, docs: Path) -> int:
     # legenda
     srt, n = [], 0
     for c in cenas:
-        for frase, t0 in zip(narracao[c["id"]]["frases"], c["inicio_das_frases"], strict=True):
+        for frase, t0 in zip(c["falas"], c["inicio_das_frases"], strict=True):
             partes = pedacos(frase["texto"])
             total = sum(len(p) for p in partes)
             duracao = frase["fim"] - frase["inicio"]
@@ -324,7 +334,7 @@ def montar(gravacao: Path, narr_dir: Path, saida: Path, docs: Path) -> int:
     arquivo_srt.write_text("\n".join(srt), encoding="utf-8")
 
     # capítulos
-    meta = [";FFMETADATA1", "title=Estúdio de Requisitos: tour completo", "language=por"]
+    meta = [";FFMETADATA1", "title=Estúdio de Requisitos: sessão completa", "language=por"]
     for k, c in enumerate(cenas):
         ini = 0 if k == 0 else round(c["inicio"] * 1000)
         meta += ["[CHAPTER]", "TIMEBASE=1/1000", f"START={ini}", f"END={round(c['fim'] * 1000)}",
@@ -395,14 +405,18 @@ def desligar_legenda(mp4: Path) -> None:
 def readme(docs: Path, cenas: list[dict], duracao: float, voz: str, custo: float) -> None:
     usd = f"{custo:.2f}".replace(".", ",")
     linhas = [
-        "# Vídeo do tour do Estúdio de Requisitos",
+        "# Vídeo da sessão completa do Estúdio de Requisitos",
         "",
         (
-            f"O arquivo [`{NOME}.mp4`]({NOME}.mp4) mostra um percurso pela aplicação real, com narração em "
-            "português do Brasil. O percurso vai do login ao aceite da entrevista e segue para um novo ciclo "
-            "por chat, que revisa um requisito aceito. A análise, as rodadas de respostas, a alteração de uma "
-            "resposta, o aceite e o chat chamam o Claude Opus durante a gravação. As esperas longas aparecem "
-            'aceleradas. O rótulo "acelerado Nx" na tela indica o fator N.'
+            f"O arquivo [`{NOME}.mp4`]({NOME}.mp4) mostra uma sessão contínua na aplicação real, com narração em "
+            "português do Brasil. A sessão começa com o painel vazio e vai do cadastro de verdades, glossário e skill à "
+            "entrevista por chat, à conclusão, à publicação e a um novo ciclo. Ela alterna os layouts Cabine, claro e "
+            "escuro, e TUI. Uma máscara escurece a tela em volta do que a narração cita."
+        ),
+        "",
+        (
+            "As conversas, as análises, as rodadas, a alteração de uma resposta e a conclusão chamam o Claude Opus "
+            'durante a gravação. As esperas longas aparecem aceleradas, e o rótulo "acelerado Nx" indica o fator N.'
         ),
         "",
         f"- Duração: {tempo_curto(duracao)}.",
@@ -413,9 +427,12 @@ def readme(docs: Path, cenas: list[dict], duracao: float, voz: str, custo: float
         ),
         f"- Narração: voz `{voz}` do Piper, gerada offline.",
         (
-            "- Dados de partida: os projetos Cartões PF e Investimentos PF, que o painel mostra no começo, foram "
-            "preparados antes da gravação com o LLM de demonstração. A reunião de capital de giro, de "
-            "`samples/transcricoes/`, entra dividida em duas partes."
+            "- Respostas da entrevista: Ana Souza é uma personagem. Outro modelo, o Claude Sonnet, escreve as falas dela a "
+            "partir da ficha do caso em `scripts/video/pessoa.py`, porque as perguntas mudam a cada gravação."
+        ),
+        (
+            "- Simulado: as páginas do Confluence, os itens do Jira e as tabelas do Databricks vêm da fonte de "
+            "demonstração, e a publicação vai para destinos simulados. O banco e as pessoas são fictícios."
         ),
         (
             "- Armazenamento: o MP4 fica no Git LFS. Se você vir um ponteiro de texto no lugar do vídeo, "
@@ -433,11 +450,14 @@ def readme(docs: Path, cenas: list[dict], duracao: float, voz: str, custo: float
         "",
         "## Regravar o vídeo",
         "",
-        "O roteiro, com o texto de cada cena, está em `scripts/video/roteiro.yaml`.",
+        (
+            "O roteiro, com o texto de cada cena, está em `scripts/video/roteiro.yaml`. Os `comentarios` dele descrevem o "
+            "que o modelo fez nesta gravação. Depois de gravar de novo, reveja cada um e monte outra vez."
+        ),
         "",
         (
             "A gravação usa o LLM padrão da máquina, o Claude Code. A desta versão custou "
-            f"US$ {usd}, somado das auditorias da gravação. Para gravar, rode na "
+            f"US$ {usd}, somado das auditorias da gravação e das falas de Ana. Para gravar, rode na "
             "raiz do repositório:"
         ),
         "",

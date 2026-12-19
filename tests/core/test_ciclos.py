@@ -6,7 +6,6 @@ from estudio.domain.models import (
     Entrevista,
     Fonte,
     NaturezaPergunta,
-    Papel,
     Pergunta,
     Requisito,
     RNFSugerido,
@@ -24,9 +23,7 @@ from estudio.pipeline.questionamento import fronteira, pergunta_de_rnf
 from estudio.pipeline.tarefas import SaidaRequisitos
 from estudio.prompts import carregar, ler_usuario
 from estudio.servicos import (
-    AcessoNegado,
     Estudio,
-    ParticipouDaEntrevista,
     recusadas_da_cadeia,
     vigentes_da_cadeia,
 )
@@ -37,7 +34,7 @@ from .test_analisar import _entrevista_e_transcricao
 from .test_conversa_servicos import ENQ, FALAS, INTENCAO
 from .test_rnf_sugerido import SUGESTAO
 
-DORA = Usuario(login="dora", nome="Dora Lima", papeis=frozenset({Papel.AREA}))
+DORA = Usuario(login="dora", nome="Dora Lima")
 FALAS_FORA = (
     "O analista de risco precisa revisar o rating de cada cliente todo mês.",
     "Sim, é isso mesmo.",
@@ -101,7 +98,6 @@ def _aceitar(estudio, area, aprovador, projeto, ent):
     while abertas := fronteira(ws.listar_perguntas(ent)):
         estudio.responder_perguntas(area, projeto, ent, {p.id: "sim" for p in abertas})
     rejeitar_conflitos(estudio, area, projeto, ent)
-    estudio.confirmar_entendimento(area, projeto, ent)
     return estudio.aceitar(aprovador, projeto, ent)
 
 
@@ -131,7 +127,6 @@ def test_ciclo_pelo_chat_nasce_da_aceita_com_o_enquadramento_dela(estudio, proje
         "skills": {"perfil": "bancario", "conhecimento": []},
         "ciclo_de": aceita,
     }
-    assert anterior.id not in estudio.onde_participou(ws, anterior, "dora")
 
 
 def test_ciclo_por_upload_nasce_da_aceita(estudio, ana, projeto, aceita):
@@ -152,7 +147,7 @@ def test_ciclo_por_upload_nasce_da_aceita(estudio, ana, projeto, aceita):
     assert criada.detalhes["ciclo_de"] == aceita
 
 
-def test_ciclo_so_nasce_de_entrevista_aceita_e_pela_area(estudio, ana, aprovador, projeto):
+def test_ciclo_so_nasce_de_entrevista_aceita(estudio, ana, projeto):
     analisada = _analisada_por_chat(estudio, ana, projeto)
     with pytest.raises(TransicaoInvalida, match="novo_ciclo"):
         estudio.iniciar_conversa(ana, projeto, "Quero ajustar o que combinamos.", ciclo_de=analisada)
@@ -168,8 +163,6 @@ def test_ciclo_so_nasce_de_entrevista_aceita_e_pela_area(estudio, ana, aprovador
             data="2026-12-01",
             ciclo_de=analisada,
         )
-    with pytest.raises(AcessoNegado):
-        estudio.iniciar_conversa(aprovador, projeto, "Quero ajustar o que combinamos.", ciclo_de=analisada)
     assert [e.id for e in estudio.workspace(projeto).listar_entrevistas()] == [analisada]
 
 
@@ -489,7 +482,7 @@ def test_ciclo_novo_que_muda_requisito_aceito_o_revisa_e_a_dona_passa_por_novo_a
     revisado = ws.ler_requisito(rid)
     assert revisado.status is StatusRequisito.RASCUNHO
     assert ws.ler_pergunta(sobre.id).decisao_id in revisado.decisoes
-    assert ws.ler_entrevista(aceita).status is StatusEntrevista.ENTENDIMENTO_CONFIRMADO
+    assert ws.ler_entrevista(aceita).status is StatusEntrevista.EM_QUESTIONAMENTO
     assert ws.ler_entrevista(ciclo).status is StatusEntrevista.ACEITA
     evento = estudio.auditoria(projeto).consultar(acao="entrevista.requisito_revisado")[-1]
     assert (evento.entrevista_id, evento.detalhes["requisitos"], evento.detalhes["origem"]) == (
@@ -503,28 +496,6 @@ def test_ciclo_novo_que_muda_requisito_aceito_o_revisa_e_a_dona_passa_por_novo_a
     assert ws.ler_entrevista(aceita).status is StatusEntrevista.ACEITA
 
 
-def test_quem_demanda_no_ciclo_nao_aceita_a_dona_que_recebe_a_decisao_do_ciclo(
-    estudio, area, aprovador, projeto, aceita
-):
-    ws = estudio.workspace(projeto)
-    (rid,) = [r.id for r in ws.listar_requisitos() if r.titulo == FALAS[0]]
-    xavier = Usuario(login="xavier", nome="Xavier Lima", papeis=frozenset({Papel.AREA, Papel.APROVADOR}))
-    ciclo = _analisada_por_chat(estudio, xavier, projeto, FALAS_CICLO, ciclo_de=aceita)
-    estudio.iniciar_questionamento(area, projeto, ciclo)
-    _responder_tudo(estudio, area, projeto, ciclo, ws)
-    assert ws.ler_requisito(rid).status is StatusRequisito.RASCUNHO
-    assert aceita not in estudio.onde_participou(ws, ws.ler_entrevista(aceita), "xavier")
-    estudio.devolver(aprovador, projeto, aceita, "O desfecho mudou depois da confirmação.")
-    _responder_tudo(estudio, area, projeto, aceita, ws)
-    estudio.confirmar_entendimento(area, projeto, aceita)
-
-    with pytest.raises(ParticipouDaEntrevista, match=f"xavier participou de {ciclo}"):
-        estudio.verificar_aceite(xavier, projeto, aceita)
-    with pytest.raises(ParticipouDaEntrevista, match=f"xavier participou de {ciclo}"):
-        estudio.aceitar(xavier, projeto, aceita)
-    assert rid in estudio.aceitar(aprovador, projeto, aceita).aprovados
-
-
 def test_resposta_do_ciclo_nao_muda_o_vigente_que_a_dona_rejeitou_depois_da_analise(
     estudio, area, aprovador, ana, projeto, aceita
 ):
@@ -536,7 +507,6 @@ def test_resposta_do_ciclo_nao_muda_o_vigente_que_a_dona_rejeitou_depois_da_anal
     estudio.alterar_resposta(area, projeto, na_dona, "2", "A área mudou de ideia.")
     estudio.transicionar_requisito(area, projeto, rid, "rejeitar")
     _responder_tudo(estudio, area, projeto, aceita, ws)
-    estudio.confirmar_entendimento(area, projeto, aceita)
     estudio.aceitar(aprovador, projeto, aceita)
     rejeitado = ws.ler_requisito(rid)
     assert rejeitado.status is StatusRequisito.REJEITADO
@@ -601,7 +571,6 @@ def test_ciclo_novo_nao_repete_rnf_vigente_nem_sugestao_recusada_na_cadeia(
         estudio.responder_perguntas(area, projeto, ent, respostas)
     adotada, recusada = (ws.ler_pergunta(s).rnf_sugerido for s in sugeridas)
     rejeitar_conflitos(estudio, area, projeto, ent)
-    estudio.confirmar_entendimento(area, projeto, ent)
     estudio.aceitar(aprovador, projeto, ent)
     (rnf,) = [r for r in ws.listar_requisitos() if not r.fontes]
     assert rnf.status is StatusRequisito.APROVADO and rnf.categoria_rnf is adotada.categoria_rnf
