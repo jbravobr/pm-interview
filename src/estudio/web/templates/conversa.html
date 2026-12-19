@@ -31,7 +31,7 @@
 {% set t = f.turno %}
 {% if t.tipo in ("abertura", "fala", "enquadramento", "encerramento") %}
 <li class="fala fala-pessoa">
-  <p class="fala-autor"><b>{{ t.nome if t.nome is defined else t.por }}</b>{% if t.tipo == "abertura" %} · intenção{% endif %}</p>
+  <p class="fala-autor"><b>{{ f.autor }}</b>{% if t.tipo == "abertura" %} · intenção{% endif %}</p>
   <div class="fala-corpo">
     {% if t.tipo == "enquadramento" %}
     <p>{{ selo("Enquadramento confirmado", "sucesso", "check") }}</p>

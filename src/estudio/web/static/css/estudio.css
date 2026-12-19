@@ -217,7 +217,7 @@ a.selo-llm:hover, a.selo-llm:focus-visible { text-decoration: underline; }
 .exibir-painel { position: absolute; right: 0; top: calc(100% + var(--e-2)); z-index: 80; min-width: 15rem; padding: var(--e-2) 0;
   border: 1px solid var(--borda-media); background: var(--cantos), var(--painel); background-repeat: no-repeat; box-shadow: var(--sombra-3); }
 .exibir-grupo { border: 0; border-radius: 0; margin: 0; padding: var(--e-3) var(--e-4); background: none; }
-.exibir-grupo + .exibir-grupo { border-top: 1px solid var(--cor-borda); }
+.exibir-grupo:has(+ .exibir-grupo) { border-bottom: 1px solid var(--cor-borda); }
 .exibir-rotulo { padding: 0; margin-bottom: var(--e-1); font-size: var(--t-xs); font-weight: 600; color: var(--cor-texto-3); }
 .exibir label { display: flex; gap: var(--e-3); align-items: center; padding: .375rem var(--e-2); font-size: var(--t-sm);
   color: var(--cor-texto); cursor: pointer; }

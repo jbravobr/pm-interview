@@ -45,7 +45,7 @@
   {% endif %}
 </section>
 {% elif not montado %}
-<div class="aviso aviso-info">{{ ic("info") }}<p>Este é o desfecho com que a área concordou ao confirmar o entendimento, como está em <code>entrevistas/{{ e.id }}/desfecho.md</code>. Aceitar aprova de uma vez os requisitos em rascunho listados nele; devolver leva o motivo à área como uma pergunta nova.</p></div>
+<div class="aviso aviso-info">{{ ic("info") }}<p>Este é o desfecho com que a área concordou ao confirmar o entendimento, como está em <code>entrevistas/{{ e.id }}/desfecho.md</code>.{% if not aceite %} Aceitar aprova de uma vez os requisitos em rascunho listados nele; devolver leva o motivo à área como uma pergunta nova.{% endif %}</p></div>
 {% else %}
 <div class="aviso aviso-alerta" role="status">{{ ic("triangle-alert") }}<p>O entendimento foi confirmado antes de o Estúdio gravar o desfecho. Abaixo, o desfecho montado agora a partir dos requisitos, decisões e fatos da entrevista.</p></div>
 {% endif %}

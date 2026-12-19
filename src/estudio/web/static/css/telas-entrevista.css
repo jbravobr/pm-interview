@@ -392,6 +392,7 @@ fieldset.sem-borda { border: 0; padding: 0; margin: 0; background: none; }
 .fala-corpo > * + * { margin-top: var(--e-3); }
 .fala-corpo p { margin: 0; max-width: 72ch; }
 .fala-texto { white-space: pre-wrap; }
+p.nota#skills > .icone { margin-right: var(--e-2); }
 .enquadramento { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 12rem), 1fr)); gap: var(--e-3) var(--e-6);
   margin: 0; padding: var(--e-4) var(--e-5); border: 1px solid var(--borda-media); }
 .enquadramento dt { font-size: .8rem; color: var(--suave); }
@@ -414,8 +415,8 @@ fieldset.sem-borda { border: 0; padding: 0; margin: 0; background: none; }
 .cobertura .coberto { background: var(--verde); border-color: var(--verde); }
 .cobertura .nao_sabe { background: repeating-linear-gradient(135deg, var(--ambar) 0 2px, transparent 2px 5px);
   border-color: var(--ambar); }
-.temas { list-style: none; margin: 0; padding: 0; overflow-wrap: anywhere; }
-.temas li { display: grid; grid-template-columns: 7rem minmax(0, 1fr); gap: var(--e-3); align-items: baseline;
+.temas { list-style: none; margin: 0; padding: 0; overflow-wrap: anywhere; display: grid; grid-template-columns: max-content minmax(0, 1fr); }
+.temas li { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; gap: var(--e-3); align-items: baseline;
   padding: var(--e-3) 0; border-top: 1px solid var(--borda); font-size: .875rem; line-height: 1.5; }
 .temas .selo { justify-self: start; }
 .conversa-ilustrar { display: grid; gap: var(--e-2); justify-items: start; }
