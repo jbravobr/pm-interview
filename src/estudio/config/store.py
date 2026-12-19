@@ -131,7 +131,7 @@ class ConfigRepositorio(_Base):
 
 class Documento(_Base):
     versao: Literal[1] = 1
-    llm_ativo: TipoLLM
+    llm_ativo: TipoLLM | None = None  # None: ninguém escolheu o provedor, e o setup ainda não terminou
     perfis: dict[TipoLLM, PerfilLLM] = {}
     conexoes: dict[TipoConexao, Conexao] = {}
     rastreador: str = "fake"
@@ -402,7 +402,7 @@ class ConfiguracaoStore:
     def _ler(self) -> Documento:
         with self._trava:
             if not self.arquivo.is_file():
-                return Documento(llm_ativo=provedor_padrao())  # type: ignore[arg-type]
+                return Documento()
             try:
                 return Documento.model_validate_json(self.arquivo.read_bytes())
             except ValidationError as e:
@@ -462,7 +462,9 @@ class ConfiguracaoStore:
                     f"ESTUDIO_LLM_PROVEDOR={do_ambiente!r} desconhecido; opções: {', '.join(TIPOS_LLM)}"
                 )
             return do_ambiente, "ambiente"
-        return doc.llm_ativo, "arquivo" if self.arquivo.is_file() else "padrao"
+        if doc.llm_ativo is None:
+            return provedor_padrao(), "padrao"
+        return doc.llm_ativo, "arquivo"
 
     def _perfil(self, doc: Documento, amb: _Ambiente, tipo: str, *, decifrar: bool) -> _Resolvido:
         ativo, _ = self._ativo(doc, amb)
@@ -509,6 +511,10 @@ class ConfiguracaoStore:
 
     def metadados(self) -> Metadados:
         return metadados()
+
+    def llm_escolhido(self) -> bool:
+        """O setup terminou: alguém escolheu o provedor na tela ou pela variável `ESTUDIO_LLM_PROVEDOR`."""
+        return self._ativo(self._ler(), _ler_ambiente(self._env_file))[1] != "padrao"
 
     def visao(self) -> VisaoConfiguracao:
         doc, amb = self._ler(), _ler_ambiente(self._env_file)

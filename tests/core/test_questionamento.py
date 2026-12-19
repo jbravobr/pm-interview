@@ -9,6 +9,7 @@ from estudio.llm import RespostaLLM
 from estudio.llm.fake import LLMFake
 from estudio.pipeline.questionamento import (
     MARCA_FATO_NAO_ENCONTRADO,
+    MARCA_SEM_FONTE,
     ConflitoAberto,
     PerguntaFechada,
     PerguntaPendente,
@@ -19,6 +20,7 @@ from estudio.pipeline.questionamento import (
     incorporar,
     nova_rodada,
     pergunta_de_devolucao,
+    progresso,
     questionario_md,
     resolver_fatos,
     responder,
@@ -243,6 +245,15 @@ def test_fato_sem_resultado_vira_decisao_marcada():
     assert p.corpo == f"**[{MARCA_FATO_NAO_ENCONTRADO}]** Contexto da dúvida."
 
 
+def test_sem_fonte_configurada_o_fato_vai_a_area_com_a_recomendacao_e_sem_dizer_que_buscou():
+    """Sem fonte de conhecimento a conversa segue: a área confirma ou corrige a recomendação do modelo."""
+    (p,) = resolver_fatos([prg("PRG-0001", natureza="fato")], [], LLMFake(), dominio="bancario")
+    assert p.natureza is NaturezaPergunta.DECISAO and p.status is StatusPergunta.ABERTA
+    assert p.corpo == f"**[{MARCA_SEM_FONTE}]** Contexto da dúvida."
+    assert MARCA_FATO_NAO_ENCONTRADO not in p.corpo
+    assert p.recomendacao == "Adotar a regra recomendada para PRG-0001."
+
+
 def test_fonte_com_falha_vira_nota_visivel_na_pergunta():
     quebrada = FonteQuebrada(ErroConector("jira", CausaErro.INDISPONIVEL, "HTTP 503", 503))
     (p,) = resolver_fatos(
@@ -351,3 +362,48 @@ def test_questionario_no_formato_to_questionnaire():
     assert md.count("\n> ") == 4 and "1. 2 dias\n2. 5 dias" in md
     assert "- **De:** Ana Souza" in md and "rodada 01" in md
     assert "antes de confirmar o entendimento." in md and "publicar" not in md, "publicar é opcional"
+
+
+# F6: a pergunta técnica vai para o time técnico, nunca para a rodada da área de negócio.
+
+
+def test_pergunta_tecnica_nunca_entra_na_rodada_da_area():
+    perguntas = [prg("PRG-0001"), prg("PRG-0002", natureza="tecnica")]
+    rodada, _ = nova_rodada(perguntas)
+    assert ids(fronteira(perguntas)) == ["PRG-0001"]
+    assert ids(rodada.perguntas) == ["PRG-0001"]
+
+
+def test_pergunta_tecnica_aberta_nao_trava_a_dependente_de_negocio():
+    perguntas = [prg("PRG-0001", natureza="tecnica"), prg("PRG-0002", depende_de=["PRG-0001"])]
+    assert ids(fronteira(perguntas)) == ["PRG-0002"]
+
+
+def test_pergunta_tecnica_aberta_nao_bloqueia_a_confirmacao():
+    assert bloqueios([prg("PRG-0001", natureza="tecnica"), prg("PRG-0002", status="respondida")], []) == []
+
+
+def test_progresso_da_area_nao_conta_a_pergunta_tecnica():
+    p = progresso([prg("PRG-0001", natureza="tecnica"), prg("PRG-0002")])
+    assert (p.total, p.abertas) == (1, 1)
+
+
+def test_fato_leva_a_regra_inteira_ao_modelo_e_o_prompt_manda_recusar_trecho_cortado():
+    regra = "Alçada por exposição. " + "Detalhe da política. " * 25 + "Rating E ou pior sobe uma alçada."
+    fonte = FonteFalsa([Resultado("confluence", "Alçadas", regra, "https://wiki/p/2", "CONF-2")])
+
+    class Espiao(LLMFake):
+        def __init__(self) -> None:
+            super().__init__()
+            self.enviado: list[tuple[str, str]] = []
+
+        def gerar_json(self, tarefa, sistema, usuario, schema):
+            self.enviado.append((sistema, usuario))
+            return super().gerar_json(tarefa, sistema, usuario, schema)
+
+    llm = Espiao()
+    resolver_fatos([prg("PRG-0001", natureza="fato")], [fonte], llm, dominio="bancario", agora=AGORA)
+
+    sistema, usuario = llm.enviado[0]
+    assert "Rating E ou pior sobe uma alçada." in usuario
+    assert "texto cortado" in sistema

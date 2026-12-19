@@ -30,11 +30,12 @@ from estudio.domain.models import (
     TermoGlossario,
     TipoRequisito,
     Transcricao,
+    Verdade,
     Workflow,
 )
 from estudio.llm import LLM, LLMInfo, SaidaInvalida, gerar_validado
 from estudio.pipeline.fontes import Descarte, normalizar, verificar_requisitos
-from estudio.pipeline.questionamento import pergunta_de_rnf
+from estudio.pipeline.questionamento import da_area, pergunta_de_rnf
 from estudio.pipeline.tarefas import (
     DIAGRAMAS,
     Ligacao,
@@ -43,7 +44,7 @@ from estudio.pipeline.tarefas import (
     SaidaRequisitos,
     SaidaSugerirRNF,
 )
-from estudio.prompts import carregar, montar_usuario
+from estudio.prompts import SelecaoSkills, carregar, checklist, montar_usuario
 from estudio.store.workspace import Artefatos
 
 log = logging.getLogger(__name__)
@@ -112,7 +113,9 @@ def contexto_entrevista(entrevista: Entrevista, transcricoes: Sequence[Transcric
         "area": entrevista.area,
         "produto": entrevista.produto,
         "segmento": entrevista.segmento.value,
-        "entrevistados": [{"nome": e.nome, "cargo": e.cargo, "area": e.area} for e in entrevista.entrevistados],
+        "entrevistados": [
+            {"nome": e.nome, "cargo": e.cargo, "area": e.area} for e in entrevista.entrevistados
+        ],
         "data": entrevista.data,
         "transcricoes": [t.id for t in transcricoes],
     }
@@ -165,7 +168,9 @@ def podar_ligacoes(
         ficam = [v for v in lig.vigentes if v in vigentes]
         fora = list(dict.fromkeys(v for v in lig.vigentes if v not in vigentes))
         if lig.pergunta not in perguntas:
-            molde = f"ligação de {lig.pergunta} (id provisório) descartada: a pergunta não está nesta resposta"
+            molde = (
+                f"ligação de {lig.pergunta} (id provisório) descartada: a pergunta não está nesta resposta"
+            )
             podas.append(LigacaoPodada(lig.pergunta, molde))
         elif not ficam:
             molde = f"ligação de {{pergunta}} descartada: {', '.join(fora)} fora de requisitos_vigentes"
@@ -192,11 +197,12 @@ def executar_tarefas(
     transcricoes: Sequence[Transcricao],
     llm: LLM,
     *,
-    dominio: str,
+    dominio: str | SelecaoSkills,
     decisoes_validas: frozenset[str] = frozenset(),
     requisitos_vigentes: Sequence[Requisito] = (),
     rnf_vigentes: Sequence[Requisito] = (),
     recusadas: Sequence[RNFSugerido] = (),
+    verdades: Sequence[Verdade] = (),
 ) -> Bruto:
     versoes: dict[str, str] = {}
     falhas: list[Falha] = []
@@ -231,14 +237,16 @@ def executar_tarefas(
     ctx = contexto_entrevista(entrevista, transcricoes)
     vigentes = {"requisitos_vigentes": contexto_vigentes(requisitos_vigentes)}
     ids_vigentes = {r.id for r in requisitos_vigentes}
+    ctx_verdades = {"verdades": [{"id": v.id, "texto": v.texto} for v in verdades]} if verdades else {}
+    ids_verdades = frozenset(v.id for v in verdades)
     saida = renumerar_provisorios(
-        tarefa("requisitos", SaidaRequisitos, {**ctx, **vigentes}, obrigatoria=True),
+        tarefa("requisitos", SaidaRequisitos, {**ctx, **vigentes, **ctx_verdades}, obrigatoria=True),
         ids_vigentes | {r.id for r in rnf_vigentes},
     )
     candidatos = [
         r.model_copy(update={"status": StatusRequisito.RASCUNHO, "publicacoes": {}}) for r in saida.requisitos
     ]
-    verificacao = verificar_requisitos(candidatos, transcricoes, decisoes_validas)
+    verificacao = verificar_requisitos(candidatos, transcricoes, decisoes_validas, ids_verdades)
     ctx_itens = {
         **ctx,
         "requisitos": [{"id": r.id, "tipo": r.tipo.value, "titulo": r.titulo} for r in verificacao.aceitos],
@@ -250,11 +258,15 @@ def executar_tarefas(
         if saida_d is not None:
             diagramas += getattr(saida_d, nome)
 
+    temas = checklist(dominio)
     ctx_perguntas = {
         **ctx_itens,
         "diagramas": [{"id": d.id, "titulo": d.titulo} for d in diagramas],
         **vigentes,
+        "checklist": [{"id": t.id, "tema": t.texto} for t in temas],
+        **ctx_verdades,
     }
+    ids_temas = {t.id for t in temas}
     saida_p = tarefa(
         "perguntas",
         SaidaPerguntas,
@@ -272,6 +284,8 @@ def executar_tarefas(
                 "respondida_por": None,
                 "respondida_em": None,
                 "evidencia": None,
+                "tema": p.tema if p.tema in ids_temas else None,
+                "verdade": p.verdade if p.verdade in ids_verdades else None,
             }
         )
         for p in (saida_p.perguntas if saida_p else [])
@@ -396,9 +410,7 @@ def remapear_ids(
         )
         for novo, p in novas_prg
     ]
-    avisos += [
-        p.molde.format(pergunta=mapa_prg.get(p.pergunta)) for p in podas
-    ]
+    avisos += [p.molde.format(pergunta=mapa_prg.get(p.pergunta)) for p in podas]
     return requisitos_finais, diagramas_finais, perguntas_finais, avisos
 
 
@@ -470,7 +482,7 @@ def consolidar(
 ) -> Analise:
     sugeridas = [
         pergunta_de_rnf(
-            f"{PREFIXO_SUGERIDA}-{i:04d}", bruto.entrevista.id, s, [p.id for p in bruto.perguntas]
+            f"{PREFIXO_SUGERIDA}-{i:04d}", bruto.entrevista.id, s, [p.id for p in da_area(bruto.perguntas)]
         )
         for i, s in enumerate(bruto.sugestoes[:MAX_SUGESTOES], start=1)
     ]
@@ -524,7 +536,7 @@ def analisar(
     llm: LLM,
     renderizar: Renderizador,
     *,
-    dominio: str,
+    dominio: str | SelecaoSkills,
     proximo_id: Callable[[str], str],
     existentes: Sequence[Requisito] = (),
     decisoes_validas: frozenset[str] = frozenset(),

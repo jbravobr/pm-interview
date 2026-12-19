@@ -8,7 +8,9 @@ from pydantic import Field, field_validator, model_validator
 
 from estudio.domain.models import (
     DiagramaSequencia,
+    Fonte,
     Id,
+    ItemRodada,
     Jornada,
     Modelo,
     Pergunta,
@@ -16,7 +18,11 @@ from estudio.domain.models import (
     ProcessoBPMN,
     Requisito,
     RNFSugerido,
+    SecaoSkill,
+    SituacaoTema,
     TermoGlossario,
+    UmaLinha,
+    VerdadeProposta,
     VeredictoImpacto,
     Workflow,
 )
@@ -53,6 +59,23 @@ def _sem_rnf_sugerido(perguntas: object) -> object:
 class Ligacao(Modelo):
     pergunta: Id
     vigentes: list[Id] = Field(min_length=1)
+
+
+class SaidaVerdades(Modelo):
+    verdades: list[VerdadeProposta] = Field(default_factory=list)
+    revogadas: list[Id] = Field(default_factory=list)
+
+
+class ItemSkillExtraido(Modelo):
+    secao: SecaoSkill
+    texto: UmaLinha = Field(min_length=3, max_length=600)
+    fontes: list[Fonte] = Field(default_factory=list)
+    substitui: str | None = None  # o id de um item vigente, como foi no contexto
+
+
+class SaidaSkill(Modelo):
+    itens: list[ItemSkillExtraido] = Field(default_factory=list)
+    retirados: list[str] = Field(default_factory=list)
 
 
 class SaidaPerguntas(Modelo):
@@ -100,6 +123,7 @@ class SaidaIncorporacao(Modelo):
     workflows: list[Workflow] = Field(default_factory=list)
     jornadas: list[Jornada] = Field(default_factory=list)
     glossario: list[TermoGlossario] = Field(default_factory=list)
+    revogados: list[Id] = Field(default_factory=list)
 
 
 class SaidaAvaliacaoImpacto(Modelo):
@@ -109,6 +133,11 @@ class SaidaAvaliacaoImpacto(Modelo):
     _tira_rnf_sugerido = field_validator("novas_perguntas", mode="before")(_sem_rnf_sugerido)
 
 
+class TemaCoberto(Modelo):
+    item: str = Field(min_length=1, max_length=120)
+    situacao: SituacaoTema
+
+
 class SaidaEntrevistar(Modelo):
     pergunta: str = Field(min_length=3, max_length=2000)
     levantado: list[Annotated[str, Field(min_length=1, max_length=500)]] = Field(
@@ -116,6 +145,8 @@ class SaidaEntrevistar(Modelo):
     )
     basta: bool = False
     ilustrar: bool = False
+    cobertura: list[TemaCoberto] = Field(default_factory=list, max_length=200)
+    rodada: list[ItemRodada] = Field(default_factory=list, max_length=3)
 
 
 class SaidaIlustrar(Modelo):

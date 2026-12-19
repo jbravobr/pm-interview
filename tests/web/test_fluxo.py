@@ -6,6 +6,7 @@ import re
 import subprocess
 from html import unescape
 
+from core.apoio_auditoria import ajuste
 from core.conftest import rejeitar_conflitos
 from fastapi.testclient import TestClient
 
@@ -132,6 +133,11 @@ def test_fluxo_completo_ate_publicar(nav: Navegador, app):
         assert t.titulo == f"Respostas da rodada {rodadas} de {ent}"
     assert rodadas >= 1
     assert "Fronteira vazia" in pagina
+    lacunas = pagina.split('id="t-lacunas"', 1)[1].split("</section>", 1)[0]
+    tecnica = next(p for p in ws.listar_perguntas(ent) if p.natureza.value == "tecnica")
+    assert tecnica.id in lacunas and tecnica.recomendacao in unescape(lacunas), (
+        "a lacuna técnica fica à vista"
+    )
     tela = nav.get(f"{base}/confirmar").text
     assert "disabled" in _botao(tela, "Confirmar entendimento compartilhado"), "os samples têm conflitos"
     while conflito := next(
@@ -369,7 +375,9 @@ def test_aprovador_devolve_pela_tela_de_aceite_e_a_area_nao(tmp_path):
     assert (r.status_code, r.headers["location"]) == (303, base)
     assert "Entrevista devolvida à área" in nav.get(base).text
     assert ws.ler_entrevista(ent.id).status is StatusEntrevista.EM_QUESTIONAMENTO
-    (aberta,) = [p for p in ws.listar_perguntas(ent.id) if p.status.value == "aberta"]
+    (aberta,) = [
+        p for p in ws.listar_perguntas(ent.id) if p.status.value == "aberta" and p.natureza.value != "tecnica"
+    ]
     assert aberta.titulo == "Devolução da engenharia: Detalhar o limite?" and aberta.afeta == ["RF-0001"]
     assert "Entrevista devolvida à área" in nav.get(f"/projetos/{projeto.id}/auditoria").text
 
@@ -411,7 +419,7 @@ def test_aprovador_ve_aviso_de_requisito_sem_dona_e_o_aceite_nao_o_aprova(tmp_pa
     ws = estudio.workspace(projeto.id)
     r = ws.listar_requisitos()[0]
     fonte = r.fontes[0].model_copy(update={"transcricao_id": da_outra.id})
-    with ws.transacao(ana, "teste: fonte também na outra entrevista") as w:
+    with ajuste(ws, ana, "teste: fonte também na outra entrevista") as w:
         w.salvar_requisito(r.model_copy(update={"fontes": [*r.fontes, fonte]}))
     rejeitar_conflitos(estudio, ana, projeto.id, ent.id)
     estudio.confirmar_entendimento(ana, projeto.id, ent.id)

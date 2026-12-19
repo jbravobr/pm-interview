@@ -38,6 +38,7 @@ class ConfiguracaoLLM(BaseSettings):
     base_url: str = ""
     api_key: SecretStr | None = None
     auth: Auth | None = None
+    usuario: str = ""  # só com auth basic; a senha vai em api_key
     timeout: float = 600.0
     tentativas: int = 3
     max_tokens: int = 16000
@@ -69,11 +70,14 @@ def _anthropic(c: ConfiguracaoLLM) -> LLM:
 def _openai_compat(c: ConfiguracaoLLM) -> LLM:
     if not c.modelo or not c.base_url:
         raise ValueError("ESTUDIO_LLM_MODELO e ESTUDIO_LLM_BASE_URL são obrigatórios para openai_compat")
+    if c.auth == "basic" and (not c.usuario or c.api_key is None):
+        raise ValueError("com autenticação basic, informe o usuário e a senha do gateway")
     return OpenAICompatLLM(
         c.modelo,
         c.api_key,
         base_url=c.base_url,
         auth=c.auth or "bearer",
+        usuario=c.usuario,
         timeout=c.timeout,
         tentativas=c.tentativas,
     )

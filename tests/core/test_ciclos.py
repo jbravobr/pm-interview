@@ -126,7 +126,11 @@ def test_ciclo_pelo_chat_nasce_da_aceita_com_o_enquadramento_dela(estudio, proje
     assert [getattr(novo, c) for c in semente] == [getattr(anterior, c) for c in semente]
     assert ws.ler_entrevista(aceita) == anterior
     (aberta,) = estudio.auditoria(projeto).consultar(acao="entrevista.conversar", entrevista_id=novo.id)
-    assert aberta.detalhes == {"nova": True, "ciclo_de": aceita}
+    assert aberta.detalhes == {
+        "nova": True,
+        "skills": {"perfil": "bancario", "conhecimento": []},
+        "ciclo_de": aceita,
+    }
     assert anterior.id not in estudio.onde_participou(ws, anterior, "dora")
 
 

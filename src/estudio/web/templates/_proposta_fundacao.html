@@ -1,0 +1,42 @@
+{% from "_macros.html" import ic, selo, id_artefato %}
+{% import "_entrevista.html" as ent %}
+<section id="verdades" class="secao" aria-labelledby="t-verdades">
+  <div class="secao-cabeca">
+    <h2 id="t-verdades">{{ ic("milestone") }}{{ "Verdades aceitas" if verdades_aceitas else "Verdades propostas" }}</h2>
+    <p class="nota">O que toda entrevista do projeto respeita. Cada verdade traz o trecho da transcrição que a sustenta.</p>
+  </div>
+  {% if verdades_aceitas %}
+  {% if envio %}{{ ent.aviso_envio(envio, envio_automatico, pode_enviar, base, csrf, tarefa_ativa) }}{% endif %}
+  <ul class="lista-simples lista-verdades">
+    {% for v in verdades_aceitas %}
+    <li{% if not v.vigente %} class="substituida"{% endif %}>
+      <p>{{ id_artefato(v.id) }} {{ v.texto }}{% if not v.vigente %} {{ selo("Trocada", "plano", "history") }}{% endif %}</p>
+      {% if v.substitui %}<p class="nota">Substitui {{ v.substitui }}.</p>{% endif %}
+      {% for f in v.fontes %}<p class="nota">{{ ic("file-text", "icone-sm") }}<a href="#{{ f.transcricao_id }}-{{ f.segmento }}">{{ f.transcricao_id }} #{{ f.segmento }}</a>: “{{ f.trecho }}”</p>{% endfor %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% elif proposta %}
+  {% if proposta.verdades %}
+  <ol class="lista-simples lista-verdades">
+    {% for v in proposta.verdades %}
+    <li>
+      <p>{{ v.texto }}</p>
+      {% if v.substitui %}<p class="nota">{{ ic("history", "icone-sm") }}Troca {{ v.substitui }} no aceite.</p>{% endif %}
+      {% for f in v.fontes %}<p class="nota">{{ ic("file-text", "icone-sm") }}<a href="#{{ f.transcricao_id }}-{{ f.segmento }}">{{ f.transcricao_id }} #{{ f.segmento }}</a>: “{{ f.trecho }}”</p>{% endfor %}
+    </li>
+    {% endfor %}
+  </ol>
+  {% else %}
+  <p class="vazio">A proposta não trouxe verdade nova.</p>
+  {% endif %}
+  {% if proposta.revogadas %}<p class="nota">{{ ic("archive", "icone-sm") }}Deixam de valer no aceite: {{ proposta.revogadas|join(", ") }}.</p>{% endif %}
+  {% if proposta.descartes %}
+  <details class="cartao"><summary>{{ proposta.descartes|length }} descartada(s) por falta de trecho verificável</summary>
+    <ul class="lista-simples">{% for d in proposta.descartes %}<li class="nota">{{ d }}</li>{% endfor %}</ul>
+  </details>
+  {% endif %}
+  {% else %}
+  {{ ent.vazio("milestone", "As verdades ainda não foram propostas", "Depois da conversa ou das transcrições, o modelo propõe as verdades. Elas só valem depois do aceite.") }}
+  {% endif %}
+</section>

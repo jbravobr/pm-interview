@@ -8,14 +8,22 @@ from fastapi import APIRouter, FastAPI, Query, Request
 from fastapi import Path as PathParam
 from fastapi.responses import JSONResponse, Response
 
-from estudio.domain.models import Enquadramento, ProcessoBPMN, Segmento, StatusConversa, Usuario
-from estudio.domain.states import CONVERSA, ENTREVISTA, TransicaoInvalida
+from estudio.domain.models import (
+    Enquadramento,
+    Entrevista,
+    ProcessoBPMN,
+    Segmento,
+    StatusConversa,
+    TipoEntrevista,
+    Usuario,
+)
+from estudio.domain.states import CONVERSA, TransicaoInvalida, maquina
 from estudio.pipeline.conversa import Conversa, exigir_ilustravel, exigir_versao
 from estudio.servicos import CRIAR, AcessoNegado, Estudio, Ocupado, expira_em, permitido
 from estudio.store.conversas import ConversaIlegivel
 from estudio.store.workspace import NaoEncontrado
 from estudio.tarefas import PedidoTurno, Resultado, SituacaoTurno, UltimoTurno
-from estudio.web.apresentacao import ROTULOS_ETAPAS
+from estudio.web.apresentacao import ROTULOS_ETAPAS, TEXTOS_DA_CONVERSA
 from estudio.web.base import (
     EntrevistaId,
     EstudioDep,
@@ -27,10 +35,27 @@ from estudio.web.base import (
     pagina,
     url_tarefa,
 )
-from estudio.web.formularios import Descarte, Enquadrar, Fala, NovaConversa, Versao
-from estudio.web.rotas.entrevistas import ETAPAS, resultado_da_analise
+from estudio.web.conversa_visao import em_rodadas
+from estudio.web.formularios import Descarte, Enquadrar, Fala, NovaConversa, Versao, skills
+from estudio.web.rotas.entrevistas import (
+    ETAPAS,
+    propor_skill_em_segundo_plano,
+    propor_verdades_em_segundo_plano,
+    resultado_da_analise,
+)
 
 router = APIRouter(prefix="/projetos/{projeto_id}")
+
+# O que a conversa encerrada dispara em cada tipo de entrevista.
+EVENTO_DO_FIM = {
+    TipoEntrevista.NEGOCIO: "analisar_conversa",
+    TipoEntrevista.FUNDACAO: "propor_verdades_da_conversa",
+    TipoEntrevista.SKILL: "propor_skill_da_conversa",
+}
+
+
+def _evento_do_fim(ent: Entrevista) -> str:
+    return EVENTO_DO_FIM[ent.tipo]
 
 
 def _base(projeto_id: str, entrevista_id: str) -> str:
@@ -138,11 +163,25 @@ def _analisar(
     return ir(url_tarefa(t.id))
 
 
+_TRABALHO_DO_FIM = {
+    TipoEntrevista.NEGOCIO: _analisar,
+    TipoEntrevista.FUNDACAO: propor_verdades_em_segundo_plano,
+    TipoEntrevista.SKILL: propor_skill_em_segundo_plano,
+}
+
+
+def _depois_do_fim(
+    request: Request, usuario: Usuario, estudio: Estudio, projeto_id: str, entrevista_id: str
+) -> Response:
+    tipo = estudio.workspace(projeto_id).ler_entrevista(entrevista_id).tipo
+    return _TRABALHO_DO_FIM[tipo](request, usuario, estudio, projeto_id, entrevista_id)
+
+
 @router.post("/conversas")
 def nova(request: Request, projeto_id: ProjetoId, usuario: UsuarioDep, estudio: EstudioDep) -> Response:
     exigir_projeto_livre(request, projeto_id)
     f: NovaConversa = campos(request, NovaConversa)
-    entrevista = estudio.iniciar_conversa(usuario, projeto_id, f.intencao)
+    entrevista = estudio.iniciar_conversa(usuario, projeto_id, f.intencao, skills=skills(request.state.form))
     _responder(request, usuario, estudio, projeto_id, entrevista.id)
     return ir(_conversa(projeto_id, entrevista.id) + "#fala")
 
@@ -157,7 +196,24 @@ def ciclo(
 ) -> Response:
     exigir_projeto_livre(request, projeto_id)
     f: NovaConversa = campos(request, NovaConversa)
-    entrevista = estudio.iniciar_conversa(usuario, projeto_id, f.intencao, ciclo_de=entrevista_id)
+    anterior = estudio.workspace(projeto_id).ler_entrevista(entrevista_id)
+    do_projeto = {
+        TipoEntrevista.FUNDACAO: estudio.criar_fundacao,
+        TipoEntrevista.SKILL: estudio.mudar_skill,
+    }.get(anterior.tipo)
+    if do_projeto:
+        entrevista = do_projeto(
+            usuario,
+            projeto_id,
+            entrevistados=anterior.entrevistados,
+            data=estudio.relogio().date().isoformat(),
+            ciclo_de=entrevista_id,
+        )
+        estudio.abrir_conversa(usuario, projeto_id, entrevista.id, f.intencao)
+    else:
+        entrevista = estudio.iniciar_conversa(
+            usuario, projeto_id, f.intencao, ciclo_de=entrevista_id, skills=skills(request.state.form)
+        )
     _responder(request, usuario, estudio, projeto_id, entrevista.id)
     return ir(_conversa(projeto_id, entrevista.id) + "#fala")
 
@@ -192,7 +248,7 @@ def conversa(
     ent = ws.ler_entrevista(entrevista_id)
     chave = _chave(projeto_id, entrevista_id)
     turno = request.app.state.conversas.estado(chave)
-    pode_descartar_agora = "descartar_conversa" in ENTREVISTA.eventos(ent.status, usuario.papeis)
+    pode_descartar_agora = "descartar_conversa" in maquina(ent).eventos(ent.status, usuario.papeis)
     versao_registrada = (
         _versao_registrada(estudio, projeto_id, entrevista_id)
         if formato is None and pode_descartar_agora
@@ -220,14 +276,16 @@ def conversa(
             "secao": "entrevistas",
             "e": ent,
             "c": c,
+            "rodadas": em_rodadas(c),
             "ilegivel": ilegivel,
+            "temas": estudio.temas_da_conversa(projeto_id, entrevista_id, c),
             "expira_em": expira_em(c, ent, estudio.prazo_conversa),
             "vez": vez,
             "base": _base(projeto_id, entrevista_id),
             "conversa": _conversa(projeto_id, entrevista_id),
             "segmentos": list(Segmento),
             "tarefa_ativa": tarefa_ativa,
-            "pode_iniciar": not c.turnos and "conversar" in ENTREVISTA.eventos(ent.status, usuario.papeis),
+            "pode_iniciar": not c.turnos and "conversar" in maquina(ent).eventos(ent.status, usuario.papeis),
             "pode_enquadrar": livre and c.proposta is not None and "confirmar_enquadramento" in eventos,
             "pode_falar": livre and "falar" in eventos,
             "pode_ilustrar": vez.situacao is not Situacao.OCUPADO
@@ -242,7 +300,8 @@ def conversa(
             "versao_registrada": versao_registrada if pode_descartar else "",
             "pode_analisar": c.status is StatusConversa.SUFICIENTE
             and tarefa_ativa is None
-            and "analisar_conversa" in ENTREVISTA.eventos(ent.status, usuario.papeis),
+            and _evento_do_fim(ent) in maquina(ent).eventos(ent.status, usuario.papeis),
+            "textos": TEXTOS_DA_CONVERSA[ent.tipo],
         },
     )
 
@@ -357,7 +416,7 @@ def encerrar(
     _exigir_vez(request, projeto_id, entrevista_id)
     f: Versao = campos(request, Versao)
     estudio.encerrar_conversa(usuario, projeto_id, entrevista_id, f.versao)
-    return _analisar(request, usuario, estudio, projeto_id, entrevista_id)
+    return _depois_do_fim(request, usuario, estudio, projeto_id, entrevista_id)
 
 
 @router.post("/entrevistas/{entrevista_id}/conversa/descartar")
@@ -385,13 +444,10 @@ def analisar(
     estudio: EstudioDep,
 ) -> Response:
     exigir_projeto_livre(request, projeto_id)
-    ENTREVISTA.disparar(
-        estudio.workspace(projeto_id).ler_entrevista(entrevista_id).status,
-        "analisar_conversa",
-        usuario.papeis,
-    )
+    ent = estudio.workspace(projeto_id).ler_entrevista(entrevista_id)
+    maquina(ent).disparar(ent.status, _evento_do_fim(ent), usuario.papeis)
     if estudio.conversa(projeto_id, entrevista_id).status is not StatusConversa.SUFICIENTE:
         raise TransicaoInvalida(
             "A conversa ainda não terminou: a análise começa quando você concorda em encerrar."
         )
-    return _analisar(request, usuario, estudio, projeto_id, entrevista_id)
+    return _depois_do_fim(request, usuario, estudio, projeto_id, entrevista_id)

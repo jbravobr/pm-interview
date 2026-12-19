@@ -1,5 +1,5 @@
 ---
-versao: 1.0.1
+versao: 1.0.2
 ---
 ## Tarefa: resolver pergunta de fato
 
@@ -16,3 +16,6 @@ tem `fonte`, `titulo`, `trecho`, `url` e `ref`. Responda com
 - Quando nenhum resultado responde, ou quando os resultados se contradizem, responda
   `resolvida: false` com `resposta` explicando o que faltou e `evidencia` vazia. A pergunta volta para a
   área como decisão.
+- O `…` no começo ou no fim de um `trecho` marca texto cortado. Quando a resposta depende do que foi
+  cortado, ou só a parte visível da regra aparece, responda `resolvida: false` e diga em `resposta` o que
+  faltou.

@@ -69,6 +69,8 @@ class LLMFake:
         inicio = time.monotonic()
         self.chamadas.append(tarefa)
         contexto, linhas = ler_usuario(usuario)
+        # A pergunta do entrevistador é contexto: o fake não a cita como fonte.
+        linhas = [linha for linha in linhas if not linha.segmento.contexto]
         dados = _TAREFAS[tarefa](contexto, linhas)
         uso = UsoLLM(
             provedor=self.info.provedor,
@@ -371,6 +373,16 @@ def _perguntas(ctx: dict, linhas: list[Linha]) -> dict:
                 afeta=(r["id"],),
             )
         )
+    perguntas.append(
+        p(
+            len(perguntas) + 1,
+            f"De qual sistema vêm os dados do cliente que a área de {area} hoje copia de uma tela para outra?",
+            "A entrevista cita a cópia manual de dados sem dizer a origem; a área só sabe o nome do sistema.",
+            "Ler os dados do cliente do sistema de cadastro corporativo, por integração, sem cópia manual.",
+            "tecnica",
+            afeta=afeta1,
+        )
+    )
     ligacoes = []
     for linha, frase in _frases(linhas):
         v = _vigente_citado(ctx, frase)
@@ -530,6 +542,52 @@ def _enquadrar(ctx: dict, linhas: list[Linha]) -> dict:
     }
 
 
+_GATILHOS_VERDADE = ("toda ", "todo ", "sempre", "nunca", "obrigatori", "so pode", "proibid")
+
+
+def _verdades(ctx: dict, linhas: list[Linha]) -> dict:
+    """Uma verdade por frase de regra geral; o fake não troca as vigentes."""
+    return {
+        "verdades": [
+            {
+                "texto": frase,
+                "fontes": [
+                    {"transcricao_id": linha.transcricao_id, "segmento": linha.segmento.n, "trecho": frase}
+                ],
+            }
+            for linha, frase in _frases(linhas)
+            if any(g in _norm(frase) for g in _GATILHOS_VERDADE)
+        ],
+        "revogadas": [],
+    }
+
+
+# A primeira seção cujo gatilho aparece fica com a frase: a exceção e o papel citam a regra que qualificam.
+_GATILHOS_SKILL = (
+    ("pergunta", ("pergunte", "perguntar")),
+    ("uso", ("use este guia", "use quando", "serve para")),
+    ("termo", ("quer dizer", "significa", "e a sigla")),
+    ("erro_comum", ("erro comum", "confund", "costuma errar")),
+    ("excecao", ("exceto", "salvo", "a nao ser", "excecao")),
+    ("papel", ("quem decide", "quem aprova", "decide se", "responsavel por")),
+    ("regra", _GATILHOS_VERDADE),
+)
+
+
+def _skill_projeto(ctx: dict, linhas: list[Linha]) -> dict:
+    """Um item por frase que traz um gatilho; o fake não troca nem retira os vigentes."""
+    vigentes = {_norm(i["texto"]) for i in ctx.get("itens_vigentes", [])}
+    itens = []
+    for linha, frase in _frases(linhas):
+        n = _norm(frase)
+        secao = next((s for s, gatilhos in _GATILHOS_SKILL if any(g in n for g in gatilhos)), None)
+        if secao is None or n in vigentes:
+            continue
+        fonte = {"transcricao_id": linha.transcricao_id, "segmento": linha.segmento.n, "trecho": frase}
+        itens.append({"secao": secao, "texto": frase, "fontes": [fonte]})
+    return {"itens": itens, "retirados": []}
+
+
 def _ilustrar(ctx: dict, linhas: list[Linha]) -> dict:
     produto = ctx.get("enquadramento", {}).get("produto") or "produto"
     (processo,) = _processos({**ctx, "produto": produto, "requisitos": []}, linhas)["processos"]
@@ -548,11 +606,16 @@ def _entrevistar(ctx: dict, linhas: list[Linha]) -> dict:
     levantado = list(ctx.get("levantado", []))
     if ultima:
         levantado.append(_FRASE.split(ultima.strip())[0][:160])
+    pendentes = [t["id"] for t in ctx.get("checklist", []) if t["situacao"] == "pendente"]
+    por_resposta = -(-len(ctx.get("checklist", [])) // len(_ROTEIRO))
+    cobertos = pendentes if basta else pendentes[:por_resposta] if ultima else []
+    situacao = "nao_sabe" if basta else "coberto"
     return {
         "pergunta": _PROPOR_ENCERRAR if basta else _ROTEIRO[len(respostas)],
         "levantado": levantado,
         "basta": basta,
         "ilustrar": len(respostas) == 1,
+        "cobertura": [{"item": i, "situacao": situacao} for i in cobertos],
     }
 
 
@@ -575,6 +638,10 @@ _TAREFAS: dict[str, Callable[[dict, list[Linha]], dict]] = {
     "avaliar_impacto": _avaliar_impacto,
     "enquadrar": _enquadrar,
     "entrevistar": _entrevistar,
+    "entrevistar_fundacao": _entrevistar,
+    "entrevistar_skill": _entrevistar,
     "ilustrar": _ilustrar,
+    "verdades": _verdades,
+    "skill_projeto": _skill_projeto,
     "teste_conexao": lambda ctx, linhas: {"ok": True},
 }

@@ -16,28 +16,33 @@ from markupsafe import Markup
 from estudio.config import TAREFAS_LLM
 from estudio.domain.models import (
     CategoriaRNF,
+    Entrevista,
     NaturezaPergunta,
     Papel,
     Pergunta,
     Requisito,
+    SecaoSkill,
     Segmento,
     StatusConversa,
     StatusEntrevista,
     StatusPergunta,
     StatusRequisito,
+    TipoEntrevista,
     TipoRequisito,
 )
+from estudio.domain.states import maquina
 from estudio.llm import TAREFA_TESTE
 from estudio.llm.porta import LLMInfo
 from estudio.pipeline.questionamento import (
-    PENDENTES,
     Bloqueio,
     ConflitoAberto,
     PerguntaPendente,
     SemCriterio,
     aceita_recomendacao,
+    trava,
 )
 from estudio.servicos import Envio, EstadoEnvio
+from estudio.store.workspace import SECOES_SKILL
 from estudio.tarefas import EstadoEtapa, EstadoTarefa
 
 # html=False: tag HTML vinda do LLM ou da transcrição sai como texto. O validador de links do markdown-it
@@ -91,6 +96,7 @@ ROTULOS: dict[object, str] = {
     StatusPergunta.SUSPENSA: "Suspensa",
     NaturezaPergunta.FATO: "Fato",
     NaturezaPergunta.DECISAO: "Decisão",
+    NaturezaPergunta.TECNICA: "Técnica",
     EstadoTarefa.NA_FILA: "Na fila",
     EstadoTarefa.RODANDO: "Em andamento",
     EstadoTarefa.CONCLUIDA: "Concluída",
@@ -137,6 +143,7 @@ ICONES: dict[object, str] = {
     TipoRequisito.REGRA_NEGOCIO: "scale",
     NaturezaPergunta.FATO: "database",
     NaturezaPergunta.DECISAO: "scale",
+    NaturezaPergunta.TECNICA: "plug",
     EstadoTarefa.NA_FILA: "hourglass",
     EstadoTarefa.RODANDO: "loader-circle",
     EstadoTarefa.CONCLUIDA: "circle-check",
@@ -185,9 +192,33 @@ MESMA_ETAPA = {StatusEntrevista.EM_ENTREVISTA: StatusEntrevista.TRANSCRICOES_CAR
 CICLO_ENTREVISTA = [s for s in StatusEntrevista if s not in MESMA_ETAPA]
 
 
-def ciclo_entrevista(atual: StatusEntrevista) -> list[StatusEntrevista]:
-    porta = MESMA_ETAPA.get(atual)
-    return [atual if s is porta else s for s in CICLO_ENTREVISTA]
+def ciclo_entrevista(e: Entrevista) -> list[StatusEntrevista]:
+    usados = maquina(e).estados
+    porta = MESMA_ETAPA.get(e.status)
+    return [e.status if s is porta else s for s in CICLO_ENTREVISTA if s in usados]
+
+
+ABAS_ENTREVISTA = (
+    ("visao", "", "Visão geral"),
+    ("conversa", "/conversa", "Conversa"),
+    ("questionamento", "/questionamento", "Questionamento"),
+    ("arvore", "/arvore", "Árvore de decisão"),
+    ("respostas", "/respostas", "Perguntas e respostas"),
+    ("custo", "/custo", "Custo"),
+    ("publicar", "/publicar", "Publicação"),
+)
+# O evento da máquina de estados sem o qual a aba nunca tem o que mostrar.
+EVENTO_DA_ABA = {
+    "questionamento": "iniciar_questionamento",
+    "arvore": "iniciar_questionamento",
+    "respostas": "iniciar_questionamento",
+    "publicar": "publicar",
+}
+
+
+def abas_entrevista(e: Entrevista) -> list[tuple[str, str, str]]:
+    m = maquina(e)
+    return [a for a in ABAS_ENTREVISTA if a[0] not in EVENTO_DA_ABA or m.tem_evento(EVENTO_DA_ABA[a[0]])]
 
 
 def etapa(status: StatusEntrevista) -> int:
@@ -233,7 +264,7 @@ def arvore(perguntas: Sequence[Pergunta]) -> list[GrupoRodada]:
             p,
             [no(f, caminho | {p.id}) for f in filhos.get(p.id, []) if f.id not in caminho],
             [d for d in deps if d != pai[p.id]],
-            [d for d in deps if vivas[d].status in PENDENTES],
+            [d for d in deps if trava(vivas[d])],
         )
 
     grupos: dict[int | None, list[NoArvore]] = {}
@@ -410,6 +441,59 @@ class Passo:
 
 
 _PASSOS_POR_PRIORIDADE: dict[str, Passo] = {
+    "propor_verdades": Passo(
+        "Propor as verdades",
+        "O modelo lê as transcrições e propõe as verdades e os mandatos do projeto, cada um com o trecho que o "
+        "sustenta. Nada vale antes do aceite.",
+        "Cerca de 1 minuto com o modelo real. Roda em segundo plano e avisa quando terminar.",
+        "sparkles",
+        "/verdades/propor",
+        post=True,
+    ),
+    "aceitar_verdades": Passo(
+        "Aceitar as verdades",
+        "As verdades propostas passam a valer para o projeto inteiro. Requisito aprovado que se apoiava numa "
+        "verdade trocada volta a rascunho, e a entrevista dele espera novo aceite.",
+        "Na hora.",
+        "badge-check",
+        "/verdades/aceitar",
+        post=True,
+    ),
+    "propor_verdades_da_conversa": Passo(
+        "Continuar a conversa",
+        "Responda ao entrevistador. Quando vocês concordarem que basta, as verdades são propostas a partir das "
+        "suas falas.",
+        "Cada resposta do entrevistador leva alguns segundos.",
+        "messages-square",
+        "/conversa",
+        post=False,
+    ),
+    "propor_skill": Passo(
+        "Propor a skill",
+        "O modelo lê as transcrições e propõe os itens da skill: quando usar, termos, regras, exceções, papéis, erros "
+        "comuns e o que sempre perguntar. Cada um traz o trecho que o sustenta. Nada vale antes do aceite.",
+        "Cerca de 1 minuto com o modelo real. Roda em segundo plano e avisa quando terminar.",
+        "sparkles",
+        "/skill/propor",
+        post=True,
+    ),
+    "aceitar_skill": Passo(
+        "Aceitar a skill",
+        "As entrevistas deste projeto passam a poder escolher a skill. A versão nova vale na próxima resposta do "
+        "entrevistador, também nas entrevistas em andamento que já a escolheram.",
+        "Na hora.",
+        "badge-check",
+        "/skill/aceitar",
+        post=True,
+    ),
+    "propor_skill_da_conversa": Passo(
+        "Continuar a conversa",
+        "Responda ao entrevistador. Quando vocês concordarem que basta, a skill é proposta a partir das suas falas.",
+        "Cada resposta do entrevistador leva alguns segundos.",
+        "messages-square",
+        "/conversa",
+        post=False,
+    ),
     "analisar": Passo(
         "Analisar transcrições",
         "O modelo lê as transcrições e gera requisitos, diagramas, perguntas para a área e glossário.",
@@ -505,7 +589,7 @@ _PASSOS_POR_PRIORIDADE: dict[str, Passo] = {
     ),
     "conversar": Passo(
         "Entrevistar por chat",
-        "Em vez de carregar transcrições, conte ao entrevistador o que você quer. Ele pergunta, um ponto por vez, "
+        "Em vez de carregar transcrições, conte ao entrevistador o que você quer. Ele pergunta em rodadas curtas, de até três perguntas com recomendação, "
         "até vocês concordarem que basta; então a conversa vira a transcrição desta entrevista.",
         "Cada resposta do entrevistador leva alguns segundos.",
         "messages-square",
@@ -531,6 +615,11 @@ PARTICIPOU = (
     "aceitá-la. O aceite fica com outra pessoa de engenharia ou arquitetura."
 )
 
+SKILL_VAZIA = (
+    "A proposta não trouxe nenhum item com trecho da transcrição, então não há o que aceitar. A área propõe a skill de "
+    "novo."
+)
+
 
 def passos_entrevista(eventos: Sequence[str], questionando: bool, pode_confirmar: bool) -> list[Passo]:
     disponiveis = set(eventos) | ({"responder"} if questionando else set())
@@ -542,6 +631,57 @@ def passos_entrevista(eventos: Sequence[str], questionando: bool, pode_confirmar
         for chave, p in _PASSOS_POR_PRIORIDADE.items()
         if chave in disponiveis
     ]
+
+
+# ---------- frente entrevista: o que muda com o tipo dela ----------
+
+
+@dataclass(frozen=True)
+class TextosDaConversa:
+    """O que a tela da conversa diz em cada tipo de entrevista: como ela começa e o que o fim dela dispara."""
+
+    convite: str
+    pergunta: str
+    roda: str
+    encerrar: str
+    depois: str
+    disparar: str
+
+
+_CONVITE = (
+    "Conte ao entrevistador o que você quer que mude ou passe a existir. Ele propõe o enquadramento e pergunta até "
+    "vocês concordarem que basta."
+)
+_PERGUNTA = "O que você quer que mude ou passe a existir?"
+TEXTOS_DA_CONVERSA = {
+    TipoEntrevista.NEGOCIO: TextosDaConversa(
+        _CONVITE,
+        _PERGUNTA,
+        "A análise roda em segundo plano.",
+        "Concordo: encerrar e analisar",
+        "A análise transforma as falas em requisitos, diagramas e perguntas.",
+        "Analisar a conversa",
+    ),
+    TipoEntrevista.FUNDACAO: TextosDaConversa(
+        _CONVITE,
+        _PERGUNTA,
+        "A proposta das verdades roda em segundo plano.",
+        "Concordo: encerrar e propor as verdades",
+        "As suas falas viram a proposta das verdades do projeto, que valem depois do aceite.",
+        "Propor as verdades",
+    ),
+    TipoEntrevista.SKILL: TextosDaConversa(
+        "Conte ao entrevistador que assunto você quer ensinar. Ele pergunta pelos termos, pelas regras e pelas "
+        "exceções até vocês concordarem que basta.",
+        "O que você quer ensinar sobre este assunto?",
+        "A proposta da skill roda em segundo plano.",
+        "Concordo: encerrar e propor a skill",
+        "As suas falas viram a proposta da skill do projeto, que as entrevistas podem escolher depois do aceite.",
+        "Propor a skill",
+    ),
+}
+# O `SKILL.md` chama de checklist o que a tela mostra como perguntas.
+SECOES_DA_SKILL = {**SECOES_SKILL, SecaoSkill.PERGUNTA: "O que sempre perguntar"}
 
 
 class Link(NamedTuple):

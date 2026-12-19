@@ -64,6 +64,18 @@
       {% endif %}
     </section>
 
+    {% if verdades %}
+    <section id="verdades" class="cartao" aria-labelledby="t-verdades">
+      <div class="cartao-cabeca"><h2 id="t-verdades">{{ ic("milestone") }}Verdades do projeto que o sustentam</h2></div>
+      <ul class="lista-simples lista-verdades">
+        {% for v in verdades %}
+        <li><p>{{ id_artefato(v.id, raiz ~ "/entrevistas/" ~ v.entrevista_id ~ "#verdades") }} {{ v.texto }}{% if not v.vigente %} {{ selo("Trocada", "plano", "history") }}{% endif %}</p></li>
+        {% endfor %}
+      </ul>
+      <p class="nota">Se uma destas verdades for trocada no aceite de um novo ciclo da fundação, este requisito volta a rascunho.</p>
+    </section>
+    {% endif %}
+
     <section id="decisoes" class="cartao" aria-labelledby="t-decisoes">
       <div class="cartao-cabeca"><h2 id="t-decisoes">{{ ic("scale") }}Decisões ligadas</h2></div>
       {% if decisoes %}

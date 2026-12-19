@@ -42,6 +42,7 @@ from estudio.servicos import (
     participantes,
 )
 
+from .apoio_auditoria import ajuste
 from .conftest import rejeitar_conflitos, renderizar_falso
 
 SAMPLES = Path(__file__).parents[2] / "samples" / "transcricoes"
@@ -214,6 +215,18 @@ def test_ponta_a_ponta_com_llm_fake(estudio, ana, area, arquivo, nome_area, prod
     ]
     agents = ws.ler_texto("AGENTS.md")
     assert "| entendimento_confirmado |" in agents and "### Perguntas abertas\n\n_Nenhum._" in agents
+    tecnicas = [p for p in ws.listar_perguntas() if p.natureza is NaturezaPergunta.TECNICA]
+    assert [p.status for p in tecnicas] == [StatusPergunta.ABERTA], (
+        "a técnica não vai à área e não trava o aceite"
+    )
+    lacunas = agents.split("### Lacunas técnicas\n", 1)[1].split("\n### ", 1)[0]
+    assert f"[{tecnicas[0].id}](perguntas/{tecnicas[0].id}.yaml)" in lacunas
+    (analise,) = estudio.auditoria(ws.slug).consultar(acao="entrevista.analisar")
+    total = len(ws.listar_perguntas())
+    assert (analise.detalhes["perguntas"], analise.detalhes["lacunas_tecnicas"]) == (total - 1, 1), (
+        "o indicador Perguntas para a área não conta a lacuna técnica"
+    )
+    assert tecnicas[0].recomendacao in lacunas
     assert ws.ler_texto("CLAUDE.md") == "@AGENTS.md\n"
 
 
@@ -359,7 +372,7 @@ def test_rejeitar_livre_com_a_dona_aceita(estudio, ana, area, aprovador):
         r for r in estudio.requisitos_da_entrevista(ws, ent) if r.status is StatusRequisito.APROVADO
     )
     novo = aprovado.model_copy(update={"id": ws.proximo_id("RF"), "status": StatusRequisito.RASCUNHO})
-    with ws.transacao(ana, "teste: rascunho novo da entrevista aceita") as w:
+    with ajuste(ws, ana, "teste: rascunho novo da entrevista aceita") as w:
         w.salvar_requisito(novo)
 
     assert estudio.rejeicao_travada(ws, novo) is None
@@ -596,7 +609,7 @@ def test_confirmacao_recusa_desfecho_diferente_do_que_a_tela_mostrou(estudio, an
     rejeitar_conflitos(estudio, area, projeto.id, ent.id)
     visto = sha256(estudio.desfecho(ws, ws.ler_entrevista(ent.id)))
     alvo = next(r for r in estudio.requisitos_da_entrevista(ws, ent) if r.status is StatusRequisito.RASCUNHO)
-    with ws.transacao(ana, "teste: requisito muda com a tela de confirmação aberta") as w:
+    with ajuste(ws, ana, "teste: requisito muda com a tela de confirmação aberta") as w:
         w.salvar_requisito(alvo.model_copy(update={"descricao": "Descrição que a área não leu."}))
 
     with pytest.raises(DesfechoDesatualizado, match="Recarregue a tela"):
@@ -621,7 +634,7 @@ def test_confirmacao_bloqueada_por_conflito_e_por_funcional_sem_criterio(estudio
         for r in estudio.requisitos_da_entrevista(ws, ent)
         if r.tipo is TipoRequisito.FUNCIONAL and not r.conflitos
     )
-    with ws.transacao(ana, "teste: funcional sem critério") as w:
+    with ajuste(ws, ana, "teste: funcional sem critério") as w:
         w.salvar_requisito(sem_criterio.model_copy(update={"criterios_aceite": []}))
 
     with pytest.raises(ConfirmacaoBloqueada) as recusa:
@@ -659,7 +672,7 @@ def test_aceite_e_publicacao_valem_so_para_os_requisitos_da_entrevista_dona(estu
     da_2 = [r for r in ws.listar_requisitos() if r.fontes and r.fontes[0].transcricao_id in e2.transcricoes]
     dec_1 = next(d for d in ws.listar_decisoes() if ws.ler_pergunta(d.pergunta_id).entrevista_id == e1.id)
     com_decisao_da_1, dividido, dividido_rejeitado = da_2[:3]
-    with ws.transacao(ana, "teste: decisão da ENT-1 na ENT-2 e fontes nas duas") as w:
+    with ajuste(ws, ana, "teste: decisão da ENT-1 na ENT-2 e fontes nas duas") as w:
         w.salvar_requisito(
             com_decisao_da_1.model_copy(update={"decisoes": [*com_decisao_da_1.decisoes, dec_1.id]})
         )

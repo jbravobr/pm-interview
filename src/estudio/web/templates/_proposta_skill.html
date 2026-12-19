@@ -1,0 +1,40 @@
+{% from "_macros.html" import ic, selo %}
+{% import "_entrevista.html" as ent %}
+<section id="skill" class="secao" aria-labelledby="t-skill">
+  <div class="secao-cabeca">
+    <h2 id="t-skill">{{ ic("notebook-text") }}{{ "Skill aceita" if e.status.value == "aceita" else "Skill proposta" }}{% if proposta %}: {{ proposta.skill.nome }} {{ selo("versão " ~ proposta.skill.versao) }}{% endif %}</h2>
+    <p class="nota">O que o entrevistador vai saber quando uma entrevista deste projeto escolher esta skill. Cada item traz o trecho da transcrição que o sustenta.</p>
+  </div>
+  {% if proposta %}
+  {% if envio %}{{ ent.aviso_envio(envio, envio_automatico, pode_enviar, base, csrf, tarefa_ativa) }}{% endif %}
+  {% for secao, titulo in secoes_da_skill.items() %}
+  {% set itens = proposta.skill.itens|selectattr("secao", "equalto", secao)|list %}
+  {% if itens %}
+  <h3 class="subtitulo">{{ titulo }}</h3>
+  <ul class="lista-simples">
+    {% for i in itens %}
+    <li>
+      <p>{{ i.texto }}{% if e.ciclo_de and i.fontes[0].transcricao_id in e.transcricoes %} {{ selo("Novo neste ciclo", "info", "plus") }}{% endif %}</p>
+      {% for f in i.fontes %}
+      {% set onde = "" if f.transcricao_id in e.transcricoes else "/projetos/" ~ projeto.id ~ "/entrevistas/" ~ dona_da_transcricao[f.transcricao_id] %}
+      <p class="nota">{{ ic("file-text", "icone-sm") }}<a href="{{ onde }}#{{ f.transcricao_id }}-{{ f.segmento }}">{{ f.transcricao_id }} #{{ f.segmento }}</a>: “{{ f.trecho }}”</p>
+      {% endfor %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  {% endfor %}
+  {% if not proposta.skill.itens %}<p class="vazio">A proposta não trouxe nenhum item com trecho da transcrição.</p>{% endif %}
+  {% if proposta.retirados %}
+  <h3 class="subtitulo">{{ ic("archive") }}{{ "Saíram desta versão" if e.status.value == "aceita" else "Saem da skill no aceite" }}</h3>
+  <ul class="lista-simples">{% for t in proposta.retirados %}<li class="nota">{{ t }}</li>{% endfor %}</ul>
+  {% endif %}
+  {% if proposta.descartes %}
+  <details class="cartao"><summary>{{ proposta.descartes|length }} {{ "item descartado" if proposta.descartes|length == 1 else "itens descartados" }} por falta de trecho verificável</summary>
+    <ul class="lista-simples">{% for d in proposta.descartes %}<li class="nota">{{ d }}</li>{% endfor %}</ul>
+  </details>
+  {% endif %}
+  {% else %}
+  {{ ent.vazio("notebook-text", "A skill ainda não foi proposta", "Depois da conversa ou das transcrições, o modelo propõe os itens da skill. Ela só pode ser escolhida depois do aceite.") }}
+  {% endif %}
+</section>

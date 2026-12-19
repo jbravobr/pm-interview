@@ -44,6 +44,9 @@ FAMILIAS: dict[str, Familia] = {
         Familia("pergunta", "Pergunta", "message-circle-question", "roxo"),
         Familia("decisao", "Decisão", "scale", "alerta"),
         Familia("requisito", "Requisito", "list-checks", "sucesso"),
+        Familia("verdade", "Verdade do projeto", "milestone", "marca"),
+        Familia("skill", "Skill do projeto", "notebook-text", "marca"),
+        Familia("conversa", "Conversa por chat", "messages-square", "info"),
         Familia("llm", "Modelo de linguagem", "bot", "acento"),
         Familia("config", "Configuração", "settings", "neutro"),
         Familia("auth", "Sessão", "log-in", "info"),
@@ -63,6 +66,19 @@ ACOES: dict[str, str] = {
     "entrevista.requisito_revisado": "Aceite desfeito por requisito revisado",
     "entrevista.publicar": "Publicação no rastreador e na wiki",
     "entrevista.enviar": "Envio ao repositório remoto",
+    "entrevista.skills": "Skills da entrevista trocadas",
+    "entrevista.conversar": "Conversa por chat aberta",
+    "entrevista.enquadrar": "Enquadramento da conversa confirmado",
+    "entrevista.conversa_expirada": "Conversa expirada sem resposta",
+    "entrevista.conversa_descartada": "Conversa descartada",
+    "entrevista.propor_verdades": "Verdades propostas",
+    "verdade.vigente": "Verdade passou a valer",
+    "verdade.encerrada": "Verdade deixou de valer",
+    "entrevista.propor_skill": "Skill do projeto proposta",
+    "skill.vigente": "Versão da skill passou a valer",
+    "conversa.turno": "Turno da conversa",
+    "conversa.turno_descartado": "Turno da conversa descartado",
+    "conversa.apagada": "Conversa apagada",
     "transcricao.carregar": "Transcrição carregada",
     "questionamento.iniciar": "Questionamento iniciado",
     "questionamento.rodada": "Rodada de perguntas aberta",
@@ -75,10 +91,12 @@ ACOES: dict[str, str] = {
     "pergunta.nova": "Pergunta nova",
     "pergunta.impacto_avaliado": "Impacto da resposta avaliado",
     "pergunta.rascunho": "Rascunho de resposta",
+    "pergunta.rascunho_gravado": "Rascunho gravado",
     "decisao.substituida": "Decisão substituída",
     "requisito.transicionar": "Requisito mudou de situação",
     "requisito.revisado": "Requisito voltou para revisão",
     "requisito.rejeitado_ignorado": "Requisito rejeitado mantido",
+    "requisito.restaurado": "Requisito restaurado",
     ACAO_LLM: "Chamada ao modelo",
     "config.alterar": "Configuração alterada",
     "config.testar_llm": "Teste do modelo de linguagem",
@@ -254,7 +272,52 @@ def _ids(d: Mapping[str, object], chave: str) -> list[str]:
     return [str(v) for v in valor] if isinstance(valor, list) else []
 
 
+def _propor_verdades(d: Mapping[str, object], e: EventoAuditoria) -> str:
+    return (
+        f"{_plural(int(d.get('verdades') or 0), 'verdade proposta', 'verdades propostas')} · "  # type: ignore[call-overload]
+        f"{milhar(len(_ids(d, 'revogadas')))} a revogar · "
+        f"{_plural(int(d.get('descartes') or 0), 'descartada', 'descartadas')}"  # type: ignore[call-overload]
+    )
+
+
+def _aceitar_verdades(d: Mapping[str, object]) -> str:
+    partes = [
+        _plural(len(_ids(d, "verdades")), "verdade vigente", "verdades vigentes"),
+        _plural(len(_ids(d, "encerradas")), "verdade encerrada", "verdades encerradas"),
+        _plural(len(_ids(d, "revisados")), "requisito de volta a rascunho", "requisitos de volta a rascunho"),
+    ]
+    if d.get("tag"):
+        partes.append(f"tag {d['tag']}")
+    return " · ".join(partes)
+
+
+def _verdade_vigente(d: Mapping[str, object], e: EventoAuditoria) -> str:
+    return _citar(d.get("texto")) + (f" · substitui {d['substitui']}" if d.get("substitui") else "")
+
+
+def _verdade_encerrada(d: Mapping[str, object], e: EventoAuditoria) -> str:
+    return f"Substituída por {', '.join(_ids(d, 'substituida_por')) or 'nenhuma'}"
+
+
+def _propor_skill(d: Mapping[str, object], e: EventoAuditoria) -> str:
+    return (
+        f"{d.get('skill', '—')} {d.get('versao', '—')} · "
+        f"{_plural(int(d.get('itens') or 0), 'item', 'itens')} · "  # type: ignore[call-overload]
+        f"{_plural(int(d.get('retirados') or 0), 'retirado', 'retirados')} · "  # type: ignore[call-overload]
+        f"{_plural(int(d.get('descartes') or 0), 'descartado', 'descartados')}"  # type: ignore[call-overload]
+    )
+
+
+def _skill_vigente(d: Mapping[str, object], e: EventoAuditoria) -> str:
+    itens = _plural(int(d.get("itens") or 0), "item", "itens")  # type: ignore[call-overload]
+    return f"{_curto(d.get('nome', '—'))} {d.get('versao', '—')} · {itens}"
+
+
 def _aceitar(d: Mapping[str, object], e: EventoAuditoria) -> str:
+    if "verdades" in d:
+        return _aceitar_verdades(d)
+    if "skill" in d:
+        return f"Skill {d['skill']} {d.get('versao', '—')} vigente · tag {d.get('tag', '—')}"
     partes = [_plural(len(_ids(d, "aprovados")), "requisito aprovado", "requisitos aprovados")]
     if sem_dona := len(_ids(d, "sem_dona")):
         partes.append(f"{milhar(sem_dona)} sem entrevista dona, fora do aceite")
@@ -357,6 +420,11 @@ RESUMOS: dict[str, Callable[[Mapping[str, object], EventoAuditoria], str]] = {
     "entrevista.requisito_revisado": _requisito_revisado,
     "entrevista.publicar": _publicar,
     "entrevista.enviar": _enviar,
+    "entrevista.propor_verdades": _propor_verdades,
+    "verdade.vigente": _verdade_vigente,
+    "verdade.encerrada": _verdade_encerrada,
+    "entrevista.propor_skill": _propor_skill,
+    "skill.vigente": _skill_vigente,
     "transcricao.carregar": _transcricao,
     "questionamento.iniciar": _questionamento_iniciar,
     "questionamento.rodada": _rodada,

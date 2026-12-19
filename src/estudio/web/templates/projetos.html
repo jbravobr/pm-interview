@@ -15,6 +15,22 @@
   {% endif %}
 </div>
 
+{% if setup_llm %}
+<section class="cartao destacado" id="setup-llm" aria-labelledby="t-setup-llm">
+  <div class="cartao-cabeca"><h2 id="t-setup-llm">{{ ic("bot") }}Conecte o modelo de linguagem</h2></div>
+  <p>O primeiro passo é escolher o modelo que conduz as entrevistas. Há dois caminhos:</p>
+  <ul>
+    <li><strong>API compatível com OpenAI:</strong> a URL do gateway, com chave de API ou usuário e senha.</li>
+    <li><strong>Claude Code:</strong> o <code>claude</code> desta máquina, em modo headless, com a conta já logada.</li>
+  </ul>
+  {% if pode_configurar %}
+  <a class="botao" href="/configuracoes/llm">{{ ic("settings") }}Configurar o modelo de linguagem</a>
+  {% else %}
+  <p class="nota">Peça a quem administra o Estúdio nesta máquina para fazer a configuração.</p>
+  {% endif %}
+</section>
+{% endif %}
+
 {% if painel.projetos %}
 <section aria-labelledby="t-indicadores">
   <h2 id="t-indicadores" class="sr">Indicadores</h2>

@@ -10,7 +10,6 @@
 {{ ent.aviso_tarefa(tarefa_ativa) }}
 
 {% if aceite %}
-{% set envio_aviso = {"enviado": ("sucesso", "circle-check"), "falhou": ("erro", "circle-x"), "sem_remote": ("info", "info"), "pendente": ("info", "upload")}[envio.estado.value] %}
 <section class="cartao destacado" aria-labelledby="t-pronto">
   <div class="cartao-cabeca"><h2 id="t-pronto">{{ ic("git-branch") }}Pronto para desenvolvimento</h2></div>
   <dl class="dados dados-compactos">
@@ -27,15 +26,7 @@
   <p class="nota">Nenhum diagrama definitivo: nenhum requisito do desfecho descreve um fluxo.</p>
   {% endif %}
   <p class="nota">{{ ic("bot", "icone-sm") }} O <code>AGENTS.md</code> do repositório lista esta entrevista em “Pronto para desenvolvimento”: o agente usa os requisitos aprovados, o desfecho e estes diagramas, lidos na tag.</p>
-  <div class="aviso aviso-{{ envio_aviso[0] }}" role="status">{{ ic(envio_aviso[1]) }}<div>
-    <p>{{ texto_envio(envio, envio_automatico) }}{% if envio.em %} Última tentativa em {{ envio.em.strftime("%d/%m/%Y %H:%M") }} UTC.{% endif %}</p>
-    {% if pode_enviar and envio.estado.value in ("falhou", "pendente") %}
-    <form method="post" action="{{ base }}/enviar">
-      {{ csrf_input(csrf) }}
-      <button class="botao secundario" type="submit"{% if tarefa_ativa %} disabled aria-describedby="aviso-tarefa"{% endif %}>{{ ic("upload") }}{% if envio.estado.value == "falhou" %}Reenviar ao repositório remoto{% else %}Enviar ao repositório remoto{% endif %}</button>
-    </form>
-    {% endif %}
-  </div></div>
+  {{ ent.aviso_envio(envio, envio_automatico, pode_enviar, base, csrf, tarefa_ativa) }}
 </section>
 {% endif %}
 
@@ -54,7 +45,7 @@
   {% endif %}
 </section>
 {% elif not montado %}
-<div class="aviso aviso-info">{{ ic("info") }}<p>Este é o desfecho com que a área concordou ao confirmar o entendimento, como está em <code>entrevistas/{{ e.id }}/desfecho.md</code>. Aceitar aprova de uma vez os requisitos em rascunho listados nele; devolver leva o motivo à área como uma pergunta nova.</p></div>
+<div class="aviso aviso-info">{{ ic("info") }}<p>Este é o desfecho com que a área concordou ao confirmar o entendimento, como está em <code>entrevistas/{{ e.id }}/desfecho.md</code>.{% if not aceite %} Aceitar aprova de uma vez os requisitos em rascunho listados nele; devolver leva o motivo à área como uma pergunta nova.{% endif %}</p></div>
 {% else %}
 <div class="aviso aviso-alerta" role="status">{{ ic("triangle-alert") }}<p>O entendimento foi confirmado antes de o Estúdio gravar o desfecho. Abaixo, o desfecho montado agora a partir dos requisitos, decisões e fatos da entrevista.</p></div>
 {% endif %}

@@ -1,0 +1,373 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Questionamento ENT-0001 · Estúdio de Requisitos (protótipo TUI)</title>
+<link rel="stylesheet" href="tui.css">
+<style>
+.barra{font-size:1.25em;line-height:1.2;letter-spacing:0;margin:.25em 0;white-space:pre;overflow:hidden}
+.b-area{color:var(--branco)} .b-fontes{color:var(--ciano)} .b-abertas{color:var(--cinza)}
+.legenda{display:flex;flex-wrap:wrap;gap:0 3ch}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(20ch,1fr));gap:.5em 2ch;margin-top:.75em}
+.kpis div{border-left:2px solid var(--ciano);padding-left:1ch}
+.kpis dt{color:var(--ciano)}
+.kpis dd b{color:var(--amarelo);font-size:1.25em}
+.kpis dd small{display:block;font-size:1em;color:var(--aux)}
+/* Perguntas */
+.lista{list-style:none;padding:0;margin-top:.5em}
+.pergunta{position:relative;border:2px solid var(--branco);padding:1.1em 2ch .75em;margin-top:1.75em}
+.pergunta>.borda{position:absolute;top:calc(-.75em - 1px);left:2ch;background:var(--ciano);color:var(--preto);padding:0 1ch;font-weight:700}
+.pergunta>.borda a{color:var(--marinho)}
+.pergunta fieldset{border:0;margin:0;padding:0;min-width:0}
+.pergunta legend{padding:0;font-weight:700;font-size:1.125em;max-width:70ch}
+.meta{display:flex;flex-wrap:wrap;gap:0 2ch;margin-top:.25em;color:var(--aux)}
+.corpo{margin-top:.5em;max-width:78ch}
+.opcoes{margin-top:.75em;display:grid;gap:.25em}
+.op{display:grid;grid-template-columns:5ch 1fr;padding:.125em 1ch;cursor:pointer;max-width:80ch}
+.op input{position:absolute;opacity:0;width:1px;height:1px}
+.op .r::before{content:"( )" / ""}
+.op input:checked+.r::before{content:"(•)" / ""}
+.op:has(input:checked){color:var(--amarelo)}
+.op b{margin-right:1ch}
+.op br{display:none}
+.op:hover{background:#0000CC}
+.op:has(input:focus-visible){background:var(--selecao);color:var(--preto);outline:3px solid var(--amarelo)}
+.livre{display:none;margin:.5em 0 0 6ch}
+fieldset:has(input[value=outra]:checked) .livre{display:block}
+.livre textarea{display:block;width:min(70ch,100%);font:inherit;background:var(--preto);color:var(--branco);border:2px solid var(--ciano);padding:.25em 1ch;margin-top:.25em}
+.rascunho{margin-top:.5em;color:var(--aux)}
+.respondida{border:2px dashed var(--cinza);color:var(--aux)}
+.respondida>.borda{background:var(--azul);color:var(--aux);font-weight:400}
+.respondida>.borda a{color:var(--ciano)}
+.respondida p{max-width:78ch}
+.respondida .titulo-r{color:var(--branco);font-weight:700}
+.envio{display:flex;flex-wrap:wrap;gap:1em 3ch;align-items:center;justify-content:space-between;margin-top:1.75em;padding-top:1em;border-top:2px solid var(--ciano)}
+.envio .texto{max-width:62ch}
+/* Lacunas técnicas (outra audiência: janela ciano) */
+.lacunas{margin-top:2.5em}
+.lacunas summary{cursor:pointer;list-style:none}
+.lacunas summary::-webkit-details-marker{display:none}
+.lacunas summary::before{content:"[+] " / ""}
+.lacunas details[open] summary::before{content:"[-] " / ""}
+.lacunas .nota{max-width:78ch}
+.lacunas ul{list-style:none;padding:0;margin-top:.5em}
+.lacunas li{padding:.5em 0;border-top:1px solid var(--preto);max-width:80ch}
+.lacunas li p+p{margin-top:.25em}
+
+/* Portão (diálogo cinza com sombra) */
+.portao{margin:2.5em 2ch 1.5em 0}
+.portao .situacao{font-weight:700}
+.portao .situacao::before{content:"■ " / ""}
+.portao ul{list-style:none;padding:0;margin:.5em 0 1em}
+.portao li{max-width:78ch}
+.portao li::before{content:"[!] " / ""}
+</style>
+</head>
+<body>
+<a class="pular" href="#conteudo">Pular para o conteúdo</a>
+
+<header class="menu-barra">
+  <span class="marca">≡ Estúdio de Requisitos</span>
+  <details class="menu">
+    <summary data-dica="Escolhe o layout. Esc fecha o menu.">Exibir</summary>
+    <ul>
+      <li><a href="tui.html" data-layout="tui" aria-current="true">Layout TUI</a></li>
+      <li><a href="impeccable.html" data-layout="cabine">Layout cabine</a></li>
+    </ul>
+  </details>
+  <nav class="migalhas" aria-label="Você está em">
+    <ol>
+      <li><a href="#">Painel</a></li>
+      <li><a href="#">Capital de Giro PJ</a></li>
+      <li><a href="#">ENT-0001</a></li>
+      <li aria-current="page">Questionamento</li>
+    </ol>
+  </nav>
+  <div class="conta">
+    <span title="Modelo pago: cada chamada gera custo real.">Claude, pago</span>
+    <span>Bruno (PO, Especialista)</span>
+    <button type="button" data-dica="Encerra a sua sessão no Estúdio.">Sair</button>
+  </div>
+</header>
+
+<div class="app">
+  <nav class="janela ciano trilho" id="menu" aria-label="Navegação principal">
+    <h2 class="titulo">Menu</h2>
+    <ul>
+      <li><a href="#">Painel</a></li>
+      <li><a href="#">Configurações</a></li>
+    </ul>
+    <p class="rotulo">Projeto</p>
+    <p class="projeto">Capital de Giro PJ</p>
+    <ul>
+      <li><a href="#">Visão geral</a></li>
+      <li><a href="#" aria-current="page">Entrevistas</a></li>
+      <li><a href="#">Requisitos</a></li>
+      <li><a href="#">Não funcionais</a></li>
+      <li><a href="#">Diagramas</a></li>
+      <li><a href="#">Glossário e decisões</a></li>
+      <li><a href="#">Auditoria</a></li>
+      <li><a href="#">Custo</a></li>
+      <li><a href="#">Histórico</a></li>
+    </ul>
+    <p class="rodape"><span class="etiqueta">Sandbox</span><br>Cada operação vira um commit no repositório do projeto.</p>
+  </nav>
+
+  <main id="conteudo" tabindex="-1">
+    <div class="janela">
+      <p class="titulo" aria-hidden="true">ENT-0001  Renovação de capital de giro PJ</p>
+
+      <div class="cabeca">
+        <h1>Questionamento</h1>
+        <p class="nota">Renovação de capital de giro PJ. Entrevista ENT-0001, em questionamento.</p>
+        <nav class="abas" aria-label="Partes da entrevista">
+          <a href="#">Visão geral</a>
+          <a href="tui-conversa.html">Conversa</a>
+          <a href="#" aria-current="page">Questionamento</a>
+          <a href="#">Árvore de decisão</a>
+          <a href="#">Perguntas e respostas</a>
+          <a href="#">Custo</a>
+          <a href="#">Publicação</a>
+        </nav>
+      </div>
+
+      <section class="caixa" aria-labelledby="t-progresso">
+        <h2 class="titulo" id="t-progresso">Andamento das perguntas</h2>
+        <p role="status"><b>3 de 7</b> respondidas │ 0 suspensas │ 4 abertas │ 1 com rascunho</p>
+        <p class="barra" role="img" aria-label="Situação das perguntas: 2 respondidas pela área, 1 resolvida pelas fontes, 0 suspensas, 4 abertas"><span class="b-area">████████</span><span class="b-fontes">▓▓▓▓</span><span class="b-abertas">░░░░░░░░░░░░░░░░</span></p>
+        <p class="legenda nota" aria-hidden="true"><span><span class="b-area">█</span> Pela área 2</span><span><span class="b-fontes">▓</span> Pelas fontes 1</span><span>▒ Suspensas 0</span><span>░ Abertas 4</span></p>
+        <dl class="kpis">
+          <div><dt>Respondidas</dt><dd><b>3</b> de 7<small>2 pela área, 1 pelas fontes</small></dd></div>
+          <div><dt>Abertas</dt><dd><b>4</b><small>na rodada 1</small></dd></div>
+          <div><dt>Suspensas</dt><dd><b>0</b><small>aguardam um pré-requisito</small></dd></div>
+          <div><dt>Com rascunho</dt><dd><b>1</b><small>salvas sem responder</small></dd></div>
+        </dl>
+      </section>
+
+      <nav class="abas" aria-label="Rodadas do questionamento" style="margin-top:1.5em">
+        <a href="#" aria-current="page">Rodada atual <span class="n">(4)</span></a>
+        <a href="#">Rodadas anteriores <span class="n">(0)</span></a>
+      </nav>
+
+      <section aria-labelledby="t-rodada" style="margin-top:1em">
+        <div class="cabeca-secao">
+          <div>
+            <h2 id="t-rodada">Rodada 1</h2>
+            <p class="nota">6 perguntas nesta rodada │ 4 abertas. Cada rodada traz as perguntas cujas dependências já foram respondidas.</p>
+          </div>
+          <a class="botao sec" href="#" data-dica="Baixa as perguntas desta rodada num arquivo Markdown.">Exportar questionário</a>
+        </div>
+        <p class="info"><b>[i]</b> O que você marca ou escreve fica salvo como rascunho, sem responder. Pode sair e voltar depois. “Aceitar a recomendação” registra a recomendação como decisão.</p>
+
+        <form id="respostas" action="#" onsubmit="return false">
+          <ol class="lista">
+            <li class="pergunta" id="PRG-0002" data-aberta data-n="1">
+              <span class="borda">1 de 4 │ <a href="#">PRG-0002</a></span>
+              <fieldset>
+                <legend><span class="sr">Pergunta 1: </span>Qual prazo o Crédito tem para devolver o parecer da renovação, e a partir de quando ele conta?</legend>
+                <p class="meta"><span class="selo">Decisão</span><span>Afeta <a href="#">RN-0005</a> <a href="#">RN-0006</a> <a href="#">SEQ-0001</a> <a href="#">WFL-0001</a></span></p>
+                <p class="corpo">Marcelo disse que a regra combinada é de 2 dias úteis (TRN-0001 #15). Patrícia corrigiu: o acordo de nível de serviço diz 5 dias úteis (#16). Falta dizer a partir de quando o prazo conta e qual é o horário de corte do dia.</p>
+                <p class="rec"><b>Recomendação:</b> adotar 5 dias úteis, como está no acordo vigente. O prazo conta a partir do envio da proposta com todos os documentos, e o que chegar depois das 18h conta no dia útil seguinte.</p>
+                <div class="opcoes">
+                  <label class="op"><input type="radio" name="e-0002" value="sim"><span class="r" aria-hidden="true"></span><span><b>Aceitar a recomendação</b><br>Registra a recomendação como decisão.</span></label>
+                  <label class="op"><input type="radio" name="e-0002" value="1"><span class="r" aria-hidden="true"></span><span><b>Opção 1</b><br>5 dias úteis, como está no acordo de nível de serviço</span></label>
+                  <label class="op"><input type="radio" name="e-0002" value="2"><span class="r" aria-hidden="true"></span><span><b>Opção 2</b><br>2 dias úteis, revisando o acordo</span></label>
+                  <label class="op"><input type="radio" name="e-0002" value="3"><span class="r" aria-hidden="true"></span><span><b>Opção 3</b><br>Outro prazo a definir com o Crédito</span></label>
+                  <label class="op"><input type="radio" name="e-0002" value="outra"><span class="r" aria-hidden="true"></span><span><b>Outra resposta</b><br>Escreva a resposta com as suas palavras.</span></label>
+                </div>
+                <div class="livre"><label for="t-0002">Resposta em texto livre</label><textarea id="t-0002" rows="2" maxlength="2000"></textarea></div>
+                <p class="rascunho" aria-live="polite"></p>
+              </fieldset>
+            </li>
+
+            <li class="pergunta" id="PRG-0004" data-aberta data-n="2">
+              <span class="borda">2 de 4 │ <a href="#">PRG-0004</a></span>
+              <fieldset>
+                <legend><span class="sr">Pergunta 2: </span>Em quantos segundos a tela de proposta precisa responder para o gerente montar a proposta com o cliente na frente?</legend>
+                <p class="meta"><span class="selo">Decisão</span><span>Afeta <a href="#">RNF-0002</a> <a href="#">JOR-0001</a></span></p>
+                <p class="corpo">Marcelo pediu que a tela seja “rápida” (TRN-0001 #39), mas não deu um número (#41). Sem um número, não dá para escrever nem testar o requisito de desempenho.</p>
+                <p class="rec"><b>Recomendação:</b> até 3 segundos para abrir e salvar a tela de proposta, o mesmo tempo pedido para a consulta ao SCR e ao bureau.</p>
+                <div class="opcoes">
+                  <label class="op"><input type="radio" name="e-0004" value="sim"><span class="r" aria-hidden="true"></span><span><b>Aceitar a recomendação</b><br>Registra a recomendação como decisão.</span></label>
+                  <label class="op"><input type="radio" name="e-0004" value="1"><span class="r" aria-hidden="true"></span><span><b>Opção 1</b><br>Até 2 segundos</span></label>
+                  <label class="op"><input type="radio" name="e-0004" value="2"><span class="r" aria-hidden="true"></span><span><b>Opção 2</b><br>Até 3 segundos, igual à consulta ao SCR</span></label>
+                  <label class="op"><input type="radio" name="e-0004" value="3"><span class="r" aria-hidden="true"></span><span><b>Opção 3</b><br>Até 5 segundos</span></label>
+                  <label class="op"><input type="radio" name="e-0004" value="outra"><span class="r" aria-hidden="true"></span><span><b>Outra resposta</b><br>Escreva a resposta com as suas palavras.</span></label>
+                </div>
+                <div class="livre"><label for="t-0004">Resposta em texto livre</label><textarea id="t-0004" rows="2" maxlength="2000"></textarea></div>
+                <p class="rascunho" aria-live="polite"></p>
+              </fieldset>
+            </li>
+
+            <li class="pergunta" id="PRG-0005" data-aberta data-n="3">
+              <span class="borda">3 de 4 │ <a href="#">PRG-0005</a></span>
+              <fieldset>
+                <legend><span class="sr">Pergunta 3: </span>O gerente pode montar e enviar a proposta enquanto o motor de rating está em lote ou fora do ar, com o rating calculado depois?</legend>
+                <p class="meta"><span class="selo">Decisão</span><span>Afeta <a href="#">RNF-0003</a> <a href="#">RF-0002</a> <a href="#">PRC-0001</a></span></p>
+                <p class="corpo">Marcelo pediu a plataforma 24 horas por dia, sete dias por semana (TRN-0001 #43). Fábio disse que o motor de rating roda em lote de madrugada e tem janela de manutenção (#44). Falta decidir o que acontece com a proposta nessa janela.</p>
+                <p class="rec"><b>Recomendação:</b> manter a montagem e o envio 24 horas por dia. Na janela do motor, a proposta fica na fila e o rating é calculado assim que o motor voltar, antes de chegar ao analista.</p>
+                <div class="opcoes">
+                  <label class="op"><input type="radio" name="e-0005" value="sim"><span class="r" aria-hidden="true"></span><span><b>Aceitar a recomendação</b><br>Registra a recomendação como decisão.</span></label>
+                  <label class="op"><input type="radio" name="e-0005" value="1" checked><span class="r" aria-hidden="true"></span><span><b>Opção 1</b><br>Permitir montar e enviar, e calcular o rating quando o motor voltar</span></label>
+                  <label class="op"><input type="radio" name="e-0005" value="2"><span class="r" aria-hidden="true"></span><span><b>Opção 2</b><br>Permitir só salvar rascunho até o motor voltar</span></label>
+                  <label class="op"><input type="radio" name="e-0005" value="3"><span class="r" aria-hidden="true"></span><span><b>Opção 3</b><br>Bloquear a proposta durante a janela</span></label>
+                  <label class="op"><input type="radio" name="e-0005" value="outra"><span class="r" aria-hidden="true"></span><span><b>Outra resposta</b><br>Escreva a resposta com as suas palavras.</span></label>
+                </div>
+                <div class="livre"><label for="t-0005">Resposta em texto livre</label><textarea id="t-0005" rows="2" maxlength="2000"></textarea></div>
+                <p class="rascunho" aria-live="polite">✎ Rascunho de Patrícia salvo em 18/12/2026 10:14.</p>
+              </fieldset>
+            </li>
+
+            <li class="pergunta" id="PRG-0006" data-aberta data-n="4">
+              <span class="borda">4 de 4 │ <a href="#">PRG-0006</a></span>
+              <fieldset>
+                <legend><span class="sr">Pergunta 4: </span>Para a proposta seguir ao Crédito, basta anexar os documentos ou alguém confere o conteúdo antes?</legend>
+                <p class="meta"><span class="selo">Decisão</span><span>Afeta <a href="#">RF-0003</a> <a href="#">RN-0001</a> <a href="#">PRC-0001</a> <a href="#">SEQ-0001</a></span></p>
+                <p class="corpo">Patrícia disse que a proposta não segue sem os documentos e citou a certidão negativa, que não está na lista (TRN-0001 #19 e #21). Falta saber se a certidão é obrigatória, qual é a lista do Simples e quem confere o conteúdo.</p>
+                <p class="rec"><b>Recomendação:</b> bloquear o envio sem balanço, DRE, faturamento de 12 meses assinado pelo contador, contrato social e certidão negativa. Empresas do Simples usam a lista do cadastro. O analista de crédito confere o conteúdo na análise.</p>
+                <div class="opcoes">
+                  <label class="op"><input type="radio" name="e-0006" value="sim"><span class="r" aria-hidden="true"></span><span><b>Aceitar a recomendação</b><br>Registra a recomendação como decisão.</span></label>
+                  <label class="op"><input type="radio" name="e-0006" value="1"><span class="r" aria-hidden="true"></span><span><b>Opção 1</b><br>Basta anexar, e o Crédito confere na análise</span></label>
+                  <label class="op"><input type="radio" name="e-0006" value="2"><span class="r" aria-hidden="true"></span><span><b>Opção 2</b><br>O gerente confere antes de enviar</span></label>
+                  <label class="op"><input type="radio" name="e-0006" value="3"><span class="r" aria-hidden="true"></span><span><b>Opção 3</b><br>O cadastro confere antes de enviar</span></label>
+                  <label class="op"><input type="radio" name="e-0006" value="outra"><span class="r" aria-hidden="true"></span><span><b>Outra resposta</b><br>Escreva a resposta com as suas palavras.</span></label>
+                </div>
+                <div class="livre"><label for="t-0006">Resposta em texto livre</label><textarea id="t-0006" rows="2" maxlength="2000"></textarea></div>
+                <p class="rascunho" aria-live="polite"></p>
+              </fieldset>
+            </li>
+
+            <li class="pergunta respondida" id="PRG-0003">
+              <span class="borda">[✓] Respondida │ <a href="#">PRG-0003</a></span>
+              <p class="titulo-r">O aviso de vencimento do limite é de 90 dias para clientes do segmento corporate e de 60 dias para os demais?</p>
+              <p>Resposta: deixar a antecedência configurável por segmento, 90 dias para corporate e 60 para os demais. Por bruno, 18/12/2026 03:07. <a href="#">DEC-0002</a></p>
+              <a class="botao sec" href="#" aria-label="Alterar a resposta de PRG-0003" style="margin-top:.5em">Alterar</a>
+            </li>
+            <li class="pergunta respondida" id="PRG-0010">
+              <span class="borda">[✓] Respondida │ <a href="#">PRG-0010</a></span>
+              <p class="titulo-r">Por quanto tempo o parecer do Crédito precisa ficar guardado?</p>
+              <p>Resposta: pelo prazo da política de guarda de documentos de crédito, no mínimo 5 anos a partir da decisão. Por bruno, 18/12/2026 03:10. <a href="#">DEC-0009</a></p>
+              <a class="botao sec" href="#" aria-label="Alterar a resposta de PRG-0010" style="margin-top:.5em">Alterar</a>
+            </li>
+          </ol>
+
+          <div class="envio">
+            <div class="texto">
+              <p aria-live="polite"><b>4</b> perguntas abertas nesta rodada │ <b id="marcadas">1</b> marcada(s)</p>
+              <p class="nota">Pode responder parte agora. A próxima rodada abre quando todas desta forem respondidas. O registro leva de 1 a 4 minutos, em segundo plano.</p>
+              <p class="nota">Esta entrevista custou US$ 1,84 até agora.</p>
+            </div>
+            <button class="botao" type="button" data-f="F9" data-dica="Registra as respostas marcadas. As demais continuam abertas."><kbd>F9</kbd>Registrar respostas</button>
+          </div>
+        </form>
+      </section>
+    </div>
+
+    <section class="janela ciano lacunas" aria-labelledby="t-lacunas">
+      <details id="lacunas" open>
+        <summary id="t-lacunas" data-dica="Abre ou fecha a lista. Atalho: F4.">Lacunas técnicas (3)</summary>
+        <p class="nota">Perguntas que só o time técnico responde: integração, origem dos dados e stack. Não entram nas rodadas da área e não travam a confirmação nem o aceite. Vão para o time técnico no <code>AGENTS.md</code> do projeto.</p>
+        <ul>
+          <li><p><a href="#">PRG-0011</a> <b>Como a plataforma de crédito recebe os dados do cliente para evitar redigitação na proposta?</b></p><p>Proposta do modelo: integrar por APIs internas ao cadastro PJ e ao sistema de limites, preenchendo a proposta automaticamente.</p></li>
+          <li><p><a href="#">PRG-0013</a> <b>Como o motor de rating se integra à plataforma, incluindo o histórico do rating anterior e a janela do lote?</b></p><p>Proposta do modelo: rating atual pela API do motor, anterior pela base histórica de concessões, com fila de reprocessamento na janela do lote.</p></li>
+          <li><p><a href="#">PRG-0018</a> <b>Como os perfis de acesso e o mascaramento do CPF dos sócios serão implementados conforme a política de segurança cibernética?</b></p><p>Proposta do modelo: provedor de identidade corporativo com autenticação forte e CPF mascarado no back-end para todo perfil que não seja analista de crédito.</p></li>
+        </ul>
+      </details>
+    </section>
+
+    <section class="janela cinza portao" aria-labelledby="t-confirmar">
+      <h2 class="titulo" id="t-confirmar">Portão de confirmação</h2>
+      <p class="situacao">Bloqueado por 2 pendências</p>
+      <p>Libera para a área de negócio quando os bloqueios abaixo forem resolvidos.</p>
+      <ul aria-label="Bloqueios do portão">
+        <li><a href="#PRG-0002">PRG-0002</a> <a href="#PRG-0004">PRG-0004</a> <a href="#PRG-0005">PRG-0005</a> <a href="#PRG-0006">PRG-0006</a> 4 perguntas abertas na rodada 1</li>
+        <li><a href="#">RF-0004</a> requisito funcional sem critério de aceite</li>
+      </ul>
+      <a class="botao" href="#" data-dica="Mostra o desfecho atual, sem confirmar.">Ver o desfecho</a>
+    </section>
+  </main>
+</div>
+
+<footer class="status">
+  <button type="button" data-f="F1"><kbd>F1</kbd> Ajuda</button>
+  <button type="button" data-f="F2"><kbd>F2</kbd> Salvar rascunho</button>
+  <button type="button" data-f="F4"><kbd>F4</kbd> Lacunas</button>
+  <button type="button" data-f="F8"><kbd>F8</kbd> Próxima pergunta</button>
+  <button type="button" data-f="F9"><kbd>F9</kbd> Registrar</button>
+  <button type="button" data-f="F10"><kbd>F10</kbd> Menu</button>
+  <span class="msg" role="status"></span>
+  <span class="dica" id="dica">Tab avança │ Shift+Tab volta │ Espaço marca</span>
+</footer>
+
+<dialog id="d-ajuda" aria-labelledby="h-ajuda">
+  <h2 id="h-ajuda">Ajuda</h2>
+  <p>Protótipo estático: nada é gravado. Os atalhos também funcionam clicando na barra de baixo.</p>
+  <table>
+    <tbody>
+      <tr><th scope="row">F1</th><td>Abre esta ajuda</td></tr>
+      <tr><th scope="row">F2</th><td>Salva o rascunho agora</td></tr>
+      <tr><th scope="row">F4</th><td>Abre ou fecha as lacunas técnicas</td></tr>
+      <tr><th scope="row">F8</th><td>Vai para a próxima pergunta aberta (Shift+F8 volta)</td></tr>
+      <tr><th scope="row">F9</th><td>Registra as respostas marcadas</td></tr>
+      <tr><th scope="row">F10</th><td>Vai para o menu do projeto</td></tr>
+      <tr><th scope="row">Setas</th><td>Trocam a opção marcada dentro da pergunta</td></tr>
+      <tr><th scope="row">Esc</th><td>Fecha a janela aberta</td></tr>
+    </tbody>
+  </table>
+  <form method="dialog" class="acoes"><button class="botao" value="ok">OK</button></form>
+</dialog>
+
+<dialog id="d-registrar" aria-labelledby="h-registrar">
+  <h2 id="h-registrar">Registrar respostas</h2>
+  <p>Registrar <b id="reg-n">1</b> resposta(s)? As outras <b id="reg-resto">3</b> continuam abertas nesta rodada.</p>
+  <p>O registro leva de 1 a 4 minutos, em segundo plano. Você pode continuar usando o Estúdio.</p>
+  <form method="dialog" class="acoes">
+    <button class="botao sec" value="nao">Cancelar</button>
+    <button class="botao" value="sim">Registrar</button>
+  </form>
+</dialog>
+
+<script src="tui.js"></script>
+<script>
+const abertas = () => $$('.pergunta[data-aberta]');
+
+function contar() {
+  const marcadas = abertas().filter(li => li.querySelector('input:checked')).length;
+  $('#marcadas').textContent = marcadas;
+  $('#reg-n').textContent = marcadas;
+  $('#reg-resto').textContent = abertas().length - marcadas;
+  return marcadas;
+}
+function irPara(volta) {
+  const qs = abertas(), atual = qs.findIndex(q => q.contains(document.activeElement));
+  const i = volta ? (atual <= 0 ? qs.length - 1 : atual - 1) : (atual + 1) % qs.length;
+  (qs[i].querySelector('input:checked') || qs[i].querySelector('input')).focus();
+  qs[i].scrollIntoView({block: 'center'});
+}
+
+ligarTeclas({
+  F1: () => $('#d-ajuda').showModal(),
+  F2: () => avisar('Rascunho salvo: ' + contar() + ' pergunta(s) com opção marcada.'),
+  F4: () => { const d = $('#lacunas'); d.open = !d.open; d.querySelector('summary').focus(); },
+  F8: volta => irPara(volta),
+  F9: () => contar() ? $('#d-registrar').showModal() : avisar('Marque ao menos uma opção antes de registrar.'),
+  F10: () => $('#menu a[aria-current]').focus(),
+}, el => {
+  const li = el.closest('.pergunta[data-aberta]');
+  return li && 'Pergunta ' + li.dataset.n + ' de 4 │ ' + li.id + ' │ Setas trocam a opção';
+});
+
+$('#respostas').addEventListener('change', e => {
+  const li = e.target.closest('.pergunta');
+  const hora = new Date().toLocaleTimeString('pt-BR', {hour: '2-digit', minute: '2-digit'});
+  li.querySelector('.rascunho').textContent = '✎ Seu rascunho foi salvo às ' + hora + '.';
+  contar();
+});
+
+$('#d-registrar').addEventListener('close', e => {
+  if (e.target.returnValue === 'sim') avisar('Registro iniciado em segundo plano. Leva de 1 a 4 minutos.');
+});
+</script>
+</body>
+</html>

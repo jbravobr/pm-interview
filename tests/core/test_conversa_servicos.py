@@ -28,6 +28,7 @@ from estudio.llm.fake import LLMFake
 from estudio.pipeline.conversa import TurnoForaDeOrdem, transcricao_da_conversa
 from estudio.pipeline.fontes import verificar_requisitos
 from estudio.pipeline.tarefas import SaidaEntrevistar, SaidaIlustrar
+from estudio.prompts import ler_usuario, montar_usuario
 from estudio.servicos import AcessoNegado, Arquivo, Estudio
 from estudio.store.auditoria import CadeiaQuebrada, LogAuditoria
 from estudio.store.conversas import (
@@ -299,22 +300,44 @@ def _suficiente(estudio, usuario, pid) -> str:
     return ent
 
 
-def test_transcricao_da_conversa_so_tem_as_falas_da_pessoa(estudio, ana, pid):
+def test_transcricao_da_conversa_traz_as_perguntas_do_entrevistador_como_contexto(estudio, ana, pid):
+    """F2: quem lê a transcrição entende a resposta pela pergunta que a provocou. A pergunta é contexto, não fonte."""
     ent = _suficiente(estudio, ana, pid)
     c = estudio.conversa(pid, ent)
     t = transcricao_da_conversa(c, "TRN-0001", ent, "ana", AGORA)
     assert t.formato == "chat" and t.pii_removidas == 1
-    assert [s.texto for s in t.segmentos] == [c.intencao, *FALAS]
-    assert {s.falante for s in t.segmentos} == {"Ana Souza"}
-    perguntas = [p.texto for p in c.turnos if isinstance(p, TurnoPergunta)]
-    assert perguntas and not any(p in s.texto for p in perguntas for s in t.segmentos)
+    assert [s.n for s in t.segmentos] == list(range(1, len(t.segmentos) + 1))
+    pessoa = [s for s in t.segmentos if not s.contexto]
+    assert [s.texto for s in pessoa] == [c.intencao, *FALAS]
+    assert {s.falante for s in pessoa} == {"Ana Souza"}
+    perguntas = [" ".join(p.texto.split()) for p in c.turnos if isinstance(p, TurnoPergunta)]
+    entrevistador = [s for s in t.segmentos if s.contexto]
+    assert perguntas and [s.texto for s in entrevistador] == perguntas
+    assert {s.falante for s in entrevistador} == {"Entrevistador"}
+    falas = [t for t in c.turnos if isinstance(t, TurnoPergunta) or t in c.falas_da_pessoa]
+    assert [isinstance(f, TurnoPergunta) for f in falas] == [s.contexto for s in t.segmentos], (
+        "na ordem da conversa"
+    )
+
+
+def test_pergunta_do_entrevistador_vai_ao_llm_e_ao_repositorio_marcada_como_contexto(estudio, ana, pid):
+    ent = _suficiente(estudio, ana, pid)
+    t = transcricao_da_conversa(estudio.conversa(pid, ent), "TRN-0001", ent, "ana", AGORA)
+
+    usuario = montar_usuario({}, [t])
+    _, linhas = ler_usuario(usuario)
+
+    assert [linha.segmento for linha in linhas] == t.segmentos
+    assert "| Entrevistador · contexto] " in usuario
 
 
 def test_fala_curta_e_pergunta_do_entrevistador_nao_viram_fonte(estudio, ana, pid):
     ent = _suficiente(estudio, ana, pid)
     c = estudio.conversa(pid, ent)
     t = transcricao_da_conversa(c, "TRN-0001", ent, "ana", AGORA)
-    pergunta = next(p.texto for p in c.turnos if isinstance(p, TurnoPergunta))
+    pergunta = next(s for s in t.segmentos if s.contexto)
+    sim = next(s.n for s in t.segmentos if "Sim, exato." in s.texto)
+    aprovar = next(s.n for s in t.segmentos if "precisa aprovar a renovação" in s.texto)
 
     def requisito(rid: str, trecho: str, segmento: int) -> Requisito:
         return Requisito(
@@ -332,9 +355,9 @@ def test_fala_curta_e_pergunta_do_entrevistador_nao_viram_fonte(estudio, ana, pi
 
     v = verificar_requisitos(
         [
-            requisito("RF-0001", "Sim, exato.", 3),
-            requisito("RF-0002", pergunta, 2),
-            requisito("RF-0003", "precisa aprovar a renovação em até dois dias úteis", 2),
+            requisito("RF-0001", "Sim, exato.", sim),
+            requisito("RF-0002", pergunta.texto, pergunta.n),
+            requisito("RF-0003", "precisa aprovar a renovação em até dois dias úteis", aprovar),
         ],
         [t],
     )
@@ -362,8 +385,12 @@ def test_conversa_suficiente_vira_transcricao_e_a_entrevista_fica_analisada(estu
     assert {e.nome for e in entrevista.entrevistados} == {"Ana Souza", "Bruno Lima"}
     assert analise.resultado.requisitos
     assert all(f.transcricao_id == trn.id for r in analise.resultado.requisitos for f in r.fontes)
+    contexto = {s.n for s in trn.segmentos if s.contexto}
+    assert contexto, "as perguntas do entrevistador entram na transcrição"
+    assert not [f for r in analise.resultado.requisitos for f in r.fontes if f.segmento in contexto]
     gravada = ws.ler_texto(f"entrevistas/{ent}/{trn.id}.md")
-    assert "Quem participa desse processo" not in gravada and "precisa aprovar a renovação" in gravada
+    assert "**Entrevistador · contexto:** Quem participa desse processo" in gravada
+    assert "precisa aprovar a renovação" in gravada
     (carga,) = estudio.auditoria(pid).consultar(acao="transcricao.carregar", entrevista_id=ent)
     assert carga.detalhes["formato"] == "chat"
 
@@ -664,3 +691,46 @@ def test_turno_da_pessoa_com_a_versao_de_outra_conversa_e_recusado_sem_gravar(es
     assert estudio.conversa(pid, ent) == nova
     assert ws.head() == head and estudio.llm.chamadas == chamadas
     estudio.falar(area, pid, ent, FALAS[0], versao=nova.versao)
+
+
+class LLMQueEcoaPII(LLMFake):
+    def gerar_json(self, tarefa, sistema, usuario, schema):
+        r = super().gerar_json(tarefa, sistema, usuario, schema)
+        if tarefa == "entrevistar":
+            r.dados["pergunta"] = (
+                "O titular do CPF 836.159.274-19 aprova sozinho, ou fala com ana@banco.com.br?"
+            )
+        return r
+
+
+def test_pergunta_do_entrevistador_passa_pelo_redator_antes_da_transcricao(tmp_path, ana):
+    """Revisão de segurança da F2: a pergunta vem do LLM e agora vai ao repositório. Ela passa pelo redator."""
+    estudio = Estudio(
+        tmp_path,
+        LLMQueEcoaPII(),
+        renderizar_falso,
+        Conectores([], RastreadorFake(), WikiFake()),
+        dominio="bancario",
+        relogio=lambda: AGORA,
+    )
+    pid = estudio.criar_projeto(
+        ana, nome="Crédito PJ", descricao="Crédito.", segmento=Segmento.PJ, produtos=["capital de giro"]
+    ).id
+    ent = _elicitando(estudio, ana, pid)
+
+    pergunta = estudio.conversa(pid, ent).ultima_pergunta.texto
+    t = transcricao_da_conversa(estudio.conversa(pid, ent), "TRN-0001", ent, "ana", AGORA)
+
+    assert "836.159.274-19" not in pergunta and "ana@banco.com.br" not in pergunta
+    assert "[CPF]" in pergunta and "[EMAIL]" in pergunta
+    assert not [s for s in t.segmentos if "836.159.274-19" in s.texto]
+
+
+def test_o_turno_gravado_guarda_a_cobertura_somada(estudio, ana, pid):
+    ent = _elicitando(estudio, ana, pid)
+    estudio.falar(ana, pid, ent, "O gerente PJ monta a proposta e o comitê aprova.")
+    primeira = estudio.responder_conversa(ana, pid, ent)
+    estudio.falar(ana, pid, ent, "O limite renovado não pode passar do anterior.")
+    segunda = estudio.responder_conversa(ana, pid, ent)
+    assert primeira.cobertura and set(primeira.cobertura) < set(segunda.cobertura)
+    assert estudio.conversa(pid, ent).cobertura == segunda.cobertura

@@ -4,6 +4,13 @@
 {% import "_entrevista.html" as ent %}
 {% block titulo %}Questionamento {{ e.id }}{% endblock %}
 {% block migalhas %}{{ ent.migalhas(projeto, e, "Questionamento") }}{% endblock %}
+{# Teclas F da pele TUI (base.html): a que não acha o alvo nesta tela some da barra. #}
+{% set teclas = [
+  {"tecla": "F2", "rotulo": "Salvar rascunho", "ajuda": "Grava agora o rascunho das perguntas que você mudou", "acao": "sinal", "alvo": "form[data-rascunhos]", "sinal": "salvar-rascunho"},
+  {"tecla": "F4", "rotulo": "Lacunas", "ajuda": "Vai para as lacunas técnicas", "acao": "focar", "alvo": "[aria-labelledby=t-lacunas]"},
+  {"tecla": "F8", "rotulo": "Próxima pergunta", "ajuda": "Vai para a próxima pergunta aberta (Shift+F8 volta)", "acao": "proxima", "alvo": "fieldset[data-rascunho]"},
+  {"tecla": "F9", "rotulo": "Registrar", "ajuda": "Registra as respostas marcadas", "acao": "clicar", "alvo": "form[data-rascunhos] .barra-envio button[type=submit]:enabled"},
+] %}
 {% block conteudo %}
 {{ ent.cabecalho(e, "Questionamento", e.titulo) }}
 {{ abas_entrevista(projeto, e, "questionamento") }}
@@ -146,6 +153,21 @@
     <li>
       <p>{{ id_artefato(p.id, base ~ "/arvore?no=" ~ p.id ~ "#painel") }} <strong>{{ p.titulo }}</strong></p>
       <p class="nota">Resposta guardada: {{ p.resposta }}{% if p.reaberta_por %} · suspensa pela alteração de {{ p.reaberta_por }}{% endif %}</p>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+{% if lacunas %}
+<section class="cartao" aria-labelledby="t-lacunas">
+  <div class="cartao-cabeca"><h2 id="t-lacunas">{{ ic("plug") }}Lacunas técnicas</h2><span class="selo selo-plano">{{ lacunas|length }}</span></div>
+  <p class="nota">Perguntas que só o time técnico responde, como integração, origem dos dados e stack. Elas não entram nas rodadas da área e não travam a confirmação nem o aceite. Vão para o time técnico no <code>AGENTS.md</code> do projeto.</p>
+  <ul class="lista-itens">
+    {% for p in lacunas %}
+    <li>
+      <p>{{ id_artefato(p.id, base ~ "/arvore?no=" ~ p.id ~ "#painel") }} <strong>{{ p.titulo }}</strong></p>
+      <p class="nota">Proposta do modelo: {{ p.recomendacao }}</p>
     </li>
     {% endfor %}
   </ul>

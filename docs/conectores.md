@@ -4,7 +4,7 @@ O Estúdio fala com sistemas externos por três portas. A [seção Portas e adap
 
 | Porta | Uso | Etapa do fluxo |
 | --- | --- | --- |
-| `FonteConhecimento` | Responde perguntas de fato antes que elas virem perguntas de decisão. | Questionamento, em cada rodada e na confirmação de uma alteração |
+| `FonteConhecimento` | Responde perguntas de fato antes que elas virem perguntas de decisão. | Questionamento, ao iniciar, ao fechar cada rodada e na confirmação de uma alteração |
 | `RastreadorTrabalho` | Publica requisitos aprovados como itens de trabalho. | Publicação, depois do aceite |
 | `Wiki` | Publica páginas Markdown. | Publicação, depois do aceite |
 
@@ -52,6 +52,8 @@ O Estúdio lê a configuração com estas regras:
 - `ESTUDIO_DATABRICKS_CONSULTAS` é JSON.
 - O arquivo `.env` da pasta onde o processo começa também é lido. Uma variável de ambiente vence o valor do `.env`.
 - Um nome repetido em `ESTUDIO_FONTES` conta uma vez.
+
+Sem nenhuma fonte, o Estúdio não busca nada. Isso acontece, por exemplo, com `ESTUDIO_FONTES=` definida e vazia. A pergunta de fato vira pergunta de decisão e chega à área com a recomendação do modelo e a marca `nenhuma fonte de conhecimento configurada; confirme ou corrija a recomendação`. A marca é diferente de `fato não encontrado nas fontes`, que aparece quando as fontes buscaram e nada serviu. A conversa segue, e a área confirma ou corrige a recomendação.
 
 Fora do sandbox, tire `fake` de `ESTUDIO_FONTES`. A fonte fake devolve documentos fictícios marcados como `confluence`, `jira` e `databricks`, com URL `memoria://`.
 

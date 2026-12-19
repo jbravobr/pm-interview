@@ -11,7 +11,7 @@ from datetime import datetime
 from enum import StrEnum
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, field_validator, model_validator
 from pydantic.json_schema import SkipJsonSchema
 
 Id = Annotated[str, Field(pattern=r"^[A-Z]{2,5}-\d{4}$")]
@@ -28,6 +28,14 @@ def numero_da_tag_aceite(tag: str, entrevista_id: str) -> int | None:
     return int(m[2] or 1) if m and m[1] == entrevista_id else None
 Slug = Annotated[str, Field(pattern=r"^[a-z0-9][a-z0-9-]{1,62}$")]
 Timestamp = Annotated[str, Field(pattern=r"^\d{2}:\d{2}:\d{2}$")]
+
+
+def _numa_linha(v: object) -> object:
+    return " ".join(v.split()) if isinstance(v, str) else v
+
+
+# O texto que vira item de lista ou cabeçalho de um arquivo gerado: uma quebra de linha nele abriria outra seção.
+UmaLinha = Annotated[str, BeforeValidator(_numa_linha)]
 
 
 class Modelo(BaseModel):
@@ -77,6 +85,15 @@ class StatusEntrevista(StrEnum):
     ACEITA = "aceita"
 
 
+class TipoEntrevista(StrEnum):
+    """`negocio` levanta requisitos; `fundacao` levanta as verdades do projeto (F5); `skill` escreve uma skill do
+    projeto (F7)."""
+
+    NEGOCIO = "negocio"
+    FUNDACAO = "fundacao"
+    SKILL = "skill"
+
+
 class Entrevistado(Modelo):
     """Quem foi ouvido. `nome` casa com o `falante` dos segmentos da transcrição."""
 
@@ -84,6 +101,24 @@ class Entrevistado(Modelo):
     cargo: str = ""
     area: str = ""
     contato: str = ""  # e-mail ou login corporativo, opcional
+
+
+class SkillsEntrevista(Modelo):
+    """As skills com que a entrevista é conduzida: um perfil e as de conhecimento, na ordem escolhida (F3)."""
+
+    perfil: str = Field(min_length=1)
+    conhecimento: list[str] = []
+
+    @property
+    def ids(self) -> list[str]:
+        return [self.perfil, *self.conhecimento]
+
+
+class IdentidadeSkill(Modelo):
+    """O id e o nome de uma skill do projeto. O id sai do nome e os dois valem para todas as versões dela (F7)."""
+
+    id: Slug
+    nome: UmaLinha = Field(min_length=3, max_length=80)
 
 
 class Entrevista(Modelo):
@@ -100,6 +135,9 @@ class Entrevista(Modelo):
     status: StatusEntrevista
     transcricoes: list[Id]  # TRN-0001
     ciclo_de: Id | None = None
+    skills: SkillsEntrevista | None = None  # None: entrevista de antes da F3, usa o perfil da instalação
+    tipo: TipoEntrevista = TipoEntrevista.NEGOCIO
+    skill_alvo: IdentidadeSkill | None = None  # F7: a skill do projeto que a entrevista de tipo `skill` escreve
 
     @field_validator("entrevistados", mode="before")
     @classmethod
@@ -120,6 +158,12 @@ class Entrevista(Modelo):
             raise ValueError(f"ciclo_de {self.ciclo_de} não é anterior a {self.id}")
         return self
 
+    @model_validator(mode="after")
+    def _skill_alvo_so_na_de_skill(self) -> Entrevista:
+        if (self.tipo is TipoEntrevista.SKILL) != (self.skill_alvo is not None):
+            raise ValueError("skill_alvo é obrigatória na entrevista de skill e proibida nas demais")
+        return self
+
 
 class Aceite(Modelo):
     """O aceite de uma entrevista, em `entrevistas/<ENT>/aceite.yaml`, no commit que a tag marca. O próximo aceite
@@ -132,6 +176,13 @@ class Aceite(Modelo):
     desfecho_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
     requisitos: list[Id]  # os aprovados da entrevista: o insumo de desenvolvimento
     diagramas: list[Id]  # os definitivos, gerados do desfecho no aceite
+    # O hash do evento `entrevista.aceitar` na trilha de auditoria do projeto: ancora o aceite na cadeia de hash.
+    # Ausente nos aceites gravados antes da R0.
+    auditoria_hash: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
+
+
+FALANTE_ENTREVISTADOR = "Entrevistador"
+MARCA_CONTEXTO = " · contexto"
 
 
 class SegmentoTranscricao(Modelo):
@@ -139,6 +190,18 @@ class SegmentoTranscricao(Modelo):
     falante: str | None
     inicio: Timestamp | None
     texto: str
+    contexto: bool = False  # pergunta do entrevistador: explica a resposta seguinte, nunca é fonte de requisito
+
+    @property
+    def rotulo(self) -> str | None:
+        """O falante como o LLM e o repositório o leem: a marca separa contexto de fonte."""
+        return f"{self.falante}{MARCA_CONTEXTO}" if self.contexto else self.falante
+
+    @staticmethod
+    def do_rotulo(rotulo: str | None) -> tuple[str | None, bool]:
+        if rotulo is not None and rotulo.endswith(MARCA_CONTEXTO):
+            return rotulo.removesuffix(MARCA_CONTEXTO), True
+        return rotulo, False
 
 
 class Transcricao(Modelo):
@@ -220,6 +283,7 @@ class Requisito(Modelo):
     status: StatusRequisito = StatusRequisito.RASCUNHO
     fontes: list[Fonte] = []
     decisoes: list[Id] = []  # DEC-0001
+    verdades: list[Id] = []  # F5: VRD-0001, as verdades do projeto em que o requisito se apoia
     conflitos: list[Id] = []
     publicacoes: dict[str, str] = {}  # destino (rastreador, wiki) -> URL externa
 
@@ -411,13 +475,45 @@ class TurnoEnquadramento(Modelo):
     enquadramento: Enquadramento
 
 
+SituacaoTema = Literal["coberto", "nao_sabe"]
+
+
+class ItemRodada(Modelo):
+    """Uma pergunta da rodada do chat (grilling): "sim" aceita a recomendação, "não" a recusa."""
+
+    titulo: str = Field(min_length=3, max_length=300)
+    corpo: str = Field(default="", max_length=1500)
+    recomendacao: str = Field(min_length=3, max_length=600)
+
+
+def texto_da_rodada(abertura: str, rodada: list[ItemRodada]) -> str:
+    """O que a pessoa lê: a abertura e cada pergunta numerada com a recomendação."""
+    itens = [
+        f"{n}. {i.titulo}" + (f"\n{i.corpo}" if i.corpo else "") + f"\nRecomendação: {i.recomendacao}"
+        for n, i in enumerate(rodada, start=1)
+    ]
+    return "\n\n".join([abertura, *itens])
+
+
+def anotacao_da_rodada(rodada: list[ItemRodada]) -> str:
+    """Vai no fim da fala da pessoa na transcrição: as perguntas e as recomendações a que ela respondeu."""
+    itens = "; ".join(f'{n}) {i.titulo} → recomendação: "{i.recomendacao}"' for n, i in enumerate(rodada, start=1))
+    return f"[em resposta a: {itens}]"
+
+
 class TurnoPergunta(Modelo):
     tipo: Literal["pergunta"] = "pergunta"
     ts: datetime
     texto: str = Field(min_length=1)
     levantado: list[str] = []
+    cobertura: dict[str, SituacaoTema] = {}  # F4: id do tema do checklist -> situação; ausente é pendente
     propoe_encerrar: bool = False
     ilustrar: bool = False
+    rodada: list[ItemRodada] = []  # a rodada da grilling; vazia na pergunta aberta
+
+    @classmethod
+    def com_rodada(cls, ts: datetime, abertura: str, rodada: list[ItemRodada], **kw: object) -> TurnoPergunta:
+        return cls(ts=ts, texto=texto_da_rodada(abertura, rodada), rodada=list(rodada), **kw)
 
 
 class TurnoFala(Modelo):
@@ -460,6 +556,7 @@ Turno = Annotated[
 class NaturezaPergunta(StrEnum):
     FATO = "fato"  # resolvido pelo sistema consultando fontes (Confluence, Wiki, Jira, Databricks)
     DECISAO = "decisao"  # só um humano da área decide
+    TECNICA = "tecnica"  # F6: só o time técnico responde; vira lacuna técnica, nunca vai à área de negócio
 
 
 class StatusPergunta(StrEnum):
@@ -503,6 +600,8 @@ class Pergunta(Modelo):
     natureza: NaturezaPergunta
     depende_de: list[Id] = []
     afeta: list[Id] = []  # requisitos/diagramas impactados
+    tema: str | None = None  # F4: id do tema do checklist que motivou a pergunta
+    verdade: Id | None = None  # F5: a verdade do projeto que a fala contradiz
     status: StatusPergunta = StatusPergunta.ABERTA
     rodada: int | None = None
     resposta: str | None = None
@@ -531,6 +630,7 @@ class Decisao(Modelo):
     titulo: str
     contexto: str
     decisao: str
+    recomendacao: str | None = None  # a da pergunta: "confirmo a recomendação" só vale junto do texto
     alternativas: list[str] = []
     consequencias: str = ""
     pergunta_id: Id
@@ -538,7 +638,83 @@ class Decisao(Modelo):
     decidido_em: datetime
     afeta: list[Id] = []
     substitui: Id | None = None  # DEC anterior da mesma pergunta
+    revoga: list[Id] = []  # requisitos que a decisão tirou do escopo (levou a rejeitado)
     vigente: bool = True  # False quando outra DEC a substituiu (o arquivo nunca é apagado)
+
+
+class Verdade(Modelo):
+    """Uma verdade ou um mandato do projeto (F5): o que toda entrevista do projeto respeita. Nasce do aceite da
+    entrevista de fundação; trocada, ganha outro id e a anterior deixa de valer (o arquivo nunca é apagado)."""
+
+    id: Id  # VRD-0001
+    texto: str = Field(min_length=5)
+    fontes: list[Fonte] = []
+    entrevista_id: Id  # a entrevista de fundação que a propôs
+    substitui: Id | None = None
+    vigente: bool = True
+
+
+class VerdadeProposta(Modelo):
+    """Uma verdade que a entrevista de fundação propõe. Ganha id só no aceite."""
+
+    texto: str = Field(min_length=5)
+    fontes: list[Fonte] = []
+    substitui: Id | None = None
+
+
+class PropostaVerdades(Modelo):
+    """A proposta da entrevista de fundação, em `entrevistas/<ENT>/verdades.yaml`, que o aceite aplica."""
+
+    entrevista_id: Id
+    verdades: list[VerdadeProposta] = []
+    revogadas: list[Id] = []
+    descartes: list[str] = []
+
+
+class SecaoSkill(StrEnum):
+    """O que um item da skill do projeto traz. `pergunta` é um tema do checklist; as outras são conhecimento."""
+
+    USO = "uso"
+    TERMO = "termo"
+    REGRA = "regra"
+    EXCECAO = "excecao"
+    PAPEL = "papel"
+    ERRO_COMUM = "erro_comum"
+    PERGUNTA = "pergunta"
+
+
+class ItemSkill(Modelo):
+    """Um item da skill do projeto (F7), com os trechos da transcrição que o sustentam. Sem trecho, não existe."""
+
+    secao: SecaoSkill
+    texto: UmaLinha = Field(min_length=3, max_length=600)
+    fontes: list[Fonte] = Field(min_length=1)
+
+
+DESCRICAO_MAX = 1024  # o limite de `description` no formato de Agent Skills
+
+
+class SkillProjeto(IdentidadeSkill):
+    """Uma versão da skill do projeto: de conhecimento, escolhível só nas entrevistas dele. `skills/<id>/SKILL.md` é
+    gerado dela no aceite da entrevista que a escreveu."""
+
+    versao: str = Field(pattern=r"^\d+\.\d+\.\d+$")
+    entrevista_id: Id
+    itens: list[ItemSkill]
+
+    @property
+    def descricao(self) -> str:
+        uso = " ".join(i.texto for i in self.itens if i.secao is SecaoSkill.USO)
+        texto = uso or f"Conhecimento do projeto sobre {self.nome}."
+        return texto if len(texto) <= DESCRICAO_MAX else texto[: DESCRICAO_MAX - 1].rstrip() + "…"
+
+
+class PropostaSkill(Modelo):
+    """A proposta da entrevista de skill, em `entrevistas/<ENT>/skill.yaml`: a skill como fica depois do aceite."""
+
+    skill: SkillProjeto
+    retirados: list[str] = []  # o texto dos itens da versão vigente que saem ou dão lugar a outro
+    descartes: list[str] = []
 
 
 class TermoGlossario(Modelo):
@@ -579,7 +755,9 @@ class EventoAuditoria(Modelo):
 
     ts: datetime
     usuario: str  # login, ou "sistema"
-    acao: str  # ex.: entrevista.criar, transcricao.carregar, pergunta.responder, pergunta.alterar, llm.chamada
+    acao: (
+        str  # ex.: entrevista.criar, transcricao.carregar, pergunta.responder, pergunta.alterar, llm.chamada
+    )
     projeto: str | None = None
     entrevista_id: Id | None = None
     alvo: str | None = None  # id do artefato afetado

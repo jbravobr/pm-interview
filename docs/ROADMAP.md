@@ -2,17 +2,19 @@
 
 Esta lista reúne o que falta no Estúdio de Requisitos e os riscos que o código aceita hoje. Cada item traz o contexto e a origem. A origem é o arquivo de código onde a lacuna está e, quando existe, a linha do registro de decisões que a anotou. As linhas do registro aparecem pelo carimbo da coluna `ts`. O desenho do sistema está em [Arquitetura do Estúdio de Requisitos](ARCHITECTURE.md).
 
-A revisão da arquitetura acrescentou dois itens achados no código. O texto de cada um diz isso. A revisão de 2026-12-03 trouxe para cá as pendências abertas das fases F4 a F7 da branch `feat/entrevista-por-chat`.
+A revisão da arquitetura acrescentou dois itens achados no código. O texto de cada um diz isso. A revisão de 2026-12-03 trouxe para cá as pendências abertas das fases F4 a F7 da branch `feat/entrevista-por-chat`. A revisão de 2026-12-17 conferiu a lista contra o código da branch `feat/plano-melhoria-f0-f1`. Ela tirou um item que o código resolveu. Os três itens achados na mesma revisão, o envio do aceite das verdades ao remoto, o botão de encerrar a conversa de fundação e dois textos de tela sobre a transcrição do chat, foram resolvidos no mesmo dia. A F6a acrescentou o último item da seção **Questionamento e análise**.
 
 ## Custo do LLM
 
-### O provedor padrão tem custo e não tem teto
+### O provedor real tem custo e não tem teto
 
-Com o executável `claude` no `PATH` e sem configuração salva, `provedor_padrao` escolhe o `claude_code`. Cada chamada roda `claude -p` com a conta logada no Claude Code e tem custo. O Estúdio não limita o gasto por chamada, por entrevista nem por mês. A falta de teto é decisão do usuário. As telas **Custo** mostram o gasto depois de cada chamada. O [README](../README.md#custo-com-o-llm-real) traz o custo medido numa entrevista de exemplo.
+O Estúdio recusa criar projeto até alguém escolher o provedor, na tela **Configurações › Modelo de linguagem** ou em `ESTUDIO_LLM_PROVEDOR`. A recusa vale só para criar projeto. Sem escolha, `provedor_padrao` ainda indica o `claude_code`, se o executável `claude` está no `PATH`, e o `fake`, se não está. Um projeto que já existe roda as tarefas com esse provedor, e o Claude Code gera custo sem que ninguém o tenha escolhido.
 
-A interface avisa, mas não bloqueia. Um selo no menu lateral mostra o LLM em execução e marca "pago". Os avisos aparecem antes da análise, no encerramento da conversa por chat, no envio das respostas e no aceite. Iniciar o questionamento, o início da conversa por chat, cada fala do chat, o pedido de diagrama da conversa, avaliar o impacto de uma alteração e confirmar a alteração também chamam o LLM e não mostram aviso. Na rodada A9, cada diagrama da conversa custou cerca de US$ 0,13. O `openai_compat` conta sempre como pago, porque a tela não sabe se ele aponta para um Ollama local.
+Escolhido o `claude_code`, cada chamada roda `claude -p` com a conta logada no Claude Code e tem custo. O Estúdio presume o Claude Code instalado e logado e não confere a conta. Ele não limita o gasto por chamada, por entrevista nem por mês. A falta de teto é decisão do usuário. As telas **Custo** mostram o gasto depois de cada chamada. O [README](../README.md#custo-com-o-llm-real) traz o custo medido numa entrevista de exemplo.
 
-- **Origem:** `src/estudio/llm/fabrica.py` (`provedor_padrao`), `src/estudio/web/apresentacao.py` (`PROVEDORES_LLM`) e `decisions.tsv`, linha `auditoria` de `2026-11-30T02:41:51Z`.
+A interface avisa, mas não bloqueia. Um selo no menu lateral mostra o LLM em execução e marca "pago". Os avisos aparecem antes da análise, no encerramento da conversa por chat, no envio das respostas e no aceite. Iniciar o questionamento, o início da conversa por chat, cada fala do chat, o pedido de diagrama da conversa, avaliar o impacto de uma alteração, confirmar a alteração e **Propor as verdades** também chamam o LLM e não mostram aviso de custo. Só **Propor as verdades** mostra o tempo esperado, "cerca de 1 minuto com o modelo real". Na rodada A9, cada diagrama da conversa custou cerca de US$ 0,13. O `openai_compat` conta sempre como pago, porque a tela não sabe se ele aponta para um Ollama local.
+
+- **Origem:** `src/estudio/llm/fabrica.py` (`provedor_padrao`), `src/estudio/config/store.py` (`llm_escolhido`), `src/estudio/servicos.py` (`criar_projeto`), `src/estudio/web/apresentacao.py` (`PROVEDORES_LLM`) e `decisions.tsv`, linha `auditoria` de `2026-11-30T02:41:51Z`.
 
 ## Segurança e dados pessoais
 
@@ -79,11 +81,21 @@ Quando uma alteração reabre uma pergunta de fato e a fonte a resolve na confir
 
 - **Origem:** `src/estudio/servicos.py` (`responder_perguntas`) e `decisions.tsv`, linha `F5-revisao` de `2026-12-01T14:16:01Z`.
 
+### O time técnico não responde às lacunas técnicas dentro do Estúdio
+
+A análise separa as perguntas de natureza `tecnica` e as entrega como lacunas ao time técnico, na seção **Lacunas técnicas** do `AGENTS.md` e no cartão de mesmo nome da tela **Questionamento**. A decisão do MVP é que o time técnico trabalha fora do Estúdio. O Estúdio não tem papel `tecnico` nem entrevista técnica, e o técnico leva o `AGENTS.md` e as lacunas para o próprio ciclo com um modelo de linguagem.
+
+O custo dessa decisão é que o Estúdio não recebe a resposta. Depois que o questionamento começa, nenhum caso de uso responde, fecha ou descarta uma lacuna. Ela continua `aberta` no cartão e no `AGENTS.md`, mesmo depois que o time técnico a resolve por fora, e o Estúdio não guarda a resposta do time. Quem lê o `AGENTS.md` não distingue a lacuna resolvida da pendente. Uma entrevista técnica com o papel `tecnico` fecharia a lacuna dentro do Estúdio. Ela não está no MVP e não tem escopo definido.
+
+Só o LLM fake gerou a natureza `tecnica` até hoje. O prompt `perguntas.md`, na versão 1.4.0, não rodou contra um modelo real. Não há medida de quantas lacunas o modelo gera nem de quanto ele separa o detalhe técnico da pergunta de negócio.
+
+- **Origem:** `src/estudio/pipeline/questionamento.py` (`da_area` e `trava`), `src/estudio/store/workspace.py` (`_agents_md`), `src/estudio/domain/models.py` (`NaturezaPergunta`) e `decisions.tsv`, linha `F6` de `2026-12-18T01:07:36Z`.
+
 ## Aceite, publicação e workspace
 
 ### A entrevista aceita só muda por um ciclo, e a tela só abre ciclo por chat
 
-A máquina `ENTREVISTA` não tem `carregar_transcricao` a partir de `aceita`. Para mudar o que foi aceito, a área abre um novo ciclo, ou altera uma resposta, que volta a entrevista a `em_questionamento`. Na tela, o novo ciclo começa sempre como entrevista por chat. `Estudio.criar_entrevista` aceita `ciclo_de`, mas nenhuma rota passa esse campo.
+A máquina `ENTREVISTA` não tem `carregar_transcricao` a partir de `aceita`. Para mudar o que foi aceito, a área abre um novo ciclo, ou altera uma resposta, que volta a entrevista a `em_questionamento`. Na tela, o novo ciclo começa sempre como entrevista por chat, também na entrevista de fundação. `Estudio.criar_entrevista` aceita `ciclo_de`, mas nenhuma rota passa esse campo a ele. A rota do ciclo passa o campo a `iniciar_conversa` e a `criar_fundacao`.
 
 Uma transcrição só chega a um ciclo por um caminho indireto. Quando o admin descarta a conversa do ciclo, ou quando ela expira, o ciclo volta a `criada` e aceita transcrição carregada. Esse ciclo continua sendo o ciclo seguinte da aceita. Como cada entrevista tem um ciclo seguinte só, a aceita não abre outro ciclo, e nenhuma tela desfaz a ligação.
 
@@ -109,12 +121,6 @@ A revisão da arquitetura achou este item. `Workspace.exclusivo` devolve um `thr
 
 ## Entrevista por chat
 
-### A análise da conversa não recebe as perguntas do entrevistador
-
-Na análise, a conversa vira uma transcrição de formato `chat` só com as falas da área. As perguntas do entrevistador não entram, nem como contexto. Uma resposta curta, como "sim, nos dois casos", chega ao modelo sem a pergunta que ela responde.
-
-- **Origem:** `src/estudio/pipeline/conversa.py` e `decisions.tsv`, linha `F6` de `2026-12-02T02:48:41Z`.
-
 ### A tela da conversa relê a auditoria a cada 2 segundos
 
 Enquanto espera a resposta do entrevistador, `conversa.js` consulta o estado a cada 2 segundos. Cada leitura da conversa confere o sha256 dos turnos contra o log de auditoria do projeto, e por isso lê o log. O custo dessa leitura num log grande não foi medido.
@@ -139,11 +145,13 @@ A tela manda a versão da conversa em cada fala, encerramento e descarte, para q
 
 ### Só o provedor claude_code rodou contra um modelo real
 
-O `claude_code`, com o `claude-opus-5-5`, rodou a análise, o início do questionamento, duas rodadas de resposta e uma avaliação de impacto sobre a amostra `a-capital-giro-pj.txt`. Em 2026-12-03, a rodada A9 da F7 rodou os prompts novos: `enquadrar`, `entrevistar`, `ilustrar`, `sugerir_rnf`, `materializar_rnf` e as quatro tarefas do aceite, em 60 chamadas e US$ 7,47. Cada prompt rodou poucas vezes, numa amostra só.
+O `claude_code`, com o `claude-opus-5-5`, rodou a análise, o início do questionamento, duas rodadas de resposta e uma avaliação de impacto sobre a amostra `a-capital-giro-pj.txt`. Em 2026-12-03, a rodada A9 da F7 rodou os prompts novos: `enquadrar`, `entrevistar`, `ilustrar`, `sugerir_rnf`, `materializar_rnf` e as quatro tarefas do aceite, em 60 chamadas e US$ 7,47. Cada prompt rodou poucas vezes, numa amostra só. A rodada A9 vem antes do checklist de temas, das rodadas com recomendação da `grilling`, das perguntas do entrevistador na transcrição do chat e da entrevista de fundação. Os prompts `entrevistar`, `perguntas` e `requisitos` mudaram depois dela. As tarefas `entrevistar_fundacao` e `verdades` não aparecem em nenhuma rodada com modelo real no registro de decisões. O custo e a qualidade de hoje não têm medida.
 
-Os adaptadores `anthropic` e `openai_compat` só rodaram nos testes, contra `httpx.MockTransport`. Nenhuma chamada real passou pela API da Anthropic, pelo Claude no Microsoft Foundry, pelo Azure OpenAI, pela OpenAI nem pelo Ollama. No primeiro uso de cada serviço, confira a URL base, o cabeçalho de autenticação e a saída estruturada.
+Os adaptadores `anthropic` e `openai_compat` só rodaram nos testes, contra `httpx.MockTransport`. Nenhuma chamada real passou pela API da Anthropic, pelo Claude no Microsoft Foundry, pelo Azure OpenAI, pela OpenAI nem pelo Ollama.
 
-- **Origem:** `src/estudio/llm/anthropic.py`, `src/estudio/llm/openai_compat.py` e `tests/core/test_llm.py`. As rodadas reais estão em `.audit/rodada2-backend.tsv`, linha `fluxo-real` de `2026-11-29T23:31:43Z`, em `.audit/arvore-decisao.tsv`, linha `rodada-real` de `2026-11-30T00:15:09Z`, e em `decisions.tsv`, linha `F7-A9` de `2026-12-03T01:05:15Z`.
+O `openai_compat` aceita dois modos de autenticação: `bearer`, com chave de API, e `basic`, com usuário e senha do gateway no cabeçalho `Authorization: Basic`. Nenhum dos dois modos falou com um gateway real. No primeiro uso de cada serviço, confira a URL base, o cabeçalho de autenticação e a saída estruturada.
+
+- **Origem:** `src/estudio/llm/anthropic.py`, `src/estudio/llm/openai_compat.py`, `src/estudio/llm/_http.py` (`cabecalho_auth`) e `tests/core/test_llm.py`. As rodadas reais estão em `.audit/rodada2-backend.tsv`, linha `fluxo-real` de `2026-11-29T23:31:43Z`, em `.audit/arvore-decisao.tsv`, linha `rodada-real` de `2026-11-30T00:15:09Z`, e em `decisions.tsv`, linha `F7-A9` de `2026-12-03T01:05:15Z`.
 
 ### O prazo do claude_code pode deixar um processo filho vivo
 
@@ -219,8 +227,8 @@ O registro mostra a revisão `no-comments` em dois lugares: nos conectores e na 
 
 - **Origem:** `.audit/conectores.tsv`, linha `revisao` de `2026-11-29T19:58:47Z`, `.audit/redesenho.tsv`, linha `no-comments` de `2026-11-30T01:41:12Z`, `.audit/web.tsv`, linha `revisao` de `2026-11-29T21:08:51Z`, e `decisions.tsv`, linhas `auditoria` de `2026-11-30T02:41:51Z`.
 
-### 17 arquivos não seguem o ruff format
+### 19 arquivos não seguem o ruff format
 
-Em 2026-12-03, `uv run ruff format --check .` acusa 17 arquivos. O registro anotou 13, anteriores à camada web. `uv run ruff check .` passa.
+Em 2026-12-17, `uv run ruff format --check .` acusa 19 arquivos: 11 em `src/estudio/` e 8 em `tests/`. Em 2026-12-03, eram 17. O registro anotou 13, anteriores à camada web. `uv run ruff check .` passa.
 
 - **Origem:** `.audit/web.tsv`, linha `entrega` de `2026-11-29T21:21:01Z`.

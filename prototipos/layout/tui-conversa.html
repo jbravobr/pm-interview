@@ -1,0 +1,455 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ENT-0001 · Conversa · Estúdio de Requisitos (protótipo TUI)</title>
+<link rel="stylesheet" href="tui.css">
+<style>
+.cabeca .linha{display:flex;flex-wrap:wrap;gap:0 3ch;align-items:baseline}
+.etapas{display:flex;flex-wrap:wrap;list-style:none;padding:0;gap:0 1ch;color:var(--aux)}
+.etapas li+li::before{content:"─ " / ""}
+.etapas .feita{color:var(--branco)}
+.etapas .atual{background:var(--branco);color:var(--azul);font-weight:700;padding:0 1ch}
+.grade{display:grid;grid-template-columns:minmax(0,1fr) 32ch;gap:0 3ch;align-items:start;margin-top:1.75em}
+.grade>.caixa{margin-top:0}
+.caixa>.selo{position:absolute;top:calc(-.75em - 1px);right:2ch;background:var(--fundo);padding:0 1ch}
+
+/* A conversa inteira rola por dentro da janela e abre na pergunta em aberto, que é a última fala.
+   Só o campo de resposta fica fixo embaixo. Em tela grande a página vira um casco do tamanho da
+   janela do navegador e só a conversa rola. */
+.rolagem{position:relative;max-height:60vh;overflow:auto;padding-right:1ch}
+@media (min-width:1151px) and (min-height:560px){
+  body{height:100vh}
+  .app{min-height:0;overflow:auto;align-items:stretch}
+  .trilho{align-self:start}
+  main{display:flex;flex-direction:column;min-height:0;padding-bottom:.75em}
+  main>.janela{flex:1;display:flex;flex-direction:column;min-height:0}
+  .grade{flex:1;min-height:0;grid-template-rows:minmax(0,1fr);align-items:stretch}
+  .conversa{display:flex;flex-direction:column;min-height:0}
+  .rolagem{flex:1;max-height:none;min-height:5em}
+  .lado{min-height:0;overflow:auto;padding-top:.9em;margin-top:-.9em}
+  .temas{max-height:none;overflow:visible}
+}
+.falas{list-style:none;padding:0}
+/* Cada rodada abre com uma faixa ciano de largura total, título invertido e contagem de falas.
+   O respiro antes da faixa (2em) é maior que entre falas (.5em). */
+.sep{display:flex;justify-content:space-between;align-items:baseline;gap:2ch;margin:2em 1ch .5em 0;padding:0 1ch;background:var(--ciano);color:var(--preto);box-shadow:1ch .3em 0 var(--preto)}
+.sep .t{font:inherit;font-weight:700;text-transform:uppercase;letter-spacing:.1em}
+.sep .t::before{content:"═ " / ""} .sep .t::after{content:" ═" / ""}
+.sep .n{color:#003333}
+/* A abertura é outra coisa: janela de diálogo cinza com sombra, antes da primeira rodada */
+.abertura{margin:1em 2ch 1.5em 0}
+.abertura>.titulo{text-transform:uppercase;letter-spacing:.1em}
+.abertura .ent .autor{color:var(--marinho)}
+.abertura .pes .autor{color:var(--tecla)}
+.abertura .texto{border-left-color:var(--marinho)}
+.abertura .pes .texto{border-left-color:var(--tecla)}
+.fala{padding:.5em 0}
+.pes{padding-left:4ch}
+.autor{font-weight:700}
+.autor small{margin-left:1ch;font-size:1em;font-weight:400;color:var(--aux)}
+.ent .autor{color:var(--ciano)}
+.ent .autor::before{content:"◆ " / ""}
+.pes .autor{color:var(--amarelo)}
+.pes .autor::before{content:"● " / ""}
+.texto{max-width:74ch;margin-top:.25em;padding-left:2ch;border-left:2px solid var(--ciano)}
+.pes .texto{border-left-color:var(--amarelo)}
+.texto>*+*{margin-top:.5em}
+.enq{display:grid;grid-template-columns:9ch 1fr;gap:0 1ch}
+.enq dt{color:var(--aux)}
+.rodada{padding-left:3ch}
+.rodada li+li{margin-top:.75em}
+.rodada .q{font-weight:700}
+.rodada .corpo{color:var(--aux)}
+
+.em-aberto{position:relative;border:2px solid var(--amarelo);padding:1em 2ch .6em;margin:1em 0 .5em}
+.em-aberto>.autor{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.em-aberto>h4{position:absolute;top:calc(-.75em - 1px);left:2ch;background:var(--amarelo);color:var(--preto);padding:0 1ch;font:inherit;font-weight:700}
+.em-aberto .q{font-size:1.125em}
+.em-aberto:focus{outline:3px solid var(--amarelo);outline-offset:2px}
+.fixo{flex:none;border-top:2px solid var(--ciano);padding-top:.5em;margin-top:.5em}
+.lembrete:not([hidden]){display:flex;gap:1ch;align-items:baseline;padding:.2em 1ch;background:var(--preto);border-left:1ch solid var(--amarelo)}
+.lembrete b{color:var(--amarelo);white-space:nowrap}
+.lembrete span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lembrete a{white-space:nowrap}
+.escrevendo{color:var(--aux)}
+@media (prefers-reduced-motion:no-preference){.escrevendo::after{content:"▌";animation:pisca 1s steps(1) infinite}}
+@keyframes pisca{50%{opacity:0}}
+.encerrar{display:flex;flex-wrap:wrap;gap:.25em 2ch;align-items:center;padding:.25em 1ch;margin-top:.75em;border:2px solid var(--preto)}
+.encerrar .botao{margin:0 1ch 0 0;box-shadow:.5ch .25em 0 var(--preto)}
+.encerrar p{flex:1;min-width:16ch}
+.campo{margin-top:.75em;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.25em 2ch;align-items:start}
+.campo label{grid-column:1/-1;font-weight:700}
+.campo textarea{font:inherit;background:var(--preto);color:var(--branco);border:2px solid var(--ciano);padding:.25em 1ch;width:100%}
+.campo .botoes{display:flex;flex-direction:column;align-items:stretch}
+
+/* Painel ao lado: janelas ciano */
+.lado .caixa:first-child{margin-top:0}
+.levantado{padding-left:2ch;list-style:"■ "}
+.levantado li+li{margin-top:.25em}
+.legenda{display:flex;flex-wrap:wrap;gap:0 2ch;color:var(--aux);margin-top:.25em}
+.temas{list-style:none;padding:0 1ch 0 0;margin-top:.5em;max-height:19em;overflow:auto;border-top:1px solid var(--preto)}
+.temas li{display:grid;grid-template-columns:4ch 1fr;padding:.25em 0}
+.temas .ok{font-weight:700} .temas .ns{color:var(--marinho);font-weight:700}
+
+@media (max-width:1150px){.grade{grid-template-columns:1fr}.lado{margin-top:1.75em}}
+/* Tela baixa (laptop de 768 px): aperta só a moldura, nunca o conteúdo */
+@media (min-width:1151px) and (max-height:700px){
+  .app{padding-top:1em;padding-bottom:.25em}
+  main>.janela{padding-bottom:.5em}
+  .grade{margin-top:1.25em}
+  .cabeca{padding-top:.75em}
+  .fixo{padding-top:.25em;margin-top:.25em}
+  .campo{margin-top:.25em}
+}
+</style>
+</head>
+<body>
+<a class="pular" href="#conteudo">Pular para o conteúdo</a>
+
+<header class="menu-barra">
+  <span class="marca">≡ Estúdio de Requisitos</span>
+  <details class="menu">
+    <summary data-dica="Escolhe o layout. Esc fecha o menu.">Exibir</summary>
+    <ul>
+      <li><a href="tui-conversa.html" data-layout="tui" aria-current="true">Layout TUI</a></li>
+      <li><a href="impeccable.html" data-layout="cabine">Layout cabine</a></li>
+    </ul>
+  </details>
+  <nav class="migalhas" aria-label="Você está em">
+    <ol>
+      <li><a href="#">Painel</a></li>
+      <li><a href="#">Capital de Giro PJ</a></li>
+      <li><a href="#">ENT-0001</a></li>
+      <li aria-current="page">Conversa</li>
+    </ol>
+  </nav>
+  <div class="conta">
+    <span title="Modelo pago: cada chamada gera custo real.">Claude, pago</span>
+    <span>Marcelo Tavares (Área de negócio)</span>
+    <button type="button" data-dica="Encerra a sua sessão no Estúdio.">Sair</button>
+  </div>
+</header>
+
+<div class="app">
+  <nav class="janela ciano trilho" id="menu" aria-label="Navegação principal">
+    <h2 class="titulo">Menu</h2>
+    <ul>
+      <li><a href="#">Painel</a></li>
+    </ul>
+    <p class="rotulo">Projeto</p>
+    <p class="projeto">Capital de Giro PJ</p>
+    <ul>
+      <li><a href="#">Visão geral</a></li>
+      <li><a href="#" aria-current="page">Entrevistas</a></li>
+      <li><a href="#">Requisitos</a></li>
+      <li><a href="#">Não funcionais</a></li>
+      <li><a href="#">Diagramas</a></li>
+      <li><a href="#">Glossário e decisões</a></li>
+      <li><a href="#">Auditoria</a></li>
+      <li><a href="#">Custo</a></li>
+      <li><a href="#">Histórico</a></li>
+    </ul>
+    <p class="rodape"><span class="etiqueta">Sandbox</span><br>Cada operação vira um commit no repositório do projeto.</p>
+  </nav>
+
+  <main id="conteudo" tabindex="-1">
+    <div class="janela">
+      <h1 class="titulo">ENT-0001 Renovação de capital de giro PJ</h1>
+      <div class="cabeca">
+        <div class="linha">
+          <ol class="etapas" aria-label="Ciclo de vida da entrevista">
+            <li class="feita"><span aria-hidden="true">[✓] </span>Criada<span class="sr">: concluída</span></li>
+            <li aria-current="step"><span class="atual"><span aria-hidden="true">► </span>Em entrevista</span></li>
+            <li>Em análise</li>
+            <li>Em questionamento</li>
+            <li>Confirmada</li>
+            <li>Aceita</li>
+          </ol>
+        </div>
+        <nav class="abas" aria-label="Partes da entrevista ENT-0001">
+          <a href="#">Visão geral</a>
+          <a href="tui-conversa.html" aria-current="page">Conversa</a>
+          <a href="tui.html">Questionamento</a>
+          <a href="#">Árvore de decisão</a>
+          <a href="#">Perguntas e respostas</a>
+          <a href="#">Custo</a>
+          <a href="#">Publicação</a>
+        </nav>
+      </div>
+
+      <div class="grade">
+        <section class="caixa conversa" aria-labelledby="t-conversa">
+          <h2 class="titulo" id="t-conversa">Conversa com o entrevistador</h2>
+          <span class="selo">Em andamento</span>
+
+          <div class="rolagem" id="rolagem" tabindex="0" aria-label="Falas da conversa, com rolagem" data-dica="Setas rolam a conversa.">
+            <ol class="falas" id="falas">
+              <li class="abertura janela cinza" aria-labelledby="t-abertura"><h3 class="titulo" id="t-abertura">Abertura · enquadramento</h3><ol class="falas">
+              <li class="fala pes"><p class="autor">Marcelo Tavares<small>intenção</small></p>
+                <div class="texto"><p>Quero que a renovação do limite de capital de giro PJ deixe de ser tão manual. Hoje eu copio informação de uma tela para outra, e o cliente liga para saber em que pé está.</p></div></li>
+              <li class="fala ent"><p class="autor">Entrevistador</p>
+                <div class="texto"><p>Proponho este enquadramento. Confirme ou corrija abaixo.</p>
+                  <dl class="enq"><dt>Título</dt><dd>Renovação de capital de giro PJ</dd><dt>Área</dt><dd>Rede de agências PJ</dd><dt>Produto</dt><dd>Capital de giro</dd><dt>Segmento</dt><dd>Pessoa jurídica</dd></dl></div></li>
+              <li class="fala pes"><p class="autor">Marcelo Tavares</p>
+                <div class="texto"><p>Enquadramento confirmado:</p>
+                  <dl class="enq"><dt>Título</dt><dd>Renovação de capital de giro PJ</dd><dt>Área</dt><dd>Crédito PJ</dd><dt>Produto</dt><dd>Capital de giro</dd><dt>Segmento</dt><dd>Pessoa jurídica</dd></dl></div></li>
+              <li class="fala ent"><p class="autor">Entrevistador</p>
+                <div class="texto"><p>Como a renovação funciona hoje, do aviso de vencimento até a decisão de alçada?</p></div></li>
+              <li class="fala pes"><p class="autor">Marcelo Tavares</p>
+                <div class="texto"><p>Hoje o sistema me avisa uns sessenta dias antes do vencimento do limite. Eu ligo para o cliente, peço o balanço atualizado e o faturamento dos últimos doze meses, e monto a proposta na plataforma de crédito. É tudo muito manual.</p></div></li>
+              </ol></li>
+
+              <li class="sep"><h3 class="t">Rodada 1</h3><span class="n"></span></li>
+              <li class="fala ent"><p class="autor">Entrevistador</p>
+                <div class="texto"><p>Sobre o Crédito:</p><ol class="rodada">
+                  <li><p class="q">Qual prazo o Crédito tem para devolver o parecer da renovação?</p><p class="rec"><b>Recomendação:</b> 5 dias úteis, como está no acordo de nível de serviço, contados do envio da proposta com todos os documentos.</p></li>
+                  <li><p class="q">Quais documentos a proposta precisa ter para seguir ao Crédito?</p><p class="rec"><b>Recomendação:</b> balanço e DRE do último exercício, faturamento de 12 meses assinado pelo contador, contrato social e certidão negativa.</p></li>
+                </ol></div></li>
+              <li class="fala pes"><p class="autor">Marcelo Tavares</p>
+                <div class="texto"><p>1. Sim. Eu achava que eram dois dias, mas vale o acordo. 2. Sim. Para empresa do Simples a lista é outra; quem sabe é o cadastro.</p></div></li>
+
+              <li class="sep"><h3 class="t">Rodada 2</h3><span class="n"></span></li>
+              <li class="fala ent"><p class="autor">Entrevistador</p>
+                <div class="texto"><p>Sobre quem aprova e as garantias:</p><ol class="rodada">
+                  <li><p class="q">Quem aprova a renovação em cada faixa de valor?</p><p class="rec"><b>Recomendação:</b> gerente geral da agência até R$ 200 mil, alçada regional até R$ 500 mil e comitê de crédito acima disso.</p></li>
+                  <li><p class="q">Qual cobertura de garantia vale na renovação?</p><p class="rec"><b>Recomendação:</b> no mínimo 120% do limite com rating abaixo de B; com rating A ou B, só o aval dos sócios.</p></li>
+                </ol></div></li>
+              <li class="fala pes"><p class="autor">Marcelo Tavares</p>
+                <div class="texto"><p>1. Não sei os valores do gerente geral e da regional; o comitê é acima de 500 mil. 2. Sim, foi o que o Fábio explicou.</p></div></li>
+
+              <li class="sep"><h3 class="t">Rodada 3</h3><span class="n"></span></li>
+              <li class="fala ent"><p class="autor">Entrevistador</p>
+                <div class="texto"><p>Sobre avisos e falhas:</p><ol class="rodada">
+                  <li><p class="q">Por qual canal o gerente fica sabendo que o parecer saiu?</p><p class="rec"><b>Recomendação:</b> por tarefa na plataforma de crédito e por e-mail, com o resultado e a condição aprovada.</p></li>
+                  <li><p class="q">O que acontece com a proposta quando o motor de rating está fora do ar?</p><p class="rec"><b>Recomendação:</b> a proposta entra na fila e o rating é calculado quando o motor voltar.</p></li>
+                </ol></div></li>
+              <li class="fala pes"><p class="autor">Marcelo Tavares</p>
+                <div class="texto"><p>1. Sim, os dois. 2. Sim. O gerente não pode ficar parado esperando o rating.</p></div></li>
+
+              <li class="sep"><h3 class="t">Rodada 4</h3><span class="n"></span></li>
+              <li class="fala ent"><p class="autor">Entrevistador</p>
+                <div class="texto"><p>Faltam dois pontos, sobre o que o cliente vê e sobre volume:</p><ol class="rodada">
+                  <li><p class="q">O que o cliente vê do andamento no internet banking PJ, e quem na empresa pode ver?</p><p class="corpo">Você disse que hoje o cliente liga para saber em que pé está.</p><p class="rec"><b>Recomendação:</b> mostrar só a etapa (Recebida, Em análise no Crédito, Em aprovação, Concluída), sem o rating, para quem tem acesso à conta PJ.</p></li>
+                  <li><p class="q">Quantas renovações acontecem por mês, e em que épocas há pico?</p><p class="rec"><b>Recomendação:</b> cerca de 300 por mês, com pico em março e setembro.</p></li>
+                </ol></div></li>
+              <li class="fala pes"><p class="autor">Marcelo Tavares</p>
+                <div class="texto"><p>1. Sim, mas só o sócio administrador e o financeiro veem. 2. Não sei o volume; quem sabe é o Fábio, da coordenação de Crédito PJ.</p></div></li>
+
+              <li class="sep"><h3 class="t">Rodada 5</h3><span class="n"></span></li>
+              <li class="fala ent em-aberto" id="rodada-aberta" tabindex="-1" aria-labelledby="t-aberta" data-dica="Pergunta em aberto │ F2 vai para a resposta">
+                <h4 id="t-aberta">Pergunta em aberto │ Rodada 5</h4>
+                <p class="autor">Entrevistador</p>
+                <div class="texto"><p>Todos os temas do negócio têm resposta, e proponho encerrar. Antes, uma confirmação:</p><ol class="rodada">
+                  <li><p class="q">O status no internet banking também avisa o cliente quando a renovação for concluída?</p><p class="rec"><b>Recomendação:</b> sim, por notificação no internet banking PJ, com a etapa Concluída e sem valores.</p></li>
+                </ol>
+                  <div class="cinza encerrar" id="faixa-encerrar">
+                    <button class="botao" type="button" id="encerrar" aria-describedby="encerrar-ajuda" data-dica="O entrevistador propõe encerrar: a conversa vira a transcrição e a análise roda em segundo plano.">Concordo: encerrar e analisar</button>
+                    <p id="encerrar-ajuda">US$ 0,62 até agora</p>
+                  </div></div></li>
+            </ol>
+          </div>
+
+          <div class="fixo" id="fixo">
+            <p class="lembrete" id="lembrete" hidden><b id="lembrete-rodada">Em aberto, rodada 5:</b> <span id="lembrete-texto">O status no internet banking também avisa o cliente quando a renovação for concluída?</span> <a href="#rodada-aberta" id="ver-aberta">Ver a pergunta</a></p>
+            <form class="campo" id="form-fala" action="#" onsubmit="return false">
+              <label for="texto">Sua resposta <span class="nota" id="texto-ajuda">(dados pessoais saem antes de gravar)</span></label>
+              <textarea id="texto" rows="2" maxlength="4000" data-dica="Ctrl+Enter ou F9 envia."></textarea>
+              <div class="botoes">
+                <button class="botao" type="button" data-f="F9"><kbd>F9</kbd>Enviar</button>
+                <button class="botao sec" type="button" id="diagrama" data-dica="Pede ao entrevistador um diagrama do que ele entendeu.">Pedir diagrama</button>
+              </div>
+            </form>
+          </div>
+          <p class="info" id="fim" role="status" hidden><b>[✓]</b> A conversa terminou. A análise transforma as falas em requisitos, diagramas e perguntas. Ela leva alguns minutos, em segundo plano.</p>
+        </section>
+
+        <aside class="lado" aria-label="Apoio da conversa">
+          <section class="caixa ciano" aria-labelledby="t-levantado">
+            <h2 class="titulo" id="t-levantado">O que já foi levantado</h2>
+            <ul class="levantado">
+              <li>Aviso de vencimento 60 dias antes; 90 para corporate, a confirmar.</li>
+              <li>Parecer do Crédito em até 5 dias úteis.</li>
+              <li>Comitê de crédito acima de R$ 500 mil.</li>
+              <li>Garantia mínima de 120% com rating abaixo de B.</li>
+              <li>Cliente vê só a etapa, sem rating; só sócio administrador e financeiro.</li>
+            </ul>
+          </section>
+          <section class="caixa ciano" aria-labelledby="t-temas">
+            <h2 class="titulo" id="t-temas">Temas do negócio</h2>
+            <p><b>13 de 13</b> respondidos. O entrevistador pergunta pelos que faltam antes de propor encerrar; “não sei” também conta.</p>
+            <p class="legenda" aria-hidden="true"><span><b>[x]</b> respondido</span><span><b>[?]</b> não sabe</span><span>[ ] falta</span></p>
+            <ul class="temas" id="temas" tabindex="0" aria-labelledby="t-temas" data-dica="Setas rolam a lista.">
+              <li><span class="ok" aria-hidden="true">[x]</span><span>Quem participa do processo, que perfil de acesso cada um tem e quem concede esse acesso?<span class="sr"> Respondido.</span></span></li>
+              <li><span class="ok" aria-hidden="true">[x]</span><span>Quais informações cada pessoa preenche ou consulta em cada etapa?<span class="sr"> Respondido.</span></span></li>
+              <li><span class="ok" aria-hidden="true">[x]</span><span>De onde vem cada informação que ninguém digita?<span class="sr"> Respondido.</span></span></li>
+              <li><span class="ok" aria-hidden="true">[x]</span><span>Quem decide cada aprovação ou exceção, e como a decisão do comitê fica registrada?<span class="sr"> Respondido.</span></span></li>
+              <li><span class="ok" aria-hidden="true">[x]</span><span>Quais prazos valem, contados a partir de quando, e qual é o horário de corte?<span class="sr"> Respondido.</span></span></li>
+              <li><span class="ok" aria-hidden="true">[x]</span><span>Por qual canal cada aviso chega e o que ele diz?<span class="sr"> Respondido.</span></span></li>
+              <li><span class="ok" aria-hidden="true">[x]</span><span>O que acontece quando um sistema ou uma área demora ou está fora do ar?<span class="sr"> Respondido.</span></span></li>
+              <li><span class="ns" aria-hidden="true">[?]</span><span>Quantos casos acontecem por dia ou por mês, e em que épocas há pico?<span class="sr"> Não sabe.</span></span></li>
+              <li><span class="ok" aria-hidden="true">[x]</span><span>Em que horários o serviço precisa funcionar e quanto tempo fora do ar a área tolera?<span class="sr"> Respondido.</span></span></li>
+              <li><span class="ok" aria-hidden="true">[x]</span><span>O que o cliente vê do andamento, e quem na empresa cliente pode ver?<span class="sr"> Respondido.</span></span></li>
+              <li><span class="ns" aria-hidden="true">[?]</span><span>Desde quando cada regra vale, e quem pode mudar os valores dela?<span class="sr"> Não sabe.</span></span></li>
+              <li><span class="ns" aria-hidden="true">[?]</span><span>O que acontece com os casos em andamento no dia em que a mudança entrar?<span class="sr"> Não sabe.</span></span></li>
+              <li><span class="ok" aria-hidden="true">[x]</span><span>Quais situações encerram o caso, e um caso encerrado pode ser reaberto?<span class="sr"> Respondido.</span></span></li>
+            </ul>
+          </section>
+        </aside>
+      </div>
+    </div>
+  </main>
+</div>
+
+<footer class="status">
+  <button type="button" data-f="F1"><kbd>F1</kbd> Ajuda</button>
+  <button type="button" data-f="F2"><kbd>F2</kbd> Responder</button>
+  <button type="button" data-f="F4"><kbd>F4</kbd> Temas</button>
+  <button type="button" data-f="F8"><kbd>F8</kbd> Pergunta em aberto</button>
+  <button type="button" data-f="F9"><kbd>F9</kbd> Enviar</button>
+  <button type="button" data-f="F10"><kbd>F10</kbd> Menu</button>
+  <span class="msg" role="status"></span>
+  <span class="dica" id="dica">Tab avança │ Shift+Tab volta</span>
+</footer>
+
+<dialog id="d-ajuda" aria-labelledby="h-ajuda">
+  <h2 id="h-ajuda">Ajuda</h2>
+  <p>Protótipo estático: nada é gravado e o entrevistador responde com um texto fixo.</p>
+  <table>
+    <tbody>
+      <tr><th scope="row">F1</th><td>Abre esta ajuda</td></tr>
+      <tr><th scope="row">F2</th><td>Vai para o campo da sua resposta</td></tr>
+      <tr><th scope="row">F4</th><td>Vai para a lista de temas do negócio</td></tr>
+      <tr><th scope="row">F8</th><td>Vai para a pergunta em aberto</td></tr>
+      <tr><th scope="row">F9</th><td>Envia a sua resposta (Ctrl+Enter também)</td></tr>
+      <tr><th scope="row">F10</th><td>Vai para o menu do projeto</td></tr>
+      <tr><th scope="row">Esc</th><td>Fecha a janela ou o menu aberto</td></tr>
+    </tbody>
+  </table>
+  <form method="dialog" class="acoes"><button class="botao" value="ok">OK</button></form>
+</dialog>
+
+<script src="tui.js"></script>
+<script>
+const campo = $('#texto'), falas = $('#falas'), rolagem = $('#rolagem');
+const lembrete = $('#lembrete'), faixaEncerrar = $('#faixa-encerrar');
+let rodada = 5;
+
+function item(classe, html) {
+  const li = document.createElement('li');
+  li.className = classe;
+  li.innerHTML = html;
+  falas.append(li);
+  return li;
+}
+function fala(classe, autor, html) {
+  const li = item('fala ' + classe, '<p class="autor"></p><div class="texto">' + html + '</div>');
+  li.querySelector('.autor').textContent = autor;
+  return li;
+}
+function cabecalho(n) {
+  item('sep', '<h3 class="t"></h3><span class="n"></span>').querySelector('.t').textContent = 'Rodada ' + n;
+}
+// Escreve em cada faixa de rodada quantas falas ela tem, e se a pergunta dela está em aberto.
+function contar() {
+  $$('#falas > .sep').forEach(sep => {
+    let n = 0, emAberto = false;
+    for (let el = sep.nextElementSibling; el && !el.classList.contains('sep'); el = el.nextElementSibling) {
+      if (el.querySelector('.escrevendo')) continue;
+      n += 1;
+      emAberto ||= el.classList.contains('em-aberto');
+    }
+    sep.querySelector('.n').textContent = n + (n === 1 ? ' fala' : ' falas') + (emAberto ? ', em aberto' : '');
+  });
+}
+
+// Abre a conversa na pergunta em aberto. Se ela cabe inteira, mostra também o que veio antes;
+// se cabe com a faixa da rodada, a faixa fica à vista.
+function irParaAberta(focar) {
+  const atual = $('#rodada-aberta');
+  if (!atual) return;
+  const faixa = atual.previousElementSibling;
+  const cabe = atual.offsetHeight + 24 <= rolagem.clientHeight;
+  const cabeComFaixa = atual.offsetTop + atual.offsetHeight - faixa.offsetTop + 16 <= rolagem.clientHeight;
+  rolagem.scrollTop = cabe ? rolagem.scrollHeight : (cabeComFaixa ? faixa.offsetTop - 8 : atual.offsetTop - 18);
+  if (focar) atual.focus({preventScroll: true});
+  vigiar();
+}
+// A linha compacta aparece quando a pergunta em aberto quase sai de vista.
+function vigiar() {
+  const atual = $('#rodada-aberta');
+  if (!atual) { lembrete.hidden = true; return; }
+  const r = atual.getBoundingClientRect(), c = rolagem.getBoundingClientRect();
+  const visivel = Math.min(r.bottom, c.bottom) - Math.max(r.top, c.top);
+  lembrete.hidden = visivel > Math.min(r.height, c.height) * 0.35;
+}
+
+function enviar() {
+  const texto = campo.value.trim();
+  if (!texto) { avisar('Escreva a resposta antes de enviar.'); campo.focus(); return; }
+  const antiga = $('#rodada-aberta');
+  antiga.classList.remove('em-aberto');
+  ['id', 'tabindex', 'aria-labelledby', 'data-dica'].forEach(a => antiga.removeAttribute(a));
+  antiga.querySelector('h4').remove();
+  faixaEncerrar.remove();
+  fala('pes', 'Marcelo Tavares', '<p></p>').querySelector('.texto p').textContent = texto;
+  contar();
+  campo.value = '';
+  const espera = fala('ent', 'Entrevistador', '<p class="escrevendo">O entrevistador está escrevendo. A pergunta aparece aqui sozinha.</p>');
+  espera.setAttribute('role', 'status');
+  rolagem.scrollTop = rolagem.scrollHeight;
+  lembrete.hidden = true;
+  rodada += 1;
+  setTimeout(() => {
+    espera.remove();
+    cabecalho(rodada);
+    const nova = fala('ent em-aberto', 'Entrevistador', '<ol class="rodada"><li><p class="q">Anotado. Quer acrescentar algo antes de encerrar?</p><p class="rec"><b>Recomendação:</b> encerrar; todos os temas do negócio têm resposta.</p></li></ol>');
+    Object.assign(nova, {id: 'rodada-aberta', tabIndex: -1});
+    nova.setAttribute('aria-labelledby', 't-aberta');
+    nova.dataset.dica = 'Pergunta em aberto │ F2 vai para a resposta';
+    nova.insertAdjacentHTML('afterbegin', '<h4 id="t-aberta">Pergunta em aberto │ Rodada ' + rodada + '</h4>');
+    nova.querySelector('.texto').append(faixaEncerrar);
+    contar();
+    $('#lembrete-rodada').textContent = 'Em aberto, rodada ' + rodada + ':';
+    $('#lembrete-texto').textContent = 'Anotado. Quer acrescentar algo antes de encerrar?';
+    irParaAberta(false);
+    avisar('O entrevistador respondeu.');
+  }, 1500);
+}
+
+ligarTeclas({
+  F1: () => $('#d-ajuda').showModal(),
+  F2: () => campo.focus(),
+  F4: () => $('#temas').focus(),
+  F8: () => irParaAberta(true),
+  F9: enviar,
+  F10: () => $('#menu a[aria-current]').focus(),
+});
+
+campo.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); enviar(); }
+});
+$('#ver-aberta').addEventListener('click', e => { e.preventDefault(); irParaAberta(true); });
+rolagem.addEventListener('scroll', vigiar, {passive: true});
+addEventListener('resize', vigiar);
+$('#diagrama').addEventListener('click', () => avisar('Diagrama pedido. Ele aparece na conversa quando ficar pronto.'));
+$('#encerrar').addEventListener('click', () => {
+  faixaEncerrar.remove();
+  const atual = $('#rodada-aberta');
+  atual.classList.remove('em-aberto');
+  atual.querySelector('h4').remove();
+  atual.removeAttribute('id');
+  $('#fixo').hidden = true;
+  $('.conversa > .selo').textContent = 'Suficiente';
+  const msgFim = $('#fim');
+  msgFim.hidden = false;
+  msgFim.tabIndex = -1;
+  msgFim.focus();
+  contar();
+});
+contar();
+irParaAberta(false);
+</script>
+</body>
+</html>

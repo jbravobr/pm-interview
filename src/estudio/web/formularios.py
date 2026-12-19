@@ -7,6 +7,7 @@ from collections.abc import Mapping
 from typing import Annotated, Any
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
+from starlette.datastructures import FormData
 
 from estudio.domain.models import Entrevistado, Segmento
 
@@ -66,6 +67,12 @@ class EntrevistadoInvalido(ValueError):
     pass
 
 
+def skills(form: FormData) -> list[str]:
+    """As skills marcadas: o perfil (radio) e as de conhecimento (checkbox), todas no campo `skills`. Quem
+    valida se existem é o serviço."""
+    return [v for v in form.getlist("skills") if isinstance(v, str) and v]
+
+
 def entrevistados(form: Mapping[str, Any]) -> list[Entrevistado]:
     """Linhas do formulário de entrevistados, na ordem de `n`. Linha toda vazia é ignorada; linha com algum
     campo exige o nome."""
@@ -92,6 +99,11 @@ def entrevistados(form: Mapping[str, Any]) -> list[Entrevistado]:
             )
         saida.append(Entrevistado(**campos))
     return saida
+
+
+class NovaSkill(Formulario):
+    nome: Annotated[str, Field(min_length=3, max_length=80)]
+    entrevistado: Annotated[str, Field(max_length=120)] = ""
 
 
 class NovaConversa(Formulario):

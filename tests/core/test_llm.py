@@ -1,3 +1,4 @@
+import base64
 import json
 
 import httpx
@@ -285,3 +286,52 @@ def test_fake_gera_saida_valida_a_partir_do_texto():
     assert 3 <= len(perguntas) <= 6
     assert any(p.natureza.value == "fato" for p in perguntas)
     assert any(p.depende_de for p in perguntas)
+
+
+def test_openai_compat_usuario_e_senha_vao_no_cabecalho_basic():
+    resposta = {"choices": [{"finish_reason": "stop", "message": {"content": '{"termos": []}'}}]}
+    transporte, pedidos = _mock([httpx.Response(200, json=resposta)])
+    llm = OpenAICompatLLM(
+        "gpt-x",
+        SecretStr("s3nha:com:dois-pontos"),
+        base_url="https://gateway.banco/v1",
+        auth="basic",
+        usuario="svc-estudio",
+        transport=transporte,
+    )
+
+    llm.gerar_json("glossario", "sis", "usu", SCHEMA)
+
+    (req,) = pedidos
+    esperado = base64.b64encode(b"svc-estudio:s3nha:com:dois-pontos").decode()
+    assert req.headers["authorization"] == f"Basic {esperado}"
+
+
+def test_openai_compat_chave_de_api_continua_bearer():
+    resposta = {"choices": [{"finish_reason": "stop", "message": {"content": '{"termos": []}'}}]}
+    transporte, pedidos = _mock([httpx.Response(200, json=resposta)])
+    llm = OpenAICompatLLM(
+        "gpt-x", SecretStr(CHAVE), base_url="https://api.openai.com/v1", transport=transporte
+    )
+
+    llm.gerar_json("glossario", "sis", "usu", SCHEMA)
+
+    assert pedidos[0].headers["authorization"] == f"Bearer {CHAVE}"
+
+
+@pytest.mark.parametrize(
+    ("usuario", "senha"), [("", "s3nha"), ("svc", None)], ids=["sem-usuario", "sem-senha"]
+)
+def test_openai_compat_basic_incompleto_e_erro_ao_montar(usuario, senha):
+    cfg = ConfiguracaoLLM(
+        _env_file=None,
+        provedor="openai_compat",
+        modelo="gpt-x",
+        base_url="https://gateway.banco/v1",
+        auth="basic",
+        usuario=usuario,
+        api_key=senha,
+    )
+
+    with pytest.raises(ValueError, match="usuário e a senha"):
+        criar_llm(cfg)

@@ -22,14 +22,138 @@ from estudio.domain.models import StatusPergunta, StatusRequisito
 from estudio.pipeline.questionamento import ConflitoAberto
 
 PAPEL = {"": "sem login", "ana": "área", "bruno": "área", "carla": "aprovadora", "admin": "admin"}
+EDGE_EM_PORTUGUES = ["--lang=pt-BR"]
 REMOTO_PORTA_FECHADA = "http://127.0.0.1:9/{projeto}.git"
 ROLAR_ATE_ABAIXO_DO_TOPO_FIXO = """e => window.scrollTo(
     0, e.getBoundingClientRect().top + window.scrollY - parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop)
 )"""
+ENVIAR_FALA = "form.compor .compor-acoes button[type=submit]:not([form])"
+PEDIR_DIAGRAMA = "button[form='pedir-diagrama']"
 TRECHOS_VOLATEIS_DA_ROTA = (
     (re.compile(r"/tarefas/[0-9a-f]{32}"), "/tarefas/<id>"),
     (re.compile(r"/historico/[0-9a-f]{40}"), "/historico/<sha>"),
     (re.compile(r"avaliacao=[\w-]+"), "avaliacao=<token>"),
+)
+
+
+@dataclass(frozen=True)
+class Rodada:
+    pergunta: str
+    fala: str
+    recomendadas: tuple[tuple[str, str], ...] = ()
+
+
+RENOVACAO_PELO_APP = (
+    Rodada(
+        "Quem participa da renovação hoje, e em que ordem cada um age?",
+        "O gerente PJ abre a renovação, o crédito confere a documentação e roda o rating, e a alçada aprova.",
+    ),
+    Rodada(
+        "Entendi quem participa e em que ordem. Faltam três pontos sobre as regras.",
+        "1. Sim, o limite não pode subir mais de 20% sem nova análise do comitê. "
+        "2. Não. O crédito tem que responder em 3 dias úteis. 3. Sim.",
+        (
+            (
+                "Até quanto o limite renovado sobe sem voltar ao comitê de crédito?",
+                "Até 20% acima do limite atual. Acima disso, o comitê analisa de novo.",
+            ),
+            (
+                "Em quantos dias o crédito dá o parecer?",
+                "Em 5 dias úteis, contados do envio com todos os documentos.",
+            ),
+            (
+                "O cliente acompanha o pedido pelo app?",
+                "Sim, com um aviso a cada mudança de etapa.",
+            ),
+        ),
+    ),
+    Rodada(
+        "Anotei o limite de 20% e os 3 dias úteis. Falta o que foge da regra.",
+        "1. Sim. O gerente avisa o cliente pelo app no mesmo dia.",
+        (
+            (
+                "E se o rating cair durante a renovação?",
+                "A renovação vai para o comitê de crédito, e o gerente avisa o cliente.",
+            ),
+        ),
+    ),
+)
+FUNDACAO_DO_PROJETO = (
+    Rodada(
+        "Que regras valem para o projeto inteiro, e de onde cada uma vem?",
+        "Toda renovação respeita a alçada do comitê de crédito. O contrato é assinado sempre no canal digital.",
+    ),
+    Rodada(
+        "Anotei a alçada e a assinatura digital. Faltam três pontos que valem para o projeto inteiro.",
+        "1. Sim. Todo dado do cliente segue a LGPD. 2. Sim. O projeto nunca atende pessoa física. "
+        "3. Não. Quem muda a regra é o comitê de crédito. É só isso.",
+        (
+            (
+                "Que norma vale para os dados do cliente?",
+                "A LGPD: o projeto usa só os dados necessários à renovação.",
+            ),
+            (
+                "Que clientes ficam fora do projeto?",
+                "Pessoa física. O projeto atende só empresas.",
+            ),
+            (
+                "Quem muda uma dessas regras, se for preciso?",
+                "A diretoria de Crédito PJ, com registro em ata.",
+            ),
+        ),
+    ),
+)
+SKILL_DE_GARANTIAS = (
+    Rodada(
+        "Em que conversas este guia ajuda, e que regra da garantia vem primeiro?",
+        "Use este guia quando a conversa tratar de garantia no capital de giro. Cessão fiduciária quer dizer passar o "
+        "recebível ao banco até a quitação. A garantia sempre cobre no mínimo 100% do limite.",
+    ),
+    Rodada(
+        "Entendi quando o guia ajuda e a cobertura mínima. Faltam três pontos.",
+        "1. Sim. A cobertura sobe para 120%, exceto para cliente com rating A ou B. "
+        "2. Sim. Quem aprova a troca da garantia é a superintendência de risco. "
+        "3. Um erro comum é contar duas vezes o mesmo recebível. "
+        "Pergunte que garantias o cliente já tem registradas. É só isso.",
+        (
+            (
+                "Para que rating a cobertura mínima muda?",
+                "Abaixo de B, a cobertura sobe para 120% do limite.",
+            ),
+            (
+                "Que área aprova a troca da garantia?",
+                "A superintendência de risco, com registro na proposta.",
+            ),
+            (
+                "Que engano aparece mais nas propostas?",
+                "Contar como garantia um recebível que já garante outra operação.",
+            ),
+        ),
+    ),
+)
+TROCA_DE_GARANTIA = (
+    Rodada(
+        "Como a troca da garantia acontece hoje, do pedido à aprovação?",
+        "O cliente pede a troca ao gerente, o crédito confere o recebível novo e a superintendência de risco aprova.",
+    ),
+    Rodada(
+        "Entendi o caminho da troca. Faltam três pontos para ela caber no app.",
+        "",
+        (
+            (
+                "Que garantias o cliente já tem registradas quando pede a troca?",
+                "O app mostra as garantias registradas e o valor que cada uma cobre.",
+            ),
+            (
+                "A garantia antiga sai antes de a nova ser aprovada?",
+                "Não. A antiga só sai depois do registro da nova.",
+            ),
+            (
+                "Como o cliente sabe que a troca terminou?",
+                "Por um aviso no app, com a data e a garantia que ficou registrada.",
+            ),
+        ),
+    ),
 )
 
 
@@ -50,7 +174,15 @@ class Album:
         self.secao = ""
         self.logins: dict[Page, str] = {}
 
-    def entrar(self, nav: Browser, login: str, *, tema: str = "light", celular: bool = False) -> Page:
+    def entrar(
+        self,
+        nav: Browser,
+        login: str,
+        *,
+        tema: str = "light",
+        celular: bool = False,
+        layout: str | None = None,
+    ) -> Page:
         if celular:
             ctx = nav.new_context(
                 viewport={"width": 390, "height": 844},
@@ -67,6 +199,8 @@ class Album:
                 locale="pt-BR",
                 color_scheme=tema,
             )
+        if layout:
+            ctx.add_init_script(f"localStorage.setItem('estudio.layout', '{layout}')")
         pagina = ctx.new_page()
         self.logins[pagina] = login
         pagina.goto(f"{self.base}/entrar")
@@ -116,8 +250,13 @@ class Album:
             "- Desktop: 3840x2160 pixels. O viewport é de 1920x1080, com escala 2.",
             "- Celular: 1170x2532 pixels. O viewport é de 390x844, com escala 3. O nome termina em `-celular`.",
             "- Tema escuro: o nome termina em `-escuro`.",
+            "- Layout TUI: o nome termina em `-tui`. As outras imagens usam o layout Cabine.",
             "- Notificações passageiras: ficam fora, salvo nas imagens que as mostram de propósito.",
             "- Textos, perguntas e números vêm do LLM de demonstração. Com um modelo real, eles mudam.",
+            (
+                "- Rodadas da conversa: o LLM de demonstração não recomenda resposta. As perguntas e as recomendações "
+                "das rodadas estão escritas no script, no formato que o modelo real devolve."
+            ),
             "- Armazenamento: os PNG ficam no Git LFS. Se um PNG abrir como texto, rode `git lfs pull`.",
             "",
             f"São {len(self.fotos)} imagens.",
@@ -182,6 +321,65 @@ def llm_lento(s: Servidor) -> Iterator[None]:
         s.estudio.llm.atraso_s = 0.0
 
 
+@contextmanager
+def entrevistador_em_rodadas(s: Servidor, rodadas: tuple[Rodada, ...]) -> Iterator[None]:
+    llm = s.estudio.llm
+    original = llm.gerar_json
+
+    def gerar_json(tarefa, sistema, usuario, schema):
+        r = original(tarefa, sistema, usuario, schema)
+        if tarefa.startswith("entrevistar") and not r.dados["basta"]:
+            rodada = rodadas[len(r.dados["levantado"])]
+            r.dados["pergunta"] = rodada.pergunta
+            r.dados["rodada"] = [{"titulo": t, "recomendacao": rec} for t, rec in rodada.recomendadas]
+        return r
+
+    llm.gerar_json = gerar_json
+    try:
+        yield
+    finally:
+        llm.gerar_json = original
+
+
+def esperar_pergunta(pagina: Page, rodada: Rodada) -> None:
+    pagina.locator("#pergunta-aberta", has_text=rodada.pergunta).wait_for(timeout=TEMPO_TAREFA_MS)
+
+
+def falar(pagina: Page, fala: str) -> None:
+    pagina.fill("#texto", fala)
+    enviar(pagina, ENVIAR_FALA)
+
+
+def conversar_ate_a_proposta(
+    s: Servidor,
+    album: Album,
+    pagina: Page,
+    *,
+    intencao: str,
+    rodadas: tuple[Rodada, ...],
+    nome: str,
+    descricao: str,
+    proposta: str,
+) -> None:
+    pagina.locator(".passos a[href$='/conversa']").first.click()
+    pagina.fill("#intencao", intencao)
+    with entrevistador_em_rodadas(s, rodadas):
+        enviar(pagina, "form[action$='/conversa/iniciar'] button[type=submit]")
+        for rodada in rodadas:
+            esperar_pergunta(pagina, rodada)
+            if rodada is rodadas[-1]:
+                album.foto(pagina, nome, descricao)
+            falar(pagina, rodada.fala)
+        pagina.wait_for_selector("form[action$='/conversa/encerrar']", timeout=TEMPO_TAREFA_MS)
+    enviar(pagina, "form[action$='/conversa/encerrar'] button[type=submit]")
+    terminar_tarefa(pagina)
+    seguir_resultado(pagina)
+    exigir_tela(
+        "recomendação:" not in pagina.inner_text(proposta),
+        "a proposta cita a recomendação do entrevistador como fala da área",
+    )
+
+
 def esperar_etapa_rodando(pagina: Page) -> None:
     pagina.wait_for_selector("[data-tarefa-etapas] .etapa-rodando", timeout=TEMPO_TAREFA_MS)
     pagina.wait_for_timeout(1200)
@@ -204,7 +402,7 @@ def percurso(s: Servidor, nav: Browser, a: Album) -> None:
 
     a.secao = "Tutorial, passo 1"
     anon = a.entrar(nav, "")
-    a.foto(anon, "entrar", "Tela Entrar com os quatro usuários de desenvolvimento e o papel de cada um.")
+    a.foto(anon, "entrar", "Tela Entrar com os usuários do cenário de demonstração e os papéis de cada um.")
     anon.context.close()
     ana = a.entrar(nav, "ana")
     a.foto(
@@ -416,7 +614,7 @@ def percurso(s: Servidor, nav: Browser, a: Album) -> None:
     a.foto(
         bruno,
         "portao-bloqueado",
-        "Fronteira vazia e o Portão de confirmação com os bloqueios que faltam resolver.",
+        "Fronteira vazia, as Lacunas técnicas e o Portão de confirmação com o conflito que falta resolver.",
         alvo=".portao",
     )
     ws = est.workspace(projeto)
@@ -459,7 +657,12 @@ def percurso(s: Servidor, nav: Browser, a: Album) -> None:
         carla, "entrevista-para-aceite", "Entrevista vista pela aprovadora, com o passo Aceitar entrevista."
     )
     carla.goto(f"{ent}/aceitar")
-    a.foto(carla, "aceitar", "Tela de aceite com o Desfecho, Aceitar e Devolver à área.", alvo="#t-desfecho")
+    a.foto(
+        carla,
+        "aceitar",
+        "Tela de aceite, abaixo do Desfecho: as seções Aceitar e Devolver à área.",
+        alvo="#t-aceitar",
+    )
     com_dialogo(
         a,
         carla,
@@ -553,33 +756,29 @@ def percurso(s: Servidor, nav: Browser, a: Album) -> None:
         "Enquadramento proposto pelo modelo: título, área, produto e segmento para conferir.",
     )
     conversa = ana.url.split("#")[0]
-    with llm_lento(s):
-        enviar(ana, "form[action$='/conversa/enquadramento'] button[type=submit]")
-        ana.wait_for_selector(".fala-esperando", timeout=TEMPO_TAREFA_MS)
-        a.foto(ana, "conversa-escrevendo", "O entrevistador escreve a primeira pergunta.")
-    falas = (
-        "O gerente PJ abre a renovação, o crédito confere a documentação e roda o rating, e a alçada aprova.",
-        "O limite renovado não pode subir mais de 20% sem nova análise do comitê de crédito.",
-        "Se o rating cair, a renovação vai para o comitê, e o gerente avisa o cliente pelo app.",
-    )
-    for k, fala in enumerate(falas):
-        ana.wait_for_selector("form[action$='/conversa/falas']", timeout=TEMPO_TAREFA_MS)
-        if k == 1:
-            a.foto(
-                ana,
-                "conversa-elicitando",
-                "Conversa em andamento, com a pergunta do entrevistador e O que já foi levantado.",
-            )
-            enviar(ana, "form[action$='/conversa/ilustrar'] button[type=submit]")
-            ana.wait_for_selector("#visor svg", timeout=TEMPO_TAREFA_MS)
-            a.foto(
-                ana,
-                "conversa-ilustracao",
-                "Diagrama da conversa: o fluxo como o entrevistador entendeu até aqui.",
-                alvo="#ilustracao",
-            )
-        ana.fill("#texto", fala)
-        enviar(ana, "form[action$='/conversa/falas'] button[type=submit]")
+    with entrevistador_em_rodadas(s, RENOVACAO_PELO_APP):
+        with llm_lento(s):
+            enviar(ana, "form[action$='/conversa/enquadramento'] button[type=submit]")
+            ana.wait_for_selector(".fala-esperando", timeout=TEMPO_TAREFA_MS)
+            a.foto(ana, "conversa-escrevendo", "O entrevistador escreve a primeira pergunta.")
+        for k, rodada in enumerate(RENOVACAO_PELO_APP):
+            esperar_pergunta(ana, rodada)
+            if k == 1:
+                a.foto(
+                    ana,
+                    "conversa-elicitando",
+                    "Rodada 2 da conversa, com três perguntas numeradas e a recomendação de cada uma, ao lado dos "
+                    "Temas do negócio.",
+                )
+                enviar(ana, PEDIR_DIAGRAMA)
+                ana.wait_for_selector("#visor svg", timeout=TEMPO_TAREFA_MS)
+                a.foto(
+                    ana,
+                    "conversa-ilustracao",
+                    "Diagrama da conversa: o fluxo como o entrevistador entendeu até aqui.",
+                    alvo="#ilustracao",
+                )
+            falar(ana, rodada.fala)
     ana.wait_for_selector("form[action$='/conversa/encerrar']", timeout=TEMPO_TAREFA_MS)
     a.foto(
         ana,
@@ -595,7 +794,7 @@ def percurso(s: Servidor, nav: Browser, a: Album) -> None:
     a.foto(
         ana,
         "conversa-transcricao",
-        "Entrevista por chat analisada: a transcrição de formato chat, só com as falas da área.",
+        "Entrevista por chat analisada: a transcrição de formato chat, com as falas da área e as perguntas do entrevistador como contexto.",
         alvo="#transcricoes",
     )
     ana.goto(conversa)
@@ -722,7 +921,7 @@ def percurso(s: Servidor, nav: Browser, a: Album) -> None:
     a.secao = "Ler o custo do modelo de linguagem"
     ana.goto(f"{ent}/custo")
     a.foto(ana, "custo-entrevista", "Custo da entrevista com o total, os tokens e o número de chamadas.")
-    a.foto(ana, "custo-tarefas", "Custo da entrevista por tarefa e por modelo.", alvo="#t-tarefas")
+    a.foto(ana, "custo-tarefas", "Custo da entrevista por tarefa.", alvo="#t-tarefas")
     ana.goto(f"{raiz}/custo")
     a.foto(ana, "custo-projeto", "Custo do projeto com a soma das entrevistas.")
     admin.goto(f"{base}/configuracoes/custos")
@@ -734,7 +933,7 @@ def percurso(s: Servidor, nav: Browser, a: Album) -> None:
         ana, "auditoria", "Auditoria do projeto com o selo de integridade, os indicadores e a linha do tempo."
     )
     ana.goto(f"{raiz}/auditoria?usuario=carla")
-    a.foto(ana, "auditoria-filtro", "Auditoria filtrada pela pessoa carla: aceite, publicação e envio.")
+    a.foto(ana, "auditoria-filtro", "Auditoria filtrada pela pessoa carla: publicação e aceite.")
     ana.goto(f"{ent}/respostas")
     a.foto(ana, "perguntas-e-respostas", "Aba Perguntas e respostas: cada resposta como a auditoria guardou.")
     ana.goto(f"{raiz}/historico")
@@ -768,7 +967,7 @@ def percurso(s: Servidor, nav: Browser, a: Album) -> None:
         (
             "PRC-",
             "diagrama-bpmn",
-            "Processo em BPMN no visor, com os controles de zoom e a explicação numerada.",
+            "Processo em BPMN no visor, com os passos numerados e os controles de zoom.",
         ),
         ("SEQ-", "diagrama-sequencia", "Diagrama de sequência no visor."),
     ):
@@ -846,7 +1045,7 @@ def percurso(s: Servidor, nav: Browser, a: Album) -> None:
         "Rodadas anteriores com a resposta vigente, quem respondeu, quando e o link alterar.",
     )
 
-    a.secao = "Tema escuro e celular"
+    a.secao = "Layout, tema e celular"
     escuro = a.entrar(nav, "carla", tema="dark")
     escuro.goto(f"{base}/projetos")
     a.foto(escuro, "painel-escuro", "Painel no tema escuro.")
@@ -863,6 +1062,159 @@ def percurso(s: Servidor, nav: Browser, a: Album) -> None:
     cel.goto(f"{raiz}/requisitos")
     a.foto(cel, "requisitos-celular", "Requisitos no celular: a tabela vira cartões.")
     cel.context.close()
+
+    a.secao = "Definir as verdades do projeto"
+    ana.goto(raiz)
+    ana.locator("#nova-fundacao").evaluate("d => { d.open = true; }")
+    ana.fill("#nova-fundacao [name='entrevistados-1-nome']", "Ana Souza")
+    ana.fill("#nova-fundacao [name='entrevistados-1-cargo']", "Gerente de produto PJ")
+    ana.fill("#nova-fundacao [name='entrevistados-1-area']", "Crédito PJ")
+    a.foto(
+        ana,
+        "nova-fundacao",
+        "Cartão Verdades do projeto com o formulário da entrevista de fundação aberto.",
+        alvo="#verdades",
+    )
+    enviar(ana, "#nova-fundacao button[type=submit]")
+    ana.wait_for_url(re.compile(r".*/entrevistas/ENT-\d{4}$"))
+    fundacao = ana.url
+    conversar_ate_a_proposta(
+        s,
+        a,
+        ana,
+        intencao="Quero registrar as regras que valem para o projeto inteiro de capital de giro.",
+        rodadas=FUNDACAO_DO_PROJETO,
+        nome="fundacao-conversa",
+        descricao="Conversa de fundação na rodada 2, com a recomendação em cada pergunta e os 9 temas do roteiro.",
+        proposta="#verdades",
+    )
+    a.foto(
+        ana,
+        "verdades-propostas",
+        "Verdades propostas, cada uma com o trecho da transcrição que a sustenta.",
+        alvo="#verdades",
+    )
+    carla.goto(fundacao)
+    a.foto(
+        carla,
+        "verdades-aceitar",
+        "Entrevista de fundação vista pela aprovadora, com o passo Aceitar as verdades.",
+    )
+    enviar(carla, "form[action$='/verdades/aceitar'] button[type=submit]")
+    carla.get_by_role("heading", name="Verdades aceitas").wait_for()
+    a.foto(
+        carla,
+        "verdades-aceitas",
+        "Verdades aceitas, cada uma com o id VRD-NNNN, e o estado do envio ao remoto.",
+        alvo="#verdades",
+    )
+
+    a.secao = "Criar uma skill do projeto"
+    ana.goto(raiz)
+    ana.locator("#nova-skill").evaluate("d => { d.open = true; }")
+    ana.fill("#ns-nome", "Garantias")
+    ana.fill("#ns-entrevistado", "Ana Souza")
+    a.foto(
+        ana,
+        "nova-skill",
+        "Cartão Skills do projeto com o formulário Criar uma skill por entrevista aberto.",
+        alvo="#skills",
+    )
+    enviar(ana, "#nova-skill button[type=submit]")
+    ana.wait_for_url(re.compile(r".*/entrevistas/ENT-\d{4}$"))
+    skill = ana.url
+    conversar_ate_a_proposta(
+        s,
+        a,
+        ana,
+        intencao="Quero ensinar como a garantia do capital de giro funciona.",
+        rodadas=SKILL_DE_GARANTIAS,
+        nome="skill-conversa",
+        descricao="Conversa da skill na rodada 2, com a recomendação em cada pergunta e os 7 temas do roteiro.",
+        proposta="#skill",
+    )
+    a.foto(
+        ana,
+        "skill-proposta",
+        "Skill proposta, com os itens por seção e o trecho da transcrição de cada um.",
+        alvo="#skill",
+    )
+    carla.goto(skill)
+    a.foto(
+        carla,
+        "skill-aceitar",
+        "Entrevista da skill vista pela aprovadora, com o passo Aceitar a skill.",
+    )
+    enviar(carla, "form[action$='/skill/aceitar'] button[type=submit]")
+    carla.get_by_role("heading", name="Skill aceita").wait_for()
+    a.foto(
+        carla,
+        "skill-aceita",
+        "Skill aceita, na versão 1.0.0, com o estado do envio ao remoto.",
+        alvo="#skill",
+    )
+    ana.goto(raiz)
+    a.foto(
+        ana,
+        "projeto-verdades-e-skill",
+        "Visão geral do projeto com as verdades vigentes e a skill aceita, com o botão Mudar.",
+        alvo="#verdades",
+    )
+
+    a.secao = "Escolher as skills de uma entrevista"
+    ana.locator("#nova-conversa").evaluate("d => { d.open = true; }")
+    ana.fill("#nc-intencao", "Quero que a empresa troque a garantia do capital de giro pelo app.")
+    ana.check("#nc-skill-garantias")
+    a.foto(
+        ana,
+        "escolher-skills",
+        "Skills do entrevistador com o perfil Bancário e a skill Garantias, do projeto, marcados.",
+        alvo="#nova-conversa",
+    )
+    enviar(ana, "form[action$='/conversas'] button[type=submit]")
+    ana.wait_for_selector("form[action$='/conversa/enquadramento']", timeout=TEMPO_TAREFA_MS)
+    with entrevistador_em_rodadas(s, TROCA_DE_GARANTIA):
+        enviar(ana, "form[action$='/conversa/enquadramento'] button[type=submit]")
+        esperar_pergunta(ana, TROCA_DE_GARANTIA[0])
+        falar(ana, TROCA_DE_GARANTIA[0].fala)
+        esperar_pergunta(ana, TROCA_DE_GARANTIA[1])
+    conversa_com_skill = ana.url.split("#")[0]
+
+    a.secao = "Layout, tema e celular"
+    ana.goto(raiz)
+    ana.click("[data-exibir]")
+    a.foto(ana, "menu-exibir", "Menu Exibir aberto, com a escolha do layout e do tema.")
+    ana_tui = a.entrar(nav, "ana", layout="tui")
+    ana_tui.goto(raiz)
+    a.foto(ana_tui, "projeto-tui", "Visão geral do projeto no layout TUI, com as teclas F na barra de baixo.")
+    ana_tui.goto(conversa_com_skill)
+    a.foto(
+        ana_tui,
+        "conversa-tui",
+        "Conversa no layout TUI, com a régua de etapas no topo e a rodada com recomendação.",
+    )
+    ana_tui.context.close()
+    bruno_tui = a.entrar(nav, "bruno", layout="tui")
+    bruno_tui.goto(f"{base}/projetos/{s.ids['projeto']}/entrevistas/{s.ids['entrevista']}/questionamento")
+    a.foto(
+        bruno_tui,
+        "questionamento-tui",
+        "Questionamento no layout TUI, com a régua de etapas e o andamento das perguntas.",
+    )
+    bruno_tui.context.close()
+
+    a.secao = "Configurar o modelo de linguagem"
+    est.llm_fixo = False
+    admin.goto(f"{base}/projetos")
+    exigir_tela(
+        admin.locator("#setup-llm").count(), "o Painel não mostrou o cartão Conecte o modelo de linguagem"
+    )
+    a.foto(
+        admin,
+        "conectar-modelo",
+        "Painel sem provedor escolhido, com o cartão Conecte o modelo de linguagem no topo.",
+    )
+    est.llm_fixo = True
 
     abertos = [r for r in ws.listar_requisitos() if r.status is StatusRequisito.RASCUNHO]
     print(f"  requisitos em rascunho no projeto do tutorial: {len(abertos)}")
@@ -884,9 +1236,9 @@ def main() -> int:
     args = ap.parse_args()
     saida: Path = args.saida
     saida.mkdir(parents=True, exist_ok=True)
-    for velho in saida.glob("[0-9][0-9]-*.png"):
+    for velho in saida.glob("[0-9][0-9]*-*.png"):
         velho.unlink()
-    with servidor() as s, edge() as nav:
+    with servidor() as s, edge(args=EDGE_EM_PORTUGUES) as nav:
         album = Album(saida, s.base)
         percurso(s, nav, album)
     (saida / "INDICE.md").write_text(album.indice(), encoding="utf-8", newline="\n")

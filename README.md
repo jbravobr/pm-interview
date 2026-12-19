@@ -6,17 +6,22 @@ O Estúdio de Requisitos transforma entrevistas com as áreas de negócio do ban
 - **Diagramas:** processo em BPMN, sequência, workflow de estados e jornada do cliente.
 - **Decisões:** cada resposta da área a uma pergunta do Estúdio vira um registro no formato ADR.
 
-Todo requisito cita o trecho da transcrição que o sustenta ou a decisão que o mudou. Cada projeto é um repositório Git. Quando o aprovador aceita uma entrevista, o Estúdio aprova os requisitos dela e marca o commit com a tag `aceite/ENT-NNNN`. Claude Code e outros agentes desenvolvem a partir desse repositório.
+Todo requisito cita o trecho da transcrição que o sustenta ou a decisão que o mudou. Cada projeto é um repositório Git, e uma entrevista de fundação fixa as verdades que toda análise do projeto respeita. Quando o aprovador aceita uma entrevista, o Estúdio aprova os requisitos dela e marca o commit com a tag `aceite/ENT-NNNN`. Claude Code e outros agentes desenvolvem a partir desse repositório.
 
-Este repositório é o sandbox. Ele roda na sua máquina, sem Azure, com conectores fake por padrão. O LLM padrão é o Claude Code da máquina, se o executável `claude` existe, e o LLM fake, se não existe. O Claude Code tem custo. Leia [Rodar localmente](#rodar-localmente) antes de subir o servidor.
+Este repositório é o sandbox. Ele roda na sua máquina, sem Azure, com conectores fake por padrão. O Estúdio não escolhe o modelo de linguagem por você. Depois de entrar, o primeiro passo é configurar o modelo, e sem essa escolha o Estúdio não cria projeto. O modelo chega por uma API compatível com OpenAI, com chave de API ou com usuário e senha do gateway, ou pelo Claude Code da máquina em modo headless. Para rodar sem custo, `ESTUDIO_LLM_PROVEDOR=fake` no `.env` conta como a escolha. O Claude Code tem custo. Leia [Rodar localmente](#rodar-localmente) antes de subir o servidor.
 
 ## O que o Estúdio faz
 
 Estas são as capacidades que o código desta branch entrega:
 
-- **Entrevista por chat.** A área escreve só a intenção, como "Quero que a empresa renove o capital de giro pelo app". O modelo propõe título, área, produto e segmento, pergunta um ponto por vez e propõe encerrar quando acha que basta. Com a concordância da área, a conversa vira a transcrição da entrevista, só com as falas da área.
+- **Entrevista por chat.** A área escreve só a intenção, como "Quero que a empresa renove o capital de giro pelo app". O modelo propõe título, área, produto e segmento. Ele faz uma pergunta aberta e, depois, pergunta em rodadas de até 3 perguntas numeradas, cada uma com uma recomendação: "sim" aceita a recomendação. Ele propõe encerrar quando acha que basta. Com a concordância da área, a conversa vira a transcrição da entrevista. As falas da área valem como fonte, e as perguntas do entrevistador entram só como contexto.
+- **Cobertura de negócio.** As skills da entrevista podem trazer um checklist de temas de negócio. No chat, o entrevistador só propõe encerrar quando cada tema tem resposta ou um "não sei", e o cartão **Temas do negócio** mostra o andamento. Na análise, o modelo gera uma pergunta para o tema que a transcrição não responde e cuja resposta muda um requisito ou um fluxo.
+- **Skills por entrevista.** Cada entrevista escolhe as skills do entrevistador: um perfil, que dá a persona, as normas e o checklist de temas, e as skills de conhecimento que houver, que dão o vocabulário do negócio. A escolha vale até a análise. Depois dela, as skills travam.
+- **Verdades do projeto.** Uma entrevista de fundação, por chat ou por transcrição, levanta as verdades e os mandatos que valem para o projeto inteiro. O aprovador as aceita, e toda análise do projeto passa a recebê-las. Para trocar uma verdade, a área abre um novo ciclo da fundação. No aceite do ciclo, os requisitos aprovados que citam a verdade trocada voltam a rascunho.
+- **Skills do projeto.** A pessoa de negócio ensina um assunto ao entrevistador por entrevista: os termos, as regras, as exceções e o que ele sempre deve perguntar. Cada item cita o trecho da transcrição que o sustenta. Depois do aceite, as entrevistas daquele projeto podem escolher a skill. Para mudá-la, a área abre um novo ciclo, e a versão sobe.
 - **Análise.** O LLM lê as transcrições redigidas e gera requisitos, diagramas, perguntas e termos de glossário. O Estúdio confere cada trecho citado contra a transcrição e descarta o requisito que fica sem fonte.
-- **Questionamento por rodadas.** As perguntas formam uma árvore de dependências. Cada rodada traz as perguntas abertas cujas dependências já têm resposta, cada uma com uma recomendação. Uma pergunta de fato passa antes pelas fontes configuradas. Cada resposta vira uma decisão `DEC-NNNN` e uma nova versão dos itens que ela afeta.
+- **Questionamento por rodadas.** As perguntas formam uma árvore de dependências. Cada rodada traz as perguntas abertas cujas dependências já têm resposta, cada uma com uma recomendação. Uma pergunta de fato passa antes pelas fontes configuradas. Cada resposta vira uma decisão `DEC-NNNN` e uma nova versão dos itens que ela afeta. Uma decisão também pode tirar um requisito do escopo, e ele passa a rejeitado.
+- **Lacunas técnicas.** A análise separa as perguntas que só o time técnico responde, como a origem dos dados, a integração e a stack. Elas não entram nas rodadas da área e não travam a confirmação nem o aceite. O cartão **Lacunas técnicas**, na tela **Questionamento**, e a seção de mesmo nome no `AGENTS.md` as listam. No MVP, o time técnico trabalha fora do Estúdio: o Estúdio não tem papel técnico e não recebe a resposta.
 - **Requisitos não funcionais sugeridos.** Na análise, o modelo compara os requisitos com a lista base de requisitos não funcionais do domínio e propõe até 5 que faltam. Cada proposta chega à área como uma pergunta, na última rodada. Nada vira requisito sem a decisão da área.
 - **Árvore de decisão.** A aba mostra cada pergunta abaixo da pergunta de que depende, com o histórico de respostas. Para alterar uma resposta, o Estúdio mostra antes a prévia do impacto: as perguntas que reabrem, as que mantêm a resposta, as que ficam suspensas, as novas e os requisitos que perdem a aprovação. Nada é gravado antes da confirmação.
 - **Rascunho e retomada.** A tela do questionamento salva o que a pessoa marca ou escreve antes do envio. O painel lista as entrevistas em questionamento para continuar, primeiro as que têm um rascunho seu.
@@ -24,14 +29,15 @@ Estas são as capacidades que o código desta branch entrega:
 - **Separação de funções.** Quem participou de uma entrevista não a aceita, inclusive o admin. A regra vale também entre entrevistas: quem participou da entrevista de onde vem uma decisão do desfecho também não aceita.
 - **Ciclos.** Para mudar o que foi aceito, a área abre um novo ciclo: uma entrevista por chat ligada à aceita. O entrevistador parte dos requisitos aprovados da cadeia. Cada entrevista tem um ciclo seguinte só, mesmo quando a conversa desse ciclo é descartada ou expira.
 - **Envio ao repositório remoto.** O aceite e a publicação enviam o repositório do projeto e a tag ao Azure Repos, ao GitHub, ao GitLab ou a outro servidor Git por HTTPS.
-- **Auditoria.** Cada operação vira um commit no repositório do projeto, com a pessoa como autora, e um evento num log encadeado por hash. As telas filtram os eventos e exportam CSV.
+- **Auditoria.** Cada operação vira um commit no repositório do projeto, com a pessoa como autora, e um evento num log encadeado por hash. Nenhum commit entra sem o evento da operação. As telas filtram os eventos e exportam CSV.
 - **Custo por entrevista.** Cada chamada ao LLM guarda os tokens e o custo. As telas somam o custo por tarefa, por modelo, por entrevista, por projeto e por mês. Um selo no menu lateral diz quando o LLM em execução gera custo.
 - **Configurações plug'n'play.** O `admin` troca o LLM, as fontes de fatos, o rastreador, a wiki, o repositório Git e as permissões na tela **Configurações**, sem reiniciar o servidor. Os segredos ficam cifrados.
-- **Domínio plug'n'play.** A persona, as normas, os exemplos e a lista base de requisitos não funcionais dos prompts vêm de um perfil de domínio. O padrão é o bancário. `ESTUDIO_DOMINIO` escolhe outro.
+- **Skills plug'n'play.** A persona, as normas, os exemplos, a lista base de requisitos não funcionais dos prompts e o checklist de temas de negócio vêm de um perfil de domínio, que é uma skill. O padrão é o bancário, e `ESTUDIO_DOMINIO` escolhe outro como padrão da instalação. Uma skill de conhecimento acrescenta o vocabulário de um negócio. O método de condução, a `grilling`, é uma skill versionada do aplicativo.
 - **Tarefas em segundo plano.** A análise, as rodadas, a alteração de resposta, o aceite e a publicação rodam fora da requisição, com barra de progresso, cancelamento e aviso de término.
 - **Login pelo Entra ID.** `ESTUDIO_AUTH=entra` troca o login de desenvolvimento pelo Microsoft Entra ID, com os papéis vindos de app roles, de grupos ou da tela **Permissões**.
 - **Publicação opcional.** O aprovador envia os requisitos aprovados de uma entrevista aceita ao rastreador e à wiki. O aceite vale sem publicar.
 - **Verificação visual.** Dois scripts abrem o Microsoft Edge e medem os diagramas e as telas como a pessoa os vê. Um terceiro captura as imagens do manual.
+- **Régua de construibilidade.** Um script pede a um agente que planeje a construção a partir de um workspace aceito e conta as lacunas que ele achou. A medição chama o Claude Code e tem custo.
 
 ## Rodar localmente
 
@@ -40,19 +46,18 @@ Você precisa de:
 - Python 3.11 ou mais novo.
 - [uv](https://docs.astral.sh/uv/).
 - `git` no `PATH`. O Estúdio chama o `git` a cada gravação.
-- O [Claude Code](https://code.claude.com/docs/en/headless) instalado e logado, se você quer o LLM real. Sem ele, o Estúdio usa o LLM fake.
+- Um modelo de linguagem, se você quer o LLM real: a URL e a credencial de uma API compatível com OpenAI, ou o [Claude Code](https://code.claude.com/docs/en/headless) instalado e logado. O Estúdio não confere a conta do Claude Code. Sem modelo real, use o LLM fake no passo 1.
 - O Microsoft Edge, se você quer rodar a [verificação visual](#verificação-visual).
 
 Rode cada comando na raiz do repositório. O Estúdio procura a pasta `data/` e o arquivo `.env` na pasta em que o processo começa.
 
-1. Escolha o LLM.
-	Se o executável `claude` está no `PATH`, o Estúdio usa o Claude Code com a conta logada. Cada chamada tem custo, e o Estúdio não tem teto de gasto. A seção [Custo com o LLM real](#custo-com-o-llm-real) traz o custo medido. Para rodar sem custo e sem rede, ponha esta linha no arquivo `.env`:
+1. Para rodar sem custo e sem rede, ponha esta linha no arquivo `.env`. Com um modelo real, pule este passo.
 
 	```
 	ESTUDIO_LLM_PROVEDOR=fake
 	```
 
-	Com ela, o Estúdio usa o LLM fake, que devolve sempre a mesma saída para a mesma entrada. A variável vence o provedor salvo na tela **Configurações**, e a tela não a troca.
+	A linha conta como a escolha do modelo, e o painel não mostra o cartão de setup. O Estúdio usa o LLM fake, que devolve sempre a mesma saída para a mesma entrada. A variável vence o provedor salvo na tela **Configurações**, e a tela não a troca.
 2. Instale as dependências:
 
 	```
@@ -66,7 +71,15 @@ Rode cada comando na raiz do repositório. O Estúdio procura a pasta `data/` e 
 	```
 
 	No modo dev, o log mostra `ESTUDIO_SECRET_KEY ausente: chave de sessão aleatória; as sessões caem ao reiniciar`. O aviso é esperado. Depois de reiniciar o servidor, você entra de novo.
-4. Abra <http://127.0.0.1:8000> e entre com um dos [usuários de desenvolvimento](#usuários-de-desenvolvimento-e-papéis).
+4. Abra <http://127.0.0.1:8000> e entre com um dos [usuários de desenvolvimento](#usuários-de-desenvolvimento-e-papéis). Para o passo 5, entre como `admin`.
+5. Configure o modelo de linguagem. Pule este passo se você definiu `ESTUDIO_LLM_PROVEDOR`.
+	Sem provedor escolhido, o **Painel** mostra o cartão **Conecte o modelo de linguagem** e esconde o formulário **Novo projeto**. O Estúdio também recusa criar projeto, com o erro 409 "Conecte o modelo de linguagem primeiro". Clique em **Configurar o modelo de linguagem** e escolha um dos dois caminhos na aba **Modelo de linguagem**:
+	- **Compatível com OpenAI (OpenAI, Ollama):** preencha **URL base** e **Modelo**. Em **Autenticação**, `bearer` é o padrão e usa a chave de API no campo **Chave de API ou senha**. Com `basic`, preencha **Usuário** e **Chave de API ou senha** com o usuário e a senha do gateway. O Estúdio os envia no cabeçalho `Authorization: Basic`.
+	- **Claude Code (local):** o Estúdio roda o `claude` da máquina em modo headless e presume que ele está instalado e logado. Ele não confere a conta. Cada chamada tem custo, e o Estúdio não tem teto de gasto. A seção [Custo com o LLM real](#custo-com-o-llm-real) traz o custo medido.
+
+	Salve o cartão, clique em **Testar conexão** e depois em **Usar este provedor**. O **Painel** passa a mostrar o formulário **Novo projeto**.
+
+	Se o executável `claude` está no `PATH`, o cartão do Claude Code já aparece como **Em uso**, com a origem **Padrão do Estúdio**. Para escolhê-lo, clique em **Usar este provedor** no próprio cartão. O guia [Configurar o modelo de linguagem](docs/manual/MANUAL.md#configurar-o-modelo-de-linguagem) traz o passo a passo.
 
 ### Custo com o LLM real
 
@@ -97,6 +110,8 @@ Em 3 de dezembro de 2026, uma rodada com o mesmo provedor e o mesmo modelo mediu
 
 Um aceite chama as quatro tarefas `aceite_*` e custou cerca de US$ 1,00. O registro de decisões guarda a medição na linha `F7-A9` de `2026-12-03T01:05:15Z`.
 
+Estas duas medições são de novembro e de 3 de dezembro de 2026. Elas vêm antes do checklist de temas, das rodadas com recomendação da `grilling`, das perguntas do entrevistador na transcrição e da entrevista de fundação. Desde então, os prompts de `entrevistar`, `perguntas` e `requisitos` mudaram, e as tarefas `entrevistar_fundacao` e `verdades` nasceram. Nenhuma medição cobre essas mudanças, porque medir de novo chama o modelo pago. O custo de uma fala no chat e o de uma análise de hoje podem ser diferentes dos valores acima.
+
 O custo cresce com o tamanho das transcrições e com o número de perguntas. Para acompanhar o gasto, abra a tela **Custo** do projeto ou da entrevista. O painel mostra o custo do mês.
 
 A interface avisa, mas não bloqueia. No pé do menu lateral, ao lado de **Sandbox**, um selo mostra o LLM em execução, como "Claude Code · pago". Com o LLM fake, o selo diz **Demonstração offline**, e nenhum aviso aparece. Com um provedor pago, os avisos aparecem em quatro lugares:
@@ -106,7 +121,7 @@ A interface avisa, mas não bloqueia. No pé do menu lateral, ao lado de **Sandb
 - Na tela **Questionamento**, o envio das respostas mostra quanto a entrevista custou até agora.
 - Na tela de aceite, o aviso diz que o aceite chama o modelo quatro vezes.
 
-Iniciar o questionamento, o início da conversa por chat, cada fala do chat, **Pedir um diagrama do que foi dito** e a alteração de uma resposta também chamam o LLM, sem aviso. Na medição acima, o início da conversa custou cerca de US$ 0,05, e cada diagrama, cerca de US$ 0,13.
+Iniciar o questionamento, o início da conversa por chat, cada fala do chat, **Pedir um diagrama do que foi dito**, **Propor as verdades**, **Propor a skill** e a alteração de uma resposta também chamam o LLM, sem aviso. Na medição acima, o início da conversa custou cerca de US$ 0,05, e cada diagrama, cerca de US$ 0,13.
 
 ### Testes e lint
 
@@ -127,7 +142,7 @@ Estas páginas cobrem o que este README não cobre:
 - [Lacunas abertas](docs/ROADMAP.md): o que falta e os riscos que o código aceita hoje.
 - [Conectores externos](docs/conectores.md): configuração e operação de Jira, Confluence, Azure DevOps e Databricks.
 - [Configurar o login pelo Microsoft Entra ID](docs/entra-id.md): registro do aplicativo, papéis, variáveis e diagnóstico.
-- [Criar um perfil de domínio](docs/dominios.md): o arquivo que troca persona, normas e exemplos dos prompts, e a variável `ESTUDIO_DOMINIO`.
+- [Criar uma skill de perfil ou de conhecimento](docs/dominios.md): a skill que troca persona, normas, exemplos e checklist de temas, a skill que acrescenta vocabulário de negócio, e a variável `ESTUDIO_DOMINIO`.
 - [ADR 0001: comentários e dúvidas ficam no workspace Git](docs/adr/0001-visao-colaborativa.md): a proposta da visão colaborativa, ainda sem código. A revisão de 2026-12-03 registra os papéis, o aceite e os ciclos.
 - [Mapa de SHAs](docs/auditoria/mapa-sha.tsv): o histórico foi reescrito em 2026-11-30 para trocar o e-mail do autor. As trilhas de decisão anteriores a essa data citam SHAs antigos. Procure o prefixo na primeira coluna para achar o commit atual.
 
@@ -159,21 +174,21 @@ A variável substitui a lista padrão inteira. Um papel desconhecido ou um usuá
 
 Fora do modo dev, o login é pelo Microsoft Entra ID, e os papéis vêm dos app roles, dos grupos ou da pessoa. O guia [Configurar o login pelo Microsoft Entra ID](docs/entra-id.md) explica o registro do aplicativo e o mapeamento dos papéis.
 
-Todo usuário logado vê todas as telas dos projetos. Só o papel `admin` vê **Configurações** e a auditoria global. As ações dependem do papel. As máquinas de estado `ENTREVISTA` e `REQUISITO` em `src/estudio/domain/states.py` e as constantes `CRIAR` e `RESPONDER` em `src/estudio/servicos.py` definem as permissões:
+Todo usuário logado vê todas as telas dos projetos. Só o papel `admin` vê **Configurações** e a auditoria global. As ações dependem do papel. As máquinas de estado `ENTREVISTA`, `FUNDACAO`, `SKILL` e `REQUISITO` em `src/estudio/domain/states.py` e as constantes `CRIAR` e `RESPONDER` em `src/estudio/servicos.py` definem as permissões:
 
 | Papel | Na entrevista | No requisito |
 | --- | --- | --- |
-| `area` | Cria projeto e entrevista. Carrega transcrições ou conversa por chat, analisa e inicia o questionamento. Responde perguntas e altera uma resposta registrada. Confirma o entendimento, reabre o questionamento e abre um novo ciclo. | Rejeita o rascunho. |
-| `aprovador` | Aceita ou devolve a entrevista com entendimento confirmado. Publica a entrevista aceita e reenvia o aceite ao repositório remoto. | Nenhuma ação direta. O aceite aprova os requisitos da entrevista. |
+| `area` | Cria projeto e entrevista e escolhe as skills dela. Carrega transcrições ou conversa por chat, analisa e inicia o questionamento. Responde perguntas e altera uma resposta registrada. Confirma o entendimento, reabre o questionamento e abre um novo ciclo. Cria a entrevista de fundação do projeto e propõe as verdades. Cria a entrevista de uma skill do projeto e propõe a skill. | Rejeita o rascunho. |
+| `aprovador` | Aceita ou devolve a entrevista com entendimento confirmado. Aceita as verdades da entrevista de fundação e a skill da entrevista de skill do projeto. Publica a entrevista aceita e reenvia o aceite ao repositório remoto. | Nenhuma ação direta. O aceite aprova os requisitos da entrevista. |
 | `admin` | Faz tudo o que os outros papéis fazem, menos aceitar a entrevista de que participou. Descarta uma conversa por chat. Vê e muda as **Configurações**. | Faz o que a área faz. |
 
-Quem participou de uma entrevista não a aceita. Participar é ter qualquer evento na entrevista, como carregar, conversar, responder ou confirmar. Rejeitar um requisito conta como participação na entrevista dona dele. Aceitar, devolver, publicar e enviar ao remoto não contam. A regra vale para o `admin` e também entre entrevistas: quem participou da entrevista de onde vem uma decisão de um requisito do desfecho também não aceita. A tela de aceite mostra o motivo no lugar do botão.
+Quem participou de uma entrevista não a aceita. Participar é ter qualquer evento na entrevista, como carregar, conversar, responder ou confirmar. Rejeitar um requisito conta como participação na entrevista dona dele. Quem tirou um requisito do escopo por uma resposta, numa entrevista, também não aceita a entrevista dona desse requisito. Nas entrevistas de fundação e de skill do projeto, participar é ter agido nelas. Aceitar, devolver, publicar e enviar ao remoto não contam. A regra vale para o `admin` e também entre entrevistas: quem participou da entrevista de onde vem uma decisão de um requisito do desfecho também não aceita. A tela de aceite mostra o motivo no lugar do botão.
 
 ## Fluxo completo na interface
 
 Neste roteiro, você leva uma entrevista da transcrição até o aceite e a publicação, com a transcrição de exemplo `samples/transcricoes/a-capital-giro-pj.txt`. O LLM fake e os conectores fake dispensam rede e chave de API. O [manual](docs/manual/MANUAL.md) traz o mesmo percurso com as telas.
 
-Se o executável `claude` existe na máquina, o LLM padrão é o Claude Code, que chama o modelo real e tem custo. Para seguir o roteiro com o LLM fake, defina `ESTUDIO_LLM_PROVEDOR=fake` antes de subir o servidor.
+O roteiro presume que o modelo de linguagem já foi escolhido. Sem escolha, o **Painel** do passo 2 mostra o cartão **Conecte o modelo de linguagem** no lugar do formulário **Novo projeto**, e o Estúdio não cria o projeto. Para seguir o roteiro com o LLM fake, defina `ESTUDIO_LLM_PROVEDOR=fake` antes de subir o servidor. O Claude Code e uma API compatível com OpenAI chamam o modelo real e têm custo. Para configurá-los, siga o passo 5 de [Rodar localmente](#rodar-localmente).
 
 Para trocar de usuário no meio do roteiro, clique em **Sair** no topo da página e entre com outro.
 
@@ -184,6 +199,7 @@ A análise, o início do questionamento, o envio de respostas, a alteração de 
 	O Estúdio cria o repositório `data/workspaces/<id>/`. O id vem do nome: "Capital de Giro PJ" vira `capital-de-giro-pj`. O cabeçalho da visão geral do projeto mostra o id depois de "repositório".
 3. Na visão geral, clique em **Nova entrevista** e preencha os campos.
 	Em **Entrevistados**, escreva o nome de cada pessoa ouvida igual ao falante da transcrição. Cargo, área e contato são opcionais. O contato aceita só e-mail ou login corporativo.
+	Em **Skills do entrevistador**, deixe o perfil **Bancário**, que vem marcado.
 4. Clique em **Criar entrevista**.
 	A entrevista ganha o id `ENT-0001`.
 5. Na tela da entrevista, em **Carregar transcrições**, escolha ou arraste o arquivo e clique em **Carregar e redigir**.
@@ -200,10 +216,10 @@ A análise, o início do questionamento, o envio de respostas, a alteração de 
 	O **Relatório da análise** da entrevista resume os itens gerados e os descartados. Em **Relatório completo, como está no repositório**, cada descarte traz o motivo.
 8. Em **Próximos passos**, clique em **Iniciar questionamento**.
 	- Antes de abrir a rodada, o Estúdio procura a resposta de cada pergunta de fato nas fontes em uso. A resposta encontrada aparece na tela **Questionamento**, em **Fatos resolvidos pelas fontes**, com a evidência, e não chega à área.
-	- Um fato sem resposta nas fontes vira pergunta de decisão, marcada com "fato não encontrado nas fontes".
+	- Um fato sem resposta nas fontes vira pergunta de decisão, marcada com "fato não encontrado nas fontes". Sem nenhuma fonte configurada, a marca é "nenhuma fonte de conhecimento configurada; confirme ou corrija a recomendação".
 	- No fim, a página da tarefa mostra "Rodada 1 aberta" e o número de perguntas.
 9. Entre como **Bruno Lima**, abra a entrevista e clique em **Abrir o questionamento**.
-	A tela **Questionamento** mostra a rodada atual: todas as perguntas abertas cujas dependências já têm resposta. Cada pergunta traz uma recomendação.
+	A tela **Questionamento** mostra a rodada atual: todas as perguntas abertas da área cujas dependências já têm resposta. Cada pergunta traz uma recomendação. As lacunas técnicas ficam fora da rodada, no cartão **Lacunas técnicas**.
 10. Em cada pergunta, escolha **Aceitar a recomendação**, uma das opções ou **Outra resposta**. Depois, clique em **Registrar respostas**.
 	- O que você marca ou escreve fica salvo como rascunho antes do envio. Se você sair, o rascunho volta quando você abre a tela de novo.
 	- Na tarefa, cada resposta vira uma decisão `DEC-NNNN` e gera uma nova versão dos requisitos e diagramas afetados.
@@ -211,7 +227,7 @@ A análise, o início do questionamento, o envio de respostas, a alteração de 
 	- A última rodada traz as perguntas "RNF sugerido pelo modelo", com o selo **Sugerido pelo modelo**. Adotar cria o requisito não funcional em rascunho, e **Aceitar a recomendação** também adota. Não adotar o deixa de fora. Uma resposta em texto livre passa pelo modelo, que decide se adota e com que valores.
 	- Para mandar a rodada a uma pessoa fora do Estúdio, clique em **Exportar questionário (Markdown)**. O Estúdio não importa o arquivo respondido. Registre as respostas recebidas nesta mesma tela.
 11. Quando a tela **Questionamento** mostrar "Fronteira vazia", resolva os bloqueios do **Portão de confirmação**.
-	O portão bloqueia por pergunta aberta ou suspensa, por conflito entre dois requisitos e por requisito funcional sem critério de aceite. Para resolver um conflito, abra um dos requisitos, clique em **Rejeitar**, em **Ações**, e confirme. A rejeição é definitiva.
+	O portão bloqueia por pergunta aberta ou suspensa, por conflito entre dois requisitos e por requisito funcional sem critério de aceite. A lacuna técnica aberta não bloqueia. Para resolver um conflito, abra um dos requisitos, clique em **Rejeitar**, em **Ações**, e confirme. A rejeição é definitiva.
 12. Clique em **Revisar o desfecho e confirmar**. Leia o **Desfecho** e clique em **Confirmar entendimento compartilhado**.
 	A entrevista passa a `entendimento_confirmado`, e o Estúdio grava `entrevistas/ENT-0001/desfecho.md`. Nesse estado, os requisitos da entrevista não podem ser rejeitados. Para voltar a perguntar, use **Reabrir questionamento** na tela da entrevista. A reabertura também libera a rejeição.
 13. Entre como **Carla Aprovadora**, abra a entrevista e clique em **Aceitar entrevista**. Leia o desfecho, clique em **Aceitar entrevista** e confirme no diálogo.
@@ -224,7 +240,11 @@ A análise, o início do questionamento, o envio de respostas, a alteração de 
 	- Cada requisito publicado guarda os links no campo `publicacoes` e continua `aprovado`. A entrevista continua `aceita`. Publicar de novo atualiza os mesmos itens.
 	- Com os conectores fake, os links começam com `memoria://`. Os itens publicados ficam só na memória do processo.
 
-Para entrevistar por chat em vez de carregar uma transcrição, clique em **Entrevistar por chat**, na visão geral do projeto. Escreva a intenção e clique em **Começar a conversa**. Confira o enquadramento que o modelo propõe e clique em **Confirmar e começar a entrevista**. Responda às perguntas do entrevistador. Para ver o fluxo como ele entendeu, clique em **Pedir um diagrama do que foi dito**. Quando ele propuser encerrar, clique em **Concordo: encerrar e analisar**. A análise roda sobre as suas falas, e o fluxo segue do passo 7. Sem atividade, a conversa expira em `ESTUDIO_CONVERSA_PRAZO_DIAS` dias, 7 por padrão, e a entrevista volta a `criada`.
+Para entrevistar por chat em vez de carregar uma transcrição, clique em **Entrevistar por chat**, na visão geral do projeto. Escreva a intenção e clique em **Começar a conversa**. Confira o enquadramento que o modelo propõe e clique em **Confirmar e começar a entrevista**. Responda às perguntas do entrevistador. Depois da primeira pergunta, ele pergunta em rodadas numeradas, cada uma com uma recomendação. Responda "sim" para aceitar a recomendação, ou escreva a sua resposta. O cartão **Temas do negócio** mostra o que falta cobrir. Para ver o fluxo como ele entendeu, clique em **Pedir um diagrama do que foi dito**. Quando ele propuser encerrar, clique em **Concordo: encerrar e analisar**. A análise roda sobre as suas falas e sobre as recomendações que você aceitou, e o fluxo segue do passo 7. Antes de começar a conversa, ou antes da análise de uma entrevista por transcrição, escolha as skills no seletor **Skills do entrevistador**. Sem escolha, vale o perfil padrão da instalação. Sem atividade, a conversa expira em `ESTUDIO_CONVERSA_PRAZO_DIAS` dias, 7 por padrão, e a entrevista volta a `criada`.
+
+Para fixar as verdades de um projeto, a área abre a entrevista de fundação na visão geral do projeto. Clique em **Começar a entrevista de fundação**, informe quem fala pelo projeto, se não for você, e clique em **Criar a entrevista de fundação**. O projeto aceita uma só entrevista de fundação nova, e as mudanças vêm por ciclo. Conduza a fundação por chat, como a entrevista de negócio, ou carregue a transcrição de uma reunião. O entrevistador de fundação segue um roteiro de 9 temas: o público, a lei e a norma, os canais, os sistemas, as alçadas, os dados vedados, os prazos e as metas, o que fica fora do escopo e quem decide uma mudança. Quando a conversa termina, ou com a transcrição carregada, clique em **Propor as verdades**. O modelo propõe verdades com o trecho que as sustenta, e descarta a que não tem trecho na transcrição. O aprovador que não participou da fundação clica em **Aceitar as verdades**. O aceite grava a tag `aceite/ENT-NNNN`. A partir dele, a visão geral lista as verdades vigentes, e toda análise de negócio do projeto as recebe. Um projeto sem verdades aceitas avisa isso na visão geral, e as entrevistas de negócio seguem sem elas. Para trocar uma verdade, abra um novo ciclo da fundação. A verdade trocada só deixa de valer no aceite do ciclo. Nesse aceite, cada requisito aprovado que cita a verdade trocada volta a rascunho, e a entrevista aceita dona dele volta a `entendimento_confirmado`.
+
+Para ensinar um assunto do negócio ao entrevistador, a área cria uma skill do projeto. Na visão geral do projeto, abra **Criar uma skill por entrevista**, dê o nome do assunto e clique em **Criar a entrevista da skill**. Conduza a entrevista por chat ou carregue uma transcrição, e clique em **Propor a skill**. O modelo propõe os itens com o trecho que os sustenta, e o Estúdio descarta o que não tem trecho na transcrição. O aprovador que não participou clica em **Aceitar a skill**. A partir do aceite, o seletor **Skills do entrevistador** das entrevistas do projeto mostra a skill, com o selo **do projeto**. Para mudá-la, clique em **Mudar** ao lado dela.
 
 Para incluir outra transcrição depois da análise, carregue o arquivo antes de iniciar o questionamento e analise de novo. A nova análise substitui os requisitos em rascunho e os diagramas que vieram só desta entrevista. As perguntas abertas da análise anterior ficam descartadas.
 
@@ -261,7 +281,7 @@ A pasta de dados é `data/` por padrão. A variável `ESTUDIO_DADOS` muda esse c
 | `data/workspaces/<projeto>/` | Um repositório Git por projeto, com os artefatos da tabela abaixo. | Sim, no repositório do projeto. |
 | `data/raw/<projeto>/<ENT>/<TRN>.<extensão>` | O arquivo original de cada transcrição, com os dados pessoais. | Não. |
 | `data/tarefas/<id>.json` | O estado de cada tarefa em segundo plano: etapas, resultado ou falha. Ao subir, o Estúdio marca como falha a tarefa que um reinício interrompeu. | Não. |
-| `data/conversas/<projeto>/<ENT>.jsonl` | Os turnos de uma conversa por chat, já redigidos. O sha256 de cada turno fica no log de auditoria do projeto. O arquivo continua depois da análise, e a tela da conversa o lê. A expiração, o descarte e a abertura de outra conversa sobre um arquivo órfão apagam o arquivo. | Não. |
+| `data/conversas/<projeto>/<ENT>.jsonl` | Os turnos de uma conversa por chat, já redigidos. Cada pergunta do entrevistador guarda a cobertura dos temas do checklist e, depois da primeira, a rodada de perguntas com a recomendação de cada uma. O sha256 de cada turno fica no log de auditoria do projeto. O arquivo continua depois da análise, e a tela da conversa o lê. A expiração, o descarte e a abertura de outra conversa sobre um arquivo órfão apagam o arquivo. | Não. |
 | `data/rascunhos/<projeto>/<PRG>.json` | O rascunho salvo na saída da página que passou do limite de um commit forçado por pessoa e pergunta a cada 5 s. O texto já vem redigido. O próximo commit de rascunho o leva para a pergunta e apaga o arquivo. | Não. |
 | `data/config/conexoes.json` | A configuração salva pela tela **Configurações**: LLM, conexões, destinos de publicação, repositório Git, permissões, preços e câmbio. Os segredos ficam cifrados. No modo dev, sem `ESTUDIO_CHAVE_CONFIG`, a chave da cifra fica em `data/config/.chave`, na mesma pasta. Quem lê a pasta decifra os segredos. | Não. |
 | `data/auditoria/app.jsonl` | A auditoria global: entrada, saída, login recusado, mudança de configuração e teste de conexão. | Não. |
@@ -272,22 +292,26 @@ Um workspace tem esta estrutura:
 
 | Caminho | Conteúdo |
 | --- | --- |
-| `AGENTS.md` | Índice para agentes, regenerado a cada commit. |
+| `AGENTS.md` | Índice para agentes, regenerado a cada commit. A tabela de diagramas diz se cada um é definitivo, com a tag do aceite, ou se não é insumo. A seção **Lacunas técnicas** lista as perguntas que só o time técnico responde. |
 | `CLAUDE.md` | Uma linha: `@AGENTS.md`. |
 | `projeto.yaml` | Dados do projeto. |
 | `GLOSSARY.md` | Termos preferidos da área e sinônimos a evitar. |
-| `entrevistas/<ENT>/entrevista.yaml` | Dados e status da entrevista. |
+| `entrevistas/<ENT>/entrevista.yaml` | Dados e status da entrevista, o tipo (`negocio`, `fundacao` ou `skill`) e as skills que a conduzem. |
 | `entrevistas/<ENT>/<TRN>.md` | Transcrição redigida, com um segmento numerado por linha. |
 | `entrevistas/<ENT>/analise.md` | Relatório da análise: itens gerados, itens descartados com o motivo, provedor, modelo e versões de prompt. |
 | `entrevistas/<ENT>/desfecho.md` | O desfecho que a área confirmou: o que a entrevista decidiu e os requisitos dela. |
-| `entrevistas/<ENT>/aceite.yaml` | O registro do aceite: tag, quem aceitou e quando, sha256 do desfecho aceito, requisitos aprovados e diagramas definitivos. |
-| `requisitos/<id>.md` | Um requisito `RF-`, `RNF-` ou `RN-`. O front matter YAML é o dado canônico, e o corpo é a versão legível. O requisito publicado guarda os links do rastreador e da wiki em `publicacoes`. |
+| `entrevistas/<ENT>/aceite.yaml` | O registro do aceite: tag, quem aceitou e quando, sha256 do desfecho aceito, requisitos aprovados, diagramas definitivos e o hash do evento de aceite na auditoria. No aceite das verdades e no de uma skill do projeto, os requisitos e os diagramas ficam vazios, e o sha256 é o de `verdades.yaml` ou o de `skill.yaml`. |
+| `entrevistas/<ENT>/verdades.yaml` | Numa entrevista de fundação, a proposta das verdades: as verdades propostas, os ids das verdades vigentes que ela revoga e as propostas descartadas, com o motivo de cada descarte. |
+| `verdades/VRD-NNNN.md` | Uma verdade do projeto. O status diz se ela está vigente ou se foi substituída e não vale mais. O arquivo de uma verdade trocada nunca é apagado. |
+| `entrevistas/<ENT>/skill.yaml` | Numa entrevista de skill do projeto, a proposta da skill: cada item com o trecho que o sustenta, os itens retirados da versão anterior e os descartados, com o motivo. |
+| `skills/<id>/SKILL.md` | A versão vigente de uma skill do projeto, no formato padrão de skills de agentes. O Estúdio gera o arquivo no aceite. |
+| `requisitos/<id>.md` | Um requisito `RF-`, `RNF-` ou `RN-`. O front matter YAML é o dado canônico, e o corpo é a versão legível. O requisito guarda em `verdades` os ids das verdades do projeto em que se apoia. O requisito publicado guarda os links do rastreador e da wiki em `publicacoes`. |
 | `processos/PRC-NNNN.json`, `.bpmn` e `.md` | Processo: modelo, BPMN 2.0 com DI e página. |
 | `sequencias/SEQ-NNNN.json`, `.mmd` e `.md` | Diagrama de sequência: modelo, Mermaid e página. |
 | `workflows/WFL-NNNN.json`, `.mmd` e `.md` | Workflow de estados: modelo, Mermaid e página. |
 | `jornadas/JOR-NNNN.json`, `.mmd` e `.md` | Jornada do cliente: modelo, Mermaid e página. |
-| `perguntas/PRG-NNNN.yaml` | Pergunta do questionamento, com status, rodada e resposta. |
-| `decisoes/DEC-NNNN.md` | Decisão no formato ADR, ligada à pergunta de origem. |
+| `perguntas/PRG-NNNN.yaml` | Pergunta do questionamento, com status, natureza (`fato`, `decisao` ou `tecnica`), rodada, resposta e, quando um tema do checklist a motivou, o id do tema. Quando uma fala contradiz uma verdade do projeto, guarda o id da verdade. |
+| `decisoes/DEC-NNNN.md` | Decisão no formato ADR, ligada à pergunta de origem. Guarda a recomendação da pergunta e os requisitos que a decisão tirou do escopo. |
 | `questionarios/<ENT>-rodada-NN.md` | Rodada exportada para resposta assíncrona. |
 | `auditoria/eventos.jsonl` | Log de auditoria do projeto, só de acréscimo e encadeado por hash, com os eventos de cada operação e de cada chamada ao LLM. |
 
@@ -308,7 +332,7 @@ A seção [Workspace versionado](docs/ARCHITECTURE.md#workspace-versionado-fonte
 
 Cada workspace traz dois arquivos para agentes:
 
-- `AGENTS.md`: o Estúdio regenera este arquivo em todo commit. Ele explica como ler o repositório, lista as convenções para agentes e indexa entrevistas, requisitos, diagramas, perguntas abertas, perguntas suspensas e decisões. A seção **Pronto para desenvolvimento** lista as entrevistas aceitas. Ela diz ao agente que o insumo de desenvolvimento são só essas entrevistas, lidas na tag do aceite: os requisitos aprovados, o desfecho e os diagramas definitivos. Não edite o arquivo à mão, porque a próxima operação o sobrescreve.
+- `AGENTS.md`: o Estúdio regenera este arquivo em todo commit. Ele explica como ler o repositório, lista as convenções para agentes e indexa entrevistas, requisitos, diagramas, perguntas abertas, lacunas técnicas, perguntas suspensas e decisões. A seção **Pronto para desenvolvimento** lista as entrevistas aceitas. Ela diz ao agente que o insumo de desenvolvimento são só essas entrevistas, lidas na tag do aceite: os requisitos aprovados, o desfecho e os diagramas definitivos. Não edite o arquivo à mão, porque a próxima operação o sobrescreve.
 - `CLAUDE.md`: contém só a linha `@AGENTS.md`. O Claude Code lê o `CLAUDE.md` e importa o `AGENTS.md` por essa linha. Outros agentes que seguem a convenção `AGENTS.md` leem o arquivo direto.
 
 Para abrir o Claude Code num projeto, entre no workspace e rode `claude`:
@@ -390,7 +414,7 @@ As imagens do [manual](docs/manual/MANUAL.md) saem do app real, com o LLM fake. 
 uv run python scripts/capturar_manual.py
 ```
 
-O script sobe o Estúdio com o cenário de `tests/web/telas.py` e percorre no Edge o tutorial e os guias do manual, na ordem do manual. Ele apaga os PNG numerados de `docs/manual/img/`, grava as imagens novas e reescreve `docs/manual/img/INDICE.md`, com a rota, a pessoa e a seção do manual de cada imagem. `--saida` troca a pasta. O desktop sai em 3840x2160 pixels, e o celular em 1170x2532. Os PNG ficam no Git LFS.
+O script sobe o Estúdio com o cenário de `tests/web/telas.py` e percorre no Edge o tutorial e os guias do manual. A ordem do percurso dá o número de cada imagem. Por isso, uma tela nova entra no fim do percurso, e os números antigos não mudam. As rodadas de perguntas com recomendação são escritas no script, porque o LLM fake não recomenda. O script apaga os PNG numerados de `docs/manual/img/`, grava as imagens novas e reescreve `docs/manual/img/INDICE.md`, com a rota, a pessoa e a seção do manual de cada imagem. `--saida` troca a pasta. O desktop sai em 3840x2160 pixels, e o celular em 1170x2532. Os PNG ficam no Git LFS.
 
 O log da captura traz três avisos esperados. O primeiro diz que a chave de sessão é aleatória, porque falta `ESTUDIO_SECRET_KEY`. O segundo diz que a chave da configuração foi gerada só para desenvolvimento. O terceiro é um `git push falhou (rede)` para `http://127.0.0.1:9/cartoes-pf.git/`, porque a imagem 59 mostra um envio ao remoto que falhou.
 
@@ -415,7 +439,7 @@ As variáveis da interface estão em `ConfiguracaoWeb`, em `src/estudio/web/conf
 | `ESTUDIO_SECRET_KEY` | vazio | Chave que assina o cookie de sessão. Fora do modo dev, é obrigatória e precisa de 32 caracteres ou mais. Vazia no modo dev, a app gera uma chave aleatória a cada início. |
 | `ESTUDIO_USUARIOS_DEV` | `ana=area,bruno=area,carla=aprovador,admin=admin` | Usuários do login de desenvolvimento, no formato `login=papel[+papel],...`. Os papéis são `area`, `aprovador` e `admin`. Só vale no login `dev`. |
 | `ESTUDIO_DADOS` | `data` | Pasta que contém `workspaces/`, `raw/`, `tarefas/`, `conversas/`, `rascunhos/`, `config/` e `auditoria/`. |
-| `ESTUDIO_DOMINIO` | `bancario` | Perfil de domínio dos prompts: o nome de um arquivo de `src/estudio/prompts/dominios/`, sem o `.md`. Vale para todos os projetos da instalação. Um valor sem perfil ou um perfil inválido impede a app de subir. Nenhuma tela muda este valor. O guia [Criar um perfil de domínio](docs/dominios.md) mostra como escrever um perfil. |
+| `ESTUDIO_DOMINIO` | `bancario` | Perfil padrão da instalação: o nome de uma pasta de `src/estudio/skills/` que tem um `SKILL.md` de tipo `perfil`. Vale para toda entrevista que não escolheu outro perfil. Um valor sem perfil ou um perfil inválido impede a app de subir. Nenhuma tela muda este valor. O guia [Criar uma skill de perfil ou de conhecimento](docs/dominios.md) mostra como escrever uma skill. |
 | `ESTUDIO_HOST` | `127.0.0.1` | Endereço em que o servidor escuta. |
 | `ESTUDIO_PORTA` | `8000` | Porta do servidor. |
 | `ESTUDIO_CHAVE_RASTREADOR` | `REQ` | Valor inicial do campo **Projeto no rastreador** na tela **Publicar**. No Jira, é a chave do projeto. No Azure Boards, é o nome do projeto. |
@@ -438,12 +462,13 @@ As variáveis do LLM usam o prefixo `ESTUDIO_LLM_` e valem para o perfil ativo. 
 
 | Variável | Padrão | Descrição |
 | --- | --- | --- |
-| `ESTUDIO_LLM_PROVEDOR` | O perfil ativo em **Configurações**. Sem configuração salva, `claude_code` quando o executável `claude` existe, e `fake` quando não existe. | `claude_code`, `anthropic`, `foundry_claude`, `foundry_openai`, `azure_openai`, `openai_compat` ou `fake`. O `claude_code` roda o CLI local do Claude Code em modo headless (`claude -p`) com a conta já logada e devolve o custo de cada chamada. O `fake` roda offline e devolve sempre a mesma saída para a mesma entrada. `foundry_claude` usa o adaptador `anthropic`. `foundry_openai` e `azure_openai` usam o adaptador `openai_compat`. Com a variável definida, a tela não troca o provedor. |
+| `ESTUDIO_LLM_PROVEDOR` | O provedor que o `admin` escolheu em **Configurações**. Sem escolha, o provedor em uso é `claude_code` quando o executável `claude` existe, e `fake` quando não existe, mas o Estúdio recusa criar projeto. | `claude_code`, `anthropic`, `foundry_claude`, `foundry_openai`, `azure_openai`, `openai_compat` ou `fake`. O `claude_code` roda o CLI local do Claude Code em modo headless (`claude -p`) com a conta já logada e devolve o custo de cada chamada. O `fake` roda offline e devolve sempre a mesma saída para a mesma entrada. `foundry_claude` usa o adaptador `anthropic`. `foundry_openai` e `azure_openai` usam o adaptador `openai_compat`. Com a variável definida, a tela não troca o provedor, e o Estúdio conta a variável como a escolha do provedor. |
 | `ESTUDIO_LLM_MODELO` | vazio | Nome do modelo ou do deployment. No `anthropic` e no `claude_code`, vazio usa `claude-opus-5-5`. No `openai_compat`, é obrigatório. |
-| `ESTUDIO_LLM_MODELOS_POR_TAREFA` | vazio | JSON que troca o modelo de tarefas do LLM, como `{"glossario": "claude-haiku-5-5"}`. As tarefas são `requisitos`, `processos`, `sequencias`, `workflows`, `jornadas`, `perguntas`, `sugerir_rnf`, `materializar_rnf`, `glossario`, `incorporar_resposta`, `resolver_fato`, `avaliar_impacto`, `enquadrar`, `entrevistar`, `ilustrar`, `aceite_processos`, `aceite_sequencias`, `aceite_workflows`, `aceite_jornadas` e `teste_conexao`. Uma tarefa fora da lista impede a app de subir. |
+| `ESTUDIO_LLM_MODELOS_POR_TAREFA` | vazio | JSON que troca o modelo de tarefas do LLM, como `{"glossario": "claude-haiku-5-5"}`. As tarefas são `requisitos`, `processos`, `sequencias`, `workflows`, `jornadas`, `perguntas`, `sugerir_rnf`, `materializar_rnf`, `glossario`, `incorporar_resposta`, `resolver_fato`, `avaliar_impacto`, `enquadrar`, `entrevistar`, `entrevistar_fundacao`, `entrevistar_skill`, `ilustrar`, `verdades`, `skill_projeto`, `aceite_processos`, `aceite_sequencias`, `aceite_workflows`, `aceite_jornadas` e `teste_conexao`. Uma tarefa fora da lista impede a app de subir. |
 | `ESTUDIO_LLM_BASE_URL` | vazio | URL base da API. No `anthropic`, vazio usa `https://api.anthropic.com`. No `openai_compat`, é obrigatória. |
-| `ESTUDIO_LLM_API_KEY` | vazio | Chave ou token da API. No `anthropic`, é obrigatória. |
-| `ESTUDIO_LLM_AUTH` | vazio | Cabeçalho de autenticação: `x-api-key`, `api-key` ou `bearer`. Vazio usa `x-api-key` no `anthropic` e `bearer` no `openai_compat`. |
+| `ESTUDIO_LLM_API_KEY` | vazio | Chave ou token da API. No `anthropic`, é obrigatória. No `openai_compat` com `ESTUDIO_LLM_AUTH=basic`, é a senha do gateway. |
+| `ESTUDIO_LLM_AUTH` | vazio | Modo de autenticação: `x-api-key`, `api-key`, `bearer` ou `basic`. Vazio usa `x-api-key` no `anthropic` e `bearer` no `openai_compat`. No `openai_compat`, `bearer` envia a chave em `Authorization: Bearer`, e `basic` envia `ESTUDIO_LLM_USUARIO` e a senha em `Authorization: Basic`. Com `basic` e sem usuário ou sem senha, montar o provedor falha com "com autenticação basic, informe o usuário e a senha do gateway". |
+| `ESTUDIO_LLM_USUARIO` | vazio | Usuário do gateway. Só vale no `openai_compat` com `ESTUDIO_LLM_AUTH=basic`. |
 | `ESTUDIO_LLM_TIMEOUT` | `600` | Timeout de cada chamada, em segundos. |
 | `ESTUDIO_LLM_TENTATIVAS` | `3` | Total de tentativas por chamada, contando a primeira. O Estúdio repete a chamada em HTTP 429, em HTTP 5xx e em falha de rede. O `claude_code` não usa este valor e não repete a chamada. |
 | `ESTUDIO_LLM_MAX_TOKENS` | `16000` | Limite de tokens da resposta. Só o `anthropic` usa este valor. |
@@ -509,10 +534,11 @@ Os adaptadores do Microsoft Foundry e do Azure OpenAI, o login pelo Entra ID, os
 
 | Caminho | Conteúdo |
 | --- | --- |
-| `src/estudio/domain/` | `models.py` é o contrato de dados de todo artefato. `states.py` tem as máquinas de estado da entrevista, do requisito e da conversa por chat, com os papéis de cada transição. |
+| `src/estudio/domain/` | `models.py` é o contrato de dados de todo artefato. `states.py` tem as máquinas de estado da entrevista, das entrevistas de fundação e de skill do projeto, do requisito e da conversa por chat, com os papéis de cada transição. |
 | `src/estudio/llm/` | Porta `LLM`, fábrica `ESTUDIO_LLM_*`, preços por modelo e adaptadores `claude_code`, `fake`, `anthropic` e `openai_compat`. |
-| `src/estudio/prompts/` | Prompts de cada tarefa do LLM, em Markdown e com versão. Os perfis de domínio ficam em `dominios/`. |
-| `src/estudio/pipeline/` | Ingestão do upload, remoção de PII, conversa por chat, análise, verificação dos trechos citados, questionamento, impacto de uma resposta alterada, desfecho e diagramas definitivos do aceite. |
+| `src/estudio/prompts/` | Prompts de cada tarefa do LLM, em Markdown e com versão, e a composição do prompt com as skills da entrevista. |
+| `src/estudio/skills/` | As skills do aplicativo, uma por pasta: `<id>/SKILL.md`. Hoje são o perfil `bancario`, o método `grilling`, com o original e a licença MIT, e os roteiros `fundacao` e `skill-projeto`. |
+| `src/estudio/pipeline/` | Ingestão do upload, remoção de PII, conversa por chat, análise, verificação dos trechos citados, questionamento, impacto de uma resposta alterada, desfecho, diagramas definitivos do aceite, verdades da entrevista de fundação e skills do projeto. |
 | `src/estudio/store/` | `workspace.py`: repositório Git do projeto, um commit por operação, leitura e escrita dos artefatos, envio ao remoto e geração do `AGENTS.md`. `auditoria.py`: logs de auditoria encadeados por hash. `custos.py`: custo de LLM por entrevista e por projeto. `rascunhos.py`: rascunho pendente, fora do Git. `conversas.py`: conversa por chat, fora do Git até a análise. `processos.py`: prazo do `git`, que mata a árvore de processos. |
 | `src/estudio/diagrams/` | Gera BPMN 2.0 com DI e Mermaid a partir do modelo, com a explicação numerada e o verificador de sobreposição. |
 | `src/estudio/connectors/` | Portas `FonteConhecimento`, `RastreadorTrabalho` e `Wiki`, com Jira, Confluence, Azure DevOps, Databricks e fake. |
@@ -528,4 +554,6 @@ Fora de `src/`:
 - `scripts/demo_diagramas.py` grava diagramas de exemplo em `data/demo_diagramas/`.
 - `scripts/verificar_visual.py` e `scripts/verificar_telas.py` rodam as verificações visuais. `scripts/capturar_manual.py` captura as imagens do manual. Veja [Verificação visual](#verificação-visual).
 - `scripts/gerar_icones.py` gera o sprite de ícones do Lucide.
+- `scripts/regua/medir.py` roda a régua de construibilidade: um agente planeja a construção a partir de um workspace aceito, e o script conta as lacunas do relatório dele. `--repo` e `--saida` chamam o Claude Code e têm custo. `--contar RELATORIO.md` só conta um relatório que já existe. Com `--repo` no workspace medido, a contagem separa as lacunas registradas, que citam uma pergunta ainda aberta no workspace. O prompt fixo do agente fica em `scripts/regua/prompt.md`, e `scripts/regua/gerar.py` gera o workspace a medir. As [medições já feitas](docs/medicoes/README.md) trazem os números e a linha de base.
+- `scripts/video/` grava e monta o vídeo do tour. A [página do vídeo](docs/video/README.md) explica como regravar.
 - `tests/web/telas.py` é a bancada das telas no Edge: servidor real, cenário de demonstração e medições.

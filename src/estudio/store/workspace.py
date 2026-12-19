@@ -8,13 +8,16 @@ O git roda por subprocess com argumentos em lista, sem shell e sem a configuraç
 from __future__ import annotations
 
 import base64
+import json
 import logging
 import os
 import re
+import shutil
+import stat
 import subprocess
 import tempfile
 import threading
-from collections.abc import Iterable, Iterator, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
@@ -25,22 +28,30 @@ import yaml
 from pydantic import BaseModel, SecretStr
 
 from estudio.domain.models import (
+    MARCA_CONTEXTO,
     TAG_ACEITE,
     Aceite,
     Decisao,
     DiagramaSequencia,
     Entrevista,
     Jornada,
+    NaturezaPergunta,
     Pergunta,
     ProcessoBPMN,
     Projeto,
+    PropostaSkill,
+    PropostaVerdades,
     Requisito,
+    SecaoSkill,
     SegmentoTranscricao,
+    SkillProjeto,
     StatusEntrevista,
     StatusPergunta,
     TermoGlossario,
+    TipoEntrevista,
     Transcricao,
     Usuario,
+    Verdade,
     Workflow,
     numero_da_tag_aceite,
     tag_aceite,
@@ -56,6 +67,17 @@ DIAGRAMAS: dict[str, tuple[str, type[BaseModel]]] = {
     "SEQ": ("sequencias", DiagramaSequencia),
     "WFL": ("workflows", Workflow),
     "JOR": ("jornadas", Jornada),
+}
+
+# A ordem das seções no SKILL.md. `checklist` é o título que o carregador de skills separa do corpo.
+SECOES_SKILL = {
+    SecaoSkill.USO: "Quando usar",
+    SecaoSkill.TERMO: "Termos e siglas",
+    SecaoSkill.REGRA: "Regras que sempre valem",
+    SecaoSkill.EXCECAO: "Exceções",
+    SecaoSkill.PAPEL: "Papéis e quem decide",
+    SecaoSkill.ERRO_COMUM: "Erros comuns",
+    SecaoSkill.PERGUNTA: "checklist",
 }
 
 SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{1,62}$")
@@ -79,8 +101,33 @@ _TRAVAS: dict[Path, threading.RLock] = {}
 _TRAVAS_GUARDA = threading.Lock()
 
 
+ACAO_LLM = "llm.chamada"  # a chamada ao modelo: registrada fora da operação, não conta como o evento dela
+
+
+def _apagar(pasta: Path) -> None:
+    """Apaga a pasta, com os objetos do git que o Windows marca como só leitura."""
+    for arquivo in pasta.rglob("*"):
+        if arquivo.is_file():
+            arquivo.chmod(arquivo.stat().st_mode | stat.S_IWRITE)
+    shutil.rmtree(pasta)
+
+
+def _tem_evento_da_operacao(novas: bytes) -> bool:
+    """R0: cada commit do projeto tem na trilha ao menos um evento que não é chamada ao LLM, e nenhuma linha
+    corrompida."""
+    try:
+        acoes = [json.loads(linha)["acao"] for linha in novas.split(b"\n") if linha.strip()]
+    except (json.JSONDecodeError, KeyError, TypeError, UnicodeDecodeError):
+        return False
+    return any(a != ACAO_LLM for a in acoes)
+
+
 class ErroWorkspace(Exception):
     pass
+
+
+class SemAuditoria(ErroWorkspace):
+    """A transação mudou o repositório sem registrar o evento de auditoria da operação."""
 
 
 class CaminhoInvalido(ErroWorkspace):
@@ -461,12 +508,14 @@ class Workspace:
     def proxima_tag_aceite(self, entrevista_id: str) -> str:
         return tag_aceite(entrevista_id, max(self._numeros_de_aceite(entrevista_id).values(), default=0) + 1)
 
-    def criar(self, projeto: Projeto, usuario: Usuario) -> str:
+    def criar(self, projeto: Projeto, usuario: Usuario, registrar: Callable[[Workspace], object]) -> str:
+        """Cria o repositório num commit só, com o evento de criação que `registrar` grava na trilha (R0)."""
         if projeto.id != self.slug:
             raise ErroWorkspace(f"projeto {projeto.id!r} não corresponde ao workspace {self.slug!r}")
         with self._trava:
             if self.existe():
                 raise ErroWorkspace(f"workspace já existe: {self.slug}")
+            novo = not self.dir.exists()
             self.dir.mkdir(parents=True, exist_ok=True)
             self._git("init", "-q", "-b", "main")
             self._git("config", "core.autocrlf", "false")
@@ -475,8 +524,16 @@ class Workspace:
                 self.salvar_projeto(projeto)
                 self._escrever("CLAUDE.md", "@AGENTS.md\n")
                 self.salvar_glossario([])
+                registrar(self)
+                log = self.arquivo_auditoria
+                if not _tem_evento_da_operacao(log.read_bytes() if log.is_file() else b""):
+                    raise SemAuditoria(f"projeto {projeto.id}: a criação não registrou evento de auditoria")
                 self._escrever("AGENTS.md", self._agents_md())
                 return self._commit(usuario, f"projeto: cria {projeto.nome}") or self.head()
+            except BaseException:
+                if novo:  # sem commit, a criação pode ser tentada de novo
+                    _apagar(self.dir)
+                raise
             finally:
                 self._dono = None
 
@@ -500,6 +557,8 @@ class Workspace:
             antes = self.head()
             try:
                 yield self
+                if not _tem_evento_da_operacao(log.read_bytes()[tamanho:] if log.is_file() else b""):
+                    raise SemAuditoria(f"{mensagem}: a transação não registrou evento de auditoria")
                 self._escrever("AGENTS.md", self._agents_md())
                 self._commit(usuario, mensagem)
                 if tag is not None:
@@ -601,6 +660,18 @@ class Workspace:
     def ler_desfecho(self, entrevista_id: str) -> str:
         return self.ler_texto(f"entrevistas/{self._id(entrevista_id)}/desfecho.md")
 
+    def salvar_proposta_verdades(self, proposta: PropostaVerdades) -> None:
+        self._salvar_yaml(f"entrevistas/{proposta.entrevista_id}/verdades.yaml", proposta)
+
+    def ler_proposta_verdades(self, entrevista_id: str) -> PropostaVerdades:
+        return self._ler_yaml(f"entrevistas/{self._id(entrevista_id)}/verdades.yaml", PropostaVerdades)
+
+    def salvar_proposta_skill(self, proposta: PropostaSkill) -> None:
+        self._salvar_yaml(f"entrevistas/{proposta.skill.entrevista_id}/skill.yaml", proposta)
+
+    def ler_proposta_skill(self, entrevista_id: str) -> PropostaSkill:
+        return self._ler_yaml(f"entrevistas/{self._id(entrevista_id)}/skill.yaml", PropostaSkill)
+
     def salvar_aceite(self, aceite: Aceite) -> None:
         self._salvar_yaml(f"entrevistas/{aceite.entrevista_id}/aceite.yaml", aceite)
 
@@ -621,10 +692,12 @@ class Workspace:
     def salvar_transcricao(self, t: Transcricao) -> None:
         frente = t.model_dump(mode="json", exclude={"segmentos"})
         linhas = [
-            f"{s.n}. [{s.inicio or '--:--:--'}] **{s.falante or _SEM_FALANTE}:** {s.texto}"
+            f"{s.n}. [{s.inicio or '--:--:--'}] **{s.rotulo or _SEM_FALANTE}:** {s.texto}"
             for s in t.segmentos
         ]
         corpo = f"# {t.id} — {t.nome_arquivo}\n\nEntrevista {t.entrevista_id}. Segmentos numerados; PII removida.\n\n"
+        if any(s.contexto for s in t.segmentos):
+            corpo += f"Falante com «{MARCA_CONTEXTO.strip()}»: pergunta do entrevistador, contexto e não fonte.\n\n"
         self._salvar_md(f"entrevistas/{t.entrevista_id}/{t.id}.md", frente, corpo + "\n".join(linhas))
 
     def _caminho_transcricao(self, transcricao_id: str) -> str:
@@ -639,13 +712,15 @@ class Workspace:
         for linha in corpo.splitlines():
             m = _LINHA_TRN.match(linha)
             if m:
-                n, inicio, falante, texto = m.groups()
+                n, inicio, rotulo, texto = m.groups()
+                falante, contexto = SegmentoTranscricao.do_rotulo(None if rotulo == _SEM_FALANTE else rotulo)
                 segmentos.append(
                     SegmentoTranscricao(
                         n=int(n),
                         inicio=None if inicio == "--:--:--" else inicio,
-                        falante=None if falante == _SEM_FALANTE else falante,
+                        falante=falante,
                         texto=texto,
+                        contexto=contexto,
                     )
                 )
         return Transcricao.model_validate({**frente, "segmentos": segmentos})
@@ -691,6 +766,13 @@ class Workspace:
                 linhas.append(f"- [{f.transcricao_id} #{f.segmento}]({alvo}){tempo}: “{f.trecho}”")
         if r.decisoes:
             linhas += ["", "## Decisões", "", *(f"- [{d}](../decisoes/{d}.md)" for d in r.decisoes)]
+        if r.verdades:
+            linhas += [
+                "",
+                "## Verdades do projeto",
+                "",
+                *(f"- [{v}](../verdades/{v}.md)" for v in r.verdades),
+            ]
         if r.conflitos:
             linhas += ["", "## Possíveis conflitos", "", *(f"- [{c}]({c}.md)" for c in r.conflitos)]
         if r.publicacoes:
@@ -783,6 +865,7 @@ class Workspace:
             "",
             d.contexto,
             "",
+            *(["## Recomendação", "", d.recomendacao, ""] if d.recomendacao else []),
             "## Decisão",
             "",
             d.decisao,
@@ -797,7 +880,65 @@ class Workspace:
         ]
         if d.afeta:
             corpo += ["", "## Itens afetados", "", *(f"- {a}" for a in d.afeta)]
+        if d.revoga:
+            corpo += ["", "## Requisitos revogados", "", *(f"- {r}" for r in d.revoga)]
         self._salvar_md(f"decisoes/{d.id}.md", d.model_dump(mode="json"), "\n".join(corpo))
+
+    def salvar_verdade(self, v: Verdade) -> None:
+        corpo = [
+            f"# {v.id}",
+            "",
+            f"- **Status:** {'vigente' if v.vigente else 'substituída: não vale mais'}",
+            f"- **Entrevista de fundação:** {v.entrevista_id}",
+            *([f"- **Substitui:** [{v.substitui}]({v.substitui}.md)"] if v.substitui else []),
+            "",
+            v.texto,
+        ]
+        if v.fontes:
+            corpo += [
+                "",
+                "## Fontes",
+                "",
+                *(f"- {f.transcricao_id} #{f.segmento}: “{f.trecho}”" for f in v.fontes),
+            ]
+        self._salvar_md(f"verdades/{v.id}.md", v.model_dump(mode="json"), "\n".join(corpo))
+
+    def ler_verdade(self, verdade_id: str) -> Verdade:
+        frente, _ = self._ler_md(f"verdades/{self._id(verdade_id)}.md")
+        return Verdade.model_validate(frente)
+
+    def listar_verdades(self) -> list[Verdade]:
+        return [self.ler_verdade(p.stem) for p in self._listar("verdades/*.md")]
+
+    def verdades_vigentes(self) -> list[Verdade]:
+        return [v for v in self.listar_verdades() if v.vigente]
+
+    @property
+    def dir_skills(self) -> Path:
+        """As skills aceitas do projeto, uma por pasta, no formato que `estudio.prompts` lê."""
+        return self.dir / "skills"
+
+    def salvar_skill(self, s: SkillProjeto) -> str:
+        """Grava o `SKILL.md` gerado da skill aceita e devolve o caminho. Cada texto já vem numa linha só
+        (`UmaLinha`), então nenhum abre seção nem fecha o cabeçalho."""
+        frente = {
+            "name": s.id,
+            "description": s.descricao,
+            "metadata": {
+                "versao": s.versao,
+                "nome": s.nome,
+                "tipo": "conhecimento",
+                "entrevista": s.entrevista_id,
+            },
+        }
+        corpo: list[str] = []
+        for secao, titulo in SECOES_SKILL.items():
+            itens = [f"- {i.texto}" for i in s.itens if i.secao is secao]
+            if itens or secao is SecaoSkill.PERGUNTA:
+                corpo += [f"## {titulo}", "", *itens, ""]
+        caminho = f"skills/{s.id}/SKILL.md"
+        self._salvar_md(caminho, frente, "\n".join(corpo))
+        return caminho
 
     def ler_decisao(self, decisao_id: str) -> Decisao:
         frente, _ = self._ler_md(f"decisoes/{self._id(decisao_id)}.md")
@@ -837,7 +978,9 @@ class Workspace:
     def _pronto_para_desenvolvimento(self, entrevistas: Sequence[Entrevista]) -> list[str]:
         aceites = {a.entrevista_id: a for a in self.listar_aceites()}
         prontas = [
-            (e, aceites[e.id]) for e in entrevistas if e.status is StatusEntrevista.ACEITA and e.id in aceites
+            (e, aceites[e.id])
+            for e in entrevistas
+            if e.tipo is TipoEntrevista.NEGOCIO and e.status is StatusEntrevista.ACEITA and e.id in aceites
         ]
         linhas = [
             "## Pronto para desenvolvimento",
@@ -875,13 +1018,29 @@ class Workspace:
             ]
         return linhas
 
+    def _linhas_das_skills(self) -> list[list[object]]:
+        linhas = []
+        for arquivo in self._listar("skills/*/SKILL.md"):
+            caminho = arquivo.relative_to(self.dir).as_posix()
+            frente, _ = self._ler_md(caminho)
+            meta = frente["metadata"]
+            link, versao = Markdown(f"[{frente['name']}]({caminho})"), Markdown(f"`{meta['versao']}`")
+            linhas.append([link, meta["nome"], versao, frente["description"], meta["entrevista"]])
+        return linhas
+
     def _agents_md(self) -> str:
         projeto = self.ler_projeto()
         entrevistas = self.listar_entrevistas()
         requisitos = self.listar_requisitos()
         perguntas = self.listar_perguntas()
-        abertas = [p for p in perguntas if p.status is StatusPergunta.ABERTA]
+        tecnicas = [p for p in perguntas if p.natureza is NaturezaPergunta.TECNICA]
+        abertas = [p for p in perguntas if p.status is StatusPergunta.ABERTA and p not in tecnicas]
+        lacunas = [p for p in tecnicas if p.status is StatusPergunta.ABERTA]
         suspensas = [p for p in perguntas if p.status is StatusPergunta.SUSPENSA]
+        aceitas = {e.id for e in entrevistas if e.status is StatusEntrevista.ACEITA}
+        definitivos = {
+            d: a.tag for a in self.listar_aceites() if a.entrevista_id in aceitas for d in a.diagramas
+        }
         return "\n".join(
             [
                 f"# AGENTS.md — {linha(projeto.nome)}",
@@ -929,6 +1088,16 @@ class Workspace:
                     "- `perguntas/<id>.yaml` e `decisoes/<id>.md` (ADR): o questionamento com a área. Toda decisão aponta "
                     "para a pergunta de origem; todo requisito alterado por decisão lista o id dela em `decisoes`."
                 ),
+                (
+                    "- `verdades/<VRD>.md`: as verdades e os mandatos do projeto, que todo requisito respeita. Só vale "
+                    "a de status vigente; todo requisito que se apoia numa verdade lista o id dela em `verdades`."
+                ),
+                (
+                    "- `skills/<id>/SKILL.md`: as skills do projeto, no formato de Agent Skills. Cada uma traz os "
+                    "termos, as regras, as exceções e os papéis de um assunto do negócio. Leia a do assunto antes de "
+                    "construir o que ela cobre. O trecho que sustenta cada item está em `entrevistas/<ENT>/skill.yaml`, "
+                    "da entrevista citada no cabeçalho dela."
+                ),
                 "- `questionarios/`: rodadas exportadas para resposta assíncrona.",
                 "- `GLOSSARY.md`: use o termo preferido e evite os sinônimos listados.",
                 (
@@ -966,6 +1135,10 @@ class Workspace:
                     ],
                 ),
                 "",
+                "### Skills do projeto",
+                "",
+                tabela(["Id", "Nome", "Versão", "Quando usar", "Entrevista"], self._linhas_das_skills()),
+                "",
                 "### Requisitos",
                 "",
                 tabela(
@@ -985,12 +1158,17 @@ class Workspace:
                 "### Diagramas",
                 "",
                 tabela(
-                    ["Id", "Tipo", "Título"],
+                    ["Id", "Tipo", "Título", "Situação"],
                     [
                         [
                             Markdown(f"[{d.id}]({DIAGRAMAS[d.id[:3]][0]}/{d.id}.md)"),
                             DIAGRAMAS[d.id[:3]][0],
                             d.titulo,
+                            Markdown(
+                                f"definitivo, `{definitivos[d.id]}`"
+                                if d.id in definitivos
+                                else "não é insumo: da análise ou de um aceite anterior"
+                            ),
                         ]
                         for d in self.listar_diagramas()
                     ],
@@ -1008,6 +1186,28 @@ class Workspace:
                             p.titulo,
                         ]
                         for p in abertas
+                    ],
+                ),
+                "",
+                "### Lacunas técnicas",
+                "",
+                (
+                    "Perguntas que só o time técnico responde, como integração, origem dos dados e stack. A área de "
+                    "negócio não as responde e elas não travam o aceite. A recomendação é a proposta do modelo, "
+                    "ainda não decidida; o contexto está no arquivo da pergunta."
+                ),
+                "",
+                tabela(
+                    ["Id", "Entrevista", "Título", "Recomendação", "Afeta"],
+                    [
+                        [
+                            Markdown(f"[{p.id}](perguntas/{p.id}.yaml)"),
+                            p.entrevista_id,
+                            p.titulo,
+                            p.recomendacao,
+                            ", ".join(p.afeta) or "—",
+                        ]
+                        for p in lacunas
                     ],
                 ),
                 "",

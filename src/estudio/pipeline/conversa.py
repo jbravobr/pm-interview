@@ -1,19 +1,26 @@
 from __future__ import annotations
 
 import hashlib
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from functools import reduce
+from typing import Literal
 
 from estudio.domain.models import (
+    FALANTE_ENTREVISTADOR,
     Enquadramento,
     Entrevista,
+    IdentidadeSkill,
+    ItemRodada,
     Papel,
     Projeto,
     Requisito,
     SegmentoTranscricao,
+    SituacaoTema,
+    SkillProjeto,
     StatusConversa,
+    TipoEntrevista,
     Transcricao,
     Turno,
     TurnoAbertura,
@@ -23,12 +30,23 @@ from estudio.domain.models import (
     TurnoIlustracao,
     TurnoPergunta,
     TurnoProposta,
+    Verdade,
+    anotacao_da_rodada,
 )
 from estudio.domain.states import CONVERSA, TransicaoInvalida
 from estudio.llm import LLM, gerar_validado
 from estudio.pipeline.analisar import Renderizador, contexto_vigentes
+from estudio.pipeline.skill_projeto import contexto_vigente
 from estudio.pipeline.tarefas import SaidaEntrevistar, SaidaIlustrar
-from estudio.prompts import carregar, montar_usuario
+from estudio.prompts import (
+    ROTEIROS,
+    ItemChecklist,
+    SelecaoSkills,
+    carregar,
+    checklist,
+    checklist_do_roteiro,
+    montar_usuario,
+)
 
 C = StatusConversa
 _PEDEM_RESPOSTA = (TurnoAbertura, TurnoEnquadramento, TurnoFala)
@@ -73,6 +91,10 @@ class Conversa:
     @property
     def levantado(self) -> list[str]:
         return self.ultima_pergunta.levantado if self.ultima_pergunta else []
+
+    @property
+    def cobertura(self) -> dict[str, SituacaoTema]:
+        return self.ultima_pergunta.cobertura if self.ultima_pergunta else {}
 
     @property
     def propoe_encerrar(self) -> bool:
@@ -219,14 +241,95 @@ def _contexto_da_conversa(c: Conversa, projeto: Projeto) -> dict:
     }
 
 
+def situacao_dos_temas(
+    c: Conversa, temas: Sequence[ItemChecklist]
+) -> list[tuple[ItemChecklist, SituacaoTema | Literal["pendente"]]]:
+    cobertura = c.cobertura
+    return [(t, cobertura.get(t.id, "pendente")) for t in temas]
+
+
+def cobertura_somada(c: Conversa, s: SaidaEntrevistar) -> dict[str, SituacaoTema]:
+    """A cobertura da conversa com a desta resposta por cima: um tema não volta a pendente."""
+    return {**c.cobertura, **{t.item: t.situacao for t in s.cobertura}}
+
+
+def _verificar_cobertura(
+    c: Conversa, temas: Sequence[ItemChecklist]
+) -> Callable[[SaidaEntrevistar], list[str]]:
+    ids = {t.id for t in temas}
+
+    def verificar(s: SaidaEntrevistar) -> list[str]:
+        erros = [
+            f"cobertura: o tema {t.item!r} não está no checklist" for t in s.cobertura if t.item not in ids
+        ]
+        if s.basta:
+            somada = cobertura_somada(c, s)
+            erros += [
+                f"basta: o tema {t.id} ({t.texto}) ainda está pendente; pergunte sobre ele ou marque nao_sabe"
+                for t in temas
+                if t.id not in somada
+            ]
+        return erros
+
+    return verificar
+
+
 def entrevistar(
-    llm: LLM, c: Conversa, projeto: Projeto, *, dominio: str, vigentes: Sequence[Requisito] = ()
+    llm: LLM,
+    c: Conversa,
+    projeto: Projeto,
+    *,
+    dominio: str | SelecaoSkills,
+    vigentes: Sequence[Requisito] = (),
 ) -> SaidaEntrevistar:
-    prompt = carregar("entrevistar", dominio)
-    usuario = montar_usuario(
-        {**_contexto_da_conversa(c, projeto), "requisitos_vigentes": contexto_vigentes(vigentes)}
+    contexto = {"requisitos_vigentes": contexto_vigentes(vigentes)}
+    return _conduzir(llm, "entrevistar", c, projeto, dominio, checklist(dominio), contexto)
+
+
+def entrevistar_fundacao(
+    llm: LLM,
+    c: Conversa,
+    projeto: Projeto,
+    *,
+    dominio: str | SelecaoSkills,
+    verdades: Sequence[Verdade] = (),
+) -> SaidaEntrevistar:
+    """F5b-2: a conversa da entrevista de fundação, pelos temas do roteiro de fundação."""
+    temas = checklist_do_roteiro(ROTEIROS[TipoEntrevista.FUNDACAO])
+    contexto = {"verdades_vigentes": [{"id": v.id, "texto": v.texto} for v in verdades]}
+    return _conduzir(llm, "entrevistar_fundacao", c, projeto, dominio, temas, contexto)
+
+
+def entrevistar_skill(
+    llm: LLM,
+    c: Conversa,
+    projeto: Projeto,
+    *,
+    dominio: str | SelecaoSkills,
+    alvo: IdentidadeSkill,
+    vigente: SkillProjeto | None = None,
+) -> SaidaEntrevistar:
+    """F7: a conversa que ensina um assunto, pelos temas do roteiro de skill do projeto."""
+    temas = checklist_do_roteiro(ROTEIROS[TipoEntrevista.SKILL])
+    contexto = {"skill": {"nome": alvo.nome}, "itens_vigentes": contexto_vigente(vigente)}
+    return _conduzir(llm, "entrevistar_skill", c, projeto, dominio, temas, contexto)
+
+
+def _conduzir(
+    llm: LLM,
+    tarefa: str,
+    c: Conversa,
+    projeto: Projeto,
+    dominio: str | SelecaoSkills,
+    temas: Sequence[ItemChecklist],
+    contexto: dict,
+) -> SaidaEntrevistar:
+    prompt = carregar(tarefa, dominio)
+    itens = [{"id": t.id, "tema": t.texto, "situacao": s} for t, s in situacao_dos_temas(c, temas)]
+    usuario = montar_usuario({**_contexto_da_conversa(c, projeto), **contexto, "checklist": itens})
+    return gerar_validado(
+        llm, tarefa, prompt.texto, usuario, SaidaEntrevistar, verificar=_verificar_cobertura(c, temas)
     )
-    return gerar_validado(llm, "entrevistar", prompt.texto, usuario, SaidaEntrevistar)
 
 
 def ilustrar(
@@ -247,15 +350,32 @@ def ilustrar(
 def transcricao_da_conversa(
     c: Conversa, transcricao_id: str, entrevista_id: str, carregada_por: str, carregada_em: datetime
 ) -> Transcricao:
+    """As falas da pessoa e, como contexto, as perguntas do entrevistador, na ordem da conversa (F2)."""
     falas = c.falas_da_pessoa
+    turnos = [t for t in c.turnos if isinstance(t, TurnoPergunta) or t in falas]
+    textos: list[str] = []
+    rodada: list[ItemRodada] = []
+    for t in turnos:
+        texto = " ".join(t.texto.split())
+        if isinstance(t, TurnoPergunta):
+            rodada = t.rodada
+        elif rodada:  # a resposta à rodada: "sim" só faz sentido junto da recomendação que ela aceita
+            texto, rodada = f"{texto} {anotacao_da_rodada(rodada)}", []
+        textos.append(texto)
     return Transcricao(
         id=transcricao_id,
         entrevista_id=entrevista_id,
         nome_arquivo="conversa por chat",
         formato="chat",
         segmentos=[
-            SegmentoTranscricao(n=n, falante=t.nome, inicio=None, texto=" ".join(t.texto.split()))
-            for n, t in enumerate(falas, start=1)
+            SegmentoTranscricao(
+                n=n,
+                falante=FALANTE_ENTREVISTADOR if isinstance(t, TurnoPergunta) else t.nome,
+                inicio=None,
+                texto=texto,
+                contexto=isinstance(t, TurnoPergunta),
+            )
+            for n, (t, texto) in enumerate(zip(turnos, textos, strict=True), start=1)
         ],
         pii_removidas=sum(t.pii_removidas for t in falas),
         carregada_por=carregada_por,

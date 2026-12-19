@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from datetime import UTC, datetime
 
+from core.apoio_auditoria import ajuste
 from core.conftest import rejeitar_conflitos
 
 from estudio.domain.models import Papel, Pergunta, StatusEntrevista, StatusPergunta, StatusRequisito, Usuario
@@ -20,7 +21,7 @@ def _questionamento(nav: Navegador, app) -> tuple[str, str, object]:
     """Entrevista analisada, com PRG-0004 também dependente de PRG-0003 (DAG) e PRG-0006 neta de PRG-0002."""
     projeto, ent = _criar_ate_analisada(nav, app)
     ws = app.state.estudio.workspace(projeto)
-    with ws.transacao(ANA, "teste: DAG") as w:
+    with ajuste(ws, ANA, "teste: DAG") as w:
         p4, p6 = w.ler_pergunta("PRG-0004"), w.ler_pergunta("PRG-0006")
         w.salvar_pergunta(p4.model_copy(update={"depende_de": ["PRG-0002", "PRG-0003"]}))
         w.salvar_pergunta(p6.model_copy(update={"depende_de": ["PRG-0004"]}))
@@ -103,7 +104,7 @@ def test_previa_separa_os_requisitos_pelo_momento_em_que_voltam_a_rascunho(nav: 
     _projeto, base, ws = _questionamento(nav, app)
     nav.entrar("bruno")
     _responder_tudo(nav, app, base)
-    with ws.transacao(ANA, "teste: requisitos aprovados") as w:
+    with ajuste(ws, ANA, "teste: requisitos aprovados") as w:
         p2, p4 = w.ler_pergunta("PRG-0002"), w.ler_pergunta("PRG-0004")
         livres = [r for r in w.listar_requisitos() if r.id not in p2.afeta]
         certo, possivel_e_depois, *outros = livres[:7]
@@ -164,7 +165,7 @@ def test_alterar_depois_de_aceita_pela_web(nav: Navegador, app):
     _responder_tudo(nav, app, base)
     rejeitar_conflitos(app.state.estudio, ANA, projeto, base.rsplit("/", 1)[1])
     assert nav.post(f"{base}/confirmar").status_code == 200
-    with ws.transacao(ANA, "teste: aceita") as w:
+    with ajuste(ws, ANA, "teste: aceita") as w:
         e = w.ler_entrevista(base.rsplit("/", 1)[1])
         w.salvar_entrevista(e.model_copy(update={"status": StatusEntrevista.ACEITA}))
 

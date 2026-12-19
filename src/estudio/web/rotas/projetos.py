@@ -7,7 +7,7 @@ from fastapi import APIRouter, Query, Request
 from fastapi.responses import Response
 
 from estudio.connectors.fake import SEMENTES
-from estudio.domain.models import Segmento
+from estudio.domain.models import Papel, Segmento, TipoEntrevista
 from estudio.servicos import CRIAR, Estudio, permitido, slug
 from estudio.store.auditoria import ACAO_LLM, ErroAuditoria
 from estudio.store.custos import resumir
@@ -25,7 +25,7 @@ from estudio.web.base import (
     ir,
     pagina,
 )
-from estudio.web.formularios import NovaEntrevista, NovoProjeto, entrevistados
+from estudio.web.formularios import NovaEntrevista, NovaSkill, NovoProjeto, entrevistados, skills
 from estudio.web.rotas.diagramas import TIPOS
 
 router = APIRouter()
@@ -75,7 +75,9 @@ def projetos(request: Request, usuario: UsuarioDep, estudio: EstudioDep) -> Resp
             "painel": resumo,
             "grafico": painel.colunas(resumo.custo.dias),
             "retomadas": estudio.retomadas(usuario),
-            "pode_criar": permitido(usuario, CRIAR),
+            "pode_criar": permitido(usuario, CRIAR) and estudio.llm_escolhido,
+            "setup_llm": not estudio.llm_escolhido,
+            "pode_configurar": Papel.ADMIN in usuario.papeis,
             "segmentos": list(Segmento),
             "secao": "painel",
         },
@@ -130,8 +132,51 @@ def projeto(request: Request, projeto_id: ProjetoId, usuario: UsuarioDep, estudi
             "commits": ws.historico()[:8],
             "pode_criar": permitido(usuario, CRIAR),
             "segmentos": list(Segmento),
+            "skills": estudio.skills_para_escolher(projeto_id),
+            "skills_padrao": estudio.skills_da_entrevista(None).ids,
+            "verdades": ws.verdades_vigentes(),
+            "skills_do_projeto": estudio.skills_do_projeto(projeto_id),
+            "fundacao": next((e for e in reversed(entrevistas) if e.tipo is TipoEntrevista.FUNDACAO), None),
         },
     )
+
+
+@router.post("/projetos/{projeto_id}/fundacao")
+def criar_fundacao(
+    request: Request, projeto_id: ProjetoId, usuario: UsuarioDep, estudio: EstudioDep
+) -> Response:
+    exigir_projeto_livre(request, projeto_id)
+    entrevista = estudio.criar_fundacao(
+        usuario,
+        projeto_id,
+        entrevistados=entrevistados(request.state.form) or [usuario.nome],
+        data=estudio.relogio().date().isoformat(),
+    )
+    avisar(
+        request,
+        f"Entrevista de fundação {entrevista.id} criada. Converse por chat ou carregue as transcrições.",
+    )
+    return ir(f"/projetos/{projeto_id}/entrevistas/{entrevista.id}")
+
+
+@router.post("/projetos/{projeto_id}/skills")
+def criar_skill(
+    request: Request, projeto_id: ProjetoId, usuario: UsuarioDep, estudio: EstudioDep
+) -> Response:
+    exigir_projeto_livre(request, projeto_id)
+    f: NovaSkill = campos(request, NovaSkill)
+    entrevista = estudio.criar_skill(
+        usuario,
+        projeto_id,
+        nome=f.nome,
+        entrevistados=[f.entrevistado or usuario.nome],
+        data=estudio.relogio().date().isoformat(),
+    )
+    avisar(
+        request,
+        f"Entrevista {entrevista.id} criada para ensinar o assunto. Converse por chat ou carregue as transcrições.",
+    )
+    return ir(f"/projetos/{projeto_id}/entrevistas/{entrevista.id}")
 
 
 @router.post("/projetos/{projeto_id}/entrevistas")
@@ -149,6 +194,7 @@ def criar_entrevista(
         produto=f.produto,
         segmento=f.segmento,
         data=f.data,
+        skills=skills(request.state.form),
     )
     avisar(request, f"Entrevista {entrevista.id} criada. Carregue as transcrições.")
     return ir(f"/projetos/{projeto_id}/entrevistas/{entrevista.id}")

@@ -41,6 +41,8 @@ from estudio.prompts import carregar, montar_usuario
 
 Diagrama = ProcessoBPMN | DiagramaSequencia | Workflow | Jornada
 MARCA_FATO_NAO_ENCONTRADO = "fato não encontrado nas fontes"
+# Sem fonte configurada não houve busca: a área confirma ou corrige a recomendação com o que sabe.
+MARCA_SEM_FONTE = "nenhuma fonte de conhecimento configurada; confirme ou corrija a recomendação"
 MOTIVO_ALTERACAO = "alterada pelo usuário"
 RESPOSTAS_SIM = frozenset({"sim", "s", "ok", "aceito", "de acordo", "concordo"})
 # Pendente bloqueia os dependentes e o portão de confirmação. A suspensa espera o pré-requisito reaberto.
@@ -81,6 +83,7 @@ class Incorporacao:
     diagramas: list[Diagrama]
     glossario: list[TermoGlossario]
     ignorados: list[str]
+    revogados: list[str]  # requisitos recebidos que a decisão tira do escopo
 
 
 @dataclass(frozen=True)
@@ -92,18 +95,29 @@ class Progresso:
     rascunhos: int
 
 
+def da_area(perguntas: Sequence[Pergunta]) -> list[Pergunta]:
+    """As perguntas que a área de negócio responde. A técnica (F6) é lacuna para o time técnico: fica fora da
+    rodada, do progresso e do portão de confirmação, e não trava a pergunta de negócio que dependa dela."""
+    return [p for p in perguntas if p.natureza is not NaturezaPergunta.TECNICA]
+
+
+def trava(p: Pergunta) -> bool:
+    """Pendente da área: trava as dependentes e o portão de confirmação. A técnica aberta não trava."""
+    return p.status in PENDENTES and p.natureza is not NaturezaPergunta.TECNICA
+
+
 def fronteira(perguntas: Sequence[Pergunta]) -> list[Pergunta]:
-    status = {p.id: p.status for p in perguntas}
+    por_id = {p.id: p for p in perguntas}
     return [
         p
-        for p in perguntas
+        for p in da_area(perguntas)
         if p.status is StatusPergunta.ABERTA
-        and all(status.get(dep, StatusPergunta.RESPONDIDA) not in PENDENTES for dep in p.depende_de)
+        and not any(trava(por_id[d]) for d in p.depende_de if d in por_id)
     ]
 
 
 def progresso(perguntas: Sequence[Pergunta]) -> Progresso:
-    vivas = [p for p in perguntas if p.status is not StatusPergunta.DESCARTADA]
+    vivas = [p for p in da_area(perguntas) if p.status is not StatusPergunta.DESCARTADA]
     return Progresso(
         total=len(vivas),
         respondidas=sum(p.status in RESPONDIDAS for p in vivas),
@@ -164,7 +178,7 @@ def bloqueios(
             if outro in vivos and outro != r.id:
                 conflitos.setdefault(frozenset((r.id, outro)), ConflitoAberto(r.id, outro))
     return [
-        *(PerguntaPendente(p.id, p.status) for p in perguntas if p.status in PENDENTES),
+        *(PerguntaPendente(p.id, p.status) for p in perguntas if trava(p)),
         *conflitos.values(),
         *(
             SemCriterio(r.id)
@@ -253,6 +267,10 @@ def _resolver_fato(
     agora: datetime,
     limite: int,
 ) -> Pergunta:
+    if not fontes:
+        return p.model_copy(
+            update={"natureza": NaturezaPergunta.DECISAO, "corpo": f"**[{MARCA_SEM_FONTE}]** {p.corpo}"}
+        )
     busca = buscar_em_todas(fontes, p.titulo, limite)
     resultados = busca.resultados
     if resultados:
@@ -417,6 +435,7 @@ def _decisao(
         titulo=pergunta.titulo,
         contexto=pergunta.corpo,
         decisao=decidido,
+        recomendacao=pergunta.recomendacao,
         alternativas=[o for o in pergunta.opcoes if o != decidido],
         consequencias=origem + afeta,
         pergunta_id=pergunta.id,
@@ -438,8 +457,8 @@ def incorporar(
     """Gera as novas versões dos itens afetados e os termos de glossário que a decisão fixa.
 
     Fronteira: só itens recebidos voltam; id, tipo, fontes, status e publicações ficam os originais; a decisão entra
-    em `decisoes` de cada requisito alterado; conflitos só podem sair, nunca entrar. Com `substituida`, o LLM
-    recebe também a decisão anterior, para desfazer o que ela impôs.
+    em `decisoes` de cada requisito alterado; conflitos só podem sair, nunca entrar; só requisito recebido é revogado.
+    Com `substituida`, o LLM recebe também a decisão anterior, para desfazer o que ela impôs.
     """
     originais = {i.id: i for i in itens_afetados}
     requisitos = [i for i in itens_afetados if isinstance(i, Requisito)]
@@ -493,12 +512,36 @@ def incorporar(
             if novo_diagrama != orig:
                 novos_diagramas.append(novo_diagrama)
     glossario = [t.model_copy(update={"fonte": decisao.id}) for t in saida.glossario]
-    return Incorporacao(novos_requisitos, novos_diagramas, glossario, ignorados)
+    revogados = []
+    for rid in dict.fromkeys(saida.revogados):
+        if isinstance(originais.get(rid), Requisito):
+            revogados.append(rid)
+        else:
+            ignorados.append(f"{rid}: revogado sem estar entre os requisitos afetados")
+    return Incorporacao(novos_requisitos, novos_diagramas, glossario, ignorados, revogados)
+
+
+EventoDaDecisao = Literal["revisar", "rejeitar", "restaurar"]
+
+
+def eventos_da_decisao(
+    status: StatusRequisito, *, revoga: bool, devolve: bool, muda: bool
+) -> list[EventoDaDecisao]:
+    """Os eventos de `REQUISITO` que uma decisão dispara num requisito afetado, em ordem.
+
+    `revoga`: a decisão tira o requisito do escopo. `devolve`: a decisão substituída o revogou e a nova não o revoga.
+    `muda`: a decisão reescreve o requisito ou substitui a decisão que o sustenta."""
+    aprovado = status is StatusRequisito.APROVADO
+    if revoga:
+        return [] if status is StatusRequisito.REJEITADO else [*(["revisar"] if aprovado else []), "rejeitar"]
+    if devolve and status is StatusRequisito.REJEITADO:
+        return ["restaurar"]
+    return ["revisar"] if muda and aprovado else []
 
 
 class Transicao(NamedTuple):
     requisito: str
-    evento: Literal["revisar", "rejeitar"]
+    evento: EventoDaDecisao
     de: StatusRequisito
     para: StatusRequisito
     decisao: str
@@ -564,9 +607,7 @@ def materializar_rnf(
             decisoes=[decisao.id],
         ), None
     conteudo = {} if adotado is None else adotado.model_dump(include=CONTEUDO_RNF)
-    eventos: list[Literal["revisar", "rejeitar"]] = (
-        ["revisar"] if vivo.status is StatusRequisito.APROVADO else []
-    )
+    eventos: list[EventoDaDecisao] = ["revisar"] if vivo.status is StatusRequisito.APROVADO else []
     if adotado is None:
         eventos.append("rejeitar")
     status = vivo.status

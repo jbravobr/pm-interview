@@ -13,19 +13,25 @@ from starlette.datastructures import FormData, UploadFile
 from estudio.domain.models import (
     Aceite,
     Entrevista,
+    NaturezaPergunta,
     Pergunta,
+    PropostaSkill,
+    PropostaVerdades,
     StatusEntrevista,
     StatusPergunta,
     StatusRequisito,
+    TipoEntrevista,
     Usuario,
 )
-from estudio.domain.states import ENTREVISTA
+from estudio.domain.states import maquina
 from estudio.pipeline.analisar import Analise
 from estudio.pipeline.desfecho import diferencas, sha256
 from estudio.pipeline.ingest import EXTENSOES
-from estudio.pipeline.questionamento import PENDENTES, RESPONDIDAS, progresso
+from estudio.pipeline.questionamento import RESPONDIDAS, progresso, trava
 from estudio.prompts import ACEITE
 from estudio.servicos import (
+    ANTES_DA_ANALISE,
+    CRIAR,
     EVENTO_ALTERAR,
     RESPONDER,
     AcessoNegado,
@@ -45,6 +51,8 @@ from estudio.tarefas import Resultado
 from estudio.web.apresentacao import (
     PARTICIPOU,
     ROTULOS_ETAPAS,
+    SECOES_DA_SKILL,
+    SKILL_VAZIA,
     arvore,
     escolha_do_rascunho,
     evidencia_href,
@@ -68,7 +76,7 @@ from estudio.web.base import (
     pagina,
     url_tarefa,
 )
-from estudio.web.formularios import Devolver, Publicar
+from estudio.web.formularios import Devolver, Publicar, skills
 
 router = APIRouter(prefix="/projetos/{projeto_id}/entrevistas/{entrevista_id}")
 _PERGUNTA = re.compile(PERGUNTA)
@@ -94,6 +102,24 @@ ETAPAS: dict[str, tuple[str, ...]] = {
     "enviar": ("enviar",),
 }
 ETAPAS["analisar_conversa"] = ETAPAS["analisar"]
+ETAPAS["propor_verdades"] = ("verdades", "gravar")
+ETAPAS["propor_skill"] = ("skill_projeto", "gravar")
+# O evento do aceite formal em cada tipo de entrevista.
+EVENTO_ACEITE = {
+    TipoEntrevista.NEGOCIO: "aceitar",
+    TipoEntrevista.FUNDACAO: "aceitar_verdades",
+    TipoEntrevista.SKILL: "aceitar_skill",
+}
+# Onde o aceite e o envio dele aparecem: a fundação e a de skill mostram os dois na própria tela da entrevista.
+_TELA_DO_ACEITE = {
+    TipoEntrevista.NEGOCIO: "/aceitar",
+    TipoEntrevista.FUNDACAO: "#verdades",
+    TipoEntrevista.SKILL: "#skill",
+}
+_LER_PROPOSTA: dict[TipoEntrevista, Callable[[Workspace, str], PropostaVerdades | PropostaSkill]] = {
+    TipoEntrevista.FUNDACAO: Workspace.ler_proposta_verdades,
+    TipoEntrevista.SKILL: Workspace.ler_proposta_skill,
+}
 REENVIAR = "Tentar o envio de novo"
 ESPERA_OCUPADO_S = 15
 
@@ -104,6 +130,7 @@ class ResumoAnalise(BaseModel):
     requisitos: dict[str, int] = {}
     diagramas: dict[str, int] = {}
     perguntas: int = 0
+    lacunas_tecnicas: int = 0
     glossario: int = 0
     descartes: int = 0
     correcoes_de_fonte: int = 0
@@ -139,7 +166,7 @@ def _portao(estudio: Estudio, ws: Workspace, ent: Entrevista, usuario: Usuario) 
         "em_questionamento": em_questionamento,
         "bloqueios": itens_bloqueio(bloqueios, ws.slug),
         "pode_confirmar": em_questionamento
-        and "confirmar_entendimento" in ENTREVISTA.eventos(ent.status, usuario.papeis)
+        and "confirmar_entendimento" in maquina(ent).eventos(ent.status, usuario.papeis)
         and not bloqueios,
     }
 
@@ -155,7 +182,7 @@ def _aceite(ws: Workspace, ent: Entrevista) -> Aceite | None:
 
 def _exigir_evento(ws: Workspace, entrevista_id: str, evento: str, usuario: Usuario) -> Entrevista:
     e = ws.ler_entrevista(entrevista_id)
-    ENTREVISTA.disparar(e.status, evento, usuario.papeis)
+    maquina(e).disparar(e.status, evento, usuario.papeis)
     return e
 
 
@@ -193,7 +220,7 @@ def entrevista(
 ) -> Response:
     ws = estudio.workspace(projeto_id)
     ent = ws.ler_entrevista(entrevista_id)
-    eventos = ENTREVISTA.eventos(ent.status, usuario.papeis)
+    eventos = maquina(ent).eventos(ent.status, usuario.papeis)
     perguntas = estudio.com_rascunhos(projeto_id, ws.listar_perguntas(entrevista_id))
     try:
         relatorio = ws.ler_texto(f"entrevistas/{entrevista_id}/analise.md")
@@ -202,18 +229,26 @@ def entrevista(
     analises = estudio.auditoria(projeto_id).consultar(
         acao="entrevista.analisar", entrevista_id=entrevista_id
     )
-    requisitos = estudio.requisitos_da_entrevista(ws, ent)
+    negocio = ent.tipo is TipoEntrevista.NEGOCIO
+    requisitos = estudio.requisitos_da_entrevista(ws, ent) if negocio else []
     questionando = ent.status is StatusEntrevista.EM_QUESTIONAMENTO
     sem_dona = estudio.requisitos_sem_dona(ws, ent) if "aceitar" in eventos else []
-    participou = "aceitar" in eventos and bool(estudio.onde_participou(ws, ent, usuario.login))
-    if participou:
-        eventos.remove("aceitar")
+    aceite = EVENTO_ACEITE[ent.tipo]
+    participou = aceite in eventos and bool(estudio.onde_participou(ws, ent, usuario.login))
+    proposta = _proposta(ws, ent)
+    vazia = aceite in eventos and isinstance(proposta, PropostaSkill) and not proposta.skill.itens
+    if participou or vazia:
+        eventos.remove(aceite)
     transcricoes = ws.listar_transcricoes(entrevista_id)
     if "carregar_transcricao" in eventos and por_chat(transcricoes):
         eventos.remove("carregar_transcricao")
-    seguinte = ciclo_seguinte(entrevista_id, ws.listar_entrevistas())
+    entrevistas = ws.listar_entrevistas()
+    seguinte = ciclo_seguinte(entrevista_id, entrevistas)
     if "novo_ciclo" in eventos and seguinte:
         eventos.remove("novo_ciclo")
+    pode_enviar = "enviar" in eventos
+    if pode_enviar and not negocio:  # o aceite e o envio já estão nesta tela
+        eventos.remove("enviar")
     return pagina(
         request,
         "entrevista.html",
@@ -225,7 +260,7 @@ def entrevista(
             "passos": passos_entrevista(
                 eventos, questionando, not (questionando and estudio.bloqueios(ws, ent))
             ),
-            "motivo_aceite": PARTICIPOU if participou else "",
+            "motivo_aceite": PARTICIPOU if participou else SKILL_VAZIA if vazia else "",
             "sem_dona": sem_dona,
             "pode_carregar": "carregar_transcricao" in eventos,
             "pode_ciclo": "novo_ciclo" in eventos,
@@ -244,8 +279,158 @@ def entrevista(
             "rotulos_etapas": ROTULOS_ETAPAS,
             "tarefa_ativa": request.app.state.tarefas.ativa(projeto_id),
             "media_analise": estudio.media_por_analise(),
+            "skills": estudio.skills_para_escolher(projeto_id),
+            "skills_marcadas": estudio.skills_da_entrevista(ent).ids,
+            "skills_travadas": ent.status not in ANTES_DA_ANALISE,
+            "pode_trocar_skills": negocio
+            and ent.status in ANTES_DA_ANALISE
+            and permitido(usuario, CRIAR),
+            "negocio": negocio,
+            "proposta": proposta,
+            "verdades_aceitas": [v for v in ws.listar_verdades() if v.entrevista_id == ent.id],
+            "secoes_da_skill": SECOES_DA_SKILL,
+            "dona_da_transcricao": {t: e.id for e in entrevistas for t in e.transcricoes},
+            "envio": estudio.situacao_envio(projeto_id, entrevista_id)
+            if not negocio and _aceite(ws, ent)
+            else None,
+            "envio_automatico": estudio.repositorio().push_no_aceite,
+            "pode_enviar": pode_enviar,
         },
     )
+
+
+def _proposta(ws: Workspace, ent: Entrevista) -> PropostaVerdades | PropostaSkill | None:
+    ler = _LER_PROPOSTA.get(ent.tipo)
+    if ler is None:
+        return None
+    try:
+        return ler(ws, ent.id)
+    except NaoEncontrado:
+        return None
+
+
+def propor_verdades_em_segundo_plano(
+    request: Request, usuario: Usuario, estudio: Estudio, projeto_id: str, entrevista_id: str
+) -> Response:
+    def trabalho() -> Resultado:
+        p = estudio.propor_verdades(usuario, projeto_id, entrevista_id)
+        return Resultado(
+            f"Proposta pronta: {len(p.verdades)} verdade(s) para o aceite, {len(p.revogadas)} a revogar e "
+            f"{len(p.descartes)} descartada(s).",
+            _base(projeto_id, entrevista_id) + "#verdades",
+            {"verdades": len(p.verdades), "revogadas": len(p.revogadas), "descartes": len(p.descartes)},
+        )
+
+    return _em_segundo_plano(
+        request,
+        usuario,
+        projeto_id,
+        entrevista_id,
+        "propor_verdades",
+        f"Verdades propostas por {entrevista_id}",
+        trabalho,
+    )
+
+
+@router.post("/verdades/propor")
+def propor_verdades(
+    request: Request,
+    projeto_id: ProjetoId,
+    entrevista_id: EntrevistaId,
+    usuario: UsuarioDep,
+    estudio: EstudioDep,
+) -> Response:
+    exigir_projeto_livre(request, projeto_id)
+    _exigir_evento(estudio.workspace(projeto_id), entrevista_id, "propor_verdades", usuario)
+    return propor_verdades_em_segundo_plano(request, usuario, estudio, projeto_id, entrevista_id)
+
+
+@router.post("/verdades/aceitar")
+def aceitar_verdades(
+    request: Request,
+    projeto_id: ProjetoId,
+    entrevista_id: EntrevistaId,
+    usuario: UsuarioDep,
+    estudio: EstudioDep,
+) -> Response:
+    exigir_projeto_livre(request, projeto_id)
+    r = estudio.aceitar_verdades(usuario, projeto_id, entrevista_id)
+    avisar(
+        request,
+        f"Verdades aceitas, com a tag {r.aceite.tag}. Elas valem para as próximas análises do projeto. "
+        + texto_envio(r.envio, estudio.repositorio().push_no_aceite),
+        "alerta" if r.envio.estado is EstadoEnvio.FALHOU else "sucesso",
+    )
+    return ir(_base(projeto_id, entrevista_id))
+
+
+def propor_skill_em_segundo_plano(
+    request: Request, usuario: Usuario, estudio: Estudio, projeto_id: str, entrevista_id: str
+) -> Response:
+    def trabalho() -> Resultado:
+        p = estudio.propor_skill(usuario, projeto_id, entrevista_id)
+        return Resultado(
+            f"Proposta pronta: skill {p.skill.nome} {p.skill.versao} com {len(p.skill.itens)} item(ns) para o aceite, "
+            f"{len(p.retirados)} a retirar e {len(p.descartes)} descartado(s).",
+            _base(projeto_id, entrevista_id) + "#skill",
+            {"itens": len(p.skill.itens), "retirados": len(p.retirados), "descartes": len(p.descartes)},
+        )
+
+    return _em_segundo_plano(
+        request,
+        usuario,
+        projeto_id,
+        entrevista_id,
+        "propor_skill",
+        f"Skill proposta por {entrevista_id}",
+        trabalho,
+    )
+
+
+@router.post("/skill/propor")
+def propor_skill(
+    request: Request,
+    projeto_id: ProjetoId,
+    entrevista_id: EntrevistaId,
+    usuario: UsuarioDep,
+    estudio: EstudioDep,
+) -> Response:
+    exigir_projeto_livre(request, projeto_id)
+    _exigir_evento(estudio.workspace(projeto_id), entrevista_id, "propor_skill", usuario)
+    return propor_skill_em_segundo_plano(request, usuario, estudio, projeto_id, entrevista_id)
+
+
+@router.post("/skill/aceitar")
+def aceitar_skill(
+    request: Request,
+    projeto_id: ProjetoId,
+    entrevista_id: EntrevistaId,
+    usuario: UsuarioDep,
+    estudio: EstudioDep,
+) -> Response:
+    exigir_projeto_livre(request, projeto_id)
+    r = estudio.aceitar_skill(usuario, projeto_id, entrevista_id)
+    avisar(
+        request,
+        f"Skill aceita, com a tag {r.aceite.tag}. As entrevistas deste projeto já podem escolhê-la. "
+        + texto_envio(r.envio, estudio.repositorio().push_no_aceite),
+        "alerta" if r.envio.estado is EstadoEnvio.FALHOU else "sucesso",
+    )
+    return ir(_base(projeto_id, entrevista_id) + "#skill")
+
+
+@router.post("/skills")
+def trocar_skills(
+    request: Request,
+    projeto_id: ProjetoId,
+    entrevista_id: EntrevistaId,
+    usuario: UsuarioDep,
+    estudio: EstudioDep,
+) -> Response:
+    exigir_projeto_livre(request, projeto_id)
+    estudio.definir_skills(usuario, projeto_id, entrevista_id, skills(request.state.form))
+    avisar(request, "Skills da entrevista atualizadas.")
+    return ir(_base(projeto_id, entrevista_id) + "#skills")
 
 
 @router.post("/transcricoes")
@@ -367,15 +552,20 @@ def questionamento(
             "anteriores": sorted(anteriores.items(), reverse=True),
             "aba": aba,
             "suspensas": [p for p in perguntas if p.status is StatusPergunta.SUSPENSA],
+            "lacunas": [
+                p
+                for p in perguntas
+                if p.natureza is NaturezaPergunta.TECNICA and p.status is StatusPergunta.ABERTA
+            ],
             "progresso": progresso(perguntas),
             "pela_area": sum(p.status is StatusPergunta.RESPONDIDA for p in perguntas),
             "rascunhos": {p.id: escolha_do_rascunho(p) for p in da_rodada},
             "fatos": fatos,
             "respondidas": RESPONDIDAS,
-            "pode_alterar": EVENTO_ALTERAR in ENTREVISTA.eventos(ent.status, usuario.papeis),
+            "pode_alterar": EVENTO_ALTERAR in maquina(ent).eventos(ent.status, usuario.papeis),
             "pode_responder": em_questionamento and permitido(usuario, RESPONDER),
             **_portao(estudio, ws, ent, usuario),
-            "fronteira_vazia": em_questionamento and not any(p.status in PENDENTES for p in perguntas),
+            "fronteira_vazia": em_questionamento and not any(trava(p) for p in perguntas),
             "tem_questionario": atual > 0
             and f"questionarios/{entrevista_id}-rodada-{atual:02d}.md" in ws.arquivos(),
             "tarefa_ativa": request.app.state.tarefas.ativa(projeto_id),
@@ -487,14 +677,14 @@ def arvore_decisao(
         raise NaoEncontrado(no)
     painel = None
     if sel is not None:
-        status = {q.id: q.status for q in perguntas}
+        por_id = {q.id: q for q in perguntas}
         afetados = [estudio.ler_item(ws, i) for i in sel.afeta]
         painel = {
             "decisoes": sorted(
                 (d for d in ws.listar_decisoes() if d.pergunta_id == sel.id), key=lambda d: d.id
             ),
             "afetados": [a for a in afetados if a is not None],
-            "aguarda": [d for d in sel.depende_de if status.get(d) in PENDENTES],
+            "aguarda": [d for d in sel.depende_de if d in por_id and trava(por_id[d])],
         }
     return pagina(
         request,
@@ -509,7 +699,7 @@ def arvore_decisao(
             "painel": painel,
             "progresso": progresso(perguntas),
             "respondidas": RESPONDIDAS,
-            "pode_alterar": EVENTO_ALTERAR in ENTREVISTA.eventos(ent.status, usuario.papeis),
+            "pode_alterar": EVENTO_ALTERAR in maquina(ent).eventos(ent.status, usuario.papeis),
             "tarefa_ativa": request.app.state.tarefas.ativa(projeto_id),
         },
     )
@@ -543,7 +733,7 @@ def alterar_tela(
             "av": av,
             "justificativas": {v.pergunta_id: v.justificativa for v in av.impacto.veredictos} if av else {},
             "titulos": {q.id: q.titulo for q in ws.listar_perguntas(entrevista_id)},
-            "pode_alterar": EVENTO_ALTERAR in ENTREVISTA.eventos(ent.status, usuario.papeis)
+            "pode_alterar": EVENTO_ALTERAR in maquina(ent).eventos(ent.status, usuario.papeis)
             and p.status in RESPONDIDAS,
             "tarefa_ativa": request.app.state.tarefas.ativa(projeto_id),
         },
@@ -720,7 +910,7 @@ def aceitar_tela(
 ) -> Response:
     ws = estudio.workspace(projeto_id)
     ent = ws.ler_entrevista(entrevista_id)
-    eventos = ENTREVISTA.eventos(ent.status, usuario.papeis)
+    eventos = maquina(ent).eventos(ent.status, usuario.papeis)
     participou = "aceitar" in eventos and bool(estudio.onde_participou(ws, ent, usuario.login))
     desfecho = estudio.desfecho_do_aceite(ws, ent)
     mudancas, diff = [], []
@@ -839,13 +1029,14 @@ def enviar(
     estudio: EstudioDep,
 ) -> Response:
     exigir_projeto_livre(request, projeto_id)
-    _exigir_evento(estudio.workspace(projeto_id), entrevista_id, "enviar", usuario)
+    ws = estudio.workspace(projeto_id)
+    _exigir_evento(ws, entrevista_id, "enviar", usuario)
 
     def trabalho() -> Resultado:
         envio = estudio.enviar(usuario, projeto_id, entrevista_id)
         return Resultado(
             texto_envio(envio),
-            _base(projeto_id, entrevista_id) + "/aceitar",
+            _base(projeto_id, entrevista_id) + _TELA_DO_ACEITE[ws.ler_entrevista(entrevista_id).tipo],
             {"ok": envio.estado is not EstadoEnvio.FALHOU, "acao": REENVIAR, "envio": envio.estado.value},
         )
 
@@ -880,7 +1071,7 @@ def publicar_tela(
             "secao": "entrevistas",
             "e": ent,
             "base": _base(projeto_id, entrevista_id),
-            "pode_publicar": "publicar" in ENTREVISTA.eventos(ent.status, usuario.papeis),
+            "pode_publicar": "publicar" in maquina(ent).eventos(ent.status, usuario.papeis),
             "aprovados": [r for r in requisitos if r.status is StatusRequisito.APROVADO],
             "publicados": [r for r in requisitos if r.publicacoes],
             "pendentes": [r for r in requisitos if r.status is StatusRequisito.RASCUNHO],

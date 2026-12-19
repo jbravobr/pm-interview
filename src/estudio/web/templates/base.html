@@ -12,6 +12,7 @@
 <link rel="stylesheet" href="/static/css/telas-entrevista.css">
 <link rel="stylesheet" href="/static/css/telas-configuracoes.css">
 <link rel="stylesheet" href="/static/css/telas-auditoria.css">
+<link rel="stylesheet" href="/static/css/layout-tui.css">
 <script src="/static/js/cedo.js"></script>
 {% block cabeca %}{% endblock %}
 </head>
@@ -21,7 +22,7 @@
 <div class="app" data-app>
   <nav class="trilho" id="trilho" aria-label="Navegação principal">
     <a class="marca" href="/projetos">
-      <span class="marca-simbolo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-7l-4.5 3.5V17H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/><path d="m8 10.5 2.5 2.5L16 8"/></svg></span>
+      <span class="marca-simbolo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-7l-4.5 3.5V17H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/><path d="m8 10.5 2.5 2.5L16 8"/></svg></span>
       <span class="marca-texto"><span class="marca-nome">Estúdio de Requisitos</span><span class="marca-sub">Entrevistas viram requisitos</span></span>
     </a>
     <div class="trilho-secao">
@@ -82,6 +83,20 @@
       </nav>
       <div class="topo-acoes">
         <div class="tarefas-ativas" data-tarefas-ativas="/tarefas/ativas" hidden></div>
+        <div class="exibir" data-exibir-menu hidden>
+          <button class="botao secundario pequeno" type="button" aria-expanded="false" aria-controls="exibir-painel" data-exibir>Exibir{{ ic("chevron-down", "icone-sm") }}</button>
+          <div class="exibir-painel" id="exibir-painel" hidden>
+            <fieldset class="exibir-grupo"><legend class="exibir-rotulo">Layout</legend>
+              <label><input type="radio" name="exibir-layout" value="cabine" data-exibir-atributo="layout">Cabine</label>
+              <label><input type="radio" name="exibir-layout" value="tui" data-exibir-atributo="layout">TUI</label>
+            </fieldset>
+            <fieldset class="exibir-grupo exibir-tema"><legend class="exibir-rotulo">Tema</legend>
+              <label><input type="radio" name="exibir-tema" value="escuro" data-exibir-atributo="tema">Escuro</label>
+              <label><input type="radio" name="exibir-tema" value="claro" data-exibir-atributo="tema">Claro</label>
+              <p class="exibir-nota">A TUI tem um tema só, o azul. O tema escolhido aqui vale na cabine.</p>
+            </fieldset>
+          </div>
+        </div>
         <div class="conta">
           <span class="avatar" aria-hidden="true">{{ usuario.nome[:1]|upper }}</span>
           <span class="conta-dados"><span class="conta-nome">{{ usuario.nome }}</span><span class="conta-papeis">{% for p in usuario.papeis|sort %}{{ rotulo(p) }}{% if not loop.last %} · {% endif %}{% endfor %}</span></span>
@@ -105,6 +120,33 @@
     <footer class="rodape">Estúdio de Requisitos · os artefatos de cada projeto ficam num repositório Git que agentes leem pelo <code>AGENTS.md</code>.</footer>
   </div>
 </div>
+{# Teclas F da pele TUI: F1 e F10 em toda tela, e as da tela, que o template declara em `teclas`. A barra de status e a
+   ajuda saem desta lista; teclas.js liga cada tecla à ação e tira a que não acha o alvo na tela. Fora da TUI, oculta. #}
+{% set teclas_da_tela = [
+  {"tecla": "F1", "rotulo": "Ajuda", "ajuda": "Abre esta ajuda", "acao": "abrir", "alvo": "#ajuda-teclas"},
+] + teclas | default([]) + [
+  {"tecla": "F10", "rotulo": "Menu", "ajuda": "Vai para o menu de navegação", "acao": "focar", "alvo": "#trilho a[aria-current=page]"},
+] %}
+<section class="status" aria-label="Teclas de atalho" data-teclas>
+  {% for t in teclas_da_tela %}
+  <button type="button" data-tecla="{{ t.tecla }}" data-acao="{{ t.acao }}" data-alvo="{{ t.alvo }}"{% if t.sinal is defined %} data-sinal="{{ t.sinal }}"{% endif %}><kbd>{{ t.tecla }}</kbd> {{ t.rotulo }}</button>
+  {% endfor %}
+  <span class="status-dica">Tab avança │ Shift+Tab volta</span>
+</section>
+<dialog class="dialogo ajuda-teclas" id="ajuda-teclas" aria-labelledby="ajuda-teclas-titulo">
+  <h2 id="ajuda-teclas-titulo">Ajuda</h2>
+  <p>As teclas também funcionam clicando na barra de baixo.</p>
+  <table>
+    <caption class="sr">Teclas de atalho desta tela</caption>
+    <tbody>
+      {% for t in teclas_da_tela %}
+      <tr data-tecla="{{ t.tecla }}"><th scope="row">{{ t.tecla }}</th><td>{{ t.ajuda }}</td></tr>
+      {% endfor %}
+      <tr><th scope="row">Esc</th><td>Fecha a janela ou o menu aberto</td></tr>
+    </tbody>
+  </table>
+  <form method="dialog" class="dialogo-acoes"><button class="botao" value="ok">OK</button></form>
+</dialog>
 {% else %}
 <main id="conteudo" class="entrada" tabindex="-1">
   {% if avisos %}
@@ -130,6 +172,7 @@
 </dialog>
 <script src="/static/js/estudio.js"></script>
 <script src="/static/js/tarefas.js"></script>
+<script src="/static/js/teclas.js"></script>
 {% block scripts %}{% endblock %}
 </body>
 </html>

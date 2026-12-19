@@ -22,6 +22,7 @@ from estudio.domain.models import (
     StatusRequisito,
     TipoRequisito,
 )
+from estudio.pipeline.questionamento import da_area
 from estudio.store.auditoria import ACAO_LLM
 from estudio.store.custos import LinhaCusto, resumir
 from estudio.web.apresentacao import etapa, rotulo
@@ -113,7 +114,7 @@ class Pendentes:
 
 
 def pendentes(perguntas: Iterable[Pergunta]) -> Pendentes:
-    contagem = Counter(p.status for p in perguntas)
+    contagem = Counter(p.status for p in da_area(list(perguntas)))
     return Pendentes(contagem[StatusPergunta.ABERTA], contagem[StatusPergunta.SUSPENSA])
 
 

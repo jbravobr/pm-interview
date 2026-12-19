@@ -1,0 +1,44 @@
+{
+  "total": 66,
+  "bloqueia": 15,
+  "por_classe": {
+    "negocio": {
+      "bloqueia": 7,
+      "supoe": 29
+    },
+    "negocio-vago": {
+      "bloqueia": 2,
+      "supoe": 7
+    },
+    "tecnico": {
+      "bloqueia": 6,
+      "supoe": 8
+    },
+    "achavel": {
+      "bloqueia": 0,
+      "supoe": 7
+    }
+  },
+  "registradas": {
+    "total": 0,
+    "bloqueia": 0,
+    "por_classe": {
+      "negocio": {
+        "bloqueia": 0,
+        "supoe": 0
+      },
+      "negocio-vago": {
+        "bloqueia": 0,
+        "supoe": 0
+      },
+      "tecnico": {
+        "bloqueia": 0,
+        "supoe": 0
+      },
+      "achavel": {
+        "bloqueia": 0,
+        "supoe": 0
+      }
+    }
+  }
+}

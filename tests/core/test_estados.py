@@ -119,9 +119,9 @@ def test_ciclo_de_aponta_so_para_entrevista_anterior():
 @pytest.mark.parametrize(
     ("papeis", "esperado"),
     [
-        (AREA, {R.RASCUNHO: ["rejeitar"], R.APROVADO: ["revisar"], R.REJEITADO: []}),
+        (AREA, {R.RASCUNHO: ["rejeitar"], R.APROVADO: ["revisar"], R.REJEITADO: ["restaurar"]}),
         (APROVADOR, {R.RASCUNHO: ["aprovar"], R.APROVADO: [], R.REJEITADO: []}),
-        (ADMIN, {R.RASCUNHO: ["aprovar", "rejeitar"], R.APROVADO: ["revisar"], R.REJEITADO: []}),
+        (ADMIN, {R.RASCUNHO: ["aprovar", "rejeitar"], R.APROVADO: ["revisar"], R.REJEITADO: ["restaurar"]}),
     ],
     ids=["area", "aprovador", "admin"],
 )

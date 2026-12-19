@@ -2,7 +2,7 @@
 
 **Status:** proposto em 2026-11-29. O código não implementa nada deste ADR. Ele só entrega as URLs estáveis da seção [Contexto](#contexto) e segue as regras de [O que a interface atual precisa respeitar](#o-que-a-interface-atual-precisa-respeitar).
 
-**Revisão:** em 2026-12-03, o ADR continua proposto e sem código. A seção [Revisão de 2026-12-03: papéis, aceite e ciclos](#revisão-de-2026-12-03-papéis-aceite-e-ciclos) registra o que mudou no contexto desde a proposta. O texto anterior fica como foi escrito.
+**Revisão:** em 2026-12-03, o ADR continua proposto e sem código. A seção [Revisão de 2026-12-03: papéis, aceite e ciclos](#revisão-de-2026-12-03-papéis-aceite-e-ciclos) registra o que mudou no contexto desde a proposta. O texto anterior fica como foi escrito. Em 2026-12-17, a seção [Revisão de 2026-12-17: fundação e participação](#revisão-de-2026-12-17-fundação-e-participação) conferiu o ADR contra o código da branch `feat/plano-melhoria-f0-f1`.
 
 ## Contexto
 
@@ -136,4 +136,11 @@ Entre a proposta e esta revisão, a branch `feat/entrevista-por-chat` mudou o fl
 - **Separação de funções.** Quem participou de uma entrevista não a aceita. A função `participantes` conta como participação todo evento da entrevista no log do projeto, menos os do usuário `sistema` e as ações do aprovador. Um evento `comentario.criar` com `entrevista_id` tornaria o autor participante. A extensão precisa decidir quais eventos de comentário contam. Uma dúvida convertida em pergunta muda o conteúdo da entrevista e deveria contar. Um comentário que só pergunta talvez não.
 - **Ciclos.** Uma entrevista aceita pode ter um ciclo seguinte, outra entrevista ligada por `ciclo_de`. Uma dúvida sobre um requisito aceito tem, nesse caso, um caminho além de `converter`: virar a intenção de um novo ciclo.
 - **Conversa por chat.** A conversa fica fora do Git até a análise, em `<dados>/conversas/`. Um comentário sobre uma fala não teria alvo estável antes da análise. Depois dela, o alvo é o segmento da transcrição de formato `chat`, com a mesma âncora `#TRN-NNNN-n` das outras transcrições.
+
+## Revisão de 2026-12-17: fundação e participação
+
+O ADR continua proposto, e o código ainda não implementa comentários nem dúvidas. A branch `feat/plano-melhoria-f0-f1` acrescentou dois fatos que tocam o desenho:
+
+- **Entrevista de fundação.** Uma entrevista tem um tipo, `negocio` ou `fundacao`, e a fundação tem a própria máquina de estados, `FUNDACAO`. Ela levanta as verdades do projeto e não tem questionamento. O evento `incluir_pergunta` seria da máquina `ENTREVISTA` e não valeria na fundação. Uma dúvida sobre uma verdade do projeto não vira pergunta de uma entrevista de negócio. O caminho dela seria a intenção de um novo ciclo da fundação, como o ADR já propõe para o requisito aceito. A [arquitetura](../ARCHITECTURE.md#verdades-e-entrevista-de-fundação) descreve a fundação.
+- **Participação.** A função `participantes` continua como o ADR a descreve. A regra do aceite, porém, lê mais que ela: `Estudio.onde_participou` também segue as decisões dos requisitos rejeitados do desfecho, porque revogar por decisão conta como participar, e, na fundação, conta quem agiu nela. A decisão em aberto sobre os eventos de comentário passa a incluir esta pergunta: um comentário sobre uma verdade torna o autor participante da fundação?
 

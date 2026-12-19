@@ -1,0 +1,10 @@
+{
+  "teste": "uv run pytest -q -m \"visual or not visual\"",
+  "risco": [
+    "src/estudio/web/auth.py",
+    "src/estudio/web/oidc.py",
+    "src/estudio/web/seguranca.py",
+    "src/estudio/store/auditoria.py",
+    "src/estudio/config/cofre.py"
+  ]
+}

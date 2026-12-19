@@ -28,6 +28,8 @@ from playwright.sync_api import TimeoutError as Esgotado
 from web.telas import SAMPLES, U, axe, edge, entrar, graves, rolagem_horizontal, servidor
 
 TEMPO_TAREFA_MS = 120_000
+ENVIAR_FALA = "form.compor .compor-acoes button[type=submit]:not([form])"
+PEDIR_DIAGRAMA = "button[form='pedir-diagrama']"
 
 
 @dataclass
@@ -316,11 +318,11 @@ def fluxo(s, nav, p: Percurso) -> dict[str, str]:
         ana.wait_for_selector("form[action$='/conversa/falas']", timeout=TEMPO_TAREFA_MS)
         if k == 1:
             p.marcar(ana, "conversa-elicitando", "ana", agora=True)
-            enviar(ana, "form[action$='/conversa/ilustrar'] button[type=submit]")
+            enviar(ana, PEDIR_DIAGRAMA)
             ana.wait_for_selector("#visor svg", timeout=TEMPO_TAREFA_MS)
             p.marcar(ana, "conversa-ilustracao", "ana", agora=True)
         ana.fill("#texto", fala)
-        enviar(ana, "form[action$='/conversa/falas'] button[type=submit]")
+        enviar(ana, ENVIAR_FALA)
     ana.wait_for_selector("form[action$='/conversa/encerrar']", timeout=TEMPO_TAREFA_MS)
     p.marcar(ana, "conversa-propoe-encerrar", "ana", agora=True)
     enviar(ana, "form[action$='/conversa/encerrar'] button[type=submit]")

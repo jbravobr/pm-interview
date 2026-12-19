@@ -6,6 +6,7 @@ import re
 import subprocess
 from html import unescape
 
+from core.apoio_auditoria import ajuste
 from core.conftest import rejeitar_conflitos
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
@@ -71,7 +72,7 @@ def _confirmada(dados):
 def test_desfecho_divergente_mostra_o_que_mudou_e_so_oferece_devolver(tmp_path):
     app, ana, ws, nav, base = _confirmada(tmp_path)
     alvo = next(r for r in ws.listar_requisitos() if r.status is StatusRequisito.RASCUNHO)
-    with ws.transacao(ana, "teste: decisão de outra entrevista muda o título") as w:
+    with ajuste(ws, ana, "teste: decisão de outra entrevista muda o título") as w:
         w.salvar_requisito(alvo.model_copy(update={"titulo": "Título novo depois da confirmação"}))
 
     tela = nav.get(f"{base}/aceitar").text
@@ -154,7 +155,7 @@ def test_confirmar_com_o_desfecho_de_uma_tela_velha_e_recusado(tmp_path):
     nav.entrar("ana")
     visto = _sha_da_tela(nav.get(f"{base}/confirmar").text)
     alvo = next(r for r in ws.listar_requisitos() if r.status is StatusRequisito.RASCUNHO)
-    with ws.transacao(ana, "teste: requisito muda com a tela de confirmação aberta") as w:
+    with ajuste(ws, ana, "teste: requisito muda com a tela de confirmação aberta") as w:
         w.salvar_requisito(alvo.model_copy(update={"descricao": "Descrição que a área não leu."}))
 
     r = nav.post(f"{base}/confirmar", {"desfecho": visto}, follow_redirects=False)
