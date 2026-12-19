@@ -87,53 +87,48 @@ O Estúdio lê o segredo só na inicialização. Para trocar o segredo antes do 
 3. Reinicie o Estúdio.
 4. Apague o segredo antigo no portal.
 
-## Dar os papéis do Estúdio
+## Dar acesso ao Estúdio
 
-O Estúdio tem três papéis: `area`, `aprovador` e `admin`. O [README](../README.md#usuários-de-desenvolvimento-e-papéis) mostra o que cada papel pode fazer. Os valores antigos `analista` e `area_negocio` ainda valem e viram `area`. Uma instalação com `analista=Estudio.Analista` continua funcionando sem mudança.
+Quem entra no Estúdio pode tudo. Ele não tem papéis, aprovação nem tela de permissões. O Entra ID decide só quem entra. O acesso vem de um app role ou de um grupo, que você lista em `ESTUDIO_ENTRA_ACESSO`. Quem tem pelo menos um deles entra. Quem não tem recebe a página 403.
 
-O Estúdio tira os papéis de três claims do `id_token`:
+O Estúdio tira o acesso de dois claims do `id_token`:
 
 - `roles` traz os app roles do aplicativo atribuídos à pessoa.
 - `groups` traz os object IDs dos grupos da pessoa.
-- `oid` traz o object ID da própria pessoa. Só a [tela de Permissões](#pela-tela-de-permissões) dá papel por `oid`.
 
-As regras vêm de dois lugares, e a pessoa recebe a soma dos dois:
+O claim `oid` não dá acesso. Ele só forma o [login da pessoa](#no-login).
 
-- `ESTUDIO_ENTRA_PAPEIS`, na instalação. A variável é obrigatória no modo `entra`.
-- A tela **Configurações › Permissões**, que o admin edita sem reiniciar o Estúdio.
+A variável `ESTUDIO_ENTRA_ACESSO` é obrigatória no modo `entra`. Ela é lida na inicialização, então uma mudança só vale depois de reiniciar o Estúdio. A tela **Configurações** não edita o acesso.
 
-Use app roles, por dois motivos:
+Use um app role, por dois motivos:
 
-- **Overage de grupos.** Acima de 200 grupos, o Entra ID tira o claim `groups` do JWT e põe `_claim_names` ou `hasgroups` no lugar. O Estúdio não consulta o Microsoft Graph para buscar a lista. A pessoa em overage não recebe os papéis que vêm de grupo. Se nenhuma regra de app role ou de pessoa dá papel a ela, e há pelo menos uma regra de grupo, ela recebe 403. Com regras só de app roles, o Estúdio ignora o overage.
+- **Overage de grupos.** Acima de 200 grupos, o Entra ID tira o claim `groups` do JWT e põe `_claim_names` ou `hasgroups` no lugar. O Estúdio não consulta o Microsoft Graph para buscar a lista. A pessoa em overage não entra por regra de grupo. Se nenhuma regra de app role dá acesso a ela e há pelo menos uma regra de grupo, ela recebe 403. Com regras só de app roles, o Estúdio ignora o overage.
 - **Quem dá o acesso.** Só quem administra o aplicativo empresarial no Entra ID atribui um app role. Com grupos, o acesso ao Estúdio fica com quem controla os membros do grupo, inclusive o dono do grupo.
 
-### Com app roles (recomendado)
+### Com um app role (recomendado)
 
-Crie um app role por papel. Esta tabela sugere os valores:
+Crie um só app role. Esta tabela sugere o valor:
 
-| Papel | **Value** do app role |
+| Uso | **Value** do app role |
 | --- | --- |
-| `area` | `Estudio.Area` |
-| `aprovador` | `Estudio.Aprovador` |
-| `admin` | `Estudio.Admin` |
+| Acesso ao Estúdio | `Estudio.Acesso` |
 
 Não use um GUID como **Value**. O Estúdio trata todo valor em formato de GUID como object ID de grupo.
 
 1. No registro do aplicativo, em **App roles**, clique em **Create app role**.
 2. Preencha **Display name** e **Description**.
 3. Em **Allowed member types**, escolha **Users/Groups**.
-4. Em **Value**, escreva o valor do papel.
+4. Em **Value**, escreva `Estudio.Acesso`.
 5. Clique em **Apply**.
-6. Repita os passos 1 a 5 para cada papel.
-7. Em **Enterprise applications**, abra **Estúdio de Requisitos**.
-8. Em **Users and groups**, clique em **Add user/group**.
-9. Escolha as pessoas ou os grupos.
-10. Escolha o app role.
-11. Clique em **Assign**.
-12. Defina `ESTUDIO_ENTRA_PAPEIS` com os valores dos app roles:
+6. Em **Enterprise applications**, abra **Estúdio de Requisitos**.
+7. Em **Users and groups**, clique em **Add user/group**.
+8. Escolha as pessoas ou os grupos.
+9. Escolha o app role.
+10. Clique em **Assign**.
+11. Defina `ESTUDIO_ENTRA_ACESSO` com o valor do app role:
 
 	```
-	ESTUDIO_ENTRA_PAPEIS=area=Estudio.Area,aprovador=Estudio.Aprovador,admin=Estudio.Admin
+	ESTUDIO_ENTRA_ACESSO=Estudio.Acesso
 	```
 
 O claim `roles` não pede nada em **Token configuration**. O Entra ID põe no `id_token` os app roles atribuídos à pessoa.
@@ -142,7 +137,7 @@ Para barrar no Entra ID quem não tem app role, ligue **Assignment required?** e
 
 ### Com grupos
 
-Se alguma pessoa que usa o Estúdio pode estar em mais de 200 grupos, use app roles. Essa pessoa não recebe os papéis dos grupos. Sem app role nem regra de pessoa, ela recebe 403 por overage.
+Se alguma pessoa que usa o Estúdio pode estar em mais de 200 grupos, use um app role. Essa pessoa não entra por grupo. Sem app role, ela recebe 403 por overage.
 
 1. No registro do aplicativo, em **Token configuration**, clique em **Add groups claim**.
 2. Marque **Security groups**.
@@ -151,40 +146,27 @@ Se alguma pessoa que usa o Estúdio pode estar em mais de 200 grupos, use app ro
 	Com essa opção marcada, os grupos vão para o claim `roles`, e as regras de grupo não casam.
 5. Clique em **Add**.
 6. Em **Groups**, copie o **Object ID** de cada grupo.
-7. Defina `ESTUDIO_ENTRA_PAPEIS` com os object IDs:
+7. Defina `ESTUDIO_ENTRA_ACESSO` com os object IDs, separados por vírgula:
 
 	```
-	ESTUDIO_ENTRA_PAPEIS=area=5a5a5a5a-1111-4222-8333-444444444444,aprovador=6b6b6b6b-2222-4333-8444-555555555555
+	ESTUDIO_ENTRA_ACESSO=5a5a5a5a-1111-4222-8333-444444444444,6b6b6b6b-2222-4333-8444-555555555555
 	```
 
-### Como o Estúdio lê `ESTUDIO_ENTRA_PAPEIS`
+### Como o Estúdio lê `ESTUDIO_ENTRA_ACESSO`
 
-A função `regras_papel`, em `src/estudio/web/oidc.py`, lê a variável na inicialização:
+A função `regras_acesso`, em `src/estudio/web/oidc.py`, lê a variável na inicialização:
 
-- O formato é `papel=valor`, com os itens separados por vírgula. O Estúdio ignora os espaços em volta de cada parte.
-- O papel é `area`, `aprovador` ou `admin`. `analista` e `area_negocio` viram `area`.
+- O formato é uma lista de valores separados por vírgula. O Estúdio ignora os espaços em volta de cada valor.
 - Um valor em formato de GUID casa só com o claim `groups`. A comparação ignora maiúsculas e minúsculas.
-- Qualquer outro valor casa só com o claim `roles`. A comparação diferencia maiúsculas e minúsculas: `Estudio.Admin` não casa com `estudio.admin`.
-- Um papel pode aparecer mais de uma vez. Com `admin=Estudio.Admin,admin=<object-id>`, quem tem o app role ou está no grupo recebe `admin`.
+- Qualquer outro valor casa só com o claim `roles`. A comparação diferencia maiúsculas e minúsculas: `Estudio.Acesso` não casa com `estudio.acesso`.
 - Você pode misturar regras de grupo e de app role.
-- A pessoa recebe todo papel que tem pelo menos uma regra que casa. Um grupo ou app role sem regra não dá papel.
+- A pessoa entra quando pelo menos uma regra casa. Um grupo ou app role sem regra não dá acesso.
 
-A separação entre os dois claims fecha uma brecha. Um tenant pode emitir nomes de grupo em vez de object IDs. Se qualquer claim casasse com qualquer valor, um grupo criado com o nome `Estudio.Admin` daria o papel `admin`. Com a separação, um nome casa só com `roles`, e só quem administra o aplicativo atribui app roles. O teste `test_usuario_sem_papel_recebe_403_amigavel` cobre os dois cruzamentos: grupo com nome de app role e app role com GUID de grupo.
+A separação entre os dois claims fecha uma brecha. Um tenant pode emitir nomes de grupo em vez de object IDs. Se qualquer claim casasse com qualquer valor, um grupo criado com o nome `Estudio.Acesso` daria acesso. Com a separação, um nome casa só com `roles`, e só quem administra o aplicativo atribui app roles. O teste `test_conta_fora_da_lista_recebe_403_amigavel` cobre os dois cruzamentos: grupo com nome de app role e app role com GUID de grupo.
 
-### Pela tela de Permissões
+### Se a instalação usava `ESTUDIO_ENTRA_PAPEIS`
 
-O admin dá papéis sem reiniciar o Estúdio, em **Configurações › Permissões**, na rota `/configuracoes/permissoes`. A tela lista as regras de `ESTUDIO_ENTRA_PAPEIS` em **Definidas na instalação**, só para leitura. As linhas de **Definidas nesta tela** se somam a elas.
-
-1. Entre com uma conta que tenha o papel `admin`.
-2. Abra **Configurações** e clique na aba **Permissões**.
-3. Em **Definidas nesta tela**, escolha o tipo da linha:
-	- **Grupo do Entra ID**: o object ID do grupo, copiado do portal do Entra ID, em **Groups**.
-	- **Pessoa do Entra ID**: o object ID da pessoa, copiado do portal do Entra ID, em **Users**. O Estúdio compara com o claim `oid`.
-	- **App role**: o **Value** do app role, como `Estudio.Aprovador`.
-4. Marque os papéis da linha.
-5. Clique em **Salvar as permissões**.
-
-A tela grava em `<dados>/config/conexoes.json`, o mesmo arquivo das outras configurações, e aceita até 500 linhas. Ela recusa salvar se ninguém ficar com `admin` ou com `aprovador`, contando também as regras da instalação. Cada gravação vira um evento `config.alterar` na auditoria global, com as linhas de antes e as de depois.
+A variável `ESTUDIO_ENTRA_PAPEIS` saiu. Troque-a por `ESTUDIO_ENTRA_ACESSO` e deixe só os grupos e os app roles, sem o `papel=` na frente. Um item com `=` impede a app de subir, com a mensagem `ESTUDIO_ENTRA_ACESSO: '<item>' está no formato antigo, de papéis; deixe só o grupo ou o app role`. Os app roles `Estudio.Area`, `Estudio.Aprovador` e `Estudio.Admin` continuam valendo, se você os listar. Todos dão o mesmo acesso.
 
 ## Configurar as variáveis de ambiente
 
@@ -202,10 +184,10 @@ Na coluna **Obrigatória**, "com `entra`" quer dizer obrigatória quando o login
 | `ESTUDIO_ENTRA_CLIENT_SECRET` | com `entra`, esta ou `ESTUDIO_ENTRA_CERTIFICADO` | sem padrão | **Value** do client secret. A app não sobe com esta variável e `ESTUDIO_ENTRA_CERTIFICADO` definidas ao mesmo tempo. |
 | `ESTUDIO_ENTRA_CERTIFICADO` | com `entra`, esta ou `ESTUDIO_ENTRA_CLIENT_SECRET` | sem padrão | Caminho do arquivo PEM sem senha, com a chave privada RSA e o certificado. Um caminho relativo parte da pasta em que o processo começa. |
 | `ESTUDIO_ENTRA_REDIRECT_URI` | com `entra` | sem padrão | Igual à redirect URI registrada, no formato `https://<host>/auth/callback`. Aceita porta. `http` só vale com o host `localhost` ou `127.0.0.1`. O caminho é exatamente `/auth/callback`, sem barra final, query ou fragmento. |
-| `ESTUDIO_ENTRA_PAPEIS` | com `entra` | vazio | Regras `papel=valor` separadas por vírgula. Veja [Como o Estúdio lê `ESTUDIO_ENTRA_PAPEIS`](#como-o-estúdio-lê-estudio_entra_papeis). |
+| `ESTUDIO_ENTRA_ACESSO` | com `entra` | vazio | Grupos (object IDs) e app roles que dão acesso, separados por vírgula. Veja [Como o Estúdio lê `ESTUDIO_ENTRA_ACESSO`](#como-o-estúdio-lê-estudio_entra_acesso). |
 | `ESTUDIO_SESSAO_HORAS` | não | `8` | Duração máxima da sessão, em horas, contada do login. Também é o `Max-Age` do cookie. |
 
-Um `.env` de produção com certificado e app roles fica assim:
+Um `.env` de produção com certificado e app role fica assim:
 
 ```dotenv
 ESTUDIO_MODO_DEV=false
@@ -215,7 +197,7 @@ ESTUDIO_ENTRA_TENANT_ID=<directory-tenant-id>
 ESTUDIO_ENTRA_CLIENT_ID=<application-client-id>
 ESTUDIO_ENTRA_CERTIFICADO=/etc/estudio/estudio.pem
 ESTUDIO_ENTRA_REDIRECT_URI=https://estudio.banco.exemplo/auth/callback
-ESTUDIO_ENTRA_PAPEIS=area=Estudio.Area,aprovador=Estudio.Aprovador,admin=Estudio.Admin
+ESTUDIO_ENTRA_ACESSO=Estudio.Acesso
 ```
 
 Para gerar uma `ESTUDIO_SECRET_KEY` de 64 caracteres, rode:
@@ -245,7 +227,7 @@ No modo `entra`, `ESTUDIO_USUARIOS_DEV` não vale. No modo `dev`, as variáveis 
 	Na inicialização, `config_entra` valida as variáveis `ESTUDIO_ENTRA_*` e lê o certificado. Um valor errado impede a app de subir com `ConfiguracaoInvalida`. A seção [A app não sobe](#a-app-não-sobe) lista as mensagens. O Estúdio não fala com o Entra ID na inicialização. O primeiro contato acontece no primeiro login.
 3. Abra `https://<host>/entrar`.
 	O navegador vai para a tela de login da Microsoft.
-4. Entre com uma conta que tenha um dos app roles ou grupos de `ESTUDIO_ENTRA_PAPEIS`.
+4. Entre com uma conta que tenha um dos app roles ou grupos de `ESTUDIO_ENTRA_ACESSO`.
 	O navegador volta para `/projetos`, com o aviso "Você entrou como" seguido do nome da pessoa.
 
 ### Testar na sua máquina
@@ -259,10 +241,8 @@ ESTUDIO_ENTRA_TENANT_ID=<directory-tenant-id>
 ESTUDIO_ENTRA_CLIENT_ID=<application-client-id>
 ESTUDIO_ENTRA_CLIENT_SECRET=<value-do-client-secret>
 ESTUDIO_ENTRA_REDIRECT_URI=http://localhost:8000/auth/callback
-ESTUDIO_ENTRA_PAPEIS=area=Estudio.Area,aprovador=Estudio.Aprovador,admin=Estudio.Admin
+ESTUDIO_ENTRA_ACESSO=Estudio.Acesso
 ```
-
-Mantenha uma regra de `aprovador` e uma de `admin` em `ESTUDIO_ENTRA_PAPEIS`. Sem elas, a tela **Permissões** só salva quando uma linha da tela dá o papel que falta.
 
 1. Registre `http://localhost:8000/auth/callback` no aplicativo, como em [Registrar o aplicativo no Entra ID](#registrar-o-aplicativo-no-entra-id).
 2. Na raiz do repositório, rode `uv run estudio`.
@@ -297,26 +277,26 @@ O sufixo do `oid` separa homônimos, como `maria.silva@a.exemplo` e `maria.silva
 
 O nome na tela vem do claim `name`. Sem `name`, o Estúdio usa o `preferred_username`. Sem os dois, usa o login.
 
-O Estúdio refaz os papéis a cada página, com os claims guardados na sessão e as regras de agora. Uma regra nova ou removida na tela de Permissões vale na página seguinte, também para quem já está dentro. Se as regras de agora não dão nenhum papel, a sessão acaba, e a pessoa volta ao login.
+O Estúdio confere o acesso a cada página, com os claims guardados na sessão e as regras de `ESTUDIO_ENTRA_ACESSO` que valem agora. Depois que você muda a variável e reinicia o Estúdio, quem já estava dentro e ficou sem acesso volta ao login na página seguinte.
 
 Duas mudanças só valem no próximo login, porque dependem do token:
 
 - Uma atribuição de app role ou uma mudança de grupo no Entra ID.
-- Uma regra nova para um grupo. Por causa do limite de 4 KB do cookie, a sessão guarda só os grupos que já davam papel no login.
+- Uma regra nova para um grupo. Por causa do limite de 4 KB do cookie, a sessão guarda só os grupos que já davam acesso no login.
 
 A sessão dura `ESTUDIO_SESSAO_HORAS` horas, contadas do login. O cookie se renova a cada resposta, mas esse limite não se move.
 
-### Sem papel: página 403
+### Sem acesso: página 403
 
 Quando nenhuma regra casa, a pessoa vê a página **Sem acesso ao Estúdio**, com o status 403 e o botão **Entrar de novo**. A mensagem é esta:
 
-> Você entrou com a conta corporativa, mas ela não tem papel no Estúdio de Requisitos. Peça ao administrador o app role ou o grupo do papel de que precisa e tente de novo.
+> Você entrou com a conta corporativa, mas ela não tem acesso ao Estúdio de Requisitos. Peça ao administrador o app role ou o grupo que dá acesso e tente de novo.
 
 No overage de grupos, a página é a mesma, com outra mensagem:
 
-> Sua conta está em grupos demais para caber no token do Entra ID (overage de grupos), e o Estúdio não consulta o Microsoft Graph. Peça ao administrador para dar o papel por app role (claim roles) em vez de grupo.
+> Sua conta está em grupos demais para caber no token do Entra ID (overage de grupos), e o Estúdio não consulta o Microsoft Graph. Peça ao administrador para dar o acesso por app role (claim roles) em vez de grupo.
 
-O Estúdio só recusa por overage quando há pelo menos uma regra de grupo e nenhuma regra de app role ou de pessoa dá papel. O teste `test_overage_de_grupos_nao_tranca_quem_tem_papel_por_app_role_ou_pessoa` cobre esse caso.
+O Estúdio só recusa por overage quando há pelo menos uma regra de grupo e nenhuma regra de app role dá acesso. O teste `test_overage_de_grupos_nao_tranca_quem_tem_app_role` cobre esse caso.
 
 ### Na saída
 
@@ -374,7 +354,7 @@ O servidor do Estúdio chama três endereços em `login.microsoftonline.com`, to
 
 | `acao` | `usuario` | `detalhes` | Quando |
 | --- | --- | --- | --- |
-| `auth.login` | O login. | `papeis`, a lista ordenada, e `sessao`, o id da sessão. | No fim de um login aceito. |
+| `auth.login` | O login. | `sessao`, o id da sessão. | No fim de um login aceito. |
 | `auth.login_falhou` | O login, na página 403. `anonimo`, nas outras falhas. | `motivo`, o texto da página de erro. | Em toda falha no retorno a `/auth/callback`. |
 | `auth.logout` | O login. | `sessao`. | No `POST /sair` com sessão aberta. |
 
@@ -407,9 +387,8 @@ A app para na inicialização com `ConfiguracaoInvalida` ou com um erro de valid
 | `defina ESTUDIO_ENTRA_CLIENT_SECRET ou ESTUDIO_ENTRA_CERTIFICADO, não os dois` | As duas credenciais estão definidas. |
 | `ESTUDIO_ENTRA_TENANT_ID precisa ser o GUID mostrado no registro do app` | O valor é um nome de domínio ou tem erro de digitação. A mesma mensagem existe para `ESTUDIO_ENTRA_CLIENT_ID`. |
 | `ESTUDIO_ENTRA_REDIRECT_URI precisa ser https://<host>/auth/callback (http só em localhost)` | `http` fora de `localhost`, caminho diferente de `/auth/callback`, barra final, query ou fragmento. |
-| `ESTUDIO_ENTRA_PAPEIS: papel '<nome>' não existe; use area, aprovador, admin` | Papel com erro de digitação. |
-| `ESTUDIO_ENTRA_PAPEIS: '<nome>' sem grupo nem app role` | Item sem valor depois do `=`. |
-| `ESTUDIO_ENTRA_PAPEIS não mapeia nenhum papel` | A variável tem só vírgulas e espaços. |
+| `ESTUDIO_ENTRA_ACESSO: '<item>' está no formato antigo, de papéis; deixe só o grupo ou o app role` | Um item tem `=`, como na antiga `ESTUDIO_ENTRA_PAPEIS`. Deixe só o grupo ou o app role. |
+| `ESTUDIO_ENTRA_ACESSO não traz nenhum grupo nem app role` | A variável tem só vírgulas e espaços. |
 | `ESTUDIO_ENTRA_CERTIFICADO: não li chave privada e certificado PEM em <caminho> (<erro>)` | `FileNotFoundError`: o arquivo não existe. `PermissionError`: a conta do processo não lê o arquivo. `TypeError`: a chave tem senha. `ValueError`: falta a chave ou o certificado. |
 | `ESTUDIO_ENTRA_CERTIFICADO: a chave privada precisa ser RSA` | A chave é de curva elíptica ou de outro tipo. |
 | `ESTUDIO_ENTRA_CERTIFICADO: a chave privada não é a do certificado` | A chave é de outro certificado, ou outro certificado vem antes do certificado da aplicação no arquivo. |
@@ -453,14 +432,14 @@ A mensagem de `state` tem estas causas comuns:
 
 ### Página 403: Sem acesso ao Estúdio
 
-Quando a mensagem diz que a conta não tem papel, confira nesta ordem:
+Quando a mensagem diz que a conta não tem acesso, confira nesta ordem:
 
-1. A pessoa tem o app role, ou está no grupo, no Entra ID. Ou ela tem uma linha de pessoa na tela de Permissões.
+1. A pessoa tem o app role, ou está no grupo, no Entra ID.
 2. O **Value** do app role é igual ao valor da regra, com as mesmas maiúsculas.
 3. A regra de grupo usa o **Object ID** do grupo.
 4. Com regras de grupo, **Token configuration** tem o claim `groups` com **Group ID**, e **Emit groups as role claims** está desmarcado.
 
-Quando a mensagem fala em overage de grupos, a pessoa está em mais de 200 grupos, há regra de grupo, e nenhum app role nem regra de pessoa dá papel a ela. Dê o papel por app role ou por uma linha de pessoa na tela de Permissões.
+Quando a mensagem fala em overage de grupos, a pessoa está em mais de 200 grupos, há regra de grupo, e nenhum app role dá acesso a ela. Dê o acesso por app role.
 
 ### Página 502: Entra ID indisponível
 
@@ -491,5 +470,5 @@ Confira estes pontos no primeiro uso:
 
 Estes limites vêm do desenho:
 
-- **Revogação.** A sessão vive no cookie. O servidor não revoga uma sessão antes de `expira`. Tirar o app role de alguém no Entra ID só vale no próximo login, até `ESTUDIO_SESSAO_HORAS` horas depois. Para tirar o papel na hora, remova a regra que o dá: na tela de Permissões, vale na página seguinte; em `ESTUDIO_ENTRA_PAPEIS`, vale depois de reiniciar o Estúdio. Para derrubar todas as sessões de uma vez, troque `ESTUDIO_SECRET_KEY`. Depois, reinicie o Estúdio. O cookie assinado com a chave antiga deixa de valer.
+- **Revogação.** A sessão vive no cookie. O servidor não revoga uma sessão antes de `expira`. Tirar o app role de alguém no Entra ID só vale no próximo login, até `ESTUDIO_SESSAO_HORAS` horas depois. Para tirar o acesso na hora, remova a regra que o dá em `ESTUDIO_ENTRA_ACESSO`. Vale depois de reiniciar o Estúdio. Para derrubar todas as sessões de uma vez, troque `ESTUDIO_SECRET_KEY`. Depois, reinicie o Estúdio. O cookie assinado com a chave antiga deixa de valer.
 - **Saída em outro aplicativo.** Sair de outro aplicativo da Microsoft não encerra a sessão do Estúdio. O Estúdio não tem URL de front-channel logout.

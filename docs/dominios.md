@@ -2,9 +2,9 @@
 
 Este guia cria uma skill nova para o entrevistador do Estúdio. Ele cobre dois tipos. O perfil de domínio troca o texto dos prompts e a lista de temas de negócio. A skill de conhecimento acrescenta o vocabulário de um negócio, sem trocar o perfil. O exemplo do perfil usa o id `seguros`, e o da skill de conhecimento usa o id `credito-pj`. O formato do `SKILL.md` e as regras de validação estão em [Skills e perfil de domínio, na arquitetura](ARCHITECTURE.md#skills-e-perfil-de-domínio).
 
-Uma entrevista usa um perfil e zero ou mais skills de conhecimento, que a área escolhe antes da análise. `ESTUDIO_DOMINIO` define o perfil padrão da instalação, para a entrevista que não escolheu outro. O segmento PF, PJ ou AMBOS e a remoção de PII com dados brasileiros não mudam com a skill.
+Uma entrevista usa um perfil e zero ou mais skills de conhecimento, que você escolhe antes da análise. `ESTUDIO_DOMINIO` define o perfil padrão da instalação, para a entrevista que não escolheu outro. O segmento PF, PJ ou AMBOS e a remoção de PII com dados brasileiros não mudam com a skill.
 
-O Estúdio tem também skills de outros dois tipos, o método `grilling` e os roteiros `fundacao` e `skill-projeto`. Elas entram sozinhas em algumas tarefas e não aparecem no seletor. Este guia não as cria.
+O Estúdio tem também skills de outros dois tipos, o método `grilling` e os roteiros `fundacao` e `skill-projeto`. O `grilling` é a base do método de condução do entrevistador: ele manda insistir até a resposta ser concreta, achar a contradição e separar o fato da decisão. Essas skills entram sozinhas em algumas tarefas e não aparecem no seletor. Este guia não as cria.
 
 Este guia cria skills do aplicativo, que valem para todos os projetos e pedem um arquivo no código. Para ensinar um assunto a um projeto só, a pessoa de negócio cria uma skill do projeto por entrevista, pela tela. Veja [Criar uma skill do projeto, no manual](manual/MANUAL.md#criar-uma-skill-do-projeto).
 
@@ -44,18 +44,18 @@ Rode cada comando na raiz do repositório.
 	Os trechos do `bancario` mudam de linha no meio de algumas frases. O perfil novo não precisa copiar essas quebras.
 
 	A seção `## checklist` não é um trecho de marcador. O passo 5 trata dela.
-4. Reescreva a seção `rnf_base`. Ela é a lista base de requisitos não funcionais do domínio. Na análise, a tarefa `sugerir_rnf` compara os requisitos da entrevista com essa lista e propõe até 5 que faltam. Cada proposta vira uma pergunta para a área, que cai na última rodada do questionamento.
+4. Reescreva a seção `rnf_base`. Ela é a lista base de requisitos não funcionais do domínio. Na análise, a tarefa `sugerir_rnf` compara os requisitos da entrevista com essa lista e propõe até 5 que faltam. Cada proposta vira uma pergunta para você, que cai na última rodada do questionamento.
 
 	Comece cada item com uma das 12 categorias entre crases, como no `bancario`: `desempenho`, `disponibilidade`, `seguranca`, `privacidade`, `usabilidade`, `acessibilidade`, `auditabilidade`, `conformidade`, `escalabilidade`, `interoperabilidade`, `observabilidade` ou `manutenibilidade`. A sugestão do modelo só passa com uma dessas categorias. A conferência do passo 6 não olha as categorias da lista.
 
-	Cite uma norma só onde ela vale para o domínio. O modelo pode citar a norma na sugestão, e a área decide se adota.
-5. Reescreva a seção `## checklist`. Ela lista os temas de negócio que o entrevistador precisa cobrir na conversa por chat. Na análise, a tarefa `perguntas` gera uma pergunta para cada tema que a transcrição não responde. A cópia do `bancario` traz temas bancários. Troque todos pelos do domínio novo. Para entrevistar sem checklist, apague a seção.
+	Cite uma norma só onde ela vale para o domínio. O modelo pode citar a norma na sugestão, e você decide se adota.
+5. Reescreva a seção `## checklist`. Ela lista os temas de negócio que o entrevistador precisa cobrir na conversa por chat. Na entrevista de negócio, os temas que o enquadramento propõe para a necessidade entram no mesmo checklist, antes dos da skill. Na análise, a tarefa `perguntas` gera uma pergunta para cada tema que a transcrição não responde. A cópia do `bancario` traz temas bancários. Troque todos pelos do domínio novo. Para entrevistar sem checklist, apague a seção.
 
 	Siga estas regras:
 
 	- Escreva um tema por linha, no formato `- <tema>`. Um tema que ocupa duas linhas faz o perfil falhar com `DominioInvalido`.
-	- Escreva cada tema como uma pergunta de negócio, que a área responde com o que sabe do dia a dia, como no `bancario`. O entrevistador não pede detalhe técnico à área, e a tarefa `perguntas` manda o detalhe técnico para o time técnico, como lacuna técnica.
-	- Liste só o tema cuja resposta muda um requisito ou um fluxo. O entrevistador só propõe encerrar quando nenhum tema fica pendente, então cada tema a mais pode alongar a conversa.
+	- Escreva cada tema como uma pergunta de negócio, que a pessoa de negócio responde com o que sabe do dia a dia, como no `bancario`. O entrevistador não pede detalhe técnico a ela, e a tarefa `perguntas` manda o detalhe técnico para o time técnico, como lacuna técnica.
+	- Liste só o tema cuja resposta muda um requisito ou um fluxo. O entrevistador só propõe encerrar quando nenhum tema fica pendente, então cada tema a mais pode alongar a conversa. Um tema sai da pendência por uma resposta, por um "não sei" ou, quando a necessidade o exclui, por "não se aplica".
 
 	O id de cada tema é `<id>#<posição>`, como `seguros#1`. Veja os ids no passo 6.
 6. Confira se o perfil compõe todas as tarefas:
@@ -127,7 +127,7 @@ Uma skill de conhecimento dá ao entrevistador o vocabulário de um negócio, co
 
 	O `name` precisa ser igual ao nome da pasta, e a `description` não pode ficar vazia. O seletor mostra a `description` ao lado do nome, então escreva-a para a pessoa de negócio que escolhe a skill.
 3. Escreva o conhecimento depois do cabeçalho, em Markdown livre. Não há seções de marcador. O Estúdio rebaixa em dois níveis os títulos que a skill usa, para que eles caiam abaixo do título da skill no prompt.
-4. Opcional: acrescente a seção `## checklist` ao fim, com um tema por linha no formato `- <tema>`. Os temas da skill somam-se aos do perfil, e o entrevistador só propõe encerrar quando cada tema tem resposta ou um "não sei". O id de cada tema é `<id>#<posição>`, como `credito-pj#1`.
+4. Opcional: acrescente a seção `## checklist` ao fim, com um tema por linha no formato `- <tema>`. Os temas da skill somam-se aos do perfil, e o entrevistador só propõe encerrar quando cada tema tem resposta, um "não sei" ou um "não se aplica". O id de cada tema é `<id>#<posição>`, como `credito-pj#1`.
 5. Confira se todas as tarefas compõem com a skill:
 
 	```
@@ -143,7 +143,7 @@ Uma skill de conhecimento dá ao entrevistador o vocabulário de um negócio, co
 1. Edite os trechos do perfil ou o texto da skill de conhecimento. No `## checklist`, acrescente o tema novo no fim da lista. Inserir ou apagar um tema no meio muda o id dos temas seguintes, e uma conversa em andamento e as perguntas já gravadas passam a apontar para outro tema.
 2. Suba `metadata.versao` no cabeçalho do `SKILL.md`. Assim, cada versão no `analise.md` e na auditoria aponta para um texto só. A regra vale para o checklist: ele não muda o texto do prompt, e a versão da skill é o único rastro da mudança.
 3. Rode a conferência do passo 6 de [Escrever o perfil](#escrever-o-perfil) ou do passo 5 de [Escrever uma skill de conhecimento](#escrever-uma-skill-de-conhecimento).
-4. Reinicie o servidor. O Estúdio guarda os prompts compostos na memória, e uma skill editada só vale depois do reinício. A skill de um projeto não segue estes passos: ela muda por um ciclo novo da entrevista dela e vale logo depois do aceite.
+4. Reinicie o servidor. O Estúdio guarda os prompts compostos na memória, e uma skill editada só vale depois do reinício. A skill de um projeto não segue estes passos: ela muda por um ciclo novo da entrevista dela e vale logo depois que você a adota.
 
 As entrevistas já analisadas guardam a versão antiga no `analise.md`. As entrevistas ainda não analisadas passam a usar o texto novo.
 
