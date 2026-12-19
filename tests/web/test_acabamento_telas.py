@@ -7,7 +7,16 @@ from html import unescape
 
 from .conftest import SAMPLES, Navegador
 from .test_aceite_web import ARQUIVO, _confirmada
-from .test_conversa_web import BASE, CONVERSA, ENQUADRAMENTO, FALAS, INTENCAO, _esperar, _na_conversa, _projeto
+from .test_conversa_web import (
+    BASE,
+    CONVERSA,
+    ENQUADRAMENTO,
+    FALAS,
+    INTENCAO,
+    _esperar,
+    _na_conversa,
+    _projeto,
+)
 from .test_fluxo import concluir
 from .test_telas_projeto import ENTREVISTA
 from .test_telas_projeto import _projeto as _projeto_simples
