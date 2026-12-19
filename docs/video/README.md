@@ -12,6 +12,12 @@ As conversas, as análises, as rodadas, a alteração de uma resposta e a conclu
 - Simulado: as páginas do Confluence, os itens do Jira e as tabelas do Databricks vêm da fonte de demonstração, e a publicação vai para destinos simulados. O banco e as pessoas são fictícios.
 - Armazenamento: o MP4 fica no Git LFS. Se você vir um ponteiro de texto no lugar do vídeo, rode `git lfs pull`.
 
+## O que esta gravação não mostra como aconteceu
+
+- **Realce refeito aos 8:30.** Na montagem, uma imagem parada com o realce na pergunta 3 substituiu cerca de 7 s da tela original e somou 8 s à cena. O texto da tela é o original. O `montar.py` não refaz esse ajuste: uma montagem nova da gravação original sai sem ele.
+- **Ana não vê o diagrama.** O modelo que escreve as falas dela só recebe texto. Por isso, perto de 9:55, ela diz que o diagrama não abriu, embora ele apareça na tela.
+- **Nenhuma resposta contrariou uma verdade.** O confronto de 8:30 é entre uma verdade do projeto e uma página de alçadas. O aviso sobre uma resposta contrária a uma verdade, citado na cena das verdades, não aparece.
+
 ## Capítulos
 
 | Início | Capítulo |
