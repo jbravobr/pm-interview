@@ -1,4 +1,4 @@
-Fase atual: manual
+Fase atual: concluído
 
 # Retomada: plano de melhoria, F0 e F1
 
@@ -67,7 +67,7 @@ A fase `plano-melhoria` do log registra a avaliação e o PoC.
 Retomada em 2026-12-18 pela sessão 3f43aaf4-546c-4d2f-b590-10f29ef24935, depois da queda da 1984b7e8:
 
 - Régua da TUI (0b): código com commit em 95fd8cd, capturas conferidas. Suíte do portão verde na worktree agent-aa1a4106007c87281: 1649 passaram, 48 min (b6tui17qn). Não faça commit do log de decisões dessa worktree: o hook deixou nela uma cópia antiga. A versão com commit está inteira.
-- TUI, F7, medições e correção do trecho(): na feat desde 1179e06, com 1784 testes verdes sobre o mesmo código. Imagens do manual prontas em bb11196 (branch manual-imagens). Defeitos de tela corrigidos em d645517 (worktree .claude/worktrees/manual, branch manual-correcoes), diff revisado. Suíte vermelha conferida: só os 16 testes novos falharam (bzs813mjy). Suíte verde com 1802 testes (byz808rfm), ponta 430e08d, pronta para o merge na feat. Depois do merge, numa branch nova: esconder as etapas sem uso na fundação e na skill (aprovado pelo usuário). Não use a worktree f7 para commit: o log dela está com uma cópia antiga.
+- TUI, F7, medições e correção do trecho(): na feat desde 1179e06, com 1784 testes verdes sobre o mesmo código. Imagens do manual prontas em bb11196 (branch manual-imagens). Defeitos de tela corrigidos em d645517 (worktree .claude/worktrees/manual, branch manual-correcoes), diff revisado. Suíte vermelha conferida: só os 16 testes novos falharam (bzs813mjy). Na feat desde 599ebfd, com 1802 testes verdes. As etapas sem uso da fundação e da skill foram escondidas em 9cd33e4, com 1815 testes verdes; nota em .audit/etapas-por-tipo-resume.md. Não use a worktree f7 para commit: o log dela está com uma cópia antiga.
 - Item 0d: integrado na feat. Linha de base 57/18 em 9cce293; 11 das 13 técnicas que bloqueiam já são PRG aberta (o 9 abaixo estava errado). Leitura das 7 desconhecidas em docs/medicoes/README.md dessa branch.
 - Medições com LLM real, push e PR esperam o usuário.
 
