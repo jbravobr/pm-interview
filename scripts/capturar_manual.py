@@ -20,6 +20,7 @@ from web.telas import _configurar_instalacao as configurar_instalacao
 
 from estudio.domain.models import StatusPergunta, StatusRequisito
 from estudio.pipeline.questionamento import ConflitoAberto
+from estudio.web.rede import montar_rede
 
 EDGE_EM_PORTUGUES = ["--lang=pt-BR"]
 REMOTO_PORTA_FECHADA = "http://127.0.0.1:9/{projeto}.git"
@@ -1249,6 +1250,31 @@ def percurso(s: Servidor, nav: Browser, a: Album) -> None:
         "Painel sem provedor escolhido, com o cartão Conecte o modelo de linguagem no topo.",
     )
     est.llm_fixo = True
+
+    a.secao = "Rede"
+    ana.goto(f"{raiz}/rede")
+    a.foto(
+        ana,
+        "rede",
+        "Rede do projeto: requisitos, decisões, verdades, diagramas e perguntas em aberto, com os filtros.",
+    )
+    a.secao = "Ver o que depende de uma decisão"
+    rede = montar_rede(
+        projeto,
+        ws.listar_requisitos(),
+        ws.listar_decisoes(),
+        ws.listar_verdades(),
+        ws.listar_diagramas(),
+        ws.listar_perguntas(),
+    )
+    decisao = max((d.id for d in ws.listar_decisoes() if d.vigente), key=lambda d: len(rede.vizinhos(d)))
+    ana.click(f"[data-ver='{decisao}']")
+    a.foto(
+        ana,
+        "rede-decisao",
+        "Uma decisão escolhida na rede, com os itens ligados em destaque e as ligações no cartão Item escolhido.",
+        alvo="[data-rede-tela]",
+    )
 
     abertos = [r for r in ws.listar_requisitos() if r.status is StatusRequisito.RASCUNHO]
     print(f"  requisitos em rascunho no projeto do tutorial: {len(abertos)}")

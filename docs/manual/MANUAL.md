@@ -41,6 +41,7 @@ As imagens vêm da aplicação real, com o modelo de linguagem de demonstração
 	- [Configurar o repositório Git](#configurar-o-repositório-git)
 	- [Ler o custo do modelo de linguagem](#ler-o-custo-do-modelo-de-linguagem)
 	- [Ler a auditoria e o histórico](#ler-a-auditoria-e-o-histórico)
+	- [Ver o que depende de uma decisão](#ver-o-que-depende-de-uma-decisão)
 	- [Usar o projeto com Claude Code e outros agentes](#usar-o-projeto-com-claude-code-e-outros-agentes)
 	- [Levar as lacunas técnicas ao time técnico](#levar-as-lacunas-técnicas-ao-time-técnico)
 - [Referência](#referência)
@@ -53,6 +54,7 @@ As imagens vêm da aplicação real, com o modelo de linguagem de demonstração
 	- [Ids dos artefatos](#ids-dos-artefatos)
 	- [Termos](#termos)
 	- [Diagramas](#diagramas)
+	- [Rede](#rede)
 	- [Decisões e glossário](#decisões-e-glossário)
 	- [Glossário de telas](#glossário-de-telas)
 	- [Layout, tema e celular](#layout-tema-e-celular)
@@ -870,6 +872,31 @@ A aba **Auditoria global** de **Configurações** mostra os eventos fora dos pro
 
 ![Auditoria global com entradas, saídas e mudanças de configuração](img/76-auditoria-global.png)
 
+### Ver o que depende de uma decisão
+
+Use este guia para achar o que uma decisão altera, tira do escopo ou afeta, as perguntas em aberto que dependem dela e a decisão que a substituiu. A tela **Rede** só lê. Ela não grava, não chama o modelo de linguagem e não tem custo. O que cada forma, linha e filtro significa está em [Rede](#rede).
+
+1. No menu lateral do projeto, clique em **Rede**.
+	O desenho abre sem os itens que não têm ligação, e cada item mostra só o id.
+2. Clique no id da decisão, no desenho.
+	O desenho esmaece o que não se liga à decisão e mostra o título dela e o dos itens ligados. O cartão **Item escolhido** lista as ligações dela.
+
+	![Decisão DEC-0001 escolhida na rede, ligada ao requisito RF-0001 por altera, com os outros itens esmaecidos e o cartão Item escolhido ao lado](img/114-rede-decisao.png)
+
+3. Se você não acha a decisão no desenho, clique em **Ver na rede**, na linha dela na tabela **Itens e ligações**.
+	Uma decisão sem nenhuma ligação não aparece no desenho aberto. O cartão dela diz "Nenhuma", e a rede não registra nada que dependa dela.
+4. Leia as ligações no cartão **Item escolhido**.
+	Cada ligação começa pelo que a decisão faz com o item:
+	- **altera** `RF-0001`: a decisão mudou o requisito. A tela do requisito a lista em **Decisões ligadas**.
+	- **tira do escopo** `RF-0003`: o requisito passou a rejeitado por causa da decisão.
+	- **afeta** `RF-0002` ou `WFL-0001`: o requisito ou o diagrama consta nos itens afetados da decisão. A decisão não o mudou nem o tirou do escopo.
+	- **condiciona** `PRG-0004`: a pergunta em aberto depende da pergunta que esta decisão respondeu.
+	- **substitui** `DEC-0001`: a decisão tomou o lugar de outra. A outra ficou fora de vigor.
+	- **substituída por** `DEC-0003`: outra decisão tomou o lugar desta. Esta ficou fora de vigor.
+5. Para ver o que mais se liga a um requisito da lista, clique no requisito no desenho.
+	O cartão mostra as outras decisões, as verdades, os diagramas e as perguntas em aberto ligados a ele. A escolha mostra só as ligações diretas.
+6. Para voltar à visão geral, clique em **Limpar a escolha**.
+
 ### Usar o projeto com Claude Code e outros agentes
 
 Cada projeto é um repositório Git em `data/workspaces/<projeto>/`. A variável `ESTUDIO_DADOS` muda a pasta `data/`. O repositório traz dois arquivos para agentes:
@@ -1119,6 +1146,65 @@ A tela de um diagrama tem o visor com **Aproximar**, **Afastar** e **Ajustar à 
 
 ![Diagrama de sequência no visor](img/82-diagrama-sequencia.png)
 
+### Rede
+
+A tela **Rede**, no menu lateral do projeto, mostra como os requisitos, as decisões, as verdades, os diagramas e as perguntas em aberto do projeto se ligam. Cada ligação vem de uma relação que o Estúdio já guarda. Entrevistas, transcrições, o glossário e as skills não entram na rede. A tela só lê. Ela não grava no repositório, não chama o modelo de linguagem e não tem custo. Para achar o que depende de uma decisão, siga o guia [Ver o que depende de uma decisão](#ver-o-que-depende-de-uma-decisão).
+
+![Rede do projeto com os filtros, o desenho dos itens ligados e o cartão Item escolhido sem escolha](img/113-rede.png)
+
+A tela tem três partes:
+
+- O desenho tem um item para cada requisito, decisão, verdade, diagrama e pergunta em aberto, e uma linha para cada ligação. Na visão geral, cada item mostra só o id. Passe o mouse sobre um item para ler o id e o título em tamanho maior.
+- O cartão **Item escolhido** mostra o título, o tipo, a situação e as ligações do item que você escolhe.
+- A tabela **Itens e ligações** traz os mesmos itens e ligações do desenho, um item por linha. Ela funciona sem JavaScript. Sem JavaScript, o desenho, os filtros, o cartão e os botões **Ver na rede** não aparecem.
+
+A forma de cada item diz o tipo dele:
+
+| Tipo | Forma |
+| --- | --- |
+| Requisito | Retângulo de cantos arredondados |
+| Decisão | Círculo |
+| Verdade | Losango |
+| Diagrama | Hexágono |
+| Pergunta em aberto | Triângulo |
+
+Cada tipo também tem uma cor, a mesma da marca ao lado do filtro. Um item fora de vigor tem o preenchimento esmaecido e a borda tracejada. Estão fora de vigor o requisito rejeitado, a decisão substituída e a verdade trocada ou encerrada. O diagrama e a pergunta em aberto nunca estão fora de vigor.
+
+Só entram as perguntas com situação **Aberta** ou **Suspensa**. A lacuna técnica entra com a situação **Aberta, lacuna técnica** ou **Suspensa, lacuna técnica**. O diagrama entra com a situação **Atual**.
+
+A pergunta respondida não entra na rede. Ela aparece pela decisão dela: quem dependia da pergunta liga-se à decisão. Se a pergunta respondida não gerou decisão, a ligação some.
+
+A seta de uma linha vai do item que age para o item que sofre o efeito. A exceção é **depende de**: a seta vai da pergunta para o item de que ela depende. As linhas do item escolhido mostram o nome da ligação, sempre lido da origem. O cartão lê a ligação pelos dois lados:
+
+| Lida na origem | Lida no destino | Origem → destino | Linha |
+| --- | --- | --- | --- |
+| **altera** | **alterado por** | Decisão → requisito | Contínua, com seta |
+| **tira do escopo** | **tirado do escopo por** | Decisão → requisito | Contínua, com seta |
+| **afeta** | **afetado por** | Decisão → requisito ou diagrama | Contínua, com seta |
+| **sustenta** | **apoia-se em** | Verdade → requisito | Contínua, com seta |
+| **substitui** | **substituída por** | Decisão nova → decisão anterior, ou verdade nova → verdade anterior | Pontilhada, com seta |
+| **possível conflito com** | **possível conflito com** | Requisito e requisito, sem direção | Tracejada, vermelha, sem seta |
+| **representa** | **representado em** | Diagrama → requisito | Contínua, com seta |
+| **deixa em aberto** | **em aberto por** | Pergunta em aberto → requisito ou diagrama | Contínua, com seta |
+| **depende de** | **condiciona** | Pergunta em aberto → outra pergunta em aberto ou decisão | Contínua, com seta |
+| **questiona** | **questionada por** | Pergunta em aberto → verdade | Contínua, com seta |
+
+Quando a mesma decisão tem mais de uma ligação com o mesmo requisito, a rede mostra só a mais forte, nesta ordem: **tira do escopo**, **altera** e **afeta**. Um possível conflito anotado nos dois requisitos vira uma linha só. A rede descarta a ligação para um item que ela não tem, como um requisito em rascunho ou um diagrama que a reanálise removeu.
+
+Os filtros ficam acima do desenho. Cada um mostra, ao lado do nome, quantos itens do projeto ele cobre:
+
+- **Requisitos**, **Decisões**, **Verdades**, **Diagramas** e **Perguntas em aberto** mostram ou escondem os itens de um tipo.
+- **Fora de vigor** mostra ou esconde os itens fora de vigor.
+- **Sem ligação** mostra ou esconde os itens sem nenhuma ligação. Ele abre desmarcado, para o desenho abrir só com o que tem ligação. Num projeto sem nenhuma ligação, ele abre marcado.
+
+Um item aparece só quando todos os filtros que valem para ele estão marcados. Um requisito rejeitado e sem ligação, por exemplo, só aparece com **Requisitos**, **Fora de vigor** e **Sem ligação** marcados. Mudar **Sem ligação** arruma o desenho de novo. Os outros filtros não mexem nas posições. Se um filtro esconde o item escolhido, a escolha se desfaz.
+
+Para escolher um item, clique nele no desenho ou clique em **Ver na rede**, na linha dele na tabela. O desenho esmaece os itens que não se ligam ao escolhido, engrossa a borda dele e mostra o título dele e o dos itens ligados. O desenho corta um título longo, e o cartão e a tabela trazem o título inteiro. A escolha mostra só as ligações diretas. **Ver na rede** também marca os filtros que escondem o item, ajusta a vista ao item e aos itens ligados e rola a página até o desenho. **Limpar a escolha**, ou um clique num ponto vazio do desenho, desfaz a escolha. A escolha e os filtros ficam no endereço da página, como em `/rede?no=DEC-0001`: copie o endereço para mostrar a mesma rede a outra pessoa.
+
+**Aproximar**, **Afastar** e **Ajustar à tela** mudam o zoom. **Ajustar à tela** enquadra os itens visíveis. As cores seguem o tema do menu **Exibir** e mudam sem recarregar a página.
+
+Na tabela, o id de um requisito abre a tela do requisito, e o id de uma decisão abre a tela da decisão. O id de uma verdade vigente leva à seção **Verdades do projeto**, na visão geral do projeto. Uma verdade fora de vigor não tem tela, e o id dela não é um link. Num projeto sem requisito, decisão nem verdade, a tela mostra **Nada para ligar ainda** e o botão **Voltar ao projeto**.
+
 ### Decisões e glossário
 
 A tela de uma decisão mostra **Decisão**, **Contexto**, **Alternativas consideradas**, **Consequências**, os requisitos alterados e **Dados**. Uma decisão substituída aponta para a que a substituiu. **Glossário e decisões**, no menu lateral do projeto, lista os termos e as decisões.
@@ -1149,6 +1235,7 @@ As rotas usam `<projeto>` para o id do projeto e `<ENT>` para o id da entrevista
 | Não funcionais | `/projetos/<projeto>/requisitos/nao-funcionais` | Requisitos não funcionais por categoria. Marca os que não têm métrica. | [42](img/42-nao-funcionais.png) |
 | Diagramas | `/projetos/<projeto>/diagramas` | Diagramas por tipo: processo, sequência, workflow e jornada. | [80](img/80-diagramas.png) |
 | Diagrama | `/projetos/<projeto>/diagramas/<id>` | Visor, **Baixar fonte**, **Explicação numerada** e **Histórico do modelo**. | [81](img/81-diagrama-bpmn.png), [82](img/82-diagrama-sequencia.png) |
+| Rede | `/projetos/<projeto>/rede` | Os requisitos, as decisões, as verdades, os diagramas e as perguntas em aberto como itens, e as ligações entre eles. Filtros por tipo, **Fora de vigor** e **Sem ligação**, o cartão **Item escolhido** e a tabela **Itens e ligações**. A tela só lê. | [113](img/113-rede.png), [114](img/114-rede-decisao.png) |
 | Decisão | `/projetos/<projeto>/decisoes/<DEC>` | **Decisão**, **Contexto**, **Alternativas consideradas**, **Consequências**, requisitos alterados e **Dados**. | [83](img/83-decisao.png) |
 | Evidência | `/projetos/<projeto>/evidencias?url=<url>` | O documento da fonte de demonstração que respondeu a um fato. Só existe para links `memoria://`. | [18](img/18-evidencia.png) |
 | Auditoria do projeto | `/projetos/<projeto>/auditoria` | Selo de integridade, indicadores, filtros, linha do tempo e **Exportar CSV**. | [71](img/71-auditoria.png), [72](img/72-auditoria-filtro.png) |
