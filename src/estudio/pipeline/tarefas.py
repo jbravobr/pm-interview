@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from enum import StrEnum
 from typing import Annotated
 
 from pydantic import Field, field_validator, model_validator
@@ -170,10 +171,54 @@ class SaidaIlustrar(Modelo):
         return next(d for d in (self.processo, self.sequencia, self.workflow, self.jornada) if d is not None)
 
 
+class Contradicao(Modelo):
+    requisito: Id
+    trecho_requisito: str
+    trecho_fonte: str
+    caso: str = Field(min_length=10)
+
+
 class SaidaResolverFato(Modelo):
     resolvida: bool
     resposta: str = ""
     evidencia: str = ""
+    contradicoes: list[Contradicao] = Field(default_factory=list)
+
+
+class TipoAchado(StrEnum):
+    CONTRADICAO = "contradicao"
+    LACUNA = "lacuna"
+
+
+class Citacao(Modelo):
+    item: Id
+    trecho: str
+
+
+class Achado(Modelo):
+    tipo: TipoAchado
+    titulo: str = Field(min_length=5, max_length=300)
+    caso: str = Field(min_length=10)
+    citacoes: list[Citacao] = Field(min_length=1)
+    opcoes: list[Annotated[str, Field(min_length=3)]] = Field(min_length=2, max_length=4)
+    recomendacao: str = Field(min_length=3)
+
+    @model_validator(mode="after")
+    def _contradicao_tem_dois_lados(self) -> Achado:
+        if self.tipo is TipoAchado.CONTRADICAO and len({(c.item, c.trecho) for c in self.citacoes}) < 2:
+            raise ValueError("contradicao cita os dois lados")
+        return self
+
+
+class CenarioRespondido(Modelo):
+    requisito: Id
+    criterio: str
+    citacoes: list[Citacao] = Field(min_length=1)
+
+
+class SaidaConfrontar(Modelo):
+    achados: list[Achado] = Field(default_factory=list, max_length=6)
+    cenarios: list[CenarioRespondido] = Field(default_factory=list, max_length=20)
 
 
 DIAGRAMAS: dict[str, type[Modelo]] = {

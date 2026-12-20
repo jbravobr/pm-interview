@@ -394,7 +394,7 @@ def test_resposta_livre_o_modelo_classifica_recusa_ou_adocao_com_ajuste(estudio,
 
     estudio.responder_perguntas(area, projeto, ent, {s1: "Não se aplica: o canal é só interno.", s2: ajuste})
 
-    assert estudio.llm.chamadas[chamadas:] == ["materializar_rnf", "materializar_rnf"]
+    assert estudio.llm.chamadas[chamadas:] == ["materializar_rnf", "materializar_rnf", "confrontar"]
     (rnf,) = [r for r in ws.listar_requisitos() if r not in antes]
     assert rnf.decisoes == [ws.ler_pergunta(s2).decisao_id] and ajuste in rnf.descricao
     assert rnf.categoria_rnf == ws.ler_pergunta(s2).rnf_sugerido.categoria_rnf

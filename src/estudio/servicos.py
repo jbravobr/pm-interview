@@ -75,6 +75,7 @@ from estudio.domain.states import REQUISITO, TransicaoInvalida, maquina
 from estudio.llm import LLM, ConfiguracaoLLM, ErroLLM, ErroProvedor, RespostaLLM, SaidaInvalida, criar_llm
 from estudio.pipeline import definitivos, fundacao, skill_projeto
 from estudio.pipeline.analisar import Analise, Diagrama, Numerador, Renderizador, consolidar, executar_tarefas
+from estudio.pipeline.confronto import Regras, ResultadoConfronto, confrontar, liberar_passada
 from estudio.pipeline.conversa import (
     Conhecimento,
     Conversa,
@@ -117,6 +118,7 @@ from estudio.pipeline.questionamento import (
     ADOTAR,
     COM_RESPOSTA,
     NAO_ADOTAR,
+    NAO_SEI,
     Bloqueio,
     PerguntaFechada,
     Progresso,
@@ -480,6 +482,12 @@ def cadeia(entrevista: Entrevista, entrevistas: Iterable[Entrevista]) -> list[st
 
 def ciclo_seguinte(entrevista_id: str, entrevistas: Iterable[Entrevista]) -> str | None:
     return next((e.id for e in entrevistas if e.ciclo_de == entrevista_id), None)
+
+
+def _requisitos_com(ws: Workspace, itens: Mapping[str, Requisito | Diagrama]) -> dict[str, Requisito]:
+    return {r.id: r for r in ws.listar_requisitos()} | {
+        i: item for i, item in itens.items() if isinstance(item, Requisito)
+    }
 
 
 def vigentes_da_cadeia(
@@ -1752,7 +1760,7 @@ class Estudio:
                     w.salvar_pergunta(p)
                 w.atualizar_glossario(r.glossario)
                 w.salvar_analise(entrevista_id, analise.relatorio_md)
-                w.salvar_entrevista(entrevista.model_copy(update={"status": novo}))
+                w.salvar_entrevista(entrevista.model_copy(update={"status": novo, "confronto": None}))
                 self._registrar(
                     w,
                     usuario,
@@ -1787,6 +1795,75 @@ class Estudio:
 
     # ---------- questionamento ----------
 
+    def _confrontar(
+        self,
+        ws: Workspace,
+        llm: LLM,
+        entrevista: Entrevista,
+        perguntas: Sequence[Pergunta],
+        itens: dict[str, Requisito | Diagrama],
+        decisoes: Sequence[Decisao],
+        numerar: Numerador,
+    ) -> ResultadoConfronto | None:
+        if any(map(trava, perguntas)):
+            return None
+        da_entrevista = {p.id for p in perguntas}
+        substituidas = {d.substitui for d in decisoes}
+        vigentes = [
+            d
+            for d in [*ws.listar_decisoes(), *decisoes]
+            if d.vigente and d.pergunta_id in da_entrevista and d.id not in substituidas
+        ]
+        ids = {r.id for r in self.requisitos_da_entrevista(ws, entrevista)}
+        ids |= {i for i, item in itens.items() if isinstance(item, Requisito)}
+        requisitos = [
+            r
+            for i, r in _requisitos_com(ws, itens).items()
+            if i in ids and r.status is not StatusRequisito.REJEITADO
+        ]
+        diagramas = {d.id: d for d in ws.listar_diagramas()}
+        diagramas |= {i: item for i, item in itens.items() if not isinstance(item, Requisito)}
+        regras = Regras(
+            requisitos=requisitos,
+            requisitos_vigentes=[r for r in self._vigentes(ws, entrevista) if r.id not in ids],
+            decisoes=vigentes,
+            verdades=ws.verdades_vigentes(),
+            fatos=[p for p in perguntas if p.status is StatusPergunta.RESOLVIDA_POR_FONTE],
+            glossario=ws.ler_glossario(),
+            diagramas=[d for d in diagramas.values() if set(d.requisitos) & ids],
+        )
+        resultado = confrontar(
+            entrevista,
+            regras,
+            perguntas,
+            llm,
+            dominio=self._dominio(ws, entrevista.id),
+            novo_id=lambda: numerar("PRG"),
+        )
+        if resultado:
+            itens.update({r.id: r for r in resultado.requisitos})
+        return resultado
+
+    def _gravar_confronto(
+        self, w: Workspace, usuario: Usuario, entrevista: Entrevista, confronto: ResultadoConfronto | None
+    ) -> Entrevista:
+        if confronto is None:
+            return entrevista
+        self._registrar(
+            w,
+            usuario,
+            "questionamento.confrontar",
+            entrevista_id=entrevista.id,
+            alvo=entrevista.id,
+            detalhes={
+                "passada": confronto.registro.passadas,
+                "perguntas": [p.id for p in confronto.perguntas],
+                "criterios_em": [r.id for r in confronto.requisitos],
+                "descartes": confronto.descartes,
+            },
+        )
+        return entrevista.model_copy(update={"confronto": confronto.registro})
+
     def _salvar_rodada(self, w: Workspace, entrevista: Entrevista, rodada: Rodada, usuario: Usuario) -> None:
         if rodada.perguntas:
             md = questionario_md(rodada, entrevista, de=usuario.nome, para=entrevista.area)
@@ -1798,13 +1875,21 @@ class Estudio:
             ws.ler_entrevista(entrevista_id).status, "iniciar_questionamento"
         )
         antes = ws.listar_perguntas(entrevista_id)
+        llm = self._llm_auditado(usuario, ws, entrevista_id)
         perguntas = resolver_fatos(
             antes,
             self._fontes(),
-            self._llm_auditado(usuario, ws, entrevista_id),
+            llm,
             dominio=self._dominio(ws, entrevista_id),
             agora=self.relogio(),
+            requisitos={r.id: r for r in ws.listar_requisitos()},
         )
+        itens: dict[str, Requisito | Diagrama] = {}
+        confronto = self._confrontar(
+            ws, llm, ws.ler_entrevista(entrevista_id), perguntas, itens, [], Numerador(ws.proximo_id)
+        )
+        if confronto:
+            perguntas = [*perguntas, *confronto.perguntas]
         rodada, perguntas = nova_rodada(perguntas)
         por_fonte = sum(p.status is StatusPergunta.RESOLVIDA_POR_FONTE for p in perguntas)
         mensagem = (
@@ -1818,8 +1903,9 @@ class Estudio:
             entrevista = entrevista.model_copy(update={"status": novo})
             for p in perguntas:
                 w.salvar_pergunta(p)
+            self._salvar_itens(w, itens)
             self._salvar_rodada(w, entrevista, rodada, usuario)
-            w.salvar_entrevista(entrevista)
+            w.salvar_entrevista(self._gravar_confronto(w, usuario, entrevista, confronto))
             self._registrar(
                 w,
                 usuario,
@@ -1886,10 +1972,19 @@ class Estudio:
             lista = [*cascata.perguntas, *novas]
             rodada_atual = max((p.rodada or 0) for p in lista)
             nova: Rodada | None = None
+            confronto: ResultadoConfronto | None = None
             if not any(p.status is StatusPergunta.ABERTA and p.rodada == rodada_atual for p in lista):
                 lista = resolver_fatos(
-                    lista, self._fontes(), llm, dominio=self._dominio(ws, entrevista_id), agora=self.relogio()
+                    lista,
+                    self._fontes(),
+                    llm,
+                    dominio=self._dominio(ws, entrevista_id),
+                    agora=self.relogio(),
+                    requisitos=_requisitos_com(ws, itens),
                 )
+                confronto = self._confrontar(ws, llm, entrevista, lista, itens, decisoes, numerar)
+                if confronto:
+                    lista = [*lista, *confronto.perguntas]
                 proxima, lista = nova_rodada(lista)
                 nova = proxima if proxima.perguntas else None
 
@@ -1909,6 +2004,8 @@ class Estudio:
                     w.salvar_pergunta(p)
                 self._salvar_itens(w, itens)
                 w.atualizar_glossario(termos)
+                if confronto:
+                    w.salvar_entrevista(self._gravar_confronto(w, usuario, entrevista, confronto))
                 if nova:
                     self._salvar_rodada(w, entrevista, nova, usuario)
                 for d in decisoes:
@@ -2001,6 +2098,8 @@ class Estudio:
         ]
         for rid in ignorados:
             del afetados[rid]
+        if substituida is None and pergunta.resposta == NAO_SEI:
+            return decisao, [], [], ignorados
         if not afetados and pergunta.resposta in (pergunta.recomendacao, *pergunta.opcoes):
             return decisao, [], [], ignorados
         inc = incorporar(
@@ -2274,8 +2373,18 @@ class Estudio:
             rodada: Rodada | None = None
             if cascata.reabertas or novas:
                 lista = resolver_fatos(
-                    lista, self._fontes(), llm, dominio=self._dominio(ws, av.entrevista_id), agora=agora
+                    lista,
+                    self._fontes(),
+                    llm,
+                    dominio=self._dominio(ws, av.entrevista_id),
+                    agora=agora,
+                    requisitos=_requisitos_com(ws, itens),
                 )
+            entrevista = entrevista.model_copy(update={"confronto": liberar_passada(entrevista.confronto)})
+            confronto = self._confrontar(ws, llm, entrevista, lista, itens, [decisao], numerar)
+            if confronto:
+                lista = [*lista, *confronto.perguntas]
+            if cascata.reabertas or novas or (confronto and confronto.perguntas):
                 proxima, lista = nova_rodada(lista)
                 rodada = proxima if proxima.perguntas else None
             alterada = next(q for q in lista if q.id == p.id)
@@ -2299,7 +2408,8 @@ class Estudio:
                 w.atualizar_glossario(termos)
                 if rodada:
                     self._salvar_rodada(w, entrevista, rodada, usuario)
-                w.salvar_entrevista(entrevista.model_copy(update={"status": novo}))
+                entrevista_nova = self._gravar_confronto(w, usuario, entrevista, confronto)
+                w.salvar_entrevista(entrevista_nova.model_copy(update={"status": novo}))
                 self._registrar(
                     w,
                     usuario,
@@ -2581,7 +2691,11 @@ class Estudio:
                 for d in diagramas:
                     w.salvar_diagrama(d, artefatos[d.id])
                 w.salvar_desfecho(entrevista_id, desfecho_aceito)
-                w.salvar_entrevista(entrevista.model_copy(update={"status": novo}))
+                w.salvar_entrevista(
+                    entrevista.model_copy(
+                        update={"status": novo, "confronto": liberar_passada(entrevista.confronto)}
+                    )
+                )
                 evento = self._registrar(
                     w,
                     usuario,

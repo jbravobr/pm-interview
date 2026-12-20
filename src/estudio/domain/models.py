@@ -113,6 +113,11 @@ class IdentidadeSkill(Modelo):
     nome: UmaLinha = Field(min_length=3, max_length=80)
 
 
+class Confronto(Modelo):
+    passadas: int = Field(ge=1)
+    impressao: dict[str, str] = {}
+
+
 class Entrevista(Modelo):
     id: Id  # ENT-0001
     titulo: str
@@ -132,6 +137,7 @@ class Entrevista(Modelo):
     skill_alvo: IdentidadeSkill | None = (
         None  # F7: a skill do projeto que a entrevista de tipo `skill` escreve
     )
+    confronto: Confronto | None = None
 
     @field_validator("entrevistados", mode="before")
     @classmethod

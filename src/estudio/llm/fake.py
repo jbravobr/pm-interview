@@ -640,6 +640,7 @@ _TAREFAS: dict[str, Callable[[dict, list[Linha]], dict]] = {
     "incorporar_resposta": _incorporar,
     "resolver_fato": _resolver_fato,
     "avaliar_impacto": _avaliar_impacto,
+    "confrontar": lambda ctx, linhas: {"achados": [], "cenarios": []},
     "enquadrar": _enquadrar,
     "entrevistar": _entrevistar,
     "entrevistar_fundacao": _entrevistar,

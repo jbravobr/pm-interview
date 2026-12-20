@@ -20,6 +20,18 @@ def normalizar(texto: str) -> str:
     return " ".join(sem_acento.split())
 
 
+def _padrao(trecho: str) -> re.Pattern[str] | None:
+    alvo = normalizar(trecho)
+    if len(alvo) < TRECHO_MIN_CARACTERES or len(re.findall(r"\w+", alvo)) < TRECHO_MIN_PALAVRAS:
+        return None
+    return re.compile(rf"(?<!\w){re.escape(alvo)}(?!\w)")
+
+
+def trecho_presente(trecho: str, texto: str) -> bool:
+    padrao = _padrao(trecho)
+    return padrao is not None and padrao.search(normalizar(texto)) is not None
+
+
 @dataclass(frozen=True)
 class Descarte:
     item_id: str
@@ -46,10 +58,9 @@ class IndiceTranscricoes:
         Falha fechada: trecho que normaliza para menos de 8 caracteres ou 3 palavras não verifica, e o
         casamento exige fronteira de palavra nas duas pontas.
         """
-        alvo = normalizar(fonte.trecho)
-        if len(alvo) < TRECHO_MIN_CARACTERES or len(re.findall(r"\w+", alvo)) < TRECHO_MIN_PALAVRAS:
+        padrao = _padrao(fonte.trecho)
+        if padrao is None:
             return None
-        padrao = re.compile(rf"(?<!\w){re.escape(alvo)}(?!\w)")
         indicado = self._segmentos.get(fonte.transcricao_id, {}).get(fonte.segmento)
         if indicado and padrao.search(indicado[1]):
             return fonte.model_copy(update={"inicio": indicado[0].inicio})

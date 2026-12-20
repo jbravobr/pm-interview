@@ -148,12 +148,16 @@ PROMPTS_BANCARIO = {
         "d485628d70be5c72",
     ),
     "resolver_fato": (
-        "resolver_fato@1.0.2+comum@1.3.0+dominio:bancario@1.2.0",
-        "aa4700af3151661e",
+        "resolver_fato@1.1.0+comum@1.3.0+dominio:bancario@1.2.0",
+        "1c269cfe059d27bc",
     ),
     "avaliar_impacto": (
         "avaliar_impacto@1.0.0+comum@1.3.0+dominio:bancario@1.2.0",
         "c92e8ef33aa6d852",
+    ),
+    "confrontar": (
+        "confrontar@1.0.0+comum@1.3.0+dominio:bancario@1.2.0",
+        "3b4c60f24a14f5cf",
     ),
     "enquadrar": (
         "enquadrar@1.2.0+comum@1.3.0+dominio:bancario@1.2.0",

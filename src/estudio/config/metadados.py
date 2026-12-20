@@ -73,6 +73,7 @@ TAREFAS_LLM: dict[str, str] = {
     "incorporar_resposta": "Incorporar a resposta",
     "resolver_fato": "Resolver fato nas fontes",
     "avaliar_impacto": "Avaliar impacto de resposta alterada",
+    "confrontar": "Confrontar as regras antes da conclusão",
     "enquadrar": "Enquadrar a entrevista por chat",
     "entrevistar": "Conduzir a entrevista por chat",
     "entrevistar_fundacao": "Conduzir a entrevista de fundação por chat",
