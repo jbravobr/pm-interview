@@ -40,6 +40,7 @@ _COM_ARQUIVO = (
     "incorporar_resposta",
     "resolver_fato",
     "avaliar_impacto",
+    "confrontar",
     "enquadrar",
     "entrevistar",
     "entrevistar_fundacao",

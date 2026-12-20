@@ -8,12 +8,13 @@ marcada. Cada resposta humana gera uma `Decisao` e novas versões dos itens afet
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from types import MappingProxyType
 from typing import Literal, NamedTuple
 
-from estudio.connectors import FalhaFonte, FonteConhecimento, buscar_em_todas
+from estudio.connectors import FalhaFonte, FonteConhecimento, ResultadoBusca, buscar_em_todas
 from estudio.domain.models import (
     Decisao,
     DiagramaSequencia,
@@ -34,14 +35,16 @@ from estudio.domain.models import (
 )
 from estudio.domain.states import REQUISITO
 from estudio.llm import LLM, gerar_validado
-from estudio.pipeline.fontes import normalizar
-from estudio.pipeline.tarefas import SaidaIncorporacao, SaidaMaterializarRNF, SaidaResolverFato
+from estudio.pipeline.fontes import normalizar, trecho_presente
+from estudio.pipeline.tarefas import Contradicao, SaidaIncorporacao, SaidaMaterializarRNF, SaidaResolverFato
 from estudio.prompts import carregar, montar_usuario
 
 Diagrama = ProcessoBPMN | DiagramaSequencia | Workflow | Jornada
 MARCA_FATO_NAO_ENCONTRADO = "fato não encontrado nas fontes"
 # Sem fonte configurada não houve busca: a área confirma ou corrige a recomendação com o que sabe.
 MARCA_SEM_FONTE = "nenhuma fonte de conhecimento configurada; confirme ou corrija a recomendação"
+MARCA_FONTE_CONTRADIZ = "a fonte e o requisito não valem juntos"
+NAO_SEI = "Não sei: registrar como ponto em aberto."
 MOTIVO_ALTERACAO = "alterada pelo usuário"
 RESPOSTAS_SIM = frozenset({"sim", "s", "ok", "aceito", "de acordo", "concordo"})
 # Pendente bloqueia os dependentes e o portão de confirmação. A suspensa espera o pré-requisito reaberto.
@@ -226,12 +229,19 @@ def resolver_fatos(
     dominio: str,
     agora: datetime | None = None,
     limite: int = 5,
+    requisitos: Mapping[str, Requisito] = MappingProxyType({}),
 ) -> list[Pergunta]:
     """Resolve pelas fontes as perguntas de fato da fronteira, até não restar fato na fronteira."""
     agora = agora or datetime.now(UTC)
     atuais = list(perguntas)
+    em_jogo = {i: r for i, r in requisitos.items() if r.status is not StatusRequisito.REJEITADO}
     while alvos := [p for p in fronteira(atuais) if p.natureza is NaturezaPergunta.FATO]:
-        resolvidas = {p.id: _resolver_fato(p, fontes, llm, dominio, agora, limite) for p in alvos}
+        resolvidas = {
+            p.id: _resolver_fato(
+                p, fontes, llm, dominio, agora, limite, [em_jogo[i] for i in p.afeta if i in em_jogo]
+            )
+            for p in alvos
+        }
         atuais = [resolvidas.get(p.id, p) for p in atuais]
     return atuais
 
@@ -243,6 +253,7 @@ def _resolver_fato(
     dominio: str,
     agora: datetime,
     limite: int,
+    afetados: Sequence[Requisito],
 ) -> Pergunta:
     if not fontes:
         return p.model_copy(
@@ -258,12 +269,20 @@ def _resolver_fato(
                 {"fonte": r.fonte, "titulo": r.titulo, "trecho": r.trecho, "url": r.url, "ref": r.ref}
                 for r in resultados
             ],
+            "requisitos": [
+                r.model_dump(mode="json", include={"id", "titulo", "descricao", "criterios_aceite"})
+                for r in afetados
+            ],
         }
         saida = gerar_validado(
             llm, "resolver_fato", prompt.texto, montar_usuario(contexto), SaidaResolverFato
         )
         evidencias = {r.url for r in resultados if r.url} | {r.ref for r in resultados if r.ref}
         if saida.resolvida and saida.resposta.strip() and saida.evidencia in evidencias:
+            if contradicoes := _contradicoes_confirmadas(
+                saida.contradicoes, afetados, [r for r in resultados if saida.evidencia in (r.url, r.ref)]
+            ):
+                return _fato_contradito(p, saida.resposta, saida.evidencia, contradicoes)
             return p.model_copy(
                 update={
                     "status": StatusPergunta.RESOLVIDA_POR_FONTE,
@@ -275,6 +294,38 @@ def _resolver_fato(
             )
     return p.model_copy(
         update={"natureza": NaturezaPergunta.DECISAO, "corpo": f"**[{_marca(busca.falhas)}]** {p.corpo}"}
+    )
+
+
+def _contradicoes_confirmadas(
+    contradicoes: Sequence[Contradicao], afetados: Sequence[Requisito], resultados: Sequence[ResultadoBusca]
+) -> list[Contradicao]:
+    textos = {r.id: "\n".join([r.titulo, r.descricao, *r.criterios_aceite]) for r in afetados}
+    return [
+        c
+        for c in contradicoes
+        if trecho_presente(c.trecho_requisito, textos.get(c.requisito, ""))
+        and any(trecho_presente(c.trecho_fonte, r.trecho) for r in resultados)
+    ]
+
+
+def _fato_contradito(
+    p: Pergunta, resposta: str, evidencia: str, contradicoes: Sequence[Contradicao]
+) -> Pergunta:
+    lados = "\n".join(
+        f"- A fonte diz “{c.trecho_fonte.strip()}”, e {c.requisito} diz “{c.trecho_requisito.strip()}”. "
+        f"{c.caso.strip()}"
+        for c in contradicoes
+    )
+    ids = ", ".join(dict.fromkeys(c.requisito for c in contradicoes))
+    vale_a_fonte = f"Vale o que a fonte diz: {resposta.strip()}"
+    return p.model_copy(
+        update={
+            "natureza": NaturezaPergunta.DECISAO,
+            "corpo": f"**[{MARCA_FONTE_CONTRADIZ}]** {p.corpo}\n\n{lados}\n\nFonte: {evidencia}",
+            "opcoes": [vale_a_fonte, f"Vale o que está em {ids}, e a fonte está desatualizada.", NAO_SEI],
+            "recomendacao": vale_a_fonte,
+        }
     )
 
 
@@ -299,6 +350,8 @@ def interpretar(pergunta: Pergunta, resposta: str) -> tuple[str, bool]:
         return pergunta.recomendacao, True
     if texto.isdigit() and 1 <= int(texto) <= len(pergunta.opcoes):
         return pergunta.opcoes[int(texto) - 1], False
+    if NAO_SEI in pergunta.opcoes and normalizar(texto).strip(" .!") == "nao sei":
+        return NAO_SEI, False
     return texto, False
 
 

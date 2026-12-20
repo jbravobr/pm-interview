@@ -85,6 +85,7 @@ ACOES: dict[str, str] = {
     "transcricao.carregar": "Transcrição carregada",
     "questionamento.iniciar": "Questionamento iniciado",
     "questionamento.rodada": "Rodada de perguntas aberta",
+    "questionamento.confrontar": "Regras confrontadas",
     "pergunta.responder": "Pergunta respondida",
     "pergunta.resolver_fonte": "Pergunta resolvida pelas fontes",
     "pergunta.alterar": "Resposta alterada",
@@ -200,6 +201,17 @@ def _questionamento_iniciar(d: Mapping[str, object], e: EventoAuditoria) -> str:
 def _rodada(d: Mapping[str, object], e: EventoAuditoria) -> str:
     perguntas = len(d.get("perguntas") or [])  # type: ignore[arg-type]
     return f"Rodada {d.get('numero', '—')} com {_plural(perguntas, 'pergunta', 'perguntas')}"
+
+
+def _confrontar(d: Mapping[str, object], e: EventoAuditoria) -> str:
+    perguntas, criterios, descartes = (
+        len(d.get(chave) or []) for chave in ("perguntas", "criterios_em", "descartes")
+    )
+    return (
+        f"Passada {d.get('passada', '—')}: {_plural(perguntas, 'pergunta nova', 'perguntas novas')}, "
+        f"critério novo em {_plural(criterios, 'requisito', 'requisitos')}, "
+        f"{_plural(descartes, 'achado descartado', 'achados descartados')}"
+    )
 
 
 def _responder(d: Mapping[str, object], e: EventoAuditoria) -> str:
@@ -430,6 +442,7 @@ RESUMOS: dict[str, Callable[[Mapping[str, object], EventoAuditoria], str]] = {
     "transcricao.carregar": _transcricao,
     "questionamento.iniciar": _questionamento_iniciar,
     "questionamento.rodada": _rodada,
+    "questionamento.confrontar": _confrontar,
     "pergunta.responder": _responder,
     "pergunta.resolver_fonte": _resolver_fonte,
     "pergunta.alterar": _alterar,
