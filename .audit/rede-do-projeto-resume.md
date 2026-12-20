@@ -1,4 +1,4 @@
-Fase atual: manual
+Fase atual: concluído
 
 # Retomada: tela Rede do projeto
 
