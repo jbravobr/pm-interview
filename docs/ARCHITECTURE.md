@@ -554,7 +554,7 @@ Na sequência, `conferir_partes` também exige um SVG por parte, numeração con
 
 **O que a bateria achou.** Ela pegou defeitos que a geometria não via: mensagem de sequência cortada na borda, linha de rótulo coberta pelo fundo da linha de baixo, título de lane BPMN encostado na borda da faixa e quebra de linha diferente da do bpmn-js. Cada correção mudou a origem: o renderizador, o `diagrama.js` ou o `verificar_layout`. A medição mudou duas vezes. Ela passou a medir o texto linha a linha em vez da caixa do `text` inteiro, conferido numa screenshot só. Com isso parou de acusar o ícone de tarefa BPMN, e o defeito real no mesmo ponto, a quebra no hífen, só apareceu quando as figuras pequenas entraram na medição. A jornada cortada com reticências não veio da bateria: as reticências são do gerador, e a contagem foi feita na fonte. Um teste unitário a guarda. O workflow não precisou de mudança.
 
-**Telas.** A mesma ideia vale para a interface. `tests/web/telas.py` sobe o Estúdio real numa pasta temporária, monta um cenário de demonstração com o LLM fake e mede cada tela no Edge: rolagem horizontal, erros de console, inclusive violações de CSP, `pageerror` e as violações do axe-core 4.14.0. O axe-core vem de `tests/web/vendor/axe-core/` e entra na página por `page.evaluate`, que a CSP não bloqueia. A aplicação nunca o serve. `tests/web/test_telas_navegador.py` exige zero violação grave ou crítica, zero rolagem e zero erro nas 29 telas da lista `TELAS`, em 1440 e 390 px, nos layouts Cabine e TUI. `scripts/verificar_telas.py` percorre o fluxo inteiro e fotografa cada tela em quatro larguras. O cenário precifica os tokens do fake pela tabela do `claude-opus-5-5`, então o custo das telas de demonstração é uma estimativa.
+**Telas.** A mesma ideia vale para a interface. `tests/web/telas.py` sobe o Estúdio real numa pasta temporária, monta um cenário de demonstração com o LLM fake e mede cada tela no Edge: rolagem horizontal, erros de console, inclusive violações de CSP, `pageerror` e as violações do axe-core 4.14.0. O axe-core vem de `tests/web/vendor/axe-core/` e entra na página por `page.evaluate`, que a CSP não bloqueia. A aplicação nunca o serve. `tests/web/test_telas_navegador.py` exige zero violação grave ou crítica, zero rolagem e zero erro nas 30 telas da lista `TELAS`, em 1440 e 390 px, nos layouts Cabine e TUI. `scripts/verificar_telas.py` percorre o fluxo inteiro e fotografa cada tela em quatro larguras. O cenário precifica os tokens do fake pela tabela do `claude-opus-5-5`, então o custo das telas de demonstração é uma estimativa.
 
 ## Portas e adaptadores
 
@@ -744,6 +744,7 @@ Dentro de um projeto, os caminhos começam em `/projetos/{projeto_id}`:
 | `/diagramas` | `diagramas.html` | Diagramas agrupados por tipo. |
 | `/diagramas/{diagrama_id}` | `diagrama.html` | Visor, explicação numerada, download da fonte e diff do `.json` entre versões. Numa sequência em partes, o download oferece cada parte e o `.zip`. |
 | `/diagramas/{diagrama_id}/fonte` | nenhuma | Texto do `.bpmn` ou do `.mmd`. Com `baixar=true`, baixa o arquivo. Numa sequência em partes, `parte=k` devolve só a parte k, um diagrama completo, e `formato=zip` devolve um `.zip` com um arquivo por parte. |
+| `/rede` | `rede.html` | Os requisitos, as decisões, as verdades, os diagramas e as perguntas em aberto como itens, e as ligações entre eles. Traz o desenho do Cytoscape.js, os filtros, o cartão do item escolhido e a tabela com os mesmos itens e ligações. O `rede.js` guarda na URL o item escolhido, em `no=<id>`, e os filtros marcados, em `ver=<lista>`. A rota só lê: não grava, não chama o LLM e não tem custo. |
 | `/perguntas/{pergunta_id}` | nenhuma | URL estável da pergunta. Redireciona à árvore de decisão da entrevista dela, com a pergunta selecionada. |
 | `/decisoes/{decisao_id}` | `decisao.html` | Decisão, pergunta de origem, requisitos afetados e a decisão que a substituiu, se houver. |
 | `/evidencias` | `evidencia.html` | Documento da fonte fake que respondeu a um fato. Só aceita URL `memoria://`. |
@@ -796,6 +797,23 @@ As ações do requisito são POST em `/requisitos/{requisito_id}/transicoes`. Um
 
 O visor de diagramas, em `src/estudio/web/static/js/diagrama.js`, busca a fonte na rota `/fonte` e desenha com o bpmn-js ou o Mermaid. O Mermaid roda com `securityLevel` igual a `strict`. O SVG que ele devolve é o único `innerHTML` do código. Depois de desenhar, o visor põe um retângulo opaco atrás de cada rótulo, para que nenhuma linha passe por cima do texto. Esse fundo só existe na tela. No GitHub e na wiki, só o diagrama de sequência protege os rótulos, com um halo branco na diretiva `%%{init}%%`.
 
+A tela **Rede** monta a rede com `montar_rede`, uma função pura em `src/estudio/web/rede.py`. A rota lê os requisitos, as decisões, as verdades, os diagramas e as perguntas sob `Workspace.exclusivo`, para que as cinco listas sejam do mesmo commit. Cada ligação vem de um campo que o domínio já guarda:
+
+- `altera`: `Requisito.decisoes`, da decisão para o requisito.
+- `revoga`: `Decisao.revoga`, da decisão para o requisito que ela tirou do escopo.
+- `afeta`: `Decisao.afeta`, da decisão para o requisito ou o diagrama afetado.
+- `sustenta`: `Requisito.verdades`, da verdade para o requisito.
+- `conflita`: `Requisito.conflitos`, entre dois requisitos. Um par anotado dos dois lados dá uma ligação só.
+- `substitui`: `Decisao.substitui` e `Verdade.substitui`, do item novo para o anterior.
+- `representa`: `Diagrama.requisitos`, do diagrama para o requisito.
+- `indefine`: `Pergunta.afeta`, da pergunta para o requisito ou o diagrama que ela deixa em aberto.
+- `depende`: `Pergunta.depende_de`, da pergunta para a pergunta de que ela depende. Se essa pergunta já foi respondida, a ligação vai para a decisão dela, em `Pergunta.decisao_id`.
+- `questiona`: `Pergunta.verdade`, da pergunta para a verdade do projeto que a fala da entrevista contradiz.
+
+Só entram as perguntas em `PENDENTES`, de `estudio.pipeline.questionamento`: a aberta e a suspensa, inclusive a lacuna técnica, que a situação do item identifica. A pergunta respondida aparece pela decisão dela. Se ela não gerou decisão, a ligação de quem dependia dela some. Entrevistas, transcrições, o glossário e as skills não entram.
+
+Um par decisão-requisito tem uma ligação só, a mais forte: `revoga`, depois `altera`, depois `afeta`. Um item pode faltar na rede: a reanálise remove os requisitos em rascunho e os diagramas que outro item ainda cita. O Estúdio descarta a ligação que cita um item ausente. Os dados vão em JSON no atributo `data-rede`, e o `rede.js` os lê dali. A página faz uma leitura só do workspace, o desenho e a tabela saem dela, e não há script inline, que a CSP recusa. Sem JavaScript, ou se o desenho falha, fica a tabela. O Cytoscape.js não entende `light-dark()`, que os tokens de cor usam, e por isso o `rede.js` resolve cada cor no navegador e refaz o estilo quando o menu **Exibir** troca o tema.
+
 ## Segurança
 
 Os controles valem no sandbox. Fora do modo dev, o cookie ganha `Secure` e as respostas ganham HSTS.
@@ -816,7 +834,7 @@ Os controles valem no sandbox. Fora do modo dev, o cookie ganha `Secure` e as re
 default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'
 ```
 
-Nenhuma página tem script inline. O `style-src` aceita `'unsafe-inline'` porque o Mermaid e o bpmn-js gravam `<style>` e atributos `style` no SVG. Com o login pelo Entra ID, `politica_csp` acrescenta a origem do provedor a `form-action`, porque o `POST /sair` responde 303 ao fim de sessão do provedor, e o navegador aplica `form-action` também a esse redirecionamento. O Mermaid 12.4.0, o bpmn-js 18.33.1 e o sprite de ícones do Lucide 1.73.0 ficam em `src/estudio/web/static/vendor/`, sem CDN. O axe-core 4.14.0 fica em `tests/web/vendor/`, só para os testes, e a aplicação não o serve. Os outros cabeçalhos são `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`, `X-Frame-Options: DENY`, `Permissions-Policy`, `Cross-Origin-Opener-Policy` e `Cross-Origin-Resource-Policy`. Página dinâmica sai com `Cache-Control: no-store`.
+Nenhuma página tem script inline. O `style-src` aceita `'unsafe-inline'` porque o Mermaid e o bpmn-js gravam `<style>` e atributos `style` no SVG. Com o login pelo Entra ID, `politica_csp` acrescenta a origem do provedor a `form-action`, porque o `POST /sair` responde 303 ao fim de sessão do provedor, e o navegador aplica `form-action` também a esse redirecionamento. O Mermaid 12.4.0, o bpmn-js 18.33.1, o Cytoscape.js 3.35.1 e o sprite de ícones do Lucide 1.73.0 ficam em `src/estudio/web/static/vendor/`, sem CDN. O axe-core 4.14.0 fica em `tests/web/vendor/`, só para os testes, e a aplicação não o serve. Os outros cabeçalhos são `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`, `X-Frame-Options: DENY`, `Permissions-Policy`, `Cross-Origin-Opener-Policy` e `Cross-Origin-Resource-Policy`. Página dinâmica sai com `Cache-Control: no-store`.
 
 **Erros.** Um erro inesperado vira uma página 500 genérica dentro do `CabecalhosSeguranca`, para a resposta levar a CSP. O stack trace vai só para o log. A app desliga `/docs`, `/redoc` e `/openapi.json`, e `main()` desliga o cabeçalho `Server`.
 

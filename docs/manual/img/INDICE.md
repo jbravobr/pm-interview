@@ -19,7 +19,7 @@ As imagens seguem estas convenções:
 - Conversa: o LLM de demonstração não propõe temas da necessidade nem recomenda resposta. Os temas, as perguntas, as recomendações e a base delas estão escritos no script, no formato que o modelo real devolve.
 - Armazenamento: os PNG ficam no Git LFS. Se um PNG abrir como texto, rode `git lfs pull`.
 
-São 112 imagens.
+São 114 imagens.
 
 | Arquivo | O que mostra | Rota | Pessoa | Seção do manual |
 | --- | --- | --- | --- | --- |
@@ -135,3 +135,5 @@ São 112 imagens.
 | [`110-conversa-tui.png`](110-conversa-tui.png) | Conversa no layout TUI, com a régua de etapas no topo e a rodada com recomendação. | `/projetos/capital-de-giro-pj/entrevistas/ENT-0006/conversa` | ana | Layout, tema e celular |
 | [`111-questionamento-tui.png`](111-questionamento-tui.png) | Questionamento no layout TUI, com a régua de etapas e o andamento das perguntas. | `/projetos/credito-pj/entrevistas/ENT-0001/questionamento` | ana | Layout, tema e celular |
 | [`112-conectar-modelo.png`](112-conectar-modelo.png) | Painel sem provedor escolhido, com o cartão Conecte o modelo de linguagem no topo. | `/projetos` | ana | Configurar o modelo de linguagem |
+| [`113-rede.png`](113-rede.png) | Rede do projeto: requisitos, decisões, verdades, diagramas e perguntas em aberto, com os filtros. | `/projetos/capital-de-giro-pj/rede` | ana | Rede |
+| [`114-rede-decisao.png`](114-rede-decisao.png) | Uma decisão escolhida na rede, com os itens ligados em destaque e as ligações no cartão Item escolhido. | `/projetos/capital-de-giro-pj/rede?no=DEC-0001` | ana | Ver o que depende de uma decisão |
