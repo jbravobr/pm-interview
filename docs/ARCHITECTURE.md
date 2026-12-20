@@ -23,7 +23,7 @@ Nenhum pacote importa um pacote de uma linha abaixo dele na tabela.
 | `store` | `domain` | `workspace.py`: o repositório Git de cada projeto, com as tags de aceite e o envio ao remoto. `conversas.py`: os turnos das conversas por chat, fora do Git. `auditoria.py`: os logs de auditoria. `custos.py`: o custo de LLM somado do log. `rascunhos.py`: o rascunho pendente, fora do Git. `processos.py`: o processo com prazo que, no prazo, morre com toda a árvore, usado pelo `git`. |
 | `diagrams` | `domain` | Funções puras: modelo entra, notação e explicação numerada saem. |
 | `connectors` | `domain` | Portas `FonteConhecimento`, `RastreadorTrabalho` e `Wiki`, com os adaptadores. |
-| `pipeline` | `domain`, `llm`, `prompts`, `store`, `connectors` | Ingestão, remoção de PII, conversa por chat, análise, verificação de fontes, questionamento, impacto de uma resposta alterada, desfecho, diagramas definitivos da conclusão, as verdades da entrevista de fundação e as skills do projeto. |
+| `pipeline` | `domain`, `llm`, `prompts`, `store`, `connectors` | Ingestão, remoção de PII, conversa por chat, análise, verificação de fontes, questionamento, confronto das regras, impacto de uma resposta alterada, desfecho, diagramas definitivos da conclusão, as verdades da entrevista de fundação e as skills do projeto. |
 | `config` | `domain`, `llm`, `store`, `connectors` | `ConfiguracaoStore`: a configuração salva pela tela **Configurações**, com o repositório Git, e a montagem do LLM e dos conectores. |
 | `servicos.py` | `domain`, `progresso.py`, `prompts`, `llm`, `store`, `connectors`, `pipeline`, `config` | Classe `Estudio`: um método por caso de uso, com transição e commit. |
 | `tarefas.py` | `progresso.py` | `Executor`: fila, threads e estado em JSON das tarefas em segundo plano. |
@@ -62,7 +62,7 @@ Estas transições saem do caminho principal:
 
 A análise, o início do questionamento, cada rodada de respostas, a alteração de resposta, a conclusão e a publicação rodam fora da requisição HTTP. Veja [Tarefas em segundo plano](#tarefas-em-segundo-plano).
 
-Depois da análise e antes do questionamento, você pode carregar outra transcrição e analisar de novo. Veja [Reanálise](#reanálise). Fora da análise, só a avaliação de impacto cria pergunta nova. Ela roda na alteração de resposta e na nova resposta a uma pergunta reaberta. Veja **Alteração de resposta**, em [Questionamento](#questionamento).
+Depois da análise e antes do questionamento, você pode carregar outra transcrição e analisar de novo. Veja [Reanálise](#reanálise). Fora da análise, duas etapas criam pergunta nova. A avaliação de impacto roda na alteração de resposta e na nova resposta a uma pergunta reaberta. O confronto das regras roda quando não resta pergunta para você. Veja **Alteração de resposta** e **Confronto das regras**, em [Questionamento](#questionamento).
 
 ## Identidade, sem papéis
 
@@ -292,12 +292,16 @@ O questionamento adapta as skills `grilling`, `to-questionnaire` e `domain-model
 1. `Estudio.configurado` chama `ConfiguracaoStore.montar_conectores`, em `src/estudio/config/store.py`. O método monta as fontes habilitadas, o rastreador e a wiki escolhidos na tela **Configurações**, com `ESTUDIO_FONTES`, `ESTUDIO_RASTREADOR` e `ESTUDIO_WIKI` por cima. Cada conector sai de `montar_conector`, em `src/estudio/connectors/registry.py`. Sem configuração salva, os três são `fake`. Veja [Configuração salva](#configuração-salva). As fontes valem para a instalação, e não para um projeto. O chat usa as mesmas, como descreve **Busca nas fontes**, em [Entrevista por chat](#entrevista-por-chat).
 2. `iniciar_questionamento` chama `resolver_fatos` antes de abrir a rodada 1. `responder_perguntas` chama de novo quando a rodada atual fecha. `confirmar_alteracao` chama quando a alteração reabre ou cria perguntas.
 3. Para cada pergunta de fato da fronteira, `buscar_em_todas` consulta todas as fontes em paralelo com o título da pergunta. Ela intercala os resultados e corta o total em 5.
-4. Com resultados, o LLM recebe a tarefa `resolver_fato`. A resposta só vale se `resolvida` é verdadeiro, a resposta não é vazia, e a `evidencia` é a URL ou a ref de um dos resultados. A pergunta passa a `resolvida_por_fonte`, com `respondida_por` igual a `sistema`.
+4. Com resultados, o LLM recebe a tarefa `resolver_fato`, com os resultados e os requisitos que a pergunta afeta. A resposta só vale se `resolvida` é verdadeiro, a resposta não é vazia, e a `evidencia` é a URL ou a ref de um dos resultados. A pergunta passa a `resolvida_por_fonte`, com `respondida_por` igual a `sistema`, a menos que o código confirme uma contradição entre a fonte e um requisito. Veja **Fonte que contradiz um requisito**, adiante.
 5. Sem resultado válido, a pergunta vira `decisao`. O corpo ganha o prefixo "fato não encontrado nas fontes". Se uma fonte falhou com `ErroConector`, o prefixo também diz "sem resposta de", com o nome da fonte e a causa. Assim você sabe que a resposta pode estar numa fonte fora do ar.
    Sem nenhuma fonte, como com `ESTUDIO_FONTES=` vazia, a pergunta de fato também vira `decisao`, e o corpo ganha a marca `**[nenhuma fonte de conhecimento configurada; confirme ou corrija a recomendação]**` (`MARCA_SEM_FONTE`, em `src/estudio/pipeline/questionamento.py`). Você recebe a pergunta com a recomendação do modelo e confirma ou corrige. O teste `test_sem_fonte_configurada_o_fato_vai_a_area_com_a_recomendacao_e_sem_dizer_que_buscou`, em `tests/core/test_questionamento.py`, cobre o caso: a pergunta não diz que buscou em fonte nenhuma.
 6. O laço repete enquanto a fronteira tiver fatos, porque resolver um fato pode liberar outro.
 
 Uma exceção de fonte que não é `ErroConector` é defeito e sobe.
+
+**Fonte que contradiz um requisito.** `resolver_fatos` recebe `requisitos`, um mapa de id para requisito. A tarefa `resolver_fato` vê, em `requisitos`, os que a pergunta afeta (`Pergunta.afeta`) e que não estão rejeitados, com `id`, `titulo`, `descricao` e `criterios_aceite`. O prompt pede, em `contradicoes`, cada caso concreto em que a fonte e um requisito mandam fazer coisas diferentes. `_contradicoes_confirmadas`, em `src/estudio/pipeline/questionamento.py`, aceita só a contradição cujos dois trechos estão no texto. O `trecho_requisito` precisa estar no título, na descrição ou nos critérios do requisito citado, e o `trecho_fonte`, no resultado que respondeu. A conferência é a de `trecho_presente`, com fronteira de palavra, pelo menos 8 caracteres e pelo menos 3 palavras.
+
+Com uma contradição confirmada, a pergunta não vira `resolvida_por_fonte`. Ela vira `decisao` e segue `aberta`. O corpo ganha a marca `**[a fonte e o requisito não valem juntos]**` (`MARCA_FONTE_CONTRADIZ`), os dois trechos, o caso e a fonte. As opções são "Vale o que a fonte diz: …", "Vale o que está em <ids>, e a fonte está desatualizada." e `NAO_SEI`. A recomendação é a primeira opção. O código descarta sem registro a contradição que não se confirma, e a pergunta fica resolvida pela fonte.
 
 **Lacunas técnicas.** Uma lacuna técnica é uma pergunta de natureza `tecnica`: algo que quem vai construir precisa saber e só o time técnico sabe. Ela cobre, por exemplo, de qual sistema vem um dado, como é a integração, onde o arquivo fica guardado, qual o mecanismo de segurança e qual a stack. O prompt `perguntas.md`, na versão 1.5.0, manda gerar essa natureza. As perguntas técnicas ficam fora do limite de 3 a 10 perguntas de negócio: o prompt manda gerar uma para cada sistema, integração, base de dados, planilha ou política que o time técnico precisa e que a transcrição não detalha. O `corpo` cita o segmento que revela a lacuna, e a `recomendacao` é a solução técnica mais provável. O prompt também proíbe a pergunta de negócio de depender de uma `tecnica`.
 
@@ -338,6 +342,42 @@ Quando a pessoa sai da página, `rascunho.js` manda o texto pendente por `sendBe
 
 1. `avaliar_alteracao` pede ao LLM um veredicto, `manter` ou `reabrir`, para cada pergunta com resposta que depende da alterada. O LLM pode propor até 3 perguntas novas. Uma pergunta sem veredicto reabre, porque falhar fechado é mais seguro. A função simula a cascata sem gravar e guarda a avaliação na memória do processo por 30 minutos.
 2. `confirmar_alteracao` aplica exatamente a avaliação, se as perguntas não mudaram desde ela. A decisão nova substitui a anterior. O que o veredicto manda reabrir reabre. Uma resposta abaixo de uma pergunta pendente fica `suspensa`: ela guarda a resposta e só volta a valer quando o pré-requisito tem resposta de novo. Os requisitos aprovados que citam a decisão substituída voltam a rascunho pela transição `revisar`. A prévia conta esses requisitos no indicador **Perdem a aprovação**. Numa pergunta de RNF sugerido, a confirmação também pode rejeitar o RNF. A entrevista volta a `em_questionamento`.
+
+**Confronto das regras.** Antes da conclusão, o Estúdio procura o que faria duas pessoas construírem versões diferentes a partir do mesmo texto: duas regras que mandam fazer coisas diferentes no mesmo caso, e um caso que nenhuma regra responde. Uma passada é uma chamada da tarefa `confrontar`. O código fica em `src/estudio/pipeline/confronto.py`, o prompt é `confrontar.md`, e `Estudio._confrontar` monta as regras e chama `confrontar`.
+
+- `_confrontar` só chama o LLM quando nenhuma pergunta da área trava (`trava`). Ele roda em três pontos: `iniciar_questionamento`, `responder_perguntas` quando a rodada atual fecha, e `confirmar_alteracao`.
+- O LLM lê os requisitos da entrevista que não estão rejeitados, as decisões vigentes dela, os fatos que as fontes resolveram, os diagramas ligados a esses requisitos, o glossário e as perguntas que a área já recebeu, com a resposta. Os requisitos aprovados da cadeia de ciclos e as verdades vigentes entram só como contraste, e esta etapa não os muda.
+- O LLM devolve `SaidaConfrontar`, em `src/estudio/pipeline/tarefas.py`: até 6 `achados` e até 20 `cenarios`. O contrato recusa uma contradição com menos de duas citações distintas.
+
+Cada item que o LLM devolve segue um destino:
+
+- Um achado de `tipo` `contradicao` ou `lacuna` vira uma `Pergunta` de natureza `decisao`. O corpo traz a marca "[regras que não valem juntas]" ou "[caso sem resposta]", o caso e o que cada item citado diz hoje. O campo `afeta` lista os requisitos citados e os que as decisões citadas afetam. As opções são as do LLM e `NAO_SEI`.
+- As perguntas novas abrem uma rodada nova. Nenhuma tem `depende_de`. Por isso `bloqueios` as lista como `PerguntaPendente`, e `aceitar` recusa até alguém responder.
+- Um cenário vira um critério de aceite em Gherkin, com `Dado`, `Quando` e `Então`, num requisito em `rascunho` da entrevista. Ele não gera pergunta. A pessoa o lê no desfecho, em **Conteúdo dos requisitos**, antes de concluir. Um critério que o requisito já tem não entra de novo.
+
+O código descarta, com o motivo, o item que:
+
+- cita um id que não está no contexto;
+- cita um trecho que não está no texto do item (`trecho_presente`);
+- não cita nenhum requisito, decisão ou fato que a passada confere: todos na primeira passada, e só os que mudaram na segunda;
+- é um achado cujo título, sem acento nem caixa, repete o de uma pergunta da entrevista;
+- é um cenário cujo requisito não está em rascunho na entrevista, ou cujo critério não tem `Dado`, `Quando` e `Então`.
+
+**Limite de passadas.** O confronto faz uma passada completa e mais uma só sobre o que mudou. `Entrevista.confronto`, um `Confronto`, guarda `passadas` e `impressao`. A impressão é o sha256 de cada requisito da entrevista (sem `status`, `publicacoes`, `fontes` nem `conflitos`), de cada decisão vigente e da resposta de cada fato. O Estúdio a grava no fim da passada, já com os critérios que a passada acrescentou. Por isso esses critérios não contam como mudança.
+
+- Sem `confronto`, a passada olha tudo.
+- Com `passadas` abaixo de `MAX_PASSADAS`, que vale 2, a passada olha só os itens cuja impressão mudou, e o contexto traz `mudaram`. Sem mudança, nada roda.
+- Com `passadas` igual a `MAX_PASSADAS`, nada roda.
+- `liberar_passada` volta `passadas` a `MAX_PASSADAS - 1`. `confirmar_alteracao` a chama antes de confrontar, e a conclusão a chama ao gravar. Assim, depois de alterar uma resposta ou de concluir, vale mais uma passada sobre o que mudou.
+- A reanálise apaga `confronto`, e o limite volta ao começo.
+
+O campo é opcional. Uma entrevista gravada antes dele é lida sem `confronto`.
+
+**"Não sei".** `NAO_SEI`, o texto "Não sei: registrar como ponto em aberto.", é a última opção de toda pergunta do confronto e de toda pergunta em que a fonte contradiz um requisito. Nessas perguntas, `interpretar` também trata "não sei" digitado como essa opção, com ou sem ponto final. A resposta grava uma `Decisao`, e a pergunta passa a `respondida`. Por isso ela não trava a conclusão. Numa resposta nova, `_incorporar` devolve antes de chamar a incorporação, e nenhum requisito muda. A decisão aparece em **Decisões vigentes** do desfecho. Uma alteração que troca uma resposta por "Não sei" ainda pode chamar a incorporação, porque a decisão anterior pode ter mudado requisitos.
+
+**Auditoria do confronto.** Cada passada que roda grava o evento `questionamento.confrontar`, com o rótulo "Regras confrontadas" na tela. Os detalhes são `passada`, `perguntas` (os ids das perguntas novas), `criterios_em` (os ids dos requisitos que ganharam critério) e `descartes` (um texto por item descartado, com o motivo).
+
+**O que o confronto não faz.** Ele só compara o que a entrevista já tem por escrito. Não acha a regra que ninguém disse nem escreveu, e pode deixar passar um caso. A conferência das citações garante que o item cita texto que existe, e não que a lista está completa. Uma entrevista que já tinha todas as perguntas respondidas antes desta versão só é confrontada quando alguém altera uma resposta.
 
 **Questionário.** Ao abrir uma rodada com perguntas, o Estúdio grava `questionarios/<ENT>-rodada-NN.md` no workspace. A tela oferece o download para resposta assíncrona. O Estúdio não importa o arquivo respondido.
 
@@ -396,10 +436,10 @@ As telas estimam cerca de 5 minutos para uma análise com o modelo real e de 1 a
 | `analisar_conversa` | Analisar a conversa por chat encerrada. | As mesmas de `analisar`. |
 | `propor_verdades` | Propor as verdades de uma entrevista de fundação, de uma transcrição ou de uma conversa encerrada. | `verdades` e `gravar`. |
 | `propor_skill` | Propor a skill de uma entrevista de skill do projeto, de uma transcrição ou de uma conversa encerrada. | `skill_projeto` e `gravar`. |
-| `iniciar_questionamento` | Resolver os fatos e abrir a rodada 1. | `resolver_fato` e `gravar`. |
-| `responder` | Registrar as respostas de uma rodada. | `incorporar_resposta`, `materializar_rnf`, `avaliar_impacto`, `resolver_fato` e `gravar`. |
+| `iniciar_questionamento` | Resolver os fatos, confrontar as regras e abrir a rodada 1. | `resolver_fato`, `confrontar` e `gravar`. |
+| `responder` | Registrar as respostas de uma rodada. | `incorporar_resposta`, `materializar_rnf`, `avaliar_impacto`, `resolver_fato`, `confrontar` e `gravar`. |
 | `avaliar_alteracao` | Avaliar o impacto de uma resposta alterada, sem gravar. | `avaliar_impacto`. |
-| `confirmar_alteracao` | Aplicar a alteração avaliada. | `incorporar_resposta`, `materializar_rnf`, `resolver_fato` e `gravar`. |
+| `confirmar_alteracao` | Aplicar a alteração avaliada. | `incorporar_resposta`, `materializar_rnf`, `resolver_fato`, `confrontar` e `gravar`. |
 | `aceitar` | Concluir a entrevista. | `aceite_processos`, `aceite_sequencias`, `aceite_workflows`, `aceite_jornadas` e `gravar`. |
 | `publicar` | Publicar a entrevista. | `publicar` e `gravar`. |
 | `enviar` | Reenviar a conclusão ao remoto. | `enviar`. |
@@ -501,7 +541,7 @@ Para listar os arquivos de um workspace real, rode `git -C data/workspaces/<proj
 - `TRN-NNNN.md` é a transcrição redigida, um segmento numerado por linha. O front matter traz os metadados.
 - `requisitos/<id>.md` guarda um requisito `RF-`, `RNF-` ou `RN-`. O front matter YAML é o dado canônico. O corpo é a versão legível, gerada a partir dele.
 - Nos diagramas, o `.json` é o modelo canônico, e o `.bpmn` ou `.mmd` é a notação gerada. O `.md` traz a figura e a seção **Explicação**. No Mermaid, a figura é um bloco cercado `mermaid`, que o GitHub e o Azure DevOps desenham. Uma sequência longa vem em partes, e o `.md` ganha um bloco por parte, com o título **Parte k de n**, porque esses sites desenham um diagrama por bloco. `partes_mermaid` separa as partes pela linha `%% Parte k de n` do `.mmd`. No BPMN, a figura é um link para o `.bpmn`. Se o verificador acusa algo, o `.md` ganha a seção **Avisos do verificador**.
-- `entrevista.yaml` guarda também o `tipo` da entrevista (`negocio`, `fundacao` ou `skill`) e as `skills` que a conduzem. Na de skill, `skill_alvo` traz o id e o nome da skill que ela escreve. Uma entrevista sem `skills` usa o perfil da instalação.
+- `entrevista.yaml` guarda também o `tipo` da entrevista (`negocio`, `fundacao` ou `skill`) e as `skills` que a conduzem. Na de skill, `skill_alvo` traz o id e o nome da skill que ela escreve. Uma entrevista sem `skills` usa o perfil da instalação. O campo opcional `confronto` guarda o estado do confronto das regras. Veja **Confronto das regras**, em [Questionamento](#questionamento).
 - `verdades/VRD-NNNN.md` guarda uma verdade do projeto, com o front matter YAML como dado canônico. `entrevistas/<ENT>/verdades.yaml` guarda a proposta da entrevista de fundação até a adoção. O primeiro só aparece depois do primeiro cadastro ou da primeira adoção de verdades, e o segundo, depois da primeira proposta. Veja [Verdades e entrevista de fundação](#verdades-e-entrevista-de-fundação).
 - `skills/<id>/SKILL.md` guarda a versão vigente de uma skill do projeto, no formato padrão de skills de agentes. O trecho que sustenta cada item fica em `entrevistas/<ENT>/skill.yaml`, da entrevista que o cabeçalho da skill cita. Veja [Skills do projeto](#skills-do-projeto).
 - `requisitos/<id>.md` ganha a seção **Verdades do projeto** quando o requisito cita verdades, e `perguntas/<id>.yaml` guarda o `tema` do checklist e a `verdade` que a pergunta levanta.
