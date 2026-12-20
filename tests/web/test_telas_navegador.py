@@ -32,6 +32,7 @@ TELAS = [
     ("requisito", "ana", "/projetos/{projeto}/requisitos/{requisito}"),
     ("diagramas", "ana", "/projetos/{projeto}/diagramas"),
     ("diagrama", "ana", "/projetos/{projeto}/diagramas/{diagrama}"),
+    ("rede", "ana", "/projetos/{projeto}/rede"),
     ("entrevista-aceita", "carla", "/projetos/{projeto_b}/entrevistas/{entrevista_b}"),
     ("conclusao", "carla", "/projetos/{projeto_b}/entrevistas/{entrevista_c}/aceitar"),
     ("conclusao-feita", "carla", "/projetos/{projeto_b}/entrevistas/{entrevista_b}/aceitar"),

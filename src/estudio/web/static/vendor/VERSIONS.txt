@@ -1,3 +1,4 @@
 mermaid 12.4.0 (npm)
 bpmn-js 18.33.1 (npm)
 lucide-static 1.73.0 (npm, ISC): subconjunto em lucide/icones.svg, gerado por scripts/gerar_icones.py
+cytoscape 3.35.1 (npm, MIT)

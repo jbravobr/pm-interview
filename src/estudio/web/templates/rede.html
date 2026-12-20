@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% from "_macros.html" import ic, id_artefato, estado_vazio %}
+{% block titulo %}Rede · {{ projeto.nome }}{% endblock %}
+{% block cabeca %}<link rel="stylesheet" href="/static/css/telas-rede.css">{% endblock %}
+{% block migalhas %}<li aria-current="page">Rede</li>{% endblock %}
+{% block conteudo %}
+<div class="cabecalho">
+  <div class="cabecalho-texto">
+    <h1>Rede do projeto</h1>
+    <p class="lead">O que depende do quê: escolha um item para destacar o que se liga a ele.</p>
+  </div>
+</div>
+
+{% if not rede.nos %}
+{% call estado_vazio("network", "Nada para ligar ainda", "A rede nasce dos requisitos, das decisões, das verdades, dos diagramas e das perguntas em aberto do projeto. Analise uma entrevista ou cadastre uma verdade.", 2) %}<a class="botao" href="/projetos/{{ projeto.id }}">{{ ic("arrow-left") }}Voltar ao projeto</a>{% endcall %}
+{% else %}
+<div class="rede-tela" data-rede-tela hidden>
+  <div class="barra-diagrama">
+    <fieldset class="rede-filtros">
+      <legend class="sr">Mostrar na rede</legend>
+      {% for tipo, plural, _ in tipos %}
+      <label><input type="checkbox" data-filtro="{{ tipo.value }}" checked><span class="rede-marca rede-{{ tipo.value }}" aria-hidden="true"></span>{{ plural }} <span class="nota">{{ rede.nos|selectattr("tipo", "equalto", tipo)|list|length }}</span></label>
+      {% endfor %}
+      <label><input type="checkbox" data-filtro="fora" checked>Fora de vigor <span class="nota">{{ rede.nos|rejectattr("em_vigor")|list|length }}</span></label>
+      <label><input type="checkbox" data-filtro="solto"{% if not rede.ligacoes %} checked{% endif %}>Sem ligação <span class="nota">{{ rede.total_de_soltos }}</span></label>
+    </fieldset>
+    <div class="barra-grupo" role="group" aria-label="Zoom da rede">
+      <button class="botao secundario pequeno" type="button" data-zoom="mais">{{ ic("zoom-in") }}Aproximar</button>
+      <button class="botao secundario pequeno" type="button" data-zoom="menos">{{ ic("zoom-out") }}Afastar</button>
+      <button class="botao secundario pequeno" type="button" data-zoom="ajustar">{{ ic("maximize") }}Ajustar à tela</button>
+    </div>
+  </div>
+  <div class="rede-area">
+    <div class="rede-grafo" id="rede-grafo" role="img" aria-label="Rede com {{ rede.nos|length }} item(ns) e {{ rede.ligacoes|length }} ligação(ões). A tabela abaixo traz os mesmos itens e ligações." data-rede="{{ dados }}"></div>
+    <section class="cartao rede-detalhe" aria-labelledby="t-detalhe" aria-live="polite">
+      <div class="cartao-cabeca"><h2 id="t-detalhe">{{ ic("info") }}Item escolhido</h2></div>
+      <p class="vazio" data-detalhe-vazio>Nenhum. Clique num item da rede ou em <strong>Ver na rede</strong>, na tabela.</p>
+      <div data-detalhe hidden></div>
+      <button class="botao secundario pequeno" type="button" data-limpar hidden>{{ ic("x") }}Limpar a escolha</button>
+    </section>
+  </div>
+</div>
+
+<section aria-labelledby="t-itens">
+  <div class="secao-cabeca"><h2 id="t-itens">{{ ic("list") }}Itens e ligações</h2><span class="nota">{{ rede.nos|length }} item(ns) · {{ rede.ligacoes|length }} ligação(ões)</span></div>
+  <div class="tabela-rolavel" tabindex="0" role="region" aria-label="Itens e ligações da rede">
+  <table class="tabela">
+    <caption class="sr">Itens e ligações da rede</caption>
+    <thead><tr><th scope="col">Item</th><th scope="col">Tipo</th><th scope="col">Situação</th><th scope="col">Ligações</th><th scope="col"><span class="sr">Ação</span></th></tr></thead>
+    <tbody>
+    {% for n in rede.nos %}
+      <tr data-item="{{ n.id }}">
+        <td data-item-titulo>{{ id_artefato(n.id, n.url) }} {{ n.titulo }}</td>
+        <td data-item-tipo>{{ rotulo_tipo[n.tipo] }}</td>
+        <td data-item-situacao>{{ n.situacao }}</td>
+        <td data-item-ligacoes>
+          {% set vizinhos = rede.vizinhos(n.id) %}
+          {% if vizinhos %}<ul class="rede-ligacoes">{% for v in vizinhos %}<li>{{ v.relacao }} {{ id_artefato(v.no.id, v.no.url) }}</li>{% endfor %}</ul>{% else %}<span class="nota">Nenhuma</span>{% endif %}
+        </td>
+        <td><button class="botao secundario pequeno" type="button" data-ver="{{ n.id }}" hidden>{{ ic("network") }}Ver na rede<span class="sr">: {{ n.id }}</span></button></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+{% endif %}
+{% endblock %}
+{% block scripts %}
+{% if rede.nos %}
+<script src="/static/vendor/cytoscape/cytoscape.min.js"></script>
+<script src="/static/js/rede.js"></script>
+{% endif %}
+{% endblock %}
