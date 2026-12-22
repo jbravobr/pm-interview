@@ -26,6 +26,7 @@ estudio = "estudio.web.app:main"
 dev = [
     "playwright>=1.48",
     "pytest>=8",
+    "pytest-xdist>=3.9.0",
     "ruff>=0.6",
 ]
 

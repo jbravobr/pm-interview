@@ -152,6 +152,12 @@ uv run ruff check .
 
 Os testes ficam em `tests/auditoria`, `tests/config`, `tests/connectors`, `tests/core`, `tests/diagrams`, `tests/visual` e `tests/web`. Para rodar só os testes da interface, use `uv run pytest -q tests/web`.
 
+Para rodar tudo, com a verificação visual e 8 processos em paralelo, como o Alicerce faz antes de cada commit de código:
+
+```
+uv run ruff check . && uv run ruff format --check . && uv run pytest -q -n 8 -m "visual or not visual"
+```
+
 ## Documentação
 
 Estas páginas cobrem o que este README não cobre:
