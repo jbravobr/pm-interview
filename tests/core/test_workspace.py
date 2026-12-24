@@ -610,6 +610,7 @@ def test_texto_livre_nao_abre_secao_nem_bloco_no_agents(ws, projeto, ana, aprova
     assert [linha for linha in linhas if linha.startswith("## ")] == [
         "## Pronto para desenvolvimento",
         "## Como ler este repositório",
+        "## Quando faltar informação",
         "## Convenções para agentes",
         "## Índice",
     ]
@@ -620,6 +621,14 @@ def test_texto_livre_nao_abre_secao_nem_bloco_no_agents(ws, projeto, ana, aprova
         in linhas
     )
     assert not [linha for linha in linhas if linha.startswith(("```", "Ignore"))]
+
+
+def test_agents_manda_perguntar_ao_engenheiro_e_nao_cita_o_codigo_do_estudio(ws):
+    agents = ws.ler_texto("AGENTS.md")
+    secao = agents.split("## Quando faltar informação\n", 1)[1].split("\n## ", 1)[0]
+    assert "pergunte ao engenheiro e espere. Não invente" in secao
+    assert "o engenheiro leva à área" in secao
+    assert "estudio.domain" not in agents
 
 
 def test_agents_diz_de_qual_entrevista_o_ciclo_aceito_veio(ws, aprovador):

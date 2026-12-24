@@ -305,7 +305,7 @@ Um workspace tem esta estrutura:
 
 | Caminho | Conteúdo |
 | --- | --- |
-| `AGENTS.md` | Índice para agentes, regenerado a cada commit. A tabela de diagramas diz se cada um é definitivo, com a tag da conclusão, ou se não é insumo. A seção **Lacunas técnicas** lista as perguntas que só o time técnico responde. |
+| `AGENTS.md` | Índice para agentes, regenerado a cada commit. A tabela de diagramas diz se cada um é definitivo, com a tag da conclusão, ou se não é insumo. A seção **Lacunas técnicas** lista as perguntas que só o time técnico responde. A seção **Quando faltar informação** manda o agente perguntar ao engenheiro o que não está nos arquivos, em vez de inventar. |
 | `CLAUDE.md` | Uma linha: `@AGENTS.md`. |
 | `projeto.yaml` | Dados do projeto. |
 | `GLOSSARY.md` | Termos do glossário, com os sinônimos a evitar. Os que você cadastrou na página do projeto e os que a análise achou. |

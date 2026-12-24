@@ -128,8 +128,8 @@ PROMPTS_BANCARIO = {
         "01d996bab1685e8d",
     ),
     "perguntas": (
-        "perguntas@1.5.0+comum@1.3.0+dominio:bancario@1.2.0+metodo:grilling@1.1.0",
-        "dca00151041f37ae",
+        "perguntas@1.6.0+comum@1.3.0+dominio:bancario@1.2.0+metodo:grilling@1.1.0",
+        "c59244f85c44858d",
     ),
     "sugerir_rnf": (
         "sugerir_rnf@1.0.2+comum@1.3.0+dominio:bancario@1.2.0",
@@ -160,12 +160,12 @@ PROMPTS_BANCARIO = {
         "3b4c60f24a14f5cf",
     ),
     "enquadrar": (
-        "enquadrar@1.2.0+comum@1.3.0+dominio:bancario@1.2.0",
-        "4c10fff4fb7b487c",
+        "enquadrar@1.3.0+comum@1.3.0+dominio:bancario@1.2.0",
+        "35d600c77f8dacd2",
     ),
     "entrevistar": (
-        "entrevistar@2.0.0+comum@1.3.0+dominio:bancario@1.2.0+metodo:grilling@1.1.0",
-        "398aad129e1a90ea",
+        "entrevistar@2.1.0+comum@1.3.0+dominio:bancario@1.2.0+metodo:grilling@1.1.0",
+        "8f89b34491a81664",
     ),
     "entrevistar_fundacao": (
         "entrevistar_fundacao@1.1.0+comum@1.3.0+dominio:bancario@1.2.0+metodo:grilling@1.1.0",

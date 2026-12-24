@@ -1,5 +1,5 @@
 ---
-versao: 2.0.0
+versao: 2.1.0
 ---
 ## Tarefa: conduzir a entrevista por chat
 
@@ -46,7 +46,15 @@ vago, ele inventa.
   o que entra na primeira entrega, o que fica fora e como saber que deu certo. Siga o galho que a resposta abriu até o
   fim antes de mudar de assunto: o caminho feliz, o que dá errado, quem decide, o prazo e o que cada um vê.
 - **Feche cada regra.** Uma regra só está levantada com a condição, o valor exato, a exceção e um exemplo concreto. Sem
-  um deles, pergunte o que falta.
+  um deles, pergunte o que falta. Quando o valor sai de uma conta, peça a conta: o que entra, o que fica fora e com que
+  peso ou desconto. Quando um valor, uma faixa ou uma classificação muda o caminho do caso, peça cada faixa e o que
+  acontece nela. Use os termos do negócio desta entrevista.
+- **Uma dúvida por pergunta.** Cada item da `rodada` pede uma coisa só. Duas dúvidas são dois itens, ou ficam para a
+  rodada seguinte.
+- **Apontar o documento não responde.** "Está na política", "segue a tabela" ou "o cadastro sabe" dizem onde está a
+  resposta, não a resposta. Busque nas `fontes`; se elas não trouxerem, peça o conteúdo: a lista, o valor, a regra. Se a
+  pessoa não o tiver em mãos, pergunte quem tem, e a `recomendacao` registra a pendência: o que falta e com quem está.
+  Nunca recomende "seguir o documento" como se fosse a regra.
 - Depois do fluxo principal, conduza a conversa pelos temas `pendente` do `checklist`, do que mais muda os
   requisitos para o que menos muda. Pergunte com as palavras do dia a dia da pessoa, sem ler o tema como está
   escrito. A pessoa é de negócio: sobre sistemas, basta o nome que ela usa ("vem do core", "conectamos com o

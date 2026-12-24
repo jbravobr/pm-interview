@@ -1063,8 +1063,8 @@ class Workspace:
                     "`WFL-0001`, `JOR-0001`, `PRG-0001`, `DEC-0001`, `ENT-0001`, `TRN-0001`). O id é o nome do arquivo."
                 ),
                 (
-                    "- `requisitos/<id>.md`: o front matter YAML é o dado canônico (contrato "
-                    "`estudio.domain.models.Requisito`); o corpo é a versão legível gerada a partir dele."
+                    "- `requisitos/<id>.md`: o front matter YAML é o dado canônico; o "
+                    "corpo é a versão legível gerada a partir dele."
                 ),
                 (
                     "- Diagramas: `<id>.json` é o modelo canônico; `.bpmn` ou `.mmd` é a notação gerada; `<id>.md` traz o "
@@ -1085,7 +1085,7 @@ class Workspace:
                 ),
                 (
                     "- `entrevistas/<ENT>/aceite.yaml`: a última conclusão da entrevista, com a tag, os requisitos "
-                    "aprovados e os diagramas definitivos (contrato `estudio.domain.models.Aceite`)."
+                    "aprovados e os diagramas definitivos."
                 ),
                 (
                     "- `perguntas/<id>.yaml` e `decisoes/<id>.md` (ADR): o questionamento com a área. Toda decisão aponta "
@@ -1105,15 +1105,43 @@ class Workspace:
                 "- `GLOSSARY.md`: use o termo preferido e evite os sinônimos listados.",
                 (
                     "- `auditoria/eventos.jsonl`: log de auditoria só de acréscimo, uma linha por evento, encadeada por "
-                    "hash (contrato `estudio.domain.models.EventoAuditoria`). Não edite."
+                    "hash. Não edite."
                 ),
                 "- Histórico e autoria: `git log --follow -- <arquivo>`. Cada commit é uma operação com autor humano.",
+                "",
+                "## Quando faltar informação",
+                "",
+                (
+                    "Estes arquivos registram o que a área de negócio e os usuários disseram. Quem usa este "
+                    "repositório para construir é outra pessoa: o engenheiro que está com você."
+                ),
+                "",
+                (
+                    "1. Procure antes de perguntar: o desfecho e os requisitos aprovados da entrevista, depois "
+                    "`decisoes/`, `verdades/`, `GLOSSARY.md`, `skills/` e a transcrição citada na fonte."
+                ),
+                (
+                    "2. Se a resposta não está aqui, pergunte ao engenheiro e espere. Não invente valor, regra, "
+                    "sistema nem integração. Diga o id do item, o que falta e o que a resposta muda."
+                ),
+                (
+                    "3. Trate como sem resposta a pergunta aberta ou suspensa, a lacuna técnica e a decisão que "
+                    'registra uma pendência ou um "não sei". A recomendação delas é proposta do modelo, não decisão.'
+                ),
+                (
+                    "4. Dúvida técnica, como stack, integração, dados e infraestrutura, quem responde é o engenheiro. "
+                    "Dúvida de regra de negócio, que muda o que o sistema faz, o engenheiro leva à área: não a decida "
+                    "por ela."
+                ),
+                (
+                    "5. Quando dois itens se contradizem, mostre os dois ao engenheiro, com os ids, em vez de escolher um."
+                ),
                 "",
                 "## Convenções para agentes",
                 "",
                 "- Requisito precisa de pelo menos uma fonte (trecho literal da transcrição) ou de uma decisão.",
                 "- RNF traz métrica verificável; critérios de aceite em Gherkin (`Dado ... Quando ... Então ...`).",
-                "- Mudança de status só pelas transições de `estudio.domain.states`.",
+                "- Não mude o status de um item à mão: quem muda é o Estúdio de Requisitos.",
                 "- Não reintroduza dados pessoais; marcadores como `[CPF]` ficam como estão.",
                 "- Ao propor mudança, cite o id do item e o segmento da transcrição ou a decisão que a sustenta.",
                 "",

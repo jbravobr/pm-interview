@@ -1,5 +1,5 @@
 ---
-versao: 1.2.0
+versao: 1.3.0
 ---
 ## Tarefa: enquadrar a entrevista por chat
 
@@ -24,6 +24,9 @@ Proponha o enquadramento da entrevista. A pessoa confirma ou corrige antes da pr
   palavras da pessoa. Pense no que quem for construir precisaria saber: onde o pedido muda o que existe hoje, o que
   pode dar errado nele, quem é afetado, o que ele contraria ou completa nas `verdades_vigentes`. Nada genérico, que
   serviria a qualquer projeto: prazo, volume e quem aprova já estão no checklist das skills.
+  Quando o pedido tiver um destes pontos, faça dele um tema, com o nome que ele tem neste negócio: um valor que sai de
+  uma conta (o que entra, o que fica fora, com que peso ou desconto); o valor, a faixa ou a classificação que muda o
+  caminho do caso; e se o pedido muda algo que já existe ou cria algo novo.
 - `verdades_vigentes` são as regras do projeto, e `glossario`, os termos dele: use os termos preferidos.
 - Num ciclo novo, o `titulo` nomeia o que muda em relação aos `requisitos_vigentes`, com as palavras da intenção.
 - O que a intenção não diz vem do projeto, nunca de suposição. A pessoa corrige o que estiver errado.
