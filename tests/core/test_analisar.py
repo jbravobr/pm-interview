@@ -95,6 +95,17 @@ def test_remapeia_ids_e_referencias_cruzadas_sem_colisao():
     ]
 
 
+def test_a_ordem_das_perguntas_do_modelo_vira_a_ordem_dos_ids():
+    """O prompt manda pôr primeiro o que trava a construção, e a rodada mostra as perguntas por id."""
+    modelo = [prg("PRG-0003"), prg("PRG-0001"), prg("PRG-0002", depende_de=["PRG-0003"])]
+    _, _, p, _ = remapear_ids([], [], modelo, Numerador({"PRG": "PRG-0010"}.__getitem__))
+    assert [(x.id, x.titulo, x.depende_de) for x in p] == [
+        ("PRG-0010", "Pergunta PRG-0003?", []),
+        ("PRG-0011", "Pergunta PRG-0001?", []),
+        ("PRG-0012", "Pergunta PRG-0002?", ["PRG-0010"]),
+    ]
+
+
 def test_quebra_ciclo_de_dependencias():
     perguntas, avisos = quebrar_ciclos(
         [prg("PRG-0001", ["PRG-0002"]), prg("PRG-0002", ["PRG-0001"]), prg("PRG-0003", ["PRG-0001"])]
