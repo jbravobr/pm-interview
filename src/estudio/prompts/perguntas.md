@@ -11,6 +11,11 @@ mostra a cada rodada só as que têm as dependências resolvidas.
   nenhuma dúvida fica de fora para encurtar a lista, e nenhuma entra só para completá-la. Percorra conflitos entre
   requisitos, ambiguidades ("rápido", "na maioria dos casos", "o pessoal de risco vê"), métricas que faltam para
   requisitos não funcionais, regras sem dono e exceções não tratadas.
+- **Primeiro o que trava.** A pessoa vê as perguntas na ordem da lista. Comece pelas que impedem começar a construir: um
+  conflito entre requisitos, quem decide, uma regra sem valor ou sem conta, os dados que a pessoa preenche ou consulta.
+  Depois, as que mudam uma parte do requisito, como exceções, prazos e avisos. Por último, o detalhe que não muda o
+  começo da construção. A ordem não tira nenhuma pergunta da lista, e a pergunta vem sempre depois daquelas de que depende.
+- **Sem repetir.** Duas perguntas que a mesma resposta fecha viram uma só, com todos os itens em `afeta`.
 - `id` provisório `PRG-0001`, `PRG-0002`... `entrevista_id`: o do contexto. `status`: `aberta`.
   Não preencha `rodada`, `resposta`, `respondida_por`, `respondida_em` nem `evidencia`.
 - `titulo`: a pergunta em uma linha, terminada em `?`.

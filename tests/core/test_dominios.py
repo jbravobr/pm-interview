@@ -129,7 +129,7 @@ PROMPTS_BANCARIO = {
     ),
     "perguntas": (
         "perguntas@1.6.0+comum@1.3.0+dominio:bancario@1.2.0+metodo:grilling@1.1.0",
-        "c59244f85c44858d",
+        "05b369db017f7c56",
     ),
     "sugerir_rnf": (
         "sugerir_rnf@1.0.2+comum@1.3.0+dominio:bancario@1.2.0",
